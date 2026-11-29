@@ -44,7 +44,7 @@ from agentic_runtime.fake import Delay, FakeRuntime
 from agentic_runtime.testing import is_plan_call, plan_answer
 
 PR_URL = "https://github.com/acme/shop/pull/3"
-NODE_NOTE = "per-test results are not read for node yet"
+NODE_NOTE = "per-test results need a test script that runs jest, vitest or node --test"
 
 
 # --- helpers ------------------------------------------------------------------------------------

@@ -9,6 +9,13 @@ Use these headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Secur
 ## [Unreleased]
 
 ### Added
+- Phase 13.11 Node coverage and per-test results:
+  - **`build.test` reads Jest, Vitest and `node:test`.** Per-test results come from each runner's built-in reporter, written to a file in the job and printed after a marker; coverage of the changed lines from an Istanbul report (Jest's own, Vitest's provider, or c8 around `node --test` and other scripts). Flags are appended to the repo's `test` script through the package manager; a script that is no plain call of one runner keeps its counts and gets `per-test results need a test script that runs jest, vitest or node --test`. A Vitest module with no coverage provider gets `coverage could not be measured`. `coverage is not measured for node yet` and `per-test results are not read for node yet` are gone, so 13.4's checks and 13.10's features work on Node.
+  - **c8 in the sandbox image**, pinned by a committed lock (every package checked against its `integrity` hash), 9.4 MB, offline.
+  - **SDD instructions** give a Node example of a test named with its id (`it("AC-001 <what>", ...)`).
+  - **Found by running:** a `node:test` file with only top-level tests has no `<testsuite>` in its JUnit report; the sandbox's `.dockerignore` must list `c8`.
+  - **Not in this change:** the real run on Copilot, and Jest, Vitest, pnpm and yarn in Docker (`specs/2026-11-29-node-coverage-per-test/findings.md`).
+  - Docs: tech-stack (Build tools, Sandbox, Long-running build, three decisions), the roadmap's 13.11 plan link, the security model, the spike's findings.
 - Phase 13.10 Long-running build ([#262](https://github.com/KsiProgramming/agentic-dev/pull/262)):
   - **A features loop.** `loop.features` (`artifact`, `node`, `smoke`, `max_attempts`) makes a loop grade a writer's work feature by feature after every pass, by the engine and never an agent. `until` is optional, and `max_iterations` is held to a new policy limit, `feature_passes` (platform ceiling 100; a workspace may lower it in Settings > Run limits or `PUT /workspaces/{id}/policy`; migration `0045_feature_passes`), instead of `loop_iterations` (still 5 for any other loop). New validation codes `features_invalid`, `features_without_frozen_tests` and `features_cap_exceeded`.
   - **`features.json`** (`schemas/features.v1.json`) is a run artifact: an initializer writes the first version as its typed output, after that only the engine does, as a new version after every pass; the coder has no tool that writes it. `progress.md` is kept by the engine too (each pass's answer and verify summary) and stays out of the pull request.

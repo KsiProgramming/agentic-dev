@@ -9,10 +9,11 @@ could quote repo content; test names and messages are repo output, so they stay 
 
 import json
 import re
+import shlex
 import xml.etree.ElementTree as ET
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Literal, cast
 
 from pydantic import BaseModel, Field
 
@@ -31,8 +32,8 @@ MAX_MESSAGE = 500
 MAX_NAME = 200
 JUNIT_MARKER = "::junit::"
 
-NO_NODE_COVERAGE = "coverage is not measured for node yet"
-NO_NODE_CASES = "per-test results are not read for node yet"
+NO_PLAIN_SCRIPT = "per-test results need a test script that runs jest, vitest or node --test"
+CASES_FAILED = "per-test results could not be read"
 COVERAGE_FAILED = "coverage could not be measured"
 NO_CHANGED_LINES = "no changed lines to cover"
 BASE_DID_NOT_BUILD = "the base run did not build"
@@ -260,6 +261,147 @@ def job_script(plan: Plan, options: TestOptions | None = None) -> str:
     return python_script(options)
 
 
+REPORT_FILE = ".agentic-report"
+COVERAGE_DIR = ".agentic-cov"
+MAX_COVERAGE_FILES = 50
+MAX_REPORT_CHARS = 20_000_000
+_ENV_ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=\S*")
+_COMPOUND = re.compile(r"&|;|\||>|<|`|\$\(|\n")
+_PROVIDER = re.compile(r"@vitest/coverage-(v8|istanbul)")
+_WRAPPERS = frozenset({"cross-env", "cross-env-shell", "npx", "env"})
+
+
+def plain_call(script: str, runner: str | None) -> bool:
+    """Whether a `test` script is a plain call of Jest, Vitest or `node --test`: one command (no
+    `&&`, `;`, `|`, redirection or substitution), after env assignments, `cross-env` or `npx`.
+    Only then can flags be appended to it and its per-test results be read."""
+    if runner not in ("jest", "vitest", "node:test") or _COMPOUND.search(script):
+        return False
+    try:
+        tokens = shlex.split(script)
+    except ValueError:
+        return False
+    while tokens and (_ENV_ASSIGNMENT.fullmatch(tokens[0]) or tokens[0] in _WRAPPERS):
+        tokens.pop(0)
+    if not tokens:
+        return False
+    if runner == "node:test":
+        return tokens[0] == "node" and tokens[1:2] == ["--test"]
+    return tokens[0].rsplit("/", 1)[-1] == runner
+
+
+def vitest_has_provider(manifest_text: str) -> bool:
+    """Whether the module depends on a Vitest coverage provider (`@vitest/coverage-v8`)."""
+    return _PROVIDER.search(manifest_text) is not None
+
+
+def coverage_source(runner: str | None, plain: bool, manifest_text: str) -> str | None:
+    """Where a Node run's coverage comes from: `native` (Jest's, or Vitest's with its provider),
+    `c8` (around `node --test` or any other script), or None when it cannot be measured (Vitest
+    with no provider: c8 sees nothing of its in-memory modules; Jest or Vitest in a compound
+    script)."""
+    if runner == "jest":
+        return "native" if plain else None
+    if runner == "vitest":
+        return "native" if plain and vitest_has_provider(manifest_text) else None
+    return "c8"
+
+
+def _name_pattern(ids: tuple[str, ...]) -> str:
+    """A regex that matches a test name holding one of the ids, in the spellings `criterion_ids`
+    reads (`AC-001`, `ac_001`, `AC001`, `F-001`)."""
+    parts: list[str] = []
+    for item in ids:
+        if is_criterion_id(item):
+            prefix, digits = item.split("-")
+            letters = "[Aa][Cc]" if prefix == "AC" else "[Ff]"
+            parts.append(f"{letters}[-_ ]?{digits}")
+    return "|".join(parts)
+
+
+def _globs(options: TestOptions, prefix: str) -> list[str]:
+    """The changed source files, relative to the module, to include in coverage."""
+    found: list[str] = []
+    for path in sorted(options.changes):
+        if prefix and not path.startswith(f"{prefix}/"):
+            continue
+        found.append(path[len(prefix) + 1 :] if prefix else path)
+    return found[:MAX_COVERAGE_FILES]
+
+
+def node_script(
+    plan: Plan,
+    runner: str,
+    script: str,
+    options: TestOptions,
+    *,
+    plain: bool,
+    source: str | None,
+    prefix: str = "",
+) -> str:
+    """The Node test job's script. A plain call of one runner gets the flags that write its
+    per-test report to a file (printed after `::junit::`) and, with `coverage`, the source's
+    Istanbul JSON (printed after `::coverage::`); with `base`, a name filter for the ids in
+    `options.select`. Any other script runs as it is (under c8 for coverage). `prefix` is the
+    module's directory in the repo."""
+    assert plan.manager is not None
+    q = shlex.quote
+    report = f"{REPORT_FILE}.xml" if runner == "node:test" else f"{REPORT_FILE}.json"
+    wants_cov = options.coverage and not options.base and source is not None
+    files = _globs(options, prefix) if wants_cov else []
+    pattern = _name_pattern(options.select) if options.base else ""
+    base_cmd = _NODE_TEST[plan.manager]
+    flags: list[str] = []
+    if not plain:
+        cmd = base_cmd
+    elif runner == "node:test":
+        flags = [
+            "--test-reporter=spec",
+            "--test-reporter-destination=stdout",
+            "--test-reporter=junit",
+            f"--test-reporter-destination={report}",
+        ]
+        if pattern:
+            flags.append(f"--test-name-pattern={q(pattern)}")
+        # node reads its options before the file patterns, so they go into the script itself
+        cmd = script.replace("node --test", f"node --test {' '.join(flags)}", 1)
+    else:
+        if runner == "jest":
+            flags = ["--json", f"--outputFile={report}"]
+            if wants_cov and source == "native":
+                flags += [
+                    "--coverage",
+                    "--coverageReporters=json",
+                    f"--coverageDirectory={COVERAGE_DIR}",
+                ]
+                flags += [f"--collectCoverageFrom={q(f)}" for f in files]
+        else:
+            flags = ["--reporter=default", "--reporter=json", f"--outputFile.json={report}"]
+            if wants_cov and source == "native":
+                flags += [
+                    "--coverage.enabled",
+                    "--coverage.reportOnFailure",
+                    "--coverage.reporter=json",
+                    f"--coverage.reportsDirectory={COVERAGE_DIR}",
+                ]
+                flags += [f"--coverage.include={q(f)}" for f in files]
+        if pattern:
+            flags += ["-t", q(pattern)]
+        sep = " --" if plan.manager == "npm" else ""
+        cmd = f"{base_cmd}{sep} {' '.join(flags)}"
+    if wants_cov and source == "c8":
+        include = " ".join(f"--include={q(f)}" for f in files)
+        cmd = (
+            f"c8 --reporter=json --all {include} --report-dir={COVERAGE_DIR} "
+            f"--temp-directory={COVERAGE_DIR}/tmp sh -c {q(cmd)}"
+        )
+    return (
+        f"CI=true {cmd}\ncode=$?\n"
+        f'echo "{COVERAGE_MARKER}"\ncat {COVERAGE_DIR}/coverage-final.json 2>/dev/null\n'
+        f'echo "{JUNIT_MARKER}"\ncat {report} 2>/dev/null\nexit $code\n'
+    )
+
+
 _PLACEHOLDER = re.compile(r"no test specified", re.IGNORECASE)
 _RUNNERS = (("vitest", "vitest"), ("jest", "jest"), ("node --test", "node:test"))
 
@@ -335,7 +477,7 @@ def _keep_case(cases: list[TestCase], name: str, file: str | None, status: TestS
         )
 
 
-def parse_junit(text: str) -> Outcome | None:
+def parse_junit(text: str, *, node: bool = False) -> Outcome | None:
     """Counts and failures from a JUnit XML document, or None when it is not one. A document with
     a DTD or entities is refused: the file is written by repo code."""
     if "<!DOCTYPE" in text or "<!ENTITY" in text:
@@ -345,7 +487,7 @@ def parse_junit(text: str) -> Outcome | None:
     except ET.ParseError:
         return None
     suites = [root] if root.tag == "testsuite" else list(root.iter("testsuite"))
-    if not suites:
+    if not suites and root.tag != "testsuites":  # node:test: top-level tests have no suite
         return None
     total = failed = skipped = 0
     failures: list[TestFailure] = []
@@ -357,7 +499,8 @@ def parse_junit(text: str) -> Outcome | None:
         _keep_case(
             cases,
             f"{case.get('classname', '')}::{case.get('name', '')}".strip(":"),
-            case.get("file") or (case.get("classname", "").replace(".", "/") + ".py" or None),
+            case.get("file")
+            or (None if node else case.get("classname", "").replace(".", "/") + ".py" or None),
             "failed" if bad is not None else "skipped" if skip else "passed",
         )
         if bad is not None:
@@ -465,6 +608,44 @@ def parse_trx(documents: list[str]) -> Outcome | None:
     return Outcome(
         passed=total - failed, failed=failed, skipped=skipped, failures=failures, cases=cases
     )
+
+
+def parse_jest_json(text: str) -> list[TestCase] | None:
+    """The tests of a Jest (or Vitest) `--json` report that name a criterion, with their full
+    names (`describe` titles included), file and status; None when it is not one. Todo and pending
+    tests are skipped; a suite that failed to load has no tests, so none is reported."""
+    if len(text) > MAX_REPORT_CHARS:
+        return None
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return None
+    results = as_table(data).get("testResults")
+    if not isinstance(results, list):
+        return None
+    cases: list[TestCase] = []
+    for suite in cast("list[object]", results):
+        table = as_table(suite)
+        file = table.get("name")
+        entries = table.get("assertionResults")
+        for entry in cast("list[object]", entries) if isinstance(entries, list) else []:
+            item = as_table(entry)
+            name = item.get("fullName") or item.get("title")
+            if not isinstance(name, str):
+                continue
+            state = item.get("status")
+            status: TestStatus = (
+                "passed" if state == "passed" else "failed" if state == "failed" else "skipped"
+            )
+            _keep_case(cases, name, file if isinstance(file, str) else None, status)
+    return cases
+
+
+def split_report(stdout: str) -> tuple[str, str]:
+    """A Node job's output as (the runner's own output with the coverage after its marker, the
+    report after `::junit::`)."""
+    head, found, tail = stdout.rpartition(f"{JUNIT_MARKER}\n")
+    return (head, tail) if found else (stdout, "")
 
 
 def split_coverage(head: str) -> tuple[str, str]:
@@ -592,11 +773,11 @@ def tests_failed_reason(outcome: Outcome | None) -> str:
 
 
 __all__ = [
+    "CASES_FAILED",
     "COVERAGE_FAILED",
     "DOES_NOT_BUILD",
     "NO_CHANGED_LINES",
-    "NO_NODE_CASES",
-    "NO_NODE_COVERAGE",
+    "NO_PLAIN_SCRIPT",
     "NO_TESTS",
     "TIMED_OUT",
     "ChangedCoverage",
@@ -607,18 +788,24 @@ __all__ = [
     "TestOptions",
     "TestReport",
     "build_errors",
+    "coverage_source",
     "criterion_ids",
     "job_script",
     "make_report",
     "no_runner",
     "node_runner",
+    "node_script",
+    "parse_jest_json",
     "parse_junit",
     "parse_node_output",
     "parse_trx",
+    "plain_call",
     "python_has_pytest",
     "python_script",
     "split_coverage",
     "split_junit",
+    "split_report",
     "split_trx",
     "tests_failed_reason",
+    "vitest_has_provider",
 ]

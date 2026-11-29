@@ -168,6 +168,9 @@ def test_every_writer_is_told_about_criteria_ids_and_failing_checks(build: Any) 
     engineer = found["engineer"]["instructions"]
     assert "AC001_" in engineer and "fail without your change" in engineer
     assert "each criterion's test" in found["reviewer"]["instructions"]
+    # 13.11: the Node style, in what each agent that names tests receives
+    for text in (found["tasker"]["instructions"], lead, engineer):
+        assert 'it("AC-001 <what>"' in text
 
 
 @pytest.mark.parametrize("build", BUILDERS)

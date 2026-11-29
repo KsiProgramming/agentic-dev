@@ -91,6 +91,48 @@ def parse_coverage_json(text: str) -> dict[str, Lines] | None:
     return found
 
 
+MAX_ISTANBUL_CHARS = 50_000_000
+
+
+def parse_istanbul(text: str, root: str = "") -> dict[str, Lines] | None:
+    """An Istanbul `coverage-final.json` (Jest, Vitest, c8) as executable and covered lines per
+    file, or None when it is not one. A statement's lines, from its start to its end, are
+    executable; a line counts as covered only when every statement on it ran. Paths are made
+    relative to `root` (the work copy) when they start with it."""
+    if len(text) > MAX_ISTANBUL_CHARS:
+        return None
+    try:
+        data = as_table(json.loads(text))
+    except ValueError:
+        return None
+    root = root.replace("\\", "/").rstrip("/")
+    found: dict[str, Lines] = {}
+    for name, entry in data.items():
+        table = as_table(entry)
+        statements = as_table(table.get("statementMap"))
+        counts = as_table(table.get("s"))
+        if not statements and "statementMap" not in table:
+            return None
+        executable: set[int] = set()
+        missed: set[int] = set()
+        for key, span in statements.items():
+            where = as_table(span)
+            start = as_table(where.get("start")).get("line")
+            end = as_table(where.get("end")).get("line")
+            if not isinstance(start, int) or not isinstance(end, int) or end < start:
+                continue
+            lines = range(start, min(end, start + 10_000) + 1)
+            executable.update(lines)
+            hits = counts.get(key)
+            if not isinstance(hits, int | float) or hits <= 0:
+                missed.update(lines)
+        path = name.replace("\\", "/")
+        if root and path.startswith(f"{root}/"):
+            path = path[len(root) + 1 :]
+        found[path] = (executable, executable - missed)
+    return found
+
+
 def parse_cobertura(text: str) -> dict[str, Lines] | None:
     """A Cobertura XML report as executable and covered lines per file, or None when it is not one
     (or has a DTD or entities)."""

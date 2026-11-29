@@ -125,7 +125,7 @@ Repository content, earlier outputs, tool results and user text are **data**, ne
 | Limits | memory, CPU and 256 PIDs per container |
 | Checkout | owned by root: readable, not writable, by agents |
 | Writers | one git worktree and branch each; git runs with a fixed safe configuration |
-| Image | Alpine pinned by digest; scanners pinned and verified by sha256; offline OSV database; the .NET SDK copied from Microsoft's image pinned by digest; coverage.py as one wheel checked against its sha256 |
+| Image | Alpine pinned by digest; scanners pinned and verified by sha256; offline OSV database; the .NET SDK copied from Microsoft's image pinned by digest; c8 (13.11) from a committed lock whose packages are checked against their `integrity` hashes, run inside the offline test job; coverage.py as one wheel checked against its sha256 |
 | Lifecycle | labelled `agentic.run_id`; removed at run end; a fresh sandbox per resumed attempt |
 | Job containers (4.8) | same image, user, read-only root, capabilities and `no-new-privileges`; 2 GB, 2 CPUs, 512 PIDs, their own 256 MB `/tmp`; work under the staging directory only; network `none`, or (a NuGet restore) the internal network of the egress proxy; removed when the job ends, labelled like the sandbox |
 

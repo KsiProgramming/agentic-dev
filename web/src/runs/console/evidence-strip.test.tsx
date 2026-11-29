@@ -303,11 +303,11 @@ describe("EvidenceStrip: coverage and criteria", () => {
     expect(within(list).getByText("and 3 more")).toBeTruthy();
   });
 
-  it("says why a Node module is not measured, as a check that could not run", () => {
+  it("says why a compound Node test script is not checked, as a check that could not run", () => {
     render(
       <EvidenceStrip
         evidence={pack([
-          check("coverage", "error", "coverage is not measured for node yet"),
+          check("coverage", "error", "coverage could not be measured"),
           check("criteria", "error", "0 of 1 proven, 1 could not be checked", {
             total: 1,
             proven: 0,
@@ -318,9 +318,43 @@ describe("EvidenceStrip: coverage and criteria", () => {
     );
 
     expect(screen.getAllByText("Could not run")).toHaveLength(2);
-    expect(screen.getByText("coverage is not measured for node yet")).toBeTruthy();
+    expect(screen.getByText("coverage could not be measured")).toBeTruthy();
     expect(screen.getByText("Not checked")).toBeTruthy();
     expect(screen.queryByRole("status")).toBeNull(); // not the writer's failure: no send-back line
+  });
+
+  it("shows a Node module's coverage and proven criteria as a Python one's", () => {
+    render(
+      <EvidenceStrip
+        evidence={pack([
+          check("coverage", "passed", "83% of changed lines covered", {
+            changed: 6,
+            covered: 5,
+            percent: 83,
+            threshold: 80,
+            files: [{ path: "src/calc.ts", changed: 6, covered: 5, uncovered: [[8, 8]] }],
+            truncated: false,
+          }),
+          check("criteria", "passed", "1 of 1 proven", {
+            total: 1,
+            proven: 1,
+            criteria: [
+              {
+                id: "AC-001",
+                state: "proven",
+                tests: [{ name: "calc AC-001 adds", file: "src/calc.test.ts" }],
+                before: "failed",
+                after: "passed",
+              },
+            ],
+          }),
+        ])}
+      />,
+    );
+
+    expect(screen.getByText("src/calc.ts")).toBeTruthy();
+    expect(screen.getByText("AC-001")).toBeTruthy();
+    expect(screen.queryByText("Could not run")).toBeNull();
   });
 
   it("keeps build, tests and analyzers in their own strip beside coverage and criteria", () => {

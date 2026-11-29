@@ -310,3 +310,40 @@ def test_an_analyzer_error_is_a_build_failure_and_a_restore_error_is_not() -> No
     assert _COMPILE_ERROR.search("x.cs(1,1): error CA2201: do not raise")
     assert not _COMPILE_ERROR.search("error NU1101: Unable to find package")
     assert not _COMPILE_ERROR.search("error MSB1009: Project file does not exist")
+
+
+def test_istanbul_gives_lines_with_paths_relative_to_the_work_copy() -> None:
+    from agentic_tools.build.changed import changed_coverage, parse_istanbul
+
+    text = json.dumps(
+        {
+            "/work/src/lib/a.ts": {
+                "statementMap": {
+                    "0": {"start": {"line": 1}, "end": {"line": 4}},
+                    "1": {"start": {"line": 2}, "end": {"line": 2}},
+                    "2": {"start": {"line": 3}, "end": {"line": 3}},
+                },
+                "s": {"0": 1, "1": 1, "2": 0},
+            },
+            "/work/src/never.js": {  # a file no test imports: every statement is 0
+                "statementMap": {"0": {"start": {"line": 1}, "end": {"line": 1}}},
+                "s": {"0": 0},
+            },
+        }
+    )
+
+    report = parse_istanbul(text, "/work/src")
+
+    assert report is not None
+    assert report["lib/a.ts"] == ({1, 2, 3, 4}, {1, 2, 4})  # line 3 holds an unrun statement
+    assert report["never.js"][1] == set()
+    found = changed_coverage({"lib/a.ts": {1, 3}, "never.js": {1}}, report)
+    assert (found.changed, found.covered) == (3, 1)
+
+
+def test_istanbul_refuses_what_is_not_istanbul() -> None:
+    from agentic_tools.build.changed import parse_istanbul
+
+    assert parse_istanbul("not json") is None
+    assert parse_istanbul('{"a": {"x": 1}}') is None
+    assert parse_istanbul("{}") == {}
