@@ -8,6 +8,9 @@ Use these headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Secur
 
 ## [Unreleased]
 
+### Changed
+- Roadmap "Next up" line: Milestone 8 is done, so the next milestone is 13 (at 13.11, as 13.10 is planned and in review), then Milestone 9.
+
 ### Added
 - Phase 13.9 Lethal trifecta check ([#261](https://github.com/KsiProgramming/agentic-dev/pull/261)):
   - **Every platform tool declares its legs** of the lethal trifecta (reads private data, reads untrusted input, sends out) in `agentic_engine.tool_manifests`; a test fails when a tool has none. Repo reads, scanners and Jira reads are private and untrusted, `jira.listTransitions` private only, the outward writes send out, and `build.restore` / `build.test` declare their registry egress as exempt.
