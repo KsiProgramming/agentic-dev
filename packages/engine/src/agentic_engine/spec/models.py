@@ -254,6 +254,13 @@ class EvidenceChecks(_Base):
         description="Whether each acceptance criterion of the spec has a test that fails on the "
         "base and passes on the change (13.4), found by the criterion's id in the test's name.",
     )
+    features: EvidenceMode = Field(
+        default="off",
+        description="Whether each feature of the features artifact has a test, found by the "
+        "feature's id in the test's name, that runs and fails on the writer's work as it is "
+        "(13.10): the baseline of a features loop. A feature with no such test, or whose test "
+        "already passes, sends the initializer back.",
+    )
 
 
 class GateEvidence(_Base):
@@ -289,6 +296,11 @@ class GateEvidence(_Base):
         default="spec.md",
         description="The Markdown run artifact whose `## Acceptance criteria` section lists the "
         "criteria (`AC-001`, …) that `criteria` checks: written before the gate.",
+    )
+    features_from: ArtifactName = Field(
+        default="features.json",
+        description="The features (`.json`) run artifact, written before the gate, whose ids "
+        "(`F-001`, …) `features` checks.",
     )
     max_rounds: int = Field(
         default=3,
@@ -484,6 +496,55 @@ MAX_LOOP_ITERATIONS = PLATFORM_POLICY.loop_iterations
 """The platform's ceiling for loop iterations; a workspace policy may lower it (`policy_errors`)."""
 
 
+MAX_FEATURE_PASSES = 1000
+"""A sanity bound on a features loop's `max_iterations` in the schema; the real cap is the policy's
+`feature_passes` (platform ceiling 100), checked by `features_cap_exceeded` and `policy_limit`."""
+
+
+class FeaturesLoop(_Base):
+    """Makes a loop a features loop (13.10): the engine grades a writer's work feature by feature
+    after every pass, so a build too big for one agent keeps its progress outside the model.
+
+    `artifact` is the run artifact (`features.json`, `schemas/features.v1.json`) an initializer
+    wrote before the loop as its typed output; after that only the engine's verify step writes new
+    versions of it (the coder has no tool that does). `node` is the writer in the loop's body that
+    is graded: after each pass the engine runs `smoke` (a script of the writer's tree) and the
+    tests that name each feature's id, and a feature passes when one of its tests passes on the
+    writer's branch and did not pass at the baseline."""
+
+    artifact: ArtifactName = Field(
+        default="features.json",
+        description="The features run artifact (JSON): the initializer wrote its first version.",
+    )
+    node: NodeId = Field(
+        description="The writer in the loop's body that is graded and told which feature to build."
+    )
+    smoke: NonEmptyStr = Field(
+        default="init.sh",
+        max_length=200,
+        description="A plain relative path of a shell script the engine runs, in a job with no "
+        "network, in the writer's tree after every pass.",
+    )
+    max_attempts: int = Field(
+        default=3,
+        ge=1,
+        le=10,
+        description="Passes on one feature before it is marked stuck and the next is named.",
+    )
+
+    @model_validator(mode="after")
+    def _plain(self) -> Self:
+        if not self.artifact.endswith(".json"):
+            raise ValueError(f"features.artifact {self.artifact!r} must be a .json artifact")
+        if not re.fullmatch(r"[A-Za-z0-9._/-]+", self.smoke) or any(
+            part in ("", "..") for part in self.smoke.split("/")[:-1]
+        ):
+            raise ValueError(f"features.smoke {self.smoke!r} must be a plain relative path")
+        if self.smoke.startswith(("/", "..")) or self.smoke.endswith("/"):
+            raise ValueError(f"features.smoke {self.smoke!r} must be a plain relative path")
+        return self
+
+
 class LoopNode(_Base):
     """Runs its body again and again until `until` is true, at most `max_iterations` times.
 
@@ -494,16 +555,37 @@ class LoopNode(_Base):
     normally. The body cannot contain publishers, Jira writes or loops: each is keyed by node
     id, which repeats in every iteration. A gate (7.8: one approval per pass) and a writer (one
     branch, committed to on every pass) may be in it. It may hold an orchestrator (6.9), whose
-    plans are kept per iteration and whose writers all land on its one integration branch."""
+    plans are kept per iteration and whose writers all land on its one integration branch.
+
+    With `features` (13.10) the loop is a features loop: its `max_iterations` is held to the
+    `feature_passes` limit instead of `loop_iterations`, and `until` is optional: it also ends
+    when every feature passes, or the run's budget is spent."""
 
     type: Literal["loop"]
     id: NodeId
     body: "Node"
-    until: NonEmptyStr = Field(
-        description="CEL condition checked after each iteration; true stops the loop.",
+    until: NonEmptyStr | None = Field(
+        default=None,
+        description="CEL condition checked after each iteration; true stops the loop. Required "
+        "unless the loop has `features`.",
         examples=['last.contains("APPROVED")'],
     )
-    max_iterations: int = Field(ge=1, le=MAX_LOOP_ITERATIONS)
+    max_iterations: int = Field(ge=1, le=MAX_FEATURE_PASSES)
+    features: FeaturesLoop | None = Field(
+        default=None,
+        description="Grade a writer's work feature by feature after every pass (13.10).",
+    )
+
+    @model_validator(mode="after")
+    def _bounds(self) -> Self:
+        if self.features is None:
+            if self.until is None:
+                raise ValueError(f"loop {self.id!r}: `until` is required without `features`")
+            if self.max_iterations > MAX_LOOP_ITERATIONS:
+                raise ValueError(
+                    f"loop {self.id!r}: max_iterations must be at most {MAX_LOOP_ITERATIONS}"
+                )
+        return self
 
 
 MAX_AGENTS_ALIVE = PLATFORM_POLICY.agents_alive
@@ -1084,9 +1166,10 @@ SCAN_TOOLS = frozenset({"scan.lint", "scan.secrets", "scan.dependencies"})
 """Deterministic scanners over the run's repo in the sandbox (4.4): read-only, so allowed
 everywhere. Each returns a findings report (`agentic_runtime.findings.FindingsReport`)."""
 
-BUILD_TOOLS = frozenset({"build.restore", "build.test"})
+BUILD_TOOLS = frozenset({"build.restore", "build.test", "build.smoke"})
 """Restores the run's repo's Node and Python packages through a registry's egress proxy, then
-builds with no network (13.2), and runs its tests the same way (`build.test`, 13.3). It opens a
+builds with no network (13.2), and runs its tests the same way (`build.test`, 13.3); `build.smoke`
+runs a script of a writer's tree after the restore, with no network (13.10). It opens a
 route out of the sandbox, so only a tool node may call one (`tool_node_only`): a step the
 workflow's author draws, never an agent's choice at run time."""
 
@@ -1189,6 +1272,9 @@ type IssueCode = Literal[
     "paths_without_writes",
     "invalid_paths",
     "lethal_trifecta",
+    "features_invalid",
+    "features_without_frozen_tests",
+    "features_cap_exceeded",
 ]
 
 
@@ -1493,7 +1579,7 @@ def trifecta_issues(root: Node, input_kind: str = "text") -> list[ValidationIssu
     for path, node in iter_nodes(root):
         if isinstance(node, LoopNode):
             loops.add(path)
-            loop_until[path] = node.until
+            loop_until[path] = node.until or ""
         own = legs(node_tools(node), f"{node.id!r}")
         gives = bool(own.private or own.untrusted)
         if own.sends_out:
@@ -1772,7 +1858,8 @@ def loop_issues(root: Node) -> list[ValidationIssue]:
         if not isinstance(node, LoopNode):
             continue
         try:
-            compile_condition(node.until)
+            if node.until is not None:
+                compile_condition(node.until)
         except ExpressionError as e:
             message = f"loop {node.id!r} at {path}: invalid until: {e}"
             issues.append(
@@ -1780,6 +1867,8 @@ def loop_issues(root: Node) -> list[ValidationIssue]:
                     code="invalid_expression", path=path, node_id=node.id, message=message
                 )
             )
+        if node.features is not None:
+            issues += features_issues(root, path, node)
         for inner_path, inner in _outside_workers(node.body, f"{path}.body"):
             if reason := _not_in_loop(inner):
                 message = (
@@ -1794,6 +1883,73 @@ def loop_issues(root: Node) -> list[ValidationIssue]:
                         message=message,
                     )
                 )
+    return issues
+
+
+def features_issues(root: Node, path: str, loop: LoopNode) -> list[ValidationIssue]:
+    """Why the features loop `loop` (13.10) at `path` cannot run: `max_iterations` is above the
+    platform's `feature_passes` (`features_cap_exceeded`); `features.node` is no writer in its body,
+    or no other writer wrote the features artifact before the loop, or the loop's body writes it
+    (`features_invalid`: only the initializer writes it, and after that only the engine does); or
+    the graded writer does not `start_from` the initializer with a gate between them, so the tests
+    it must pass are not frozen (`features_without_frozen_tests`)."""
+    spec = loop.features
+    assert spec is not None
+    issues: list[ValidationIssue] = []
+
+    def add(code: IssueCode, at: str, node_id: str, message: str) -> None:
+        issues.append(ValidationIssue(code=code, path=at, node_id=node_id, message=message))
+
+    where = f"loop {loop.id!r} at {path}"
+    cap = PLATFORM_POLICY.feature_passes
+    if loop.max_iterations > cap:
+        add(
+            "features_cap_exceeded",
+            f"{path}.max_iterations",
+            loop.id,
+            f"{where}: max_iterations {loop.max_iterations} is above the platform's limit of "
+            f"{cap} feature passes",
+        )
+    inside = {n.id: (p, n) for p, n in iter_nodes(loop.body, f"{path}.body")}
+    for inner_path, inner in inside.values():
+        if getattr(inner, "writes", None) == spec.artifact:
+            add(
+                "features_invalid",
+                f"{inner_path}.writes",
+                inner.id,
+                f"{where}: {inner.type} {inner.id!r} writes {spec.artifact!r}, which only the "
+                "initializer and the engine's verify step write",
+            )
+    found = inside.get(spec.node)
+    if found is None or not isinstance(found[1], AgentNode) or not _writes(found[1]):
+        add(
+            "features_invalid",
+            f"{path}.features.node",
+            loop.id,
+            f"{where}: features.node {spec.node!r} must be a writer agent in the loop's body",
+        )
+        return issues
+    coder_path, coder = found
+    assert isinstance(coder, AgentNode)
+    if coder.start_from is None:
+        add(
+            "features_without_frozen_tests",
+            f"{coder_path}.start_from",
+            coder.id,
+            f"{where}: {coder.id!r} must `start_from` the initializer (with a gate between them), "
+            "so the tests it is graded by are frozen for it",
+        )
+        return issues
+    ordered = list(iter_nodes(root))
+    origin = next((n for _, n in ordered if n.id == coder.start_from), None)
+    if getattr(origin, "writes", None) != spec.artifact:
+        add(
+            "features_invalid",
+            f"{coder_path}.start_from",
+            coder.id,
+            f"{where}: the initializer {coder.start_from!r} must write {spec.artifact!r} (its "
+            "typed output is the first feature list)",
+        )
     return issues
 
 
@@ -2372,7 +2528,17 @@ def policy_issues(root: Node, policy: Policy) -> list[ValidationIssue]:
 
     def visit(node: Node, path: str, depth: int) -> None:
         match node:
-            case LoopNode() if node.max_iterations > policy.loop_iterations:
+            case LoopNode() if (
+                node.features is not None and node.max_iterations > policy.feature_passes
+            ):
+                why = (
+                    f"max_iterations {node.max_iterations} is above the workspace limit of "
+                    f"{policy.feature_passes} feature passes"
+                )
+                over(node, path, "feature_passes", policy.feature_passes, node.max_iterations, why)
+            case LoopNode() if (
+                node.features is None and node.max_iterations > policy.loop_iterations
+            ):
                 why = (
                     f"max_iterations {node.max_iterations} is above the workspace limit of "
                     f"{policy.loop_iterations}"
@@ -2687,6 +2853,18 @@ def _walk_artifacts(root: Node, inputs: Collection[str] = ()) -> _ArtifactFlow:
                         f"{path}.evidence.criteria_from",
                         evidence.criteria_from,
                         "reads its criteria from",
+                    )
+                if (
+                    evidence is not None
+                    and evidence.checks.features != "off"
+                    and evidence.features_from.endswith(".json")
+                    and evidence.features_from not in seen
+                ):
+                    unknown(
+                        node,
+                        f"{path}.evidence.features_from",
+                        evidence.features_from,
+                        "reads its features from",
                     )
                 if node.review is not None and node.review.notes is not None:
                     # Approving writes the comments that were not dismissed to `notes`.
@@ -3076,6 +3254,7 @@ def _evidence_issues(
             checks.analyzers,
             checks.coverage,
             checks.criteria,
+            checks.features,
         )
     ):
         found.append(
@@ -3097,6 +3276,15 @@ def _evidence_issues(
                 ".criteria_from",
                 f"gate {node.id!r} at {path}: evidence.criteria_from {evidence.criteria_from!r} "
                 "must be a Markdown (.md) artifact with an `## Acceptance criteria` section",
+            )
+        )
+    if checks.features != "off" and not evidence.features_from.endswith(".json"):
+        found.append(
+            issue(
+                "invalid_evidence",
+                ".features_from",
+                f"gate {node.id!r} at {path}: evidence.features_from {evidence.features_from!r} "
+                "must be a .json artifact",
             )
         )
     if evidence.path.startswith("/") or ".." in evidence.path.split("/"):

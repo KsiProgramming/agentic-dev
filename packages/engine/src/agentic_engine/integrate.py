@@ -76,6 +76,12 @@ class BranchIntegrator(Protocol):
         Raises `IntegrationError` if `source` has no branch or git fails."""
         ...
 
+    async def log(self, node_id: str, limit: int) -> list[str]:
+        """The commits of the writer `node_id`'s branch on top of the run's base (13.10), newest
+        first, as `<sha> <subject>`, at most `limit`: what a features loop tells each pass's coder.
+        Empty for a writer with no branch. Raises `IntegrationError` if git fails."""
+        ...
+
 
 class IntegrationError(Exception):
     """An integration branch cannot be built; the message says why."""

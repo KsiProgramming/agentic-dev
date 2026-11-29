@@ -247,6 +247,29 @@ async def branch_patch(sandbox: Sandbox, branch: str, *, max_bytes: int = 4 * 10
     return result.stdout
 
 
+# `$3` is the commit cap. Prints `<short sha> <subject>` per commit on top of the clone's `HEAD`,
+# newest first.
+_LOG_SCRIPT = (
+    _PRELUDE
+    + """
+cap=$1
+g log --no-color --no-decorate -n "$cap" --format='%h %s' "HEAD..$ref"
+"""
+)
+
+
+async def branch_log(sandbox: Sandbox, branch: str, *, limit: int = 50) -> list[str]:
+    """The commits `branch` holds on top of the clone's `HEAD`, newest first, as `<sha> <subject>`
+    lines (each subject cut at 200 characters), at most `limit`. Raises `BranchNotFoundError` if
+    the branch does not exist."""
+    _check_branch(branch)
+    result = await _run(sandbox, _LOG_SCRIPT, branch, str(max(1, min(limit, 200))))
+    _raise_if_missing(result.exit_code, branch)
+    if result.exit_code != 0:
+        raise SandboxError(f"could not read the log of branch {branch}")
+    return [line[:200] for line in result.stdout.splitlines() if line.strip()][:limit]
+
+
 async def branch_has_commits(sandbox: Sandbox, branch: str) -> bool:
     """Whether `branch` holds a commit on top of the clone's `HEAD`. A missing branch has none."""
     _check_branch(branch)

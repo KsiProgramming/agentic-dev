@@ -11,10 +11,13 @@ from agentic_sandbox import (
     MergeSource,
     Sandbox,
     SandboxError,
+    branch_log,
     integrate_branches,
     start_branches,
     start_writer,
 )
+from agentic_sandbox.review import BranchNotFoundError
+from agentic_sandbox.worktree import branch_name
 
 log = logging.getLogger("agentic_worker")
 
@@ -72,3 +75,13 @@ class SandboxIntegrator:
             raise IntegrationError(str(e)) from e
         log.info("run %s: %s starts from the work of %s", self._run_id, node_id, source)
         return StartedBranch(start=started.start, files=started.files)
+
+    async def log(self, node_id: str, limit: int) -> list[str]:
+        try:
+            return await branch_log(
+                self._sandbox, branch_name(self._run_id, node_id), limit=limit
+            )
+        except BranchNotFoundError:
+            return []
+        except SandboxError as e:
+            raise IntegrationError(str(e)) from e

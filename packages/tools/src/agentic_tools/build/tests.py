@@ -42,15 +42,18 @@ DOES_NOT_BUILD = "does not build"
 TIMED_OUT = "test run timed out"
 
 
-_ID = re.compile(r"(?<![A-Za-z0-9])AC[-_ ]?(\d{3,})(?!\d)", re.IGNORECASE)
-_CRITERION = re.compile(r"AC-\d{3,}")
+_ID = re.compile(r"(?<![A-Za-z0-9])(AC|F)[-_ ]?(\d{3,})(?!\d)", re.IGNORECASE)
+_CRITERION = re.compile(r"(?:AC|F)-\d{3,}")
 
 
 def criterion_ids(name: str) -> list[str]:
-    """The criterion ids a test's name holds, as `AC-001`, in order and once each. An id is its own
-    token, with or without its hyphen and in any case (`test_ac_001_x`, `AC001_X`, `t[AC-001]`);
-    `TRACK001` is no id, and `AC-0011` is `AC-0011`, never `AC-001`."""
-    return list(dict.fromkeys(f"AC-{digits}" for digits in _ID.findall(name)))
+    """The ids a test's name holds, as `AC-001` (a criterion) or `F-001` (a feature, 13.10), in
+    order and once each. An id is its own token, with or without its hyphen and in any case
+    (`test_ac_001_x`, `AC001_X`, `t[AC-001]`, `test_f_001_x`); `TRACK001` is no id, and `AC-0011`
+    is `AC-0011`, never `AC-001`."""
+    return list(
+        dict.fromkeys(f"{prefix.upper()}-{digits}" for prefix, digits in _ID.findall(name))
+    )
 
 
 def is_criterion_id(text: str) -> bool:
@@ -219,8 +222,9 @@ PYTEST_SCRIPT = (
 _PYTEST_SELECT = """
 expr=""
 for id in "$@"; do
-  n=${id#AC-}
-  for v in "ac_$n" "ac$n" "ac-$n"; do expr="${expr:+$expr or }$v"; done
+  case "$id" in F-*) p=f ;; *) p=ac ;; esac
+  n=${id#*-}
+  for v in "${p}_$n" "$p$n" "$p-$n"; do expr="${expr:+$expr or }$v"; done
 done
 if [ -n "$expr" ]; then set -- -k "$expr" --continue-on-collection-errors; else set --; fi
 """

@@ -94,6 +94,7 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Send, interrupt
 from pydantic import JsonValue
 
+from agentic_engine import features as feats
 from agentic_engine.agent import (
     AgentNodeResult,
     AgentNodeStatus,
@@ -124,6 +125,7 @@ from agentic_engine.events import (
     BRANCH_SAVE_FAILED,
     BRANCH_SAVED,
     EVIDENCE_COLLECTED,
+    FEATURES_CHECKED,
     LOOP_CONDITION_EVALUATED,
     LOOP_ITERATION_STARTED,
     MAP_ITEM_COMPLETED,
@@ -455,6 +457,11 @@ def plan_node_id(gate: GateNode) -> str:
     return f"{gate.id}.plan"
 
 
+def verify_node_id(loop: LoopNode) -> str:
+    """The LangGraph node that grades each pass of a features loop (13.10). `NodeId` has no `.`."""
+    return f"{loop.id}.verify"
+
+
 def check_node_id(loop: LoopNode) -> str:
     """The LangGraph node that ends each iteration of `loop`. `NodeId` has no `.`, so no spec
     node can take this name."""
@@ -553,7 +560,8 @@ def recursion_limit(spec: WorkflowSpec) -> int:
             case SequenceNode():
                 return sum(steps(s) for s in node.steps)
             case LoopNode():
-                return node.max_iterations * (steps(node.body) + 2)
+                # The entry and the check, and a features loop's verify step (13.10).
+                return node.max_iterations * (steps(node.body) + 2 + (node.features is not None))
             case OrchestratorNode():
                 # Entry, tasks and join, then per replan the replan, tasks and join; and an
                 # integrate step per round when the body writes (6.3).
@@ -679,6 +687,25 @@ def compile_workflow(
                 for step in reversed(node.steps):
                     then = add(step, then)
                 return then
+            case LoopNode() if node.features is not None:
+                check = check_node_id(node)
+                verify = verify_node_id(node)
+                loops.append(node)
+                first = add(node.body, verify)
+                loops.pop()
+                builder.add_node(node.id, _features_entry(node, tools, log, limits))
+                builder.add_conditional_edges(
+                    node.id,
+                    _features_route(node, first, check),
+                    list(dict.fromkeys([first, check, END])),
+                )
+                builder.add_node(verify, _features_verify(node, tools, log, limits))
+                builder.add_edge(verify, check)
+                builder.add_node(check, _features_check(node, log, limits))
+                builder.add_conditional_edges(
+                    check, _after_check(node, then), list(dict.fromkeys([node.id, then, END]))
+                )
+                return node.id
             case LoopNode():
                 check = check_node_id(node)
                 builder.add_node(node.id, _loop_entry(node, log))
@@ -1990,12 +2017,14 @@ def _loop_check(
 ) -> Callable[[RunState], Awaitable[RunUpdate]]:
     """Ends an iteration: evaluates `until`, and records the loop's result once it stops. Until
     then the loop has no result, which sends the run back to the entry."""
-    condition = compile_condition(loop.until)
+    assert loop.until is not None
+    until = loop.until
+    condition = compile_condition(until)
 
     async def check(state: RunState) -> RunUpdate:
         iteration = state["iterations"][loop.id]
         results = _results_for(loop.id, state["results"], limits)
-        artifacts = await _artifacts_context(loop.until, state, limits)
+        artifacts = await _artifacts_context(until, state, limits)
         try:
             met = condition.evaluate(
                 last=state["last_text"], iteration=iteration, results=results, artifacts=artifacts
@@ -2017,6 +2046,244 @@ def _loop_check(
         stop: dict[str, JsonValue] = {
             "stop_reason": "condition" if met else "max_iterations",
             "iterations": iteration,
+        }
+        await log.emit(NODE_COMPLETED, node_id=loop.id, payload=stop)
+        done = AgentNodeResult(status="completed", text=state["last_text"], usage=None, data=stop)
+        return {"results": {loop.id: done}, "order": [loop.id]}
+
+    return check
+
+
+_NO_FEATURES = "the features artifact {name!r} was not written or is not a feature list"
+
+
+def _features_coder(loop: LoopNode) -> AgentNode:
+    """The writer a features loop grades (`features.node`), which validation put in its body."""
+    assert loop.features is not None
+    for _, node in iter_nodes(loop.body):
+        if node.id == loop.features.node and isinstance(node, AgentNode):
+            return node
+    raise CompileError(f"loop {loop.id!r}: features.node {loop.features.node!r} is not an agent")
+
+
+async def _read_artifact(name: str, state: RunState, limits: _Limits) -> str | None:
+    """The latest version of the run artifact `name`, or `None` if it was never written."""
+    ref = state.get("artifacts", {}).get(name)
+    stored = await limits.artifacts.get(name, ref.version) if ref is not None else None
+    return stored.content if stored is not None else None
+
+
+async def _failed_loop(loop: LoopNode, state: RunState, log: RunEventLog, error: str) -> RunUpdate:
+    """A features loop that cannot start: it fails with `error` and the run goes no further."""
+    await log.emit(NODE_FAILED, node_id=loop.id, payload={"error": error})
+    failed = AgentNodeResult(status="failed", text=state["last_text"], usage=None, error=error)
+    return {"results": {loop.id: failed}, "order": [loop.id]}
+
+
+def _features_entry(
+    loop: LoopNode, tools: ToolExecutor | None, log: RunEventLog, limits: _Limits
+) -> Callable[[RunState], Awaitable[RunUpdate]]:
+    """Starts a pass of a features loop (13.10). The first one first grades the initializer's work
+    as it is, the baseline (`features_checked`, pass 0); then each pass builds the coder's input
+    from the run's state alone: the feature to build, the list, `progress.md`, the coder's git log
+    and the last smoke result, as data sections."""
+    spec = loop.features
+    assert spec is not None
+    coder = _features_coder(loop)
+    node_id = verify_node_id(loop)
+
+    async def enter(state: RunState) -> RunUpdate:
+        iteration = state["iterations"].get(loop.id, 0) + 1
+        if iteration == 1:
+            await log.emit(NODE_STARTED, node_id=loop.id)
+        await log.emit(LOOP_ITERATION_STARTED, node_id=loop.id, payload={"iteration": iteration})
+        update: RunUpdate = {"iterations": {loop.id: iteration}}
+        text = await _read_artifact(spec.artifact, state, limits)
+        listed = feats.parse_features(text) if text is not None else None
+        if listed is None:
+            failed = await _failed_loop(loop, state, log, _NO_FEATURES.format(name=spec.artifact))
+            return {**failed, "iterations": {loop.id: iteration}}
+        found = state.get("features", {}).get(loop.id)
+        if found is None:
+            progress = feats.start(loop.id, listed)
+            limits.announce(writers_before(state, limits.writer_ids, limits.team_ids))
+            cases, error, _ = await feats.run_checks(
+                tools,
+                node=coder.start_from or "",
+                ids=[f.id for f in listed.features],
+                smoke_script=None,
+                node_id=node_id,
+            )
+            progress = feats.grade(
+                progress,
+                cases=cases,
+                error=error,
+                smoke=None,
+                pass_number=0,
+                max_attempts=spec.max_attempts,
+                baseline=True,
+            )
+            await log.emit(
+                FEATURES_CHECKED, node_id=loop.id, payload=feats.checked_payload(progress, 0)
+            )
+        else:
+            progress = feats.Progress.model_validate(found)
+        update["features"] = {loop.id: progress.model_dump(mode="json", by_alias=True)}
+        log_lines: list[str] = []
+        if limits.integrator is not None:
+            try:
+                log_lines = await limits.integrator.log(coder.id, feats.MAX_LOG_COMMITS)
+            except IntegrationError:
+                log_lines = []
+        notes = await _read_artifact(PROGRESS_ARTIFACT, state, limits)
+        update["last_text"] = feats.coder_input(
+            progress,
+            listed,
+            progress_md=notes or "",
+            log=log_lines,
+            smoke_script=spec.smoke,
+        )
+        return update
+
+    return enter
+
+
+PROGRESS_ARTIFACT = "progress.md"
+"""The run artifact the engine keeps up to date after each pass of a features loop (13.10)."""
+
+
+def _features_route(loop: LoopNode, body: str, check: str) -> Callable[[RunState], str]:
+    """From a features loop's entry: on to its body, or straight to the check when there is no
+    feature to build (the baseline left none that can be built), or to the end if the loop could
+    not start."""
+
+    def route(state: RunState) -> str:
+        result = state["results"].get(loop.id)
+        if result is not None and result.status != "completed":
+            return END
+        found = state.get("features", {}).get(loop.id)
+        if found is not None and feats.Progress.model_validate(found).ended is not None:
+            return check
+        return body
+
+    return route
+
+
+def _features_verify(
+    loop: LoopNode, tools: ToolExecutor | None, log: RunEventLog, limits: _Limits
+) -> Callable[[RunState], Awaitable[RunUpdate]]:
+    """Grades a pass of a features loop (13.10), run by the engine and never an agent: the smoke
+    script and the tests that name each feature's id, on the coder's branch, through the run's
+    tools. A step of its own, so a restart does not run it twice. Writes the next version of the
+    features artifact (`passes` from the graded states only) and appends to `progress.md`; what
+    the coder answered changes no feature's state."""
+    spec = loop.features
+    assert spec is not None
+    coder = _features_coder(loop)
+    node_id = verify_node_id(loop)
+
+    async def verify(state: RunState) -> RunUpdate:
+        progress = feats.Progress.model_validate(state.get("features", {})[loop.id])
+        iteration = state["iterations"][loop.id]
+        text = await _read_artifact(spec.artifact, state, limits)
+        listed = feats.parse_features(text) if text is not None else None
+        if listed is None:
+            return await _failed_loop(loop, state, log, _NO_FEATURES.format(name=spec.artifact))
+        limits.announce(writers_before(state, limits.writer_ids, limits.team_ids))
+        cases, error, smoke = await feats.run_checks(
+            tools,
+            node=coder.id,
+            ids=[f.id for f in progress.features],
+            smoke_script=spec.smoke,
+            node_id=node_id,
+        )
+        worked_on = progress.named
+        graded = feats.grade(
+            progress,
+            cases=cases,
+            error=error,
+            smoke=smoke,
+            pass_number=iteration,
+            max_attempts=spec.max_attempts,
+        )
+        await log.emit(
+            FEATURES_CHECKED, node_id=loop.id, payload=feats.checked_payload(graded, iteration)
+        )
+        update: RunUpdate = {
+            "features": {loop.id: graded.model_dump(mode="json", by_alias=True)},
+            "artifacts": {},
+        }
+        listing = feats.as_list(listed, graded).model_dump_json(indent=2)
+        written = await _write(
+            loop.id,
+            spec.artifact,
+            None,
+            AgentNodeResult(status="completed", text=listing, usage=None, data=json.loads(listing)),
+            limits,
+            log,
+        )
+        if written.artifact is not None:
+            update["artifacts"] = {spec.artifact: written.artifact}
+        previous = await _read_artifact(PROGRESS_ARTIFACT, state, limits)
+        entry = feats.progress_entry(graded, iteration, state["last_text"], worked_on)
+        notes = AgentNodeResult(
+            status="completed",
+            text=feats.append_progress(previous or "", entry),
+            usage=None,
+        )
+        noted = await _write(loop.id, PROGRESS_ARTIFACT, None, notes, limits, log)
+        if noted.artifact is not None:
+            update["artifacts"] = {**update["artifacts"], PROGRESS_ARTIFACT: noted.artifact}
+        return update
+
+    return verify
+
+
+def _features_check(
+    loop: LoopNode, log: RunEventLog, limits: _Limits
+) -> Callable[[RunState], Awaitable[RunUpdate]]:
+    """Ends a pass of a features loop (13.10): the loop stops when every feature passes, when no
+    feature is left to build (the rest are stuck or cannot be checked), when its `until` holds, or
+    at `max_iterations`; the end reason says which. The run's budget stops it in the step that
+    spends it (`policy_limit_exceeded`)."""
+    assert loop.features is not None
+    condition = compile_condition(loop.until) if loop.until is not None else None
+
+    async def check(state: RunState) -> RunUpdate:
+        iteration = state["iterations"][loop.id]
+        progress = feats.Progress.model_validate(state.get("features", {})[loop.id])
+        reason = progress.ended
+        met = reason is not None
+        if condition is not None and loop.until is not None and not met:
+            artifacts = await _artifacts_context(loop.until, state, limits)
+            try:
+                met = condition.evaluate(
+                    last=state["last_text"],
+                    iteration=iteration,
+                    results=_results_for(loop.id, state["results"], limits),
+                    artifacts=artifacts,
+                )
+            except ExpressionError as e:
+                return await _failed_loop(
+                    loop, state, log, f"until failed in iteration {iteration}: {e}"
+                )
+            reason = "the loop's `until` held" if met else None
+        await log.emit(
+            LOOP_CONDITION_EVALUATED,
+            node_id=loop.id,
+            payload={"iteration": iteration, "result": met},
+        )
+        if reason is None and iteration >= loop.max_iterations:
+            reason = feats.MAX_PASSES
+        if reason is None:
+            return {}
+        code = feats.STOP_CODES.get(reason, "condition")
+        stop: dict[str, JsonValue] = {
+            "stop_reason": code,
+            "reason": reason,
+            "iterations": iteration,
+            "passing": progress.passing,
+            "total": len(progress.features),
         }
         await log.emit(NODE_COMPLETED, node_id=loop.id, payload=stop)
         done = AgentNodeResult(status="completed", text=state["last_text"], usage=None, data=stop)
