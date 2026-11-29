@@ -99,9 +99,10 @@ def build_docs_spec(params: DocsParams) -> WorkflowSpec:
         list_args["include"] = params.include
     document = _with_preferences(
         "Your input is one module of the repository: its `path` (relative to the repository "
-        "root, `.` for the whole repository) and its `kind`. Explore that module with the tools "
-        "(start by listing its files, then read its manifest, entry points and public API) and "
-        "write its documentation page in Markdown.\n\n"
+        "root, `.` for the whole repository) and its `kind`. Explore that module with the tools: "
+        "start with `repo.profile`, which tells you the repository's stack, modules, CI and "
+        "how each module is tested, then list the module's files and read its manifest, entry "
+        "points and public API. Write its documentation page in Markdown.\n\n"
         "The page must start with the line `<!-- module: PATH -->`, where PATH is the module's "
         "path exactly, then a `# ` title. Cover: what the module is for, how it fits in the "
         "repository, its main parts and public interfaces, how to build, run or test it if the "

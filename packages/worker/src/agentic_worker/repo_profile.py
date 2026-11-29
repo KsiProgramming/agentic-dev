@@ -83,7 +83,10 @@ SUMMARY_INSTRUCTIONS: Final = (
     f"Write plain text of at most {SUMMARY_CHARS} characters, with no Markdown and no lists: what "
     "the repository is for, its main languages and frameworks, how it is built, tested and "
     "checked, and anything that stands out (CI, agent rule files, several modules). Say only "
-    "what the profile shows."
+    "what the profile shows. Describe the repository, never the profile: do not mention its "
+    "fields, what it reports or what it lacks, and do not call something missing when a field "
+    "is false or empty (the checks list what the platform can run, not what the repository "
+    "has)."
 )
 """What the summarising agent is told."""
 

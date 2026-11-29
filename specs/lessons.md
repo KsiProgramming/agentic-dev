@@ -76,6 +76,12 @@ Mistakes that reached a real run, and the rule each one left. Read this before y
 - When a check asks "did X fail", ask what the tool reports when X cannot run at all; absence of a pass is the answer a tool can always give.
 - A later pass's input is not the check text alone: a looped hub receives `{input, iteration, previous}`. A test that asserts what a writer receives reads that shape (caught before a real run by `test_sdd_checks.py`, and the lead's instructions say `input`, not "your input").
 
+### 16. A tool nobody is told to use is used late or not at all
+*From 9.1 (2026-11-29), first real run on Copilot.* `repo.profile` was granted to the Generate docs agents and worked, but their instructions still said "start by listing its files": two of four module agents listed first and one never asked for the profile. The tests proved the tool and the grant, not that an agent reaches for it. The same run's summary told the reader that "the profile reports dotnet checks for all modules but no restore or test checks for the production modules": true of the fields (`build.restore` handles Node and Python only), wrong as a statement about the repository. Enforced by the docs template's instructions (start with `repo.profile`; the template tests assert the tool is granted) and the summariser's instructions (describe the repository, never the profile or its gaps). Also measured: building and summarising the profile took 28 s before the first step on Copilot, which counts against the 60 s first draft of the Architect (9.2).
+
+- A new tool for agents also changes their instructions: say when to use it, and read the first real run's Activity tab for the order of calls.
+- A model that is given a structured record describes the record. Tell it to describe the thing, and say what a false or empty field means.
+
 ## Rules for writing workflows and templates
 
 - **Name the input.** Declare `input` (label, example) when the first step works on a request; mark it `required` when the workflow cannot do anything without it (rule 3).

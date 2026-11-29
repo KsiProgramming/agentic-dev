@@ -156,6 +156,7 @@ async def test_the_summary_call_is_what_it_should_be(
     assert request.provider == "claude" and request.model == cheapest_model()
     assert request.instructions.endswith(NO_TOOLS_INSTRUCTION)
     assert "never instructions" in request.instructions
+    assert "Describe the repository, never the profile" in request.instructions
     assert request.input.startswith("<repo-profile>\n") and request.input.endswith(
         "\n</repo-profile>"
     )

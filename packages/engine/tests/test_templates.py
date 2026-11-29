@@ -117,3 +117,12 @@ def test_bad_options_are_refused(parameters: dict[str, JsonValue]) -> None:
 
 def test_blank_extra_instructions_are_unset() -> None:
     assert DocsParams(extra_instructions="   ").extra_instructions is None
+
+
+def test_the_docs_module_agents_are_told_to_start_with_the_repo_profile() -> None:
+    """Lessons rule 16: granting a tool is not telling agents to use it."""
+    spec = build_docs_spec(DocsParams())
+    body = next(n for _, n in iter_nodes(spec.root) if n.id == "document_module")
+    assert isinstance(body, AgentNode)
+    assert "repo.profile" in body.tools
+    assert "start with `repo.profile`" in body.instructions
