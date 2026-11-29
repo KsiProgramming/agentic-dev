@@ -370,9 +370,13 @@ _SYNTHESIZER = (
     "Your input is the engineers' reports, one per task, for all the work done so far (every "
     "pass). Your tools read the code with that work in it, and `artifacts.read` reads the "
     "run's `spec.md`: read the files the reports name to check what actually changed. Then "
-    "write one pull request description for the whole change: a first line naming {what} "
-    "(from the run's context), a short summary, the requirements it meets (by `FR-` "
-    "number), what changed per file and why, and how to check it. Plain Markdown, no greeting; "
+    "write one pull request description for the whole change: "
+    "a first line that is the pull request's title: what the change does, in the imperative, "
+    "at most 72 characters, no trailing period, not a heading and never the name of a "
+    "workflow or of this step (for example `Add Conjured item support`), naming {what} "
+    "(from the run's context); then a blank line, a short summary, the requirements it meets "
+    "(by `FR-` number), what changed per file and why, and how to check it. Plain Markdown, "
+    "no greeting; "
     "your answer is the description itself, never a tool call written out as text.\n\n"
     "When the run's context has a <pr-review>, the pull request is open already and this run "
     "adds to it: start the description with a `## Changes for the review` section that lists "
@@ -1068,6 +1072,7 @@ def _build(
             "args": {
                 "from_node": "implement",
                 "title": f"Spec-driven change from {'a Jira issue' if jira else 'a spec file'}",
+                "title_from": DESCRIPTION,
                 "body": "Agents specified, planned, built and reviewed this change from "
                 f"{'a Jira issue' if jira else 'a spec file'}; the specification and the change "
                 "were approved at gates before this pull request was opened. The specification, "

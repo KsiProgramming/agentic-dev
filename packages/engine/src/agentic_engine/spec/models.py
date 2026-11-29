@@ -2811,6 +2811,13 @@ def _walk_artifacts(root: Node, inputs: Collection[str] = ()) -> _ArtifactFlow:
                 )
                 if isinstance(notes_from, str) and notes_from not in seen:
                     unknown(node, f"{path}.args.notes_from", notes_from, "takes its notes from")
+                title_from = (
+                    node.args.get("title_from")
+                    if isinstance(node, ToolNode) and node.tool in PUBLISH_TOOLS
+                    else None
+                )
+                if isinstance(title_from, str) and title_from not in seen:
+                    unknown(node, f"{path}.args.title_from", title_from, "takes its title from")
                 spec_from = (
                     node.review.spec_from if isinstance(node, AgentNode) and node.review else None
                 )

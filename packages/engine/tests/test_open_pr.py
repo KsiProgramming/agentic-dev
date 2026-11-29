@@ -251,3 +251,75 @@ def test_body_from_must_name_an_artifact_written_before() -> None:
     publish = publishing(body_from="fixes.md")
     with pytest.raises(ValueError, match=r"takes its body from 'fixes\.md'"):
         spec(WRITER, GATE, publish)
+
+
+async def test_title_from_takes_the_title_from_the_artifacts_first_line() -> None:
+    """Phase 13.13: the pull request is titled with what the run says it did; the first line is
+    not repeated in the body, and the tool never sees `title_from`."""
+    tools = FakePublisher()
+    writer = {**WRITER, "writes": "desc.md"}
+    publish = publishing(body="Fixes.", body_from="desc.md", title_from="desc.md")
+    sink = InMemoryEventSink()
+    checkpointer = InMemorySaver(serde=checkpoint_serde())
+    artifacts = InMemoryArtifactStore()
+    run_id = uuid4()
+    workflow = spec(writer, GATE, publish)
+    answer = "## **Add Conjured item support** @octocat <b>now</b>\n\nSummary here."
+    runtime = FakeRuntime({"writer": [Message(text=answer), ECHO_USAGE]})
+    common = {"run_id": run_id, "sink": sink, "checkpointer": checkpointer, "tools": tools}
+    await run_workflow(workflow, runtime, "go", artifacts=artifacts, **common)  # type: ignore[arg-type]
+    result = await resume_workflow(
+        workflow,
+        runtime,
+        "go",
+        next_seq=sink.events[-1].seq + 1,
+        attempt=2,
+        decision=GateDecision(decision="approve"),
+        artifacts=artifacts,
+        **common,  # type: ignore[arg-type]
+    )
+
+    assert result.status == "completed"
+    (call,) = tools.calls
+    zwj = chr(0x200D)
+    assert call[1] == {
+        "from_node": "writer",
+        "title": f"Add Conjured item support @{zwj}octocat now",
+        "body": "Fixes.\n\nSummary here.",
+    }
+
+
+async def test_title_from_keeps_the_static_title_when_the_first_line_is_empty() -> None:
+    tools = FakePublisher()
+    writer = {**WRITER, "writes": "desc.md"}
+    publish = publishing(body_from="desc.md", title_from="desc.md")
+    sink = InMemoryEventSink()
+    checkpointer = InMemorySaver(serde=checkpoint_serde())
+    artifacts = InMemoryArtifactStore()
+    workflow = spec(writer, GATE, publish)
+    runtime = FakeRuntime({"writer": [Message(text="## \n"), ECHO_USAGE]})
+    common = {"run_id": uuid4(), "sink": sink, "checkpointer": checkpointer, "tools": tools}
+    await run_workflow(workflow, runtime, "go", artifacts=artifacts, **common)  # type: ignore[arg-type]
+    await resume_workflow(
+        workflow, runtime, "go", next_seq=sink.events[-1].seq + 1, attempt=2,
+        decision=GateDecision(decision="approve"), artifacts=artifacts,
+        **common,  # type: ignore[arg-type]
+    )  # fmt: skip
+
+    (call,) = tools.calls
+    assert call[1]["title"] == "Add notes"
+
+
+def test_title_from_must_name_an_artifact_written_before() -> None:
+    with pytest.raises(ValueError, match=r"takes its title from 'desc\.md'"):
+        spec(WRITER, GATE, publishing(title_from="desc.md"))
+
+
+def test_split_title_cleans_and_caps_the_first_line() -> None:
+    from agentic_engine.review_gate import MAX_TITLE_CHARS, split_title
+
+    assert split_title("# Fix the thing.\n\nBody") == ("Fix the thing.", "Body")
+    assert split_title("\n\n  `quoted`  \nrest") == ("quoted", "rest")
+    assert split_title("   \n") == (None, "   \n")
+    long, _ = split_title("x" * 500)
+    assert long is not None and len(long) == MAX_TITLE_CHARS and long.endswith("\u2026")

@@ -300,6 +300,7 @@ def test_the_steps_are_sdds_without_the_jira_ones() -> None:
     assert nodes["approve_spec"].on_reject == "end"
     assert nodes["commit_specs"].args == {"into": "implement", "dir": "specs/{spec}"}
     assert nodes["publish"].args["title"] == "Spec-driven change from a spec file"
+    assert nodes["publish"].args["title_from"] == "pr-description.md"
     assert spec.on_review is not None and spec.on_review.from_ == "review_loop"
     tools = {t for _, n in iter_nodes(spec.root) for t in node_tools(n)}
     assert not (JIRA_READ_TOOLS | JIRA_WRITE_TOOLS) & tools
@@ -392,7 +393,9 @@ async def test_a_run_from_a_spec_file_opens_a_pr_with_the_spec_kit_files_and_no_
     folder = "specs/csv-export-of-orders"
     assert sorted(run.review.files) == [f"{folder}/{n}" for n in ("plan.md", "spec.md", "tasks.md")]
     assert [name for name, _ in run.platform.calls] == ["github.openPR"]
-    assert run.platform.calls[0][1]["title"] == "Spec-driven change from a spec file"
+    assert (
+        run.platform.calls[0][1]["title"] == "csv-export.md: export orders as CSV."
+    )  # 13.13: from the description
 
 
 async def test_the_file_is_written_once_before_the_first_step() -> None:

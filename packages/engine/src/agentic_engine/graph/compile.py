@@ -192,6 +192,7 @@ from agentic_engine.review_gate import (
     neutralise_notes,
     notes_text,
     shown_of,
+    split_title,
 )
 from agentic_engine.review_gate import (
     send_back_comments as review_send_back,
@@ -1952,10 +1953,22 @@ async def _with_body_from(
     `body_from`. Raises `ArtifactError` when the run has not written the artifact."""
     name = node.args.get("body_from")
     notes_name = node.args.get("notes_from") if node.tool in PUBLISH_TOOLS else None
+    title_name = node.args.get("title_from") if node.tool in PUBLISH_TOOLS else None
     if node.tool not in BODY_FROM_TOOLS or not (
-        isinstance(name, str) or isinstance(notes_name, str)
+        isinstance(name, str) or isinstance(notes_name, str) or isinstance(title_name, str)
     ):
         return node
+    title: str | None = None
+    if isinstance(title_name, str):
+        # 13.13: the pull request's title is what the run's artifact says it did; the static
+        # `title` stays when the artifact has no usable first line.
+        title_ref = refs.get(title_name)
+        titled = (
+            await artifacts.get(title_name, title_ref.version) if title_ref is not None else None
+        )
+        if titled is None:
+            raise ArtifactError(f"artifact {title_name!r} was not written")
+        title, _ = split_title(titled.content)
     static = node.args.get("body")
     body = static if isinstance(static, str) else ""
     if isinstance(name, str):
@@ -1964,7 +1977,9 @@ async def _with_body_from(
         if stored is None:
             raise ArtifactError(f"artifact {name!r} was not written")
         cap = MAX_JIRA_BODY_FROM_CHARS if node.tool in JIRA_WRITE_TOOLS else MAX_BODY_FROM_CHARS
-        text = stored.content[:cap]
+        # With the title taken from the same artifact, its first line is not repeated.
+        shown = split_title(stored.content)[1] if title and title_name == name else stored.content
+        text = shown[:cap]
         body = f"{body}\n\n{text}" if body else text
     if isinstance(notes_name, str):
         # 13.6: the approved review's comments, as model output: no mention, no HTML.
@@ -1974,7 +1989,10 @@ async def _with_body_from(
             raise ArtifactError(f"artifact {notes_name!r} was not written")
         notes = f"## Review notes\n\n{neutralise_notes(stored.content)}"
         body = f"{body}\n\n{notes}" if body else notes
-    args = {k: v for k, v in node.args.items() if k not in ("body_from", "notes_from")}
+    dropped = ("body_from", "notes_from", "title_from")
+    args = {k: v for k, v in node.args.items() if k not in dropped}
+    if title is not None:
+        args["title"] = title
     return node.model_copy(update={"args": args | {"body": body}})
 
 
