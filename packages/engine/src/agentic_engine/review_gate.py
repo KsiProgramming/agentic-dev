@@ -7,7 +7,7 @@ Everything here is model output (findings): data, never instructions, and shown 
 
 import re
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -84,6 +84,11 @@ class ReviewShown(BaseModel):
     version: int
     block_at: Severity
     rounds_left: int
+    dismissed_before: list[str] = Field(
+        default_factory=list[str],
+        description="Fingerprints an approver dismissed at this gate in an earlier pass of the "
+        "run (13.12): shown dismissed, and never blocking.",
+    )
     comments: list[ReviewFinding]
     failed_lenses: list[str]
     counts: dict[Severity, int]
@@ -154,16 +159,23 @@ def shown_of(
     block_at: Severity,
     rounds_left: int,
     diffs: Mapping[str, str],
+    dismissed_before: Collection[str] = (),
 ) -> ReviewShown:
     """What the gate shows for the report `name` at `version`."""
     counts = Counter(f.severity for f in report.findings)
+    carried = set(dismissed_before)
+    comments = [
+        c.model_copy(update={"blocking": False}) if c.fingerprint in carried else c
+        for c in comments_of(report, block_at, diffs)
+    ]
     return ReviewShown.model_validate(
         {
             "from": name,
             "version": version,
             "block_at": block_at,
             "rounds_left": rounds_left,
-            "comments": comments_of(report, block_at, diffs),
+            "dismissed_before": [c.fingerprint for c in comments if c.fingerprint in carried],
+            "comments": comments,
             "failed_lenses": failed_lenses(report),
             "counts": {s: counts.get(s, 0) for s in SEVERITIES},
             "truncated": report.truncated or len(report.findings) > MAX_REVIEW_COMMENTS,
@@ -179,11 +191,17 @@ def where(comment: ReviewFinding) -> str:
     return f"{comment.path}:{comment.line}{end}"
 
 
-def send_back_comments(shown: ReviewShown) -> list[GateComment]:
+def send_back_comments(
+    shown: ReviewShown, chosen: Collection[str] | None = None
+) -> list[GateComment]:
     """The blocking findings as the comments that send the work back: one line each under
     `## Review` (severity, `path:line`, lenses, message), most severe first, at most
-    `MAX_SEND_BACK` and a last one counting the rest. Data for the writer, never instructions."""
-    blocking = [c for c in shown.comments if c.blocking]
+    `MAX_SEND_BACK` and a last one counting the rest. With `chosen` (a person's send-back, 13.12),
+    the findings with those fingerprints instead, blocking or not. Data for the writer, never
+    instructions."""
+    blocking = [
+        c for c in shown.comments if (c.fingerprint in chosen if chosen is not None else c.blocking)
+    ]
     comments = [
         GateComment(
             item=REVIEW_ITEM,

@@ -448,11 +448,8 @@ async def test_the_checks_never_send_the_work_back_on_the_loops_last_pass() -> N
     assert (await run.resume(APPROVE)).status == "completed"
 
 
-def test_a_gate_with_evidence_takes_no_request_for_changes() -> None:
+def test_a_gate_with_evidence_may_take_a_request_for_changes() -> None:
     raw = raw_spec()
     raw["root"]["body"]["steps"][1]["on_changes"] = 1
 
-    [(code, message)] = found(raw)
-
-    assert code == "schema"
-    assert "cannot be used with `on_changes`" in message
+    assert found(raw) == []  # 13.12: a person's request counts on the checks' rounds

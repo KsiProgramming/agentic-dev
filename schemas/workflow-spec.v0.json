@@ -466,7 +466,7 @@
             }
           ],
           "default": null,
-          "description": "Check the writer's work before the gate shows it (13.3): build, tests and analyzers. A failing required check sends the work back like a request for changes, never on the loop's last pass. Only a gate in a loop's body, and not with `on_changes`: a person approves or rejects."
+          "description": "Check the writer's work before the gate shows it (13.3): build, tests and analyzers. A failing required check sends the work back like a request for changes, never on the loop's last pass. Only a gate in a loop's body. A person's request for changes (`on_changes`) counts on the same rounds (13.12)."
         },
         "id": {
           "pattern": "^[a-z][a-z0-9_-]{0,62}$",
@@ -528,7 +528,7 @@
             }
           ],
           "default": null,
-          "description": "Act on an independent review's findings (13.6): those at `block_at` or above send the work back like a request for changes, never on the loop's last pass; the rest reach the approver as comments. Only a gate in a loop's body, and not with `select` or `on_changes`."
+          "description": "Act on an independent review's findings (13.6): those at `block_at` or above send the work back like a request for changes, never on the loop's last pass; the rest reach the approver as comments, who may send chosen ones back too (13.12). Only a gate in a loop's body, and not with `select`."
         },
         "select": {
           "anyOf": [
@@ -2059,7 +2059,7 @@
             }
           ],
           "default": null,
-          "description": "Check the writer's work before the gate shows it (13.3): build, tests and analyzers. A failing required check sends the work back like a request for changes, never on the loop's last pass. Only a gate in a loop's body, and not with `on_changes`: a person approves or rejects."
+          "description": "Check the writer's work before the gate shows it (13.3): build, tests and analyzers. A failing required check sends the work back like a request for changes, never on the loop's last pass. Only a gate in a loop's body. A person's request for changes (`on_changes`) counts on the same rounds (13.12)."
         },
         "id": {
           "pattern": "^[a-z][a-z0-9_-]{0,62}$",
@@ -2121,7 +2121,7 @@
             }
           ],
           "default": null,
-          "description": "Act on an independent review's findings (13.6): those at `block_at` or above send the work back like a request for changes, never on the loop's last pass; the rest reach the approver as comments. Only a gate in a loop's body, and not with `select` or `on_changes`."
+          "description": "Act on an independent review's findings (13.6): those at `block_at` or above send the work back like a request for changes, never on the loop's last pass; the rest reach the approver as comments, who may send chosen ones back too (13.12). Only a gate in a loop's body, and not with `select`."
         },
         "select": {
           "anyOf": [

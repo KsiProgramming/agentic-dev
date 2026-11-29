@@ -11,7 +11,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 
 from agentic_engine.artifacts import InMemoryArtifactStore
 from agentic_engine.events import InMemoryEventSink, RunEvent
-from agentic_engine.gate import GateDecision
+from agentic_engine.gate import GateComment, GateDecision
 from agentic_engine.graph import (
     WorkflowRunResult,
     checkpoint_serde,
@@ -54,7 +54,12 @@ def report(*findings: Finding) -> str:
 
 
 def workflow(
-    *, max_iterations: int = 4, max_rounds: int = 3, notes: bool = True, publish: bool = False
+    *,
+    max_iterations: int = 4,
+    max_rounds: int = 3,
+    notes: bool = True,
+    publish: bool = False,
+    on_changes: int | None = None,
 ) -> WorkflowSpec:
     review: dict[str, Any] = {"from": "review.json", "block_at": "high", "max_rounds": max_rounds}
     if notes:
@@ -65,7 +70,8 @@ def workflow(
             "tools": ["repo.write_file", "repo.commit"],
         },
         *review_flow(of="writer", lenses=LENSES, spec_from="spec.md"),
-        {"type": "gate", "id": "approve", "title": "Merge this?", "review": review},
+        {"type": "gate", "id": "approve", "title": "Merge this?", "review": review}
+        | ({"on_changes": on_changes} if on_changes else {}),
     ]  # fmt: skip
     return parse_spec(
         {
@@ -272,7 +278,7 @@ def test_dismissing_with_a_reject_is_refused_by_the_decision_itself() -> None:
     import pytest
     from pydantic import ValidationError
 
-    with pytest.raises(ValidationError, match="only an approval dismisses"):
+    with pytest.raises(ValidationError, match="a rejection does not dismiss"):
         GateDecision(decision="reject", dismissed=["x"])
 
 
@@ -344,3 +350,138 @@ async def test_the_notes_start_with_a_summary_of_what_is_left_and_what_was_dismi
     notes = await run.artifacts.get("review-notes.md", 1)
     assert notes is not None
     assert notes.content.startswith("1 low, from 1 lens; 1 dismissed by the approver.\n\n- ")
+
+
+LOW_C = finding("low", "lint", "src/sum.py", 1, "Add a docstring.")
+LOW_D = finding("low", "lint", "src/db.py", 1, "Rename the module.")
+FOUR = [NITPICK, FAR, LOW_C, LOW_D]
+
+
+def fingerprints(run: Run, pause: int = -1) -> dict[str, str]:
+    """The gate's comments by message: what the approver chooses among."""
+    shown = run.events("gate_waiting")[pause].payload["review"]
+    return {c["message"]: c["fingerprint"] for c in shown["comments"]}
+
+
+async def test_two_chosen_findings_go_back_and_the_writer_gets_exactly_those_two() -> None:
+    run = Run(workflow(), {"correctness": [report(*FOUR)]})
+    await run.start()
+    by = fingerprints(run)
+    chosen = [by["Name the variable."], by["Untouched file."]]  # one is medium: below block_at
+
+    result = await run.resume(
+        GateDecision(
+            decision="changes",
+            decided_by="ada",
+            send_back=chosen,
+            dismissed=[by["Add a docstring."]],
+        )
+    )
+
+    assert result.status == "waiting"  # the writer worked again and the gate paused again
+    decided = run.events("gate_decided")[-1].payload
+    assert (decided["decision"], decided["source"], decided["send_back"]) == (
+        "changes", "person", chosen,
+    )  # fmt: skip
+    assert decided["dismissed"] == [by["Add a docstring."]]
+    second_in = run.writes()[-1].input
+    review = second_in.split("## Review", 1)[1]
+    assert "medium src/sum.py:3 [correctness]: Name the variable." in review
+    assert "Untouched file." in review
+    assert review.count("\n- ") == 2  # exactly the two lines, nothing else
+    assert "Add a docstring" not in second_in  # dismissed
+    assert "Rename the module" not in second_in  # left
+
+
+async def test_a_dismissal_is_carried_and_shown_dismissed_at_the_next_pass() -> None:
+    run = Run(workflow(), {"correctness": [report(*FOUR)]})
+    await run.start()
+    by = fingerprints(run)
+
+    await run.resume(
+        GateDecision(
+            decision="changes",
+            send_back=[by["Name the variable."]],
+            dismissed=[by["Add a docstring."]],
+        )
+    )
+
+    shown = run.events("gate_waiting")[-1].payload["review"]
+    assert shown["dismissed_before"] == [by["Add a docstring."]]
+    assert shown["rounds_left"] == 2  # a person's send-back used one of three rounds
+
+
+async def test_a_persons_send_back_shares_the_counter_and_never_uses_the_last_pass() -> None:
+    run = Run(workflow(max_iterations=1), {"correctness": [report(NITPICK)]})
+    await run.start()
+    by = fingerprints(run)
+    assert run.events("gate_waiting")[0].payload["review"]["rounds_left"] == 0
+
+    done = await run.resume(GateDecision(decision="changes", send_back=[by["Name the variable."]]))
+
+    assert done.status == "failed"
+    assert "no round left" in (done.results["approve"].error or "")
+
+
+async def test_a_send_back_the_gate_did_not_show_fails_the_gate() -> None:
+    run = Run(workflow(), {"correctness": [report(NITPICK)]})
+    await run.start()
+    by = fingerprints(run)
+
+    unknown = await run.resume(GateDecision(decision="changes", send_back=["nope"]))
+    assert unknown.status == "failed"
+    assert "send-back does not fit" in (unknown.results["approve"].error or "")
+
+    run = Run(workflow(), {"correctness": [report(NITPICK)]})
+    await run.start()
+    both = await run.resume(
+        GateDecision(
+            decision="changes",
+            send_back=[by["Name the variable."]],
+            dismissed=[by["Name the variable."]],
+        )
+    )
+    assert both.status == "failed"
+    assert "both sent back and dismissed" in (both.results["approve"].error or "")
+
+
+async def test_review_and_on_changes_send_both_sections_in_one_request_counted_once() -> None:
+    run = Run(workflow(on_changes=2), {"correctness": [report(NITPICK, FAR)]})
+    await run.start()
+    by = fingerprints(run)
+
+    await run.resume(
+        GateDecision(
+            decision="changes",
+            send_back=[by["Name the variable."]],
+            comments=[GateComment(item="spec", text="Also cover the empty list.")],
+        )
+    )
+
+    second_in = run.writes()[-1].input
+    assert "## Review" in second_in
+    assert "medium src/sum.py:3" in second_in
+    assert "## spec\n\n- Also cover the empty list." in second_in
+    assert run.events("gate_waiting")[-1].payload["review"]["rounds_left"] == 2  # counted once
+
+
+async def test_a_persons_own_comments_alone_count_on_the_rounds_at_a_review_gate() -> None:
+    run = Run(workflow(on_changes=2), {"correctness": [report(NITPICK)]})
+    await run.start()
+
+    await run.resume(
+        GateDecision(decision="changes", comments=[GateComment(item="spec", text="Add tests.")])
+    )
+
+    assert run.events("gate_waiting")[-1].payload["review"]["rounds_left"] == 2
+
+
+def test_the_gate_decision_needs_comments_or_a_send_back_and_only_changes_sends_back() -> None:
+    import pytest
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError, match="at least one comment"):
+        GateDecision(decision="changes")
+    with pytest.raises(ValidationError, match="only a request for changes sends"):
+        GateDecision(decision="approve", send_back=["x"])
+    assert GateDecision(decision="changes", send_back=["x"]).comments == []

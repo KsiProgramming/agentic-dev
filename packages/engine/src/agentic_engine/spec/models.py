@@ -398,15 +398,15 @@ class GateNode(_Base):
         default=None,
         description="Check the writer's work before the gate shows it (13.3): build, tests and "
         "analyzers. A failing required check sends the work back like a request for changes, "
-        "never on the loop's last pass. Only a gate in a loop's body, and not with `on_changes`: "
-        "a person approves or rejects.",
+        "never on the loop's last pass. Only a gate in a loop's body. A person's request for "
+        "changes (`on_changes`) counts on the same rounds (13.12).",
     )
     review: GateReview | None = Field(
         default=None,
         description="Act on an independent review's findings (13.6): those at `block_at` or "
         "above send the work back like a request for changes, never on the loop's last pass; "
-        "the rest reach the approver as comments. Only a gate in a loop's body, and not with "
-        "`select` or `on_changes`.",
+        "the rest reach the approver as comments, who may send chosen ones back too (13.12). "
+        "Only a gate in a loop's body, and not with `select`.",
     )
     writes: ArtifactName | None = Field(
         default=None,
@@ -419,20 +419,10 @@ class GateNode(_Base):
     def _writes_selection(self) -> Self:
         if self.review is not None and self.select is not None:
             raise ValueError(f"gate {self.id!r}: `review` cannot be used with `select`")
-        if self.review is not None and self.on_changes is not None:
-            raise ValueError(
-                f"gate {self.id!r}: `review` cannot be used with `on_changes`: the review sends "
-                "the work back, and a person approves or rejects"
-            )
         if self.writes is not None and self.select is None and self.on_changes is None:
             raise ValueError(f"gate {self.id!r}: `writes` needs `select` or `on_changes`")
         if self.evidence is not None and self.select is not None:
             raise ValueError(f"gate {self.id!r}: `evidence` cannot be used with `select`")
-        if self.evidence is not None and self.on_changes is not None:
-            raise ValueError(
-                f"gate {self.id!r}: `evidence` cannot be used with `on_changes`: the checks send "
-                "the work back, and a person approves or rejects"
-            )
         if (
             self.writes is not None
             and self.select is not None
