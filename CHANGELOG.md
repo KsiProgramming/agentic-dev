@@ -9,7 +9,7 @@ Use these headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Secur
 ## [Unreleased]
 
 ### Added
-- Phase 9.1 RepoProfile builder:
+- Phase 9.1 RepoProfile builder ([#277](https://github.com/KsiProgramming/agentic-dev/pull/277)):
   - **A profile of the repo, built once per commit.** On a run's first attempt, before its first step, the worker reads the run's profile of its repo at its base commit from a cache keyed by workspace, repo, commit and profiler version, or builds it: modules with their languages, package manager, frameworks, test runner and the checks the platform can run on each, the repo's languages, CI files, agent rule files (paths only) and the start of its README. The facts need no model and share code with `repo.list_modules`, `scan.lint` and `build` (`schemas/repo-profile.v1.json`).
   - **A short summary** from one call with no tools, on the run's own provider (the cheapest Claude model, or Copilot's default), with the facts as data between `<repo-profile>` tags. A second run at the same commit reuses both and makes no model call; a failed summary keeps the facts and is tried again by the next run. The summary's usage is a run-level `usage` event, counted in the run's cost and budget.
   - **`repo.profile`**, a read tool (no arguments) granted by Generate docs, Audit, the SDD lead and Plan, build and review's lead; `GET /workspaces/{id}/repo-profiles` (`getRepoProfile`); and a sheet in the run console, opened from the repo in its header.
