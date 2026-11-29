@@ -227,6 +227,9 @@ class RunLimits(BaseModel):
     agents_spawned: int = Field(description="Agents a run may start in all.")
     max_depth: int = Field(description="How deep loops and maps may nest.")
     loop_iterations: int = Field(description="The highest `max_iterations` a loop may have.")
+    feature_passes: int = Field(
+        description="The highest `max_iterations` a loop with `features` may have (13.10)."
+    )
     wall_time_s: int = Field(
         description="Seconds a run may spend executing; time waiting at a gate does not count."
     )
@@ -368,6 +371,10 @@ class RunLimitOverrides(BaseModel):
     )
     loop_iterations: int | None = _lower_limit(
         PLATFORM_POLICY.loop_iterations, "The highest `max_iterations` a loop may have."
+    )
+    feature_passes: int | None = _lower_limit(
+        PLATFORM_POLICY.feature_passes,
+        "The highest `max_iterations` a loop with `features` may have (13.10).",
     )
     wall_time_s: int | None = _lower_limit(
         PLATFORM_POLICY.wall_time_s, "Seconds a run may spend executing, gates aside."

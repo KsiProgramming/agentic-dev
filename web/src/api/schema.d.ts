@@ -1686,7 +1686,7 @@ export interface components {
         /** @enum {string} */
         ChangeStatus: "added" | "modified" | "deleted" | "renamed";
         /** @enum {string} */
-        CheckKind: "build" | "tests" | "analyzers" | "coverage" | "criteria";
+        CheckKind: "build" | "tests" | "analyzers" | "coverage" | "criteria" | "features";
         /** @enum {string} */
         CheckStatus: "passed" | "failed" | "skipped" | "error";
         /**
@@ -1948,6 +1948,11 @@ export interface components {
              * @default off
              */
             criteria: components["schemas"]["EvidenceMode"];
+            /**
+             * @description Whether each feature of the features artifact has a test, found by the feature's id in the test's name, that runs and fails on the writer's work as it is (13.10): the baseline of a features loop. A feature with no such test, or whose test already passes, sends the initializer back.
+             * @default off
+             */
+            features: components["schemas"]["EvidenceMode"];
         };
         /** @enum {string} */
         EvidenceMode: "required" | "shown" | "off";
@@ -2030,6 +2035,44 @@ export interface components {
             workflow_id: string;
             /** Version */
             version: number;
+        };
+        /**
+         * FeaturesLoop
+         * @description Makes a loop a features loop (13.10): the engine grades a writer's work feature by feature
+         *     after every pass, so a build too big for one agent keeps its progress outside the model.
+         *
+         *     `artifact` is the run artifact (`features.json`, `schemas/features.v1.json`) an initializer
+         *     wrote before the loop as its typed output; after that only the engine's verify step writes new
+         *     versions of it (the coder has no tool that does). `node` is the writer in the loop's body that
+         *     is graded: after each pass the engine runs `smoke` (a script of the writer's tree) and the
+         *     tests that name each feature's id, and a feature passes when one of its tests passes on the
+         *     writer's branch and did not pass at the baseline.
+         */
+        FeaturesLoop: {
+            /**
+             * Artifact
+             * @description The features run artifact (JSON): the initializer wrote its first version.
+             * @default features.json
+             * @example findings.json
+             */
+            artifact: string;
+            /**
+             * Node
+             * @description The writer in the loop's body that is graded and told which feature to build.
+             */
+            node: string;
+            /**
+             * Smoke
+             * @description A plain relative path of a shell script the engine runs, in a job with no network, in the writer's tree after every pass.
+             * @default init.sh
+             */
+            smoke: string;
+            /**
+             * Max Attempts
+             * @description Passes on one feature before it is marked stuck and the next is named.
+             * @default 3
+             */
+            max_attempts: number;
         };
         /**
          * FileChange
@@ -2198,6 +2241,13 @@ export interface components {
              * @example findings.json
              */
             criteria_from: string;
+            /**
+             * Features From
+             * @description The features (`.json`) run artifact, written before the gate, whose ids (`F-001`, …) `features` checks.
+             * @default features.json
+             * @example findings.json
+             */
+            features_from: string;
             /**
              * Max Rounds
              * @description How many times the checks may send the work back. Never on the loop's last pass, whatever this says. After that the gate pauses and shows the failing pack.
@@ -2511,7 +2561,7 @@ export interface components {
             description: string;
         };
         /** @enum {string} */
-        IssueCode: "schema" | "id_mismatch" | "duplicate_node_id" | "invalid_expression" | "not_allowed_in_loop" | "not_allowed_in_map" | "not_allowed_in_parallel" | "reference" | "publish_not_tool_node" | "publish_without_gate" | "create_not_tool_node" | "create_without_gate" | "create_not_first" | "unknown_tool" | "policy_limit" | "budget_unpriced_model" | "invalid_schema" | "port_mismatch" | "artifact_unknown" | "artifact_conflict" | "invalid_vote" | "invalid_router" | "not_allowed_in_orchestrator" | "subflow_unknown" | "subflow_cycle" | "subflow_unpublished" | "invalid_gate" | "jira_write_not_tool_node" | "jira_write_without_gate" | "jira_write_not_shown" | "on_review_invalid" | "copilot_connection_required" | "no_writer_before" | "tool_node_only" | "evidence_not_in_loop" | "evidence_unknown_writer" | "invalid_evidence" | "invalid_protect" | "allow_unknown_writer" | "protected_change_without_gate" | "start_from_unknown_writer" | "start_from_without_gate" | "start_from_not_allowed" | "invalid_review" | "review_unknown_writer" | "review_not_in_loop" | "invalid_gate_review" | "breakers_out_of_range" | "paths_without_writes" | "invalid_paths" | "lethal_trifecta";
+        IssueCode: "schema" | "id_mismatch" | "duplicate_node_id" | "invalid_expression" | "not_allowed_in_loop" | "not_allowed_in_map" | "not_allowed_in_parallel" | "reference" | "publish_not_tool_node" | "publish_without_gate" | "create_not_tool_node" | "create_without_gate" | "create_not_first" | "unknown_tool" | "policy_limit" | "budget_unpriced_model" | "invalid_schema" | "port_mismatch" | "artifact_unknown" | "artifact_conflict" | "invalid_vote" | "invalid_router" | "not_allowed_in_orchestrator" | "subflow_unknown" | "subflow_cycle" | "subflow_unpublished" | "invalid_gate" | "jira_write_not_tool_node" | "jira_write_without_gate" | "jira_write_not_shown" | "on_review_invalid" | "copilot_connection_required" | "no_writer_before" | "tool_node_only" | "evidence_not_in_loop" | "evidence_unknown_writer" | "invalid_evidence" | "invalid_protect" | "allow_unknown_writer" | "protected_change_without_gate" | "start_from_unknown_writer" | "start_from_without_gate" | "start_from_not_allowed" | "invalid_review" | "review_unknown_writer" | "review_not_in_loop" | "invalid_gate_review" | "breakers_out_of_range" | "paths_without_writes" | "invalid_paths" | "lethal_trifecta" | "features_invalid" | "features_without_frozen_tests" | "features_cap_exceeded";
         /**
          * JiraConnectionOut
          * @description The workspace's Jira connection. Its tokens are never returned.
@@ -2836,6 +2886,10 @@ export interface components {
          *     id, which repeats in every iteration. A gate (7.8: one approval per pass) and a writer (one
          *     branch, committed to on every pass) may be in it. It may hold an orchestrator (6.9), whose
          *     plans are kept per iteration and whose writers all land on its one integration branch.
+         *
+         *     With `features` (13.10) the loop is a features loop: its `max_iterations` is held to the
+         *     `feature_passes` limit instead of `loop_iterations`, and `until` is optional: it also ends
+         *     when every feature passes, or the run's budget is spent.
          */
         LoopNode: {
             /**
@@ -2849,12 +2903,14 @@ export interface components {
             body: components["schemas"]["AgentNode"] | components["schemas"]["ToolNode"] | components["schemas"]["GateNode"] | components["schemas"]["WaitForNode"] | components["schemas"]["SequenceNode"] | components["schemas"]["LoopNode"] | components["schemas"]["MapNode"] | components["schemas"]["ReduceNode"] | components["schemas"]["ParallelNode"] | components["schemas"]["RouterNode"] | components["schemas"]["OrchestratorNode"] | components["schemas"]["SubflowNode"];
             /**
              * Until
-             * @description CEL condition checked after each iteration; true stops the loop.
+             * @description CEL condition checked after each iteration; true stops the loop. Required unless the loop has `features`.
              * @example last.contains("APPROVED")
              */
-            until: string;
+            until?: string | null;
             /** Max Iterations */
             max_iterations: number;
+            /** @description Grade a writer's work feature by feature after every pass (13.10). */
+            features?: components["schemas"]["FeaturesLoop"] | null;
         };
         /**
          * MapNode
@@ -3235,7 +3291,7 @@ export interface components {
             url?: string | null;
         };
         /** @enum {string} */
-        PolicyLimit: "agents_alive" | "agents_spawned" | "max_depth" | "loop_iterations" | "wall_time_s" | "approval_ttl_s" | "budget_usd";
+        PolicyLimit: "agents_alive" | "agents_spawned" | "max_depth" | "loop_iterations" | "feature_passes" | "wall_time_s" | "approval_ttl_s" | "budget_usd";
         /**
          * PrReviewRef
          * @description The pull request review a follow-up run works from (7.6): references, never the text.
@@ -4115,6 +4171,8 @@ export interface components {
             pr_review_brief?: components["schemas"]["ReviewBrief"] | null;
             /** @description The spec file the run was given (7.7), without its text (the run artifact `spec-input.md` holds it); `null` for a run given none. */
             spec_file?: components["schemas"]["RunSpecFile"] | null;
+            /** @description The latest grading of the run's features loop (13.10): the features, how many pass, and the passes used against the cap. `null` for a run with no features loop, or before its baseline ran. */
+            features?: components["schemas"]["RunFeatures"] | null;
             /**
              * Duration Ms
              * @deprecated
@@ -4122,6 +4180,83 @@ export interface components {
              *     ended. Deprecated: a run's duration is `active_ms`.
              */
             readonly duration_ms: number | null;
+        };
+        /**
+         * RunFeature
+         * @description One feature of a features loop (13.10), as the engine last graded it.
+         */
+        RunFeature: {
+            /**
+             * Id
+             * @description `F-001`, `F-002`, …
+             * @example F-001
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /**
+             * State
+             * @description From the tests' results, never from what an agent said.
+             * @enum {string}
+             */
+            state: "passing" | "failing" | "regressed" | "stuck" | "not_checked";
+            /**
+             * Tests
+             * @description The tests found by the feature's id, capped.
+             */
+            tests: string[];
+            /**
+             * First Passed At Pass
+             * @description The pass the feature first passed at; `null` if it has not.
+             */
+            first_passed_at_pass: number | null;
+        };
+        /**
+         * RunFeatures
+         * @description The latest grading of a run's features loop (13.10): `GET /runs/{id}` returns it for a run
+         *     whose workflow has one, once the baseline has run.
+         */
+        RunFeatures: {
+            /**
+             * Loop
+             * @description The features loop's node id.
+             */
+            loop: string;
+            /**
+             * Passes Used
+             * @description The last graded pass; 0 is the baseline.
+             */
+            passes_used: number;
+            /**
+             * Passes Cap
+             * @description The most passes: the loop's `max_iterations`.
+             */
+            passes_cap: number;
+            /**
+             * Policy Cap
+             * @description The workspace's `feature_passes` limit.
+             */
+            policy_cap: number;
+            /** Total */
+            total: number;
+            /** Passing */
+            passing: number;
+            /**
+             * Counts
+             * @description Features by state.
+             */
+            counts: {
+                [key: string]: number;
+            };
+            /**
+             * Named
+             * @description The feature the next pass builds.
+             */
+            named: string | null;
+            /** @description The last `init.sh` result; `null` at baseline. */
+            smoke: components["schemas"]["RunSmoke"] | null;
+            /** Features */
+            features: components["schemas"]["RunFeature"][];
         };
         /**
          * RunGate
@@ -4239,6 +4374,11 @@ export interface components {
              */
             loop_iterations?: number | null;
             /**
+             * Feature Passes
+             * @description The highest `max_iterations` a loop with `features` may have (13.10). At most 100, the platform's limit; unset keeps it.
+             */
+            feature_passes?: number | null;
+            /**
              * Wall Time S
              * @description Seconds a run may spend executing, gates aside. At most 7200, the platform's limit; unset keeps it.
              */
@@ -4297,6 +4437,11 @@ export interface components {
              */
             loop_iterations: number;
             /**
+             * Feature Passes
+             * @description The highest `max_iterations` a loop with `features` may have (13.10).
+             */
+            feature_passes: number;
+            /**
              * Wall Time S
              * @description Seconds a run may spend executing; time waiting at a gate does not count.
              */
@@ -4350,6 +4495,30 @@ export interface components {
              * @description When a worker removed it.
              */
             removed_at?: string | null;
+        };
+        /**
+         * RunSmoke
+         * @description What running `init.sh` found after a pass (13.10); the tail is data, capped and redacted.
+         */
+        RunSmoke: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "passed" | "failed" | "could_not_run";
+            /** Exit Code */
+            exit_code?: number | null;
+            /**
+             * Reason
+             * @description A fixed phrase when it did not pass.
+             */
+            reason?: string | null;
+            /**
+             * Output Tail
+             * @description The end of its output, at most 4 KB.
+             * @default
+             */
+            output_tail: string;
         };
         /**
          * RunSpecFile

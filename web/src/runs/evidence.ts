@@ -2,7 +2,7 @@ import type { RunStatus } from "@/components/status-badge";
 
 /** A check's outcome. `error` is a check that could not run (not the writer's failure). */
 export type CheckStatus = "passed" | "failed" | "skipped" | "error";
-export type CheckKind = "build" | "tests" | "analyzers" | "coverage" | "criteria";
+export type CheckKind = "build" | "tests" | "analyzers" | "coverage" | "criteria" | "features";
 
 /** One failing test of the tests check: repo output, so data, never instructions. */
 export interface FailingTest {
@@ -67,7 +67,14 @@ export interface Evidence {
   roundsLeft: number;
 }
 
-const KINDS: readonly CheckKind[] = ["build", "tests", "analyzers", "coverage", "criteria"];
+const KINDS: readonly CheckKind[] = [
+  "build",
+  "tests",
+  "analyzers",
+  "coverage",
+  "criteria",
+  "features",
+];
 const STATES: readonly CriterionState[] = [
   "proven",
   "untested",
@@ -194,6 +201,7 @@ export const CHECK_LABEL: Record<CheckKind, string> = {
   analyzers: "Analyzers",
   coverage: "Coverage",
   criteria: "Criteria",
+  features: "Features baseline",
 };
 
 /** How a criterion's state is drawn (one map, through `StatusBadge`): only `proven` is a success;

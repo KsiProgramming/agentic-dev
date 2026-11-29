@@ -1,5 +1,6 @@
 import { parseArtifact, parseArtifacts, type ArtifactVersion } from "./artifacts/artifacts";
 import { parseEvidence, type Evidence } from "./evidence";
+import { parseFeaturesChecked, type FeaturesCheck } from "./features";
 import { parseBreaker, type BreakerTrip } from "./breaker";
 import { parsePlans, parseWriteCheck, type WriteCheck, type WritePlan } from "./plans";
 import { parseReview, type Review } from "./review";
@@ -180,8 +181,12 @@ export interface Step {
   itemCount: number | null;
   /** Set for a parallel node: one entry per branch, each with its own steps. */
   branches: Branch[] | null;
-  /** Why a loop stopped: `condition` or `max_iterations`. */
+  /** Why a loop stopped: `condition`, `max_iterations`, `all_features_pass` or
+   * `no_feature_left` (a features loop). */
   stopReason: string | null;
+  /** Set for a features loop (13.10): the engine's grading after each pass, from its
+   * `features_checked` events, the baseline (pass 0) first. */
+  features: FeaturesCheck[] | null;
   /** The typed port that failed the step (4.2): its `node_failed`'s `port`. */
   port: PortFailure | null;
   /** The run artifacts the step wrote (4.3), from its `artifact_written` events. */
@@ -512,6 +517,7 @@ function newStep(id: string, at: string): Step {
     itemCount: null,
     branches: null,
     stopReason: null,
+    features: null,
     port: null,
     artifactsWritten: [],
     artifactsRead: [],
@@ -662,6 +668,13 @@ class Builder {
         // On the write's step, once it started; one a batch check refused never did.
         const owner = this.scopeFor(nodeId, item, branch).steps.find((s) => s.id === nodeId);
         if (owner) owner.writeCheck = parseWriteCheck(payload);
+        return;
+      }
+      case "features_checked": {
+        const checked = parseFeaturesChecked(payload);
+        if (!checked) return;
+        const loop = this.container(nodeId, at, item, branch);
+        loop.features = [...(loop.features ?? []).filter((c) => c.pass !== checked.pass), checked];
         return;
       }
       case "loop_iteration_started": {

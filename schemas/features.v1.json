@@ -1,0 +1,90 @@
+{
+  "$defs": {
+    "Feature": {
+      "additionalProperties": false,
+      "description": "One feature of a build: what it is and the tests that prove it.",
+      "properties": {
+        "description": {
+          "description": "What the feature does, to build it by.",
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "id": {
+          "description": "`F-001`, `F-002`, …",
+          "pattern": "^F-\\d{3}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "passes": {
+          "default": false,
+          "description": "Whether the feature passes. The initializer writes `false`; only the engine's verify step changes it.",
+          "title": "Passes",
+          "type": "boolean"
+        },
+        "tests": {
+          "description": "The tests that prove it, by name; each name holds the feature's id (`test_f_001_adds_two_numbers`).",
+          "items": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "title": "Tests",
+          "type": "array"
+        },
+        "title": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "description",
+        "tests"
+      ],
+      "title": "Feature",
+      "type": "object"
+    }
+  },
+  "$id": "https://github.com/KsiProgramming/agentic-dev/schemas/features.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "`features.json` (`schemas/features.v1.json`): the features of a build, in build order.",
+  "properties": {
+    "features": {
+      "items": {
+        "$ref": "#/$defs/Feature"
+      },
+      "maxItems": 100,
+      "minItems": 1,
+      "title": "Features",
+      "type": "array"
+    },
+    "init_script": {
+      "anyOf": [
+        {
+          "maxLength": 4000,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The smoke script's text (`sh`): the engine keeps it with the feature list and runs it after every pass, in the writer's tree, so it is never committed and never reaches the pull request. Unset: the loop runs the committed `features.smoke` file.",
+      "title": "Init Script"
+    }
+  },
+  "required": [
+    "features"
+  ],
+  "title": "Features v1",
+  "type": "object"
+}

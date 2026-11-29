@@ -418,6 +418,11 @@
           "default": "off",
           "description": "Whether each acceptance criterion of the spec has a test that fails on the base and passes on the change (13.4), found by the criterion's id in the test's name."
         },
+        "features": {
+          "$ref": "#/$defs/EvidenceMode",
+          "default": "off",
+          "description": "Whether each feature of the features artifact has a test, found by the feature's id in the test's name, that runs and fails on the writer's work as it is (13.10): the baseline of a features loop. A feature with no such test, or whose test already passes, sends the initializer back."
+        },
         "tests": {
           "$ref": "#/$defs/EvidenceMode",
           "default": "required",
@@ -509,6 +514,49 @@
       "title": "ExtractedWorkflow",
       "type": "object"
     },
+    "FeaturesLoop": {
+      "additionalProperties": false,
+      "description": "Makes a loop a features loop (13.10): the engine grades a writer's work feature by feature\nafter every pass, so a build too big for one agent keeps its progress outside the model.\n\n`artifact` is the run artifact (`features.json`, `schemas/features.v1.json`) an initializer\nwrote before the loop as its typed output; after that only the engine's verify step writes new\nversions of it (the coder has no tool that does). `node` is the writer in the loop's body that\nis graded: after each pass the engine runs `smoke` (a script of the writer's tree) and the\ntests that name each feature's id, and a feature passes when one of its tests passes on the\nwriter's branch and did not pass at the baseline.",
+      "properties": {
+        "artifact": {
+          "default": "features.json",
+          "description": "The features run artifact (JSON): the initializer wrote its first version.",
+          "examples": [
+            "findings.json"
+          ],
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,58}\\.(json|md|txt)$",
+          "title": "Artifact",
+          "type": "string"
+        },
+        "max_attempts": {
+          "default": 3,
+          "description": "Passes on one feature before it is marked stuck and the next is named.",
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Max Attempts",
+          "type": "integer"
+        },
+        "node": {
+          "description": "The writer in the loop's body that is graded and told which feature to build.",
+          "pattern": "^[a-z][a-z0-9_-]{0,62}$",
+          "title": "Node",
+          "type": "string"
+        },
+        "smoke": {
+          "default": "init.sh",
+          "description": "A plain relative path of a shell script the engine runs, in a job with no network, in the writer's tree after every pass.",
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Smoke",
+          "type": "string"
+        }
+      },
+      "required": [
+        "node"
+      ],
+      "title": "FeaturesLoop",
+      "type": "object"
+    },
     "GateEvidence": {
       "additionalProperties": false,
       "description": "The checks the platform runs before a gate shows a writer's work (13.3): the writer's\nbranch is built, its tests run and its analyzers compared with the base's, by the engine and\nnever by an agent. A required check that fails sends the work back to the writer without a\nperson (at most `max_rounds` times); then, or when it passes, the gate shows the pack.",
@@ -532,6 +580,16 @@
           ],
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,58}\\.(json|md|txt)$",
           "title": "Criteria From",
+          "type": "string"
+        },
+        "features_from": {
+          "default": "features.json",
+          "description": "The features (`.json`) run artifact, written before the gate, whose ids (`F-001`, …) `features` checks.",
+          "examples": [
+            "findings.json"
+          ],
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,58}\\.(json|md|txt)$",
+          "title": "Features From",
           "type": "string"
         },
         "max_rounds": {
@@ -872,7 +930,7 @@
     "JsonValue": {},
     "LoopNode": {
       "additionalProperties": false,
-      "description": "Runs its body again and again until `until` is true, at most `max_iterations` times.\n\nIteration 1 gets the loop's input; each later one gets the previous iteration's output, and\nthe loop's output is its last iteration's. `until` is a CEL condition over `last` (the body's\noutput), `iteration` (iterations completed, from 1) and `results` (node id → `{status, text,\ndata}`, the latest result of each node run so far). Reaching `max_iterations` ends the loop\nnormally. The body cannot contain publishers, Jira writes or loops: each is keyed by node\nid, which repeats in every iteration. A gate (7.8: one approval per pass) and a writer (one\nbranch, committed to on every pass) may be in it. It may hold an orchestrator (6.9), whose\nplans are kept per iteration and whose writers all land on its one integration branch.",
+      "description": "Runs its body again and again until `until` is true, at most `max_iterations` times.\n\nIteration 1 gets the loop's input; each later one gets the previous iteration's output, and\nthe loop's output is its last iteration's. `until` is a CEL condition over `last` (the body's\noutput), `iteration` (iterations completed, from 1) and `results` (node id → `{status, text,\ndata}`, the latest result of each node run so far). Reaching `max_iterations` ends the loop\nnormally. The body cannot contain publishers, Jira writes or loops: each is keyed by node\nid, which repeats in every iteration. A gate (7.8: one approval per pass) and a writer (one\nbranch, committed to on every pass) may be in it. It may hold an orchestrator (6.9), whose\nplans are kept per iteration and whose writers all land on its one integration branch.\n\nWith `features` (13.10) the loop is a features loop: its `max_iterations` is held to the\n`feature_passes` limit instead of `loop_iterations`, and `until` is optional: it also ends\nwhen every feature passes, or the run's budget is spent.",
       "properties": {
         "body": {
           "discriminator": {
@@ -932,13 +990,25 @@
           ],
           "title": "Body"
         },
+        "features": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FeaturesLoop"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Grade a writer's work feature by feature after every pass (13.10)."
+        },
         "id": {
           "pattern": "^[a-z][a-z0-9_-]{0,62}$",
           "title": "Id",
           "type": "string"
         },
         "max_iterations": {
-          "maximum": 5,
+          "maximum": 1000,
           "minimum": 1,
           "title": "Max Iterations",
           "type": "integer"
@@ -949,20 +1019,27 @@
           "type": "string"
         },
         "until": {
-          "description": "CEL condition checked after each iteration; true stops the loop.",
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "CEL condition checked after each iteration; true stops the loop. Required unless the loop has `features`.",
           "examples": [
             "last.contains(\"APPROVED\")"
           ],
-          "minLength": 1,
-          "title": "Until",
-          "type": "string"
+          "title": "Until"
         }
       },
       "required": [
         "type",
         "id",
         "body",
-        "until",
         "max_iterations"
       ],
       "title": "LoopNode",

@@ -26,8 +26,14 @@ from uuid import uuid4
 from agentic_sandbox import Sandbox, SandboxError
 from agentic_tools.build import commands
 from agentic_tools.build.changed import changed_coverage, parse_coverage_json
-from agentic_tools.build.dotnet_test import test_dotnet
+from agentic_tools.build.dotnet_test import smoke_dotnet, test_dotnet
 from agentic_tools.build.report import MAX_MODULES, BuildCheck, BuildReport, Ecosystem, build_report
+from agentic_tools.build.smoke import (
+    SMOKE_SCRIPT,
+    SmokeResult,
+    could_not_run,
+    smoke_result,
+)
 from agentic_tools.build.stack import (
     CONFINE_FAILED,
     DESCRIBE_SCRIPT,
@@ -91,6 +97,8 @@ class BuildLimits:
     restore_timeout_s: float = 300.0
     build_timeout_s: float = 600.0
     test_timeout_s: float = 600.0
+    smoke_s: float = 300.0
+    """How long the smoke job (`init.sh`, 13.10) may run."""
     dotnet: DotnetLimits = field(default_factory=DotnetLimits)
 
 
@@ -100,11 +108,17 @@ def _under(path: str, directory: str) -> bool:
 
 class _Restorer:
     def __init__(
-        self, sandbox: Sandbox, limits: BuildLimits, options: TestOptions | None = None
+        self,
+        sandbox: Sandbox,
+        limits: BuildLimits,
+        options: TestOptions | None = None,
+        smoke: str | None = None,
     ) -> None:
         self._sandbox = sandbox
         self._limits = limits
         self._options = options or TestOptions()
+        self._smoke = smoke
+        self.smoke_result: SmokeResult | None = None
         self._testing = False
         self._pending: TestCheck | None = None
         self.tests: list[TestCheck] = []
@@ -127,6 +141,8 @@ class _Restorer:
                 if len(checks) == MAX_MODULES:
                     return build_report(checks, truncated=True)
                 checks.append(await self._check(module, described, item))
+                if self.smoke_result is not None:
+                    return build_report(checks)  # the smoke job runs once, in the first module
         return build_report(checks)
 
     async def _describe(self, module: str) -> Described:
@@ -252,9 +268,25 @@ class _Restorer:
         *,
         built: Literal["ran"] | None,
     ) -> BuildCheck:
-        if self._testing:
+        if self._smoke is not None:
+            self.smoke_result = await self._smoke_job(item, work)
+        elif self._testing:
             self._pending = await self._test(module, described, item, work, built)
         return check
+
+    async def _smoke_job(self, item: Plan, work: str) -> SmokeResult:
+        """Run the smoke script in the module's work copy, in a job with no network."""
+        assert self._smoke is not None
+        job = await self._sandbox.run_job(
+            ["sh", "-c", SMOKE_SCRIPT, "smoke", self._smoke],
+            network="none",
+            cwd=f"{work}/src",
+            timeout_s=self._limits.smoke_s,
+            env=commands.job_env(self._sandbox.staging_dir, work, item, online=False),
+        )
+        return smoke_result(
+            self._smoke, job.exit_code, job.stdout, job.stderr, timed_out=commands.TIMED_OUT
+        )
 
     async def _test(
         self, module: str, described: Described, item: Plan, work: str, built: Literal["ran"] | None
@@ -440,6 +472,41 @@ async def test_modules(
         return report
     found = await test_dotnet(sandbox, target, limits.dotnet, limits.test_timeout_s, options)
     return make_report([*report.checks, *([found] if found else [])], truncated=report.truncated)
+
+
+async def smoke_modules(
+    sandbox: Sandbox,
+    script: str = "init.sh",
+    target: str = ".",
+    limits: BuildLimits | None = None,
+) -> SmokeResult:
+    """Run `script` of the tree in `sandbox` (13.10): the first Node or Python module under `target`
+    is restored and built as for the tests, then the script runs in its work copy in a job with
+    no network. A tree with no such module runs it where it is. A restore that fails, or a module
+    that is skipped, is `could_not_run` with that reason. Raises `RuntimeError` with a safe message
+    when the repo cannot be read."""
+    limits = limits or BuildLimits()
+    restorer = _Restorer(sandbox, limits, smoke=script)
+    try:
+        report = await restorer.modules(target, ("node", "python"))
+    except _Failed as e:
+        raise RuntimeError(str(e)) from None
+    if restorer.smoke_result is not None:
+        return restorer.smoke_result
+    for check in report.checks:
+        if check.status != "ran":
+            return could_not_run(script, check.reason or "restore failed")
+    if not report.checks:
+        found = await smoke_dotnet(sandbox, script, target, limits.dotnet, limits.smoke_s)
+        if found is not None:
+            return found
+    job = await sandbox.run_job(
+        ["sh", "-c", SMOKE_SCRIPT, "smoke", script],
+        network="none",
+        cwd=sandbox.workdir,
+        timeout_s=limits.smoke_s,
+    )
+    return smoke_result(script, job.exit_code, job.stdout, job.stderr, timed_out=commands.TIMED_OUT)
 
 
 test_modules.__test__ = False  # type: ignore[attr-defined]  # not a pytest test

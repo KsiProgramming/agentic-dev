@@ -13,6 +13,7 @@ person. Test names and messages are repo output: they are capped, and reach the 
 under fixed headings.
 """
 
+import json
 import re
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Any, Literal, cast
@@ -23,7 +24,7 @@ from agentic_engine.gate import MAX_CHANGE_COMMENTS, GateComment
 from agentic_engine.spec import GateEvidence
 from agentic_runtime import ToolExecutor
 
-type CheckKind = Literal["build", "tests", "analyzers", "coverage", "criteria"]
+type CheckKind = Literal["build", "tests", "analyzers", "coverage", "criteria", "features"]
 type CriterionState = Literal["proven", "untested", "failing", "not_proven", "unchecked"]
 type CheckStatus = Literal["passed", "failed", "skipped", "error"]
 
@@ -38,6 +39,7 @@ TITLES: dict[CheckKind, str] = {
     "analyzers": "Analyzers",
     "coverage": "Coverage",
     "criteria": "Criteria",
+    "features": "Features",
 }
 """The heading each check has in the comments sent back to the writer."""
 
@@ -498,6 +500,112 @@ def criteria_check(
     return check("passed", summary, detail)
 
 
+FEATURE_ID = re.compile(r"^F-\d{3}$")
+MAX_FEATURES = 100
+
+type FeatureBaseline = Literal["ready", "passes", "untested", "unchecked"]
+_FEATURE_TEXT: dict[FeatureBaseline, str] = {
+    "ready": "a test of it runs and fails on the code as it is",
+    "passes": "a test of it already passes, so it proves nothing",
+    "untested": "no test of it ran: it needs a test whose name holds its id, that runs and fails",
+    "unchecked": "its tests could not be checked",
+}
+
+
+class TestCases(BaseModel):
+    """What a `build.test` report says per test (13.10): the tests that name an id, as `(name,
+    status, ids)`; `blind` why a module reads no per-test results (Node); `error` why a module
+    could not run."""
+
+    __test__ = False
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    cases: list[tuple[str, str, tuple[str, ...]]] = Field(
+        default_factory=lambda: list[tuple[str, str, tuple[str, ...]]]()
+    )
+    blind: str | None = None
+    error: str | None = None
+    ran: bool = False
+
+
+def test_cases(data: Mapping[str, Any] | None) -> TestCases | None:
+    """The per-test results of a `build.test` report, or `None` when it is not a report."""
+    report = _tests_report(data)
+    if report is None:
+        return None
+    runners = [m for m in report.checks if m.runner]
+    blind = next((m.cases_reason for m in runners if m.cases_reason), None)
+    error = next((m.reason or "could not run" for m in runners if m.status == "error"), None)
+    return TestCases(
+        cases=[(c.name, c.status, tuple(c.ids)) for c in _cases(report)],
+        blind=blind,
+        error=error,
+        ran=bool(runners),
+    )
+
+
+test_cases.__test__ = False  # type: ignore[attr-defined]  # not a pytest test
+
+
+def features_check(
+    ids: Sequence[str] | None,
+    report: _TestReport | None,
+    mode: str,
+    error: str | None = None,
+) -> EvidenceCheck:
+    """The `features` check (13.10), the baseline of a features loop: each feature id needs a test,
+    found by the id in its name, that ran and did not pass on the writer's work as it is. `passes`
+    (a test of it already passes) and `untested` (none ran, which includes one that could not be
+    imported) fail and send the initializer back; `unchecked` (a module that reads no per-test
+    results, or a run that errored) reaches a person."""
+    required = mode == "required"
+
+    def check(
+        status: CheckStatus, summary: str, detail: dict[str, JsonValue] | None = None
+    ) -> EvidenceCheck:
+        return EvidenceCheck(
+            kind="features", status=status, required=required, summary=summary, detail=detail or {}
+        )
+
+    if ids is None:
+        return check("error", error or "could not read the features")
+    if not ids:
+        return check("skipped", "no features listed")
+    if report is None and _nothing(error):
+        return check("skipped", NOTHING_TO_CHECK)
+    if report is None:
+        return check("error", error or "could not run the tests")
+    blind = any(m.cases_reason or m.status == "error" for m in report.checks if m.runner)
+    cases = _cases(report)
+    states: list[dict[str, JsonValue]] = []
+    counts: dict[FeatureBaseline, int] = dict.fromkeys(_FEATURE_TEXT, 0)
+    for id in ids:
+        linked = [c for c in cases if id in c.ids]
+        state: FeatureBaseline
+        if any(c.status == "passed" for c in linked):
+            state = "passes"
+        elif linked:
+            state = "ready"
+        else:
+            state = "unchecked" if blind else "untested"
+        counts[state] += 1
+        names: list[JsonValue] = [_clip(c.name, 200) for c in linked[:5]]
+        states.append({"id": id, "state": state, "tests": names})
+    detail: dict[str, JsonValue] = {
+        "total": len(ids),
+        "ready": counts["ready"],
+        "features": list[JsonValue](states),
+        "counts": {k: v for k, v in counts.items()},
+    }
+    summary = f"{counts['ready']} of {len(ids)} features have a failing test"
+    if counts["passes"] or counts["untested"]:
+        return check("failed", summary, detail)
+    if counts["unchecked"]:
+        return check("error", f"{summary}, {counts['unchecked']} could not be checked", detail)
+    return check("passed", summary, detail)
+
+
 def _parse_findings(data: Mapping[str, Any] | None) -> _Findings | None:
     try:
         return _Findings.model_validate(data) if data is not None else None
@@ -572,6 +680,8 @@ def make_pack(
     base_tests_error: str | None = None,
     criteria: Sequence[str] | None = None,
     criteria_error: str | None = None,
+    features: Sequence[str] | None = None,
+    features_error: str | None = None,
 ) -> EvidencePack:
     """The pack from the tools' structured reports (`None` where a call failed, with its error)."""
     checks: list[EvidenceCheck] = []
@@ -602,6 +712,12 @@ def make_pack(
                 evidence.checks.criteria,
                 error=criteria_error or tests_error,
                 base_error=base_tests_error,
+            )
+        )
+    if evidence.checks.features != "off":
+        checks.append(
+            features_check(
+                features, report, evidence.checks.features, features_error or tests_error
             )
         )
     return EvidencePack(
@@ -644,6 +760,12 @@ def send_back_comments(pack: EvidencePack) -> list[GateComment]:
                 )
                 why = _STATE_TEXT[cast("CriterionState", state)]
                 lines.append(f"{c.get('id', '')}: {why}" + (f" ({names})" if names else ""))
+        elif check.kind == "features":
+            for f in _items(check.detail.get("features")):
+                state = str(f.get("state"))
+                if state not in ("passes", "untested"):
+                    continue
+                lines.append(f"{f.get('id', '')}: {_FEATURE_TEXT[cast('FeatureBaseline', state)]}")
         elif check.kind == "analyzers":
             for f in _items(check.detail.get("findings")):
                 line = f":{f['line']}" if f.get("line") else ""
@@ -705,11 +827,18 @@ async def collect(
             criteria_error = f"{evidence.criteria_from} was not written"
         else:
             criteria = criteria_ids(text)
+    features: list[str] | None = None
+    features_error: str | None = None
+    if checks.features != "off":
+        text = await read_artifact(evidence.features_from) if read_artifact is not None else None
+        features = feature_ids(text) if text is not None else None
+        if features is None:
+            features_error = f"{evidence.features_from} was not written or is not a feature list"
     arguments: dict[str, JsonValue] = {"path": evidence.path, "node": evidence.node}
     if checks.coverage != "off":
         arguments["coverage"] = True
-    if criteria:
-        arguments["select"] = list[JsonValue](criteria)
+    if criteria or features:
+        arguments["select"] = list[JsonValue]([*(criteria or []), *(features or [])])
     base_tests: Mapping[str, Any] | None = None
     base_tests_error: str | None = None
     if (
@@ -717,6 +846,7 @@ async def collect(
         or checks.tests != "off"
         or checks.coverage != "off"
         or checks.criteria != "off"
+        or checks.features != "off"
     ):
         tests, tests_error = await _call(tools, "build.test", arguments, node_id)
     if criteria and tests is not None:
@@ -764,7 +894,26 @@ async def collect(
         base_tests_error=base_tests_error,
         criteria=criteria,
         criteria_error=criteria_error,
+        features=features,
+        features_error=features_error,
     )
+
+
+def feature_ids(text: str) -> list[str] | None:
+    """The feature ids of the features artifact `text` (JSON), in order, or `None` when it is not
+    a list of features."""
+    try:
+        data: JsonValue = json.loads(text)
+    except ValueError:
+        return None
+    found = data.get("features") if isinstance(data, dict) else None
+    if not isinstance(found, list):
+        return None
+    ids: list[str] = []
+    for f in found:
+        if isinstance(f, dict) and isinstance(i := f.get("id"), str) and FEATURE_ID.fullmatch(i):
+            ids.append(i)
+    return list(dict.fromkeys(ids))[:MAX_FEATURES]
 
 
 async def _call(

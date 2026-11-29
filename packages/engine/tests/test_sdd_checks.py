@@ -119,6 +119,7 @@ def test_the_checks_gate_checks_the_builder_and_passes_by_itself_when_clean(buil
         "max_rounds": 1,
         "coverage_min": 70,
         "criteria_from": "spec.md",
+        "features_from": "features.json",
         "pause": "on_failure",
         "checks": {
             "build": "required",
@@ -126,6 +127,7 @@ def test_the_checks_gate_checks_the_builder_and_passes_by_itself_when_clean(buil
             "analyzers": "no_new",
             "coverage": "required",
             "criteria": "required",
+            "features": "off",
         },
         "path": ".",
     }
@@ -137,7 +139,9 @@ def test_the_final_gate_only_shows_the_checks_after_the_reviewer(build: Any) -> 
     gate = nodes(build(checks=True))["approve_pr"]
 
     assert gate["evidence"]["pause"] == "always"
-    assert set(gate["evidence"]["checks"].values()) == {"shown"}
+    checks = {k: v for k, v in gate["evidence"]["checks"].items() if k != "features"}
+    assert set(checks.values()) == {"shown"}
+    assert gate["evidence"]["checks"]["features"] == "off"  # a features loop's baseline (13.10)
 
 
 @pytest.mark.parametrize("build", BUILDERS)
@@ -196,6 +200,7 @@ def test_plan_build_review_is_unchanged() -> None:
         "analyzers": "no_new",
         "coverage": "off",
         "criteria": "off",
+        "features": "off",
     }
 
 

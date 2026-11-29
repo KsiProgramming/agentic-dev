@@ -90,7 +90,7 @@ INVALID: dict[str, Rejection] = {
     "loop-bad-cel": Rejection(
         (), "value_error", "loop 'revise' at root: invalid until: syntax error at column 15"
     ),
-    "loop-too-many-iterations": Rejection(("root", "loop", "max_iterations"), "less_than_equal"),
+    "loop-too-many-iterations": Rejection(("root", "loop"), "value_error", "at most 5"),
     "loop-with-publisher": Rejection(
         (), "value_error", "publisher 'publish' at root.body.steps[2] cannot be inside a loop"
     ),
@@ -237,7 +237,9 @@ def test_exported_schema_has_discriminated_node_union() -> None:
         "#/$defs/SubflowNode",
     }
     loop = schema["$defs"]["LoopNode"]["properties"]["max_iterations"]
-    assert (loop["minimum"], loop["maximum"]) == (1, 5)
+    # The schema's bound is the sanity bound of a features loop (13.10); a loop without `features`
+    # is held to `loop_iterations` (5) by the model.
+    assert (loop["minimum"], loop["maximum"]) == (1, 1000)
     concurrency = schema["$defs"]["MapNode"]["properties"]["max_concurrency"]
     assert (concurrency["minimum"], concurrency["maximum"]) == (1, 8)
     reduce = schema["$defs"]["ReduceNode"]

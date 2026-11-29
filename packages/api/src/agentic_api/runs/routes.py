@@ -43,8 +43,11 @@ from agentic_api.runs.models import (
     RunCall,
     RunCounts,
     RunDetail,
+    RunFeature,
+    RunFeatures,
     RunGate,
     RunSandbox,
+    RunSmoke,
     RunSpecFile,
     RunStatus,
     RunSummary,
@@ -64,10 +67,12 @@ from agentic_engine.gate import GateDecision
 from agentic_engine.graph import StepNotFoundError
 from agentic_engine.graph.compile import ISSUE_KEY
 from agentic_engine.spec import (
+    LoopNode,
     ValidationIssue,
     WorkflowSpec,
     call_documents,
     creates_repo,
+    iter_nodes,
     messages,
     task_writer_orchestrator,
 )
@@ -112,6 +117,7 @@ from agentic_store import (
     create_rerun,
     create_run,
     enqueue_run,
+    get_features_summary,
     get_github_installation,
     get_github_user_connection,
     get_jira_connection,
@@ -409,6 +415,41 @@ async def get(run_id: UUID, request: Request) -> RunDetail:
             ReviewBrief.model_validate(row.pr_review_brief) if row.pr_review_brief else None
         ),
         spec_file=RunSpecFile.model_validate(row.spec_file) if row.spec_file else None,
+        features=await _features(request, run_id, row.spec),
+    )
+
+
+async def _features(request: Request, run_id: UUID, raw_spec: Any) -> RunFeatures | None:
+    """The run's latest features grading (13.10), for a workflow that has a features loop."""
+    spec = WorkflowSpec.model_validate(raw_spec)
+    loops = [
+        n for _, n in iter_nodes(spec.root) if isinstance(n, LoopNode) and n.features is not None
+    ]
+    if not loops:
+        return None
+    found = await get_features_summary(_sessions(request), run_id)
+    if found is None:
+        return None
+    payload, cap = found
+    loop = next((n for n in loops if n.id == payload.get("loop")), loops[0])
+    listed = [RunFeature.model_validate(f) for f in payload.get("features", [])]
+    counts: dict[str, int] = dict.fromkeys(
+        ("passing", "failing", "regressed", "stuck", "not_checked"), 0
+    )
+    for f in listed:
+        counts[f.state] += 1
+    smoke = payload.get("smoke")
+    return RunFeatures(
+        loop=loop.id,
+        passes_used=int(payload.get("pass", 0)),
+        passes_cap=loop.max_iterations,
+        policy_cap=cap,
+        total=len(listed),
+        passing=counts["passing"],
+        counts=counts,
+        named=payload.get("named"),
+        smoke=RunSmoke.model_validate(smoke) if isinstance(smoke, dict) else None,
+        features=listed,
     )
 
 

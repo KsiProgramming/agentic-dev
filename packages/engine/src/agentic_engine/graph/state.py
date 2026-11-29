@@ -126,6 +126,11 @@ class RunState(TypedDict):
     are an orchestrator's tasks. An entry is `checked` once the batch check passed (before the
     first write of its gate's batch), so a step run again does not repeat it. Checkpoints saved
     before phase 13.8 have none.
+
+    `features` holds, by loop id, a features loop's graded state (13.10, `agentic_engine.features.
+    Progress`): each feature's state, the baseline, the last smoke result and the feature the next
+    pass works on. Written only by the loop's engine steps, kept in the checkpoint so a resume and
+    a rerun from a step grade the same. Checkpoints saved before phase 13.10 have none.
     """
 
     input: str
@@ -145,6 +150,7 @@ class RunState(TypedDict):
     evidence: NotRequired[Annotated[dict[str, dict[str, JsonValue]], merge_integrated]]
     frozen: NotRequired[Annotated[dict[str, dict[str, JsonValue]], merge_integrated]]
     write_plans: NotRequired[Annotated[dict[str, dict[str, JsonValue]], merge_integrated]]
+    features: NotRequired[Annotated[dict[str, dict[str, JsonValue]], merge_integrated]]
 
 
 class RunUpdate(TypedDict, total=False):
@@ -166,6 +172,7 @@ class RunUpdate(TypedDict, total=False):
     integrated: dict[str, dict[str, JsonValue]]
     frozen: dict[str, dict[str, JsonValue]]
     write_plans: dict[str, dict[str, JsonValue]]
+    features: dict[str, dict[str, JsonValue]]
 
 
 class MapItem(TypedDict):

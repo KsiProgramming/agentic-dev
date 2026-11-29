@@ -31,6 +31,12 @@ EVIDENCE_COLLECTED: Final = "evidence_collected"
 """A gate's checks ran on a writer's work (13.3), before the gate: the evidence pack
 (`gate`, `node`, `path`, `checks`, `rounds_left`) and `sent_back`, whether a failed
 required check sent the work back to the writer without a pause."""
+FEATURES_CHECKED: Final = "features_checked"
+"""A features loop graded a pass (13.10), by the engine and never by an agent: `loop`, `pass` (0 is
+the baseline, before the coder's first pass), `smoke` (`status`, `exit_code`, `reason`,
+`output_tail`; null at the baseline), `named` (the feature the next pass works on), `passing`,
+`total` and `features`: `{id, title, state, tests, first_passed_at_pass}`, the state one of
+`passing`, `failing`, `regressed`, `stuck` and `not_checked`."""
 WRITES_PLANNED: Final = "writes_planned"
 """The engine asked each outward write a gate guards for its plan (13.8), before the gate paused:
 the `gate` and its `plans` (`agentic_runtime.plans.WritePlan`), in run order. A plan that would

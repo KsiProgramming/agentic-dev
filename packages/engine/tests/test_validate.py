@@ -66,7 +66,7 @@ INVALID: dict[str, tuple[str, str, str | None]] = {
     "extra-key": ("schema", "root.temprature", "writer"),
     "gate-missing-title": ("schema", "root.steps[1].title", "gate"),
     "loop-bad-cel": ("invalid_expression", "root", "revise"),
-    "loop-too-many-iterations": ("schema", "root.max_iterations", "revise"),
+    "loop-too-many-iterations": ("schema", "root", "revise"),
     "loop-with-publisher": ("not_allowed_in_loop", "root.body.steps[2]", "publish"),
     "map-bad-cel": ("invalid_expression", "root", "each"),
     "map-too-concurrent": ("schema", "root.max_concurrency", "each"),

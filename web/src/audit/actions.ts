@@ -234,6 +234,7 @@ const LIMITS: [key: string, label: string][] = [
   ["agents_spawned", "agents spawned"],
   ["max_depth", "nesting depth"],
   ["loop_iterations", "loop iterations"],
+  ["feature_passes", "feature passes"],
   ["wall_time_s", "wall time (s)"],
   ["approval_ttl_s", "approval time to live (s)"],
   ["budget_usd", "budget"],

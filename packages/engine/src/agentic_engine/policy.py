@@ -24,6 +24,7 @@ type PolicyLimit = Literal[
     "agents_spawned",
     "max_depth",
     "loop_iterations",
+    "feature_passes",
     "wall_time_s",
     "approval_ttl_s",
     "budget_usd",
@@ -49,6 +50,9 @@ BRANCH_RETENTION_MAX_DAYS: Final = 90
 REVIEW_ROUNDS: Final = 3
 """How many follow-up runs a pull request review may start by default (7.6)."""
 REVIEW_ROUNDS_MAX: Final = 10
+FEATURE_PASSES: Final = 100
+"""How many passes a features loop (13.10) may have: the platform's ceiling, which a workspace may
+lower. A loop with `features` is held to this instead of `loop_iterations`."""
 
 
 BREAKER_RANGES: Final[dict[str, tuple[float, float]]] = {
@@ -144,6 +148,11 @@ class Policy(BaseModel):
         description="Follow-up runs that review comments on one pull request may start "
         "(`@<app> fix this`).",
     )
+    # A default, so the policy frozen on a run created before phase 13.10 still loads.
+    feature_passes: Limit = Field(
+        default=FEATURE_PASSES,
+        description="The highest `max_iterations` a loop with `features` may have (13.10).",
+    )
     # A default, so the policy frozen on a run created before phase 13.7 still loads.
     breakers: BreakerPolicy = Field(
         default_factory=BreakerPolicy,
@@ -195,6 +204,7 @@ class PolicyOverrides(BaseModel):
     sandbox_ttl_s: Limit | None = None
     branch_retention_days: Limit | None = None
     review_rounds: Limit | None = None
+    feature_passes: Limit | None = None
     breakers: BreakerOverrides | None = None
 
 
@@ -238,6 +248,7 @@ LIMIT_LABELS: Final[dict[PolicyLimit, str]] = {
     "agents_spawned": "agents spawned",
     "max_depth": "nesting depth",
     "loop_iterations": "loop iterations",
+    "feature_passes": "feature passes",
     "wall_time_s": "wall time",
     "approval_ttl_s": "approval time to live",
     "budget_usd": "budget",

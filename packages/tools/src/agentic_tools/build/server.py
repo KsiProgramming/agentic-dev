@@ -17,7 +17,8 @@ from agentic_runtime import ReadableWriters
 from agentic_sandbox import Sandbox, SandboxError, branch_patch
 from agentic_tools.build.changed import is_test_path, parse_patch, source_changes
 from agentic_tools.build.report import BuildReport, Ecosystem
-from agentic_tools.build.runner import BuildLimits, restore_modules, test_modules
+from agentic_tools.build.runner import BuildLimits, restore_modules, smoke_modules, test_modules
+from agentic_tools.build.smoke import SmokeResult, smoke_path
 from agentic_tools.build.tests import (
     TestEcosystem,
     TestOptions,
@@ -29,9 +30,14 @@ from agentic_tools.strict import strict_tool
 from agentic_tools.tree import archived_tree, branch_of, overlaid_tree
 
 MAX_SELECT = 100
+MAX_SCRIPT_TEXT = 4_000
+
+# Moves the staged file `$1` to the path `$2` of the tree (the current directory), replacing what is
+# there. `$2` was checked as a plain relative path (`smoke_path`).
+PLACE_SMOKE = 'mkdir -p -- "$(dirname -- "./$2")" && mv -f -- "$1" "./$2" && chmod 644 -- "./$2"'
 
 SERVER_NAME = "build"
-TOOLS = frozenset({"restore", "test"})
+TOOLS = frozenset({"restore", "test", "smoke"})
 
 NodeArg = Annotated[
     str | None,
@@ -170,6 +176,56 @@ class _BuildTools:
         async with archived_tree(self._sandbox, self._readable, node) as tree:
             return await _BuildTools(tree, self._limits)._run_tests(path, ecosystems, options)
 
+    async def smoke(
+        self,
+        node: Annotated[
+            str,
+            Field(
+                max_length=100,
+                description="The writer whose committed work is run: its tree, not the checkout.",
+            ),
+        ],
+        script: Annotated[
+            str,
+            Field(
+                max_length=200,
+                description="A plain relative path of a shell script in the writer's tree.",
+            ),
+        ] = "init.sh",
+        path: Annotated[
+            str, Field(description="The directory whose module is restored first.")
+        ] = ".",
+        script_text: Annotated[
+            str | None,
+            Field(
+                max_length=MAX_SCRIPT_TEXT,
+                description="The script's text, put in the writer's tree as `script` before the "
+                "restore (in the throwaway copy, never in a branch), instead of a committed one.",
+            ),
+        ] = None,
+    ) -> SmokeResult:
+        """Run a script of the writer's committed tree as a smoke test (13.10): the module under
+        `path` is restored (the only step with a network), then `sh <script>` runs in a job with
+        no network, with a time limit. The result says `passed`, `failed` or `could_not_run`, with
+        a fixed reason and the end of the output, secrets taken out. For tool nodes only."""
+        name = smoke_path(script)
+        if name is None:
+            raise ToolError("script must be a plain relative path inside the repository")
+        async with archived_tree(self._sandbox, self._readable, node) as tree:
+            return await _BuildTools(tree, self._limits)._run_smoke(path, name, script_text)
+
+    async def _run_smoke(self, path: str, script: str, text: str | None = None) -> SmokeResult:
+        target = await self._checked_path(path)
+        if text is not None:
+            staged = await self._sandbox.put_file(text.encode())
+            placed = await self._sandbox.exec(["sh", "-c", PLACE_SMOKE, "place", staged, script])
+            if placed.exit_code != 0:
+                raise ToolError("could not place the smoke script")
+        try:
+            return await smoke_modules(self._sandbox, script, target, self._limits)
+        except RuntimeError as e:
+            raise ToolError(str(e)) from None
+
     async def _run_tests(
         self,
         path: str,
@@ -200,5 +256,6 @@ def build_build_server(
         tools=[
             strict_tool(tools.restore, example, structured=True),
             strict_tool(tools.test, example, name="test", structured=True),
+            strict_tool(tools.smoke, {"node": "initializer", "script": "init.sh"}, structured=True),
         ],
     )

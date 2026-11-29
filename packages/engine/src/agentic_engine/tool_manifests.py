@@ -93,6 +93,11 @@ _MANIFESTS: tuple[ToolManifest, ...] = (
     _out("jira.transition", "Moves a Jira issue to another status."),
     _out("build.restore", "Restores the repo's packages through a registry proxy.", _EGRESS_EXEMPT),
     _out("build.test", "Runs the repo's tests with no network.", _EGRESS_EXEMPT),
+    _out(
+        "build.smoke",
+        "Runs a script of a writer's tree after the restore, with no network.",
+        _EGRESS_EXEMPT,
+    ),
 )
 
 TOOL_MANIFESTS: Mapping[str, ToolManifest] = {m.name: m for m in _MANIFESTS}
