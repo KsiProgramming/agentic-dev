@@ -9,7 +9,7 @@ Use these headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Secur
 ## [Unreleased]
 
 ### Added
-- Phase 13.9 Lethal trifecta check:
+- Phase 13.9 Lethal trifecta check ([#261](https://github.com/KsiProgramming/agentic-dev/pull/261)):
   - **Every platform tool declares its legs** of the lethal trifecta (reads private data, reads untrusted input, sends out) in `agentic_engine.tool_manifests`; a test fails when a tool has none. Repo reads, scanners and Jira reads are private and untrusted, `jira.listTransitions` private only, the outward writes send out, and `build.restore` / `build.test` declare their registry egress as exempt.
   - **Validation follows the data.** New code `lethal_trifecta`: an outward step is flagged when the steps before it and the run's context (a `jira_issue` or `spec_file` input) gave a model private data and untrusted input and no gate came after the last read. The message names the tools behind each leg and where to put the gate. A gate before the reads, on another route, or before a subflow call does not clear it; a flow of tool nodes only is never flagged. Runs on validate, save and `POST /runs`, beside the existing per-tool gate checks, which keep their codes.
   - **API.** `NodeManifest.tools` in `GET /node-types` (and `schemas/fixtures/node-types.json`) lists the tools an agent, a tool node and an orchestrator's hub may be granted, with their legs.
