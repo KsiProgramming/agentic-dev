@@ -101,6 +101,28 @@ _MANIFESTS: tuple[ToolManifest, ...] = (
     ),
 )
 
+_ARCHITECT_MANIFESTS: tuple[ToolManifest, ...] = (
+    _inert("architect.list_primitives", "Lists the primitives a workflow is built from."),
+    _read(
+        "architect.list_custom_nodes",
+        "Lists the workspace's composites, which a workflow calls as a node.",
+        untrusted=False,
+    ),
+    _read(
+        "architect.get_repo_profile",
+        "Reads the stored profile of a repo of the workspace.",
+    ),
+    _inert("architect.validate", "Checks a workflow, or graph ops on one, without storing it."),
+)
+
+ARCHITECT_MANIFESTS: Mapping[str, ToolManifest] = {m.name: m for m in _ARCHITECT_MANIFESTS}
+"""The Architect's tools (9.2), each with its legs. They are not workflow tools: a workflow agent
+never introspects or validates workflows, so they are in neither `TOOL_MANIFESTS` nor
+`PLATFORM_TOOLS`, and a spec that grants one has an `unknown_tool` issue."""
+
+ARCHITECT_TOOLS = frozenset(ARCHITECT_MANIFESTS)
+"""The names of the `architect` server's tools (checked in tests)."""
+
 TOOL_MANIFESTS: Mapping[str, ToolManifest] = {m.name: m for m in _MANIFESTS}
 """One manifest per `PLATFORM_TOOL` (checked in tests)."""
 
