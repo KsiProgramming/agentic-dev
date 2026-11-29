@@ -216,14 +216,16 @@ from agentic_store import (
     PostgresEventSink,
     ProviderSettings,
     RerunBranchesError,
+    StoredDraft,
     StoredRun,
     UnloadableRun,
     active_seconds,
     cancel_reason,
     cancel_requested,
+    claim_draft,
     claim_run,
     copy_run_artifacts,
-    dequeue_run,
+    dequeue_job,
     drop_old_bundles,
     enqueue_run,
     expire_gates,
@@ -247,6 +249,7 @@ from agentic_store import (
     remove_expired_sandboxes,
     renew_lease,
     repo_created,
+    requeue_stale_drafts,
     requeue_stale_runs,
     rerun_branches,
     run_ended,
@@ -273,7 +276,7 @@ from agentic_worker.artifacts import MirroredArtifactStore
 from agentic_worker.branches import SandboxBranchSaver
 from agentic_worker.copilot import copilot_runtimes, token_loader
 from agentic_worker.errors import RunSetupError
-from agentic_worker.fake_scripts import RepeatingFakeRuntime
+from agentic_worker.fake_scripts import ArchitectFakeRuntime, RepeatingFakeRuntime
 from agentic_worker.integrate import SandboxIntegrator
 from agentic_worker.providers import ProviderRouter, RoutedRuntimes, run_providers
 from agentic_worker.repo_profile import ensure_profile, profile_reader
@@ -413,20 +416,26 @@ def build_keys(settings: WorkerSettings) -> KeyProvider | None:
 def fake_runtime_factory(settings: WorkerSettings) -> RuntimeFactory:
     """The stack's fake agents: they echo their input, fitted to a typed node's schema (6.8), so
     a hub plans and a typed reviewer answers on a stack with no provider. An agent whose
-    instructions start with `[fake:repeat-failing-call]` repeats a failing call (13.7, e2e)."""
+    instructions start with `[fake:repeat-failing-call]` repeats a failing call (13.7, e2e); the
+    Flow Architect hands in a canned draft (9.4, e2e)."""
     if settings.fake_step_delay_s > 0:
         delay = settings.fake_step_delay_s
         # Tool calls wait twice as long as a chunk: a live work block stays on screen a while.
-        return lambda tools: RepeatingFakeRuntime(
-            FakeRuntime(
-                default=lambda text: slow_echo_script(text, delay),
-                tools=tools,
-                call_delay_s=2 * delay,
-                fit_schemas=True,
+        return lambda tools: ArchitectFakeRuntime(
+            RepeatingFakeRuntime(
+                FakeRuntime(
+                    default=lambda text: slow_echo_script(text, delay),
+                    tools=tools,
+                    call_delay_s=2 * delay,
+                    fit_schemas=True,
+                ),
+                tools,
             ),
             tools,
         )
-    return lambda tools: RepeatingFakeRuntime(FakeRuntime(tools=tools, fit_schemas=True), tools)
+    return lambda tools: ArchitectFakeRuntime(
+        RepeatingFakeRuntime(FakeRuntime(tools=tools, fit_schemas=True), tools), tools
+    )
 
 
 def fixed_runtimes(make_runtime: RuntimeFactory) -> RunRuntimes:
@@ -903,6 +912,16 @@ async def _sweep_queue(worker: Worker, redis: Redis) -> None:
                 log.warning("run %s was queued but never claimed; queued again", run_id)
         except Exception:
             log.warning("could not queue unclaimed runs again", exc_info=True)
+        try:
+            swept = await requeue_stale_drafts(
+                worker.sessions, redis, worker.settings.queue_stale_s
+            )
+            for draft_id in swept.announced:
+                log.warning("draft %s was left unclaimed or abandoned; queued again", draft_id)
+            for draft_id in swept.lost:
+                log.warning("draft %s lost its worker twice; failed", draft_id)
+        except Exception:
+            log.warning("could not queue unclaimed drafts again", exc_info=True)
         await asyncio.sleep(worker.settings.queue_sweep_s)
 
 
@@ -1648,20 +1667,28 @@ async def _fail(run: StoredRun, sink: EventSink, last_seq: int, error: str) -> N
         )
 
 
-async def _next_run(worker: Worker, redis: Redis) -> StoredRun | UnloadableRun | None:
-    """An abandoned run to resume if there is one, else a new run from the queue (waiting up to
-    `queue_poll_s`); `None` if there is neither. Either may be a run this worker cannot load."""
+async def _next_job(worker: Worker, redis: Redis) -> StoredRun | UnloadableRun | StoredDraft | None:
+    """An abandoned run to resume if there is one, else the next job from the run queue or the
+    Architect's draft queue (waiting up to `queue_poll_s` on both); `None` if there is none. A
+    run may be one this worker cannot load. An abandoned draft is queued again by the sweep, not
+    here: it starts over, and only once."""
     settings = worker.settings
     run = await reclaim_expired_run(worker.sessions, settings.worker_id, settings.lease_ttl_s)
     if run is not None:
         log.info("run %s reclaimed (attempt %d)", run.id, run.attempt)
         return run
-    run_id = await dequeue_run(redis, settings.queue_poll_s)
-    if run_id is None:
+    job = await dequeue_job(redis, settings.queue_poll_s)
+    if job is None:
         return None
-    run = await claim_run(worker.sessions, run_id, settings.worker_id, settings.lease_ttl_s)
+    kind, job_id = job
+    if kind == "draft":
+        draft = await claim_draft(worker.sessions, job_id, settings.worker_id, settings.lease_ttl_s)
+        if draft is None:
+            log.warning("draft %s is not a queued draft free to claim; skipped", job_id)
+        return draft
+    run = await claim_run(worker.sessions, job_id, settings.worker_id, settings.lease_ttl_s)
     if run is None:
-        log.warning("run %s is not a queued run free to claim; skipped", run_id)
+        log.warning("run %s is not a queued run free to claim; skipped", job_id)
     return run
 
 
@@ -1752,11 +1779,16 @@ async def run(
             answers = asyncio.create_task(_sweep_answers(worker, redis))
             stack.push_async_callback(_stop_task, answers)
             while not stop.is_set():
-                run = await _next_run(worker, redis)
-                if isinstance(run, UnloadableRun):
-                    await fail_unloadable(worker, run)
-                elif run is not None:
-                    await _until_stopped(process_run(worker, run, stop), stop)
+                job = await _next_job(worker, redis)
+                if isinstance(job, UnloadableRun):
+                    await fail_unloadable(worker, job)
+                elif isinstance(job, StoredDraft):
+                    # Imported here: it builds on `architect`, which builds on this module.
+                    from agentic_worker.architect_jobs import process_draft
+
+                    await _until_stopped(process_draft(worker, job, stop), stop)
+                elif job is not None:
+                    await _until_stopped(process_run(worker, job, stop), stop)
             log.info("worker stopping")
     finally:
         if settings.ready_file is not None:

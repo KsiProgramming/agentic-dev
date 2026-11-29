@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { askDraft, finishedDraft } from "./architect";
 import { DOCS_DEMO, ensureJiraTrigger, pretendConnections } from "./connections";
 import {
   apiURL,
@@ -168,6 +169,24 @@ test("workflows", async ({ page, request }) => {
   await page.goto("/workflows?blank=1");
   await expect(page.getByTestId("new-workflow-sheet").getByRole("radio").first()).toBeVisible();
   await checkSheetOpen(page, "new-workflow-sheet");
+});
+
+test("a draft of the Architect", async ({ page, request }) => {
+  const draftId = await askDraft(request, {
+    goal: "Document the repo and open a PR after my approval",
+    base: { name: `E2E layout draft ${Date.now()}` },
+  });
+  await finishedDraft(request, draftId);
+  await page.goto(`/workflows/drafts/${draftId}`);
+  await expect(page.getByRole("list", { name: "Steps of the draft" })).toBeVisible();
+  await expect(page.getByRole("status")).toHaveCount(0); // the draft and its activity have loaded
+  await checkPage(page, "workflow-draft");
+});
+
+test("the goal sheet", async ({ page }) => {
+  await page.goto("/templates?describe=1");
+  await expect(page.getByTestId("goal-sheet").getByLabel("Goal")).toBeVisible();
+  await checkSheetOpen(page, "goal-sheet");
 });
 
 test("workflow builder", async ({ page, request }) => {

@@ -82,6 +82,34 @@ class _Base(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, json_schema_mode_override="validation")
 
 
+MAX_RATIONALE = 200
+"""The longest `rationale` a node takes (9.4): one line for the person reviewing the flow."""
+
+
+class _NodeBase(_Base):
+    """What every node kind shares: an optional one-line reason (9.4). The engine, the validator
+    and the run never read it, and it is never put into what an agent receives; it explains the
+    flow to people (the side panel, a draft's page)."""
+
+    rationale: str | None = Field(
+        default=None,
+        max_length=MAX_RATIONALE,
+        description="One line, plain text, saying why this node is in the flow. For the people "
+        "who read it; it is never given to an agent.",
+        examples=["Reads the repo first, so the later steps work from facts."],
+    )
+
+    @field_validator("rationale", mode="before")
+    @classmethod
+    def _one_line(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+        value = value.strip()
+        if "\n" in value or "\r" in value:
+            raise ValueError("rationale must be one line")
+        return value or None
+
+
 class ReviewOf(_Base):
     """Makes an agent an independent reviewer (13.6). The engine builds its input (the spec, the
     reviewed writer's change and its evidence pack, never the previous step's output), gives it
@@ -107,7 +135,7 @@ class ReviewOf(_Base):
         return self
 
 
-class AgentNode(_Base):
+class AgentNode(_NodeBase):
     """One agent turn: a role and instructions run on a provider."""
 
     type: Literal["agent"]
@@ -158,7 +186,7 @@ class AgentNode(_Base):
         return _check_unique_reads(self)
 
 
-class ToolNode(_Base):
+class ToolNode(_NodeBase):
     """One call of a platform tool with fixed arguments; no model is involved. Its output is the
     next node's input, and an error result fails the node."""
 
@@ -359,7 +387,7 @@ class GateReview(_Base):
         return self
 
 
-class GateNode(_Base):
+class GateNode(_NodeBase):
     """A human decision point: the run pauses here until someone approves or rejects. Its input
     (the previous node's output) is shown to the approver and passes through unchanged, unless
     it selects (6.7): then its output is the artifact's items the approver chose."""
@@ -474,7 +502,7 @@ class WaitForNode(GateNode):
         return self
 
 
-class SequenceNode(_Base):
+class SequenceNode(_NodeBase):
     """Runs its steps in order."""
 
     type: Literal["sequence"]
@@ -535,7 +563,7 @@ class FeaturesLoop(_Base):
         return self
 
 
-class LoopNode(_Base):
+class LoopNode(_NodeBase):
     """Runs its body again and again until `until` is true, at most `max_iterations` times.
 
     Iteration 1 gets the loop's input; each later one gets the previous iteration's output, and
@@ -587,7 +615,7 @@ MAX_AGENTS_SPAWNED = PLATFORM_POLICY.agents_spawned
 runtime, so the engine checks it there against the run's policy."""
 
 
-class MapNode(_Base):
+class MapNode(_NodeBase):
     """Runs its body once per item of the list `over` evaluates to, at most `max_concurrency` at
     a time, and outputs the items' outputs in item order.
 
@@ -618,7 +646,7 @@ class ReduceAgent(_Base):
     model: NonEmptyStr | None = None
 
 
-class ReduceNode(_Base):
+class ReduceNode(_NodeBase):
     """Combines the outputs of the map or parallel `from`, which runs before it: a map's items in
     item order, a parallel's completed branches in branch order.
 
@@ -672,7 +700,7 @@ class ReduceNode(_Base):
         return self
 
 
-class ParallelNode(_Base):
+class ParallelNode(_NodeBase):
     """Runs its branches at the same time, each on the parallel's input, and joins them.
 
     `join` says when the parallel is done: `all` once every branch completed, `any` once one
@@ -743,7 +771,7 @@ class RouterClassifier(_Base):
     model: NonEmptyStr | None = None
 
 
-class RouterNode(_Base):
+class RouterNode(_NodeBase):
     """Runs exactly one of its routes, on the router's input, and outputs what that route outputs.
 
     In rule mode every route has `when`, a CEL condition over `last` (the router's input),
@@ -861,7 +889,7 @@ class OrchestratorReplan(_Base):
     )
 
 
-class OrchestratorNode(_Base):
+class OrchestratorNode(_NodeBase):
     """A hub agent plans subtasks at runtime, and the engine runs its body (the worker) once per
     task, at most `max_concurrency` at a time (6.1).
 
@@ -904,7 +932,7 @@ class WorkflowRef(_Base):
     version: int = Field(ge=1, description="The version to run; a version never changes.")
 
 
-class SubflowNode(_Base):
+class SubflowNode(_NodeBase):
     """Runs another stored workflow, by id and version, as one step of this one (6.5).
 
     The called workflow is read from the run's workspace when the run is created and runs inside
@@ -1273,6 +1301,7 @@ type IssueCode = Literal[
     "features_invalid",
     "features_without_frozen_tests",
     "features_cap_exceeded",
+    "missing_rationale",
 ]
 
 

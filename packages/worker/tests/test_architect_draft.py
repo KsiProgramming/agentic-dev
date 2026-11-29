@@ -50,6 +50,27 @@ def test_the_summary_prints_each_round_then_the_status() -> None:
     assert "status: invalid" in lines
 
 
+def test_the_summary_prints_each_nodes_rationale_under_the_rounds() -> None:
+    inner = {"type": "agent", "id": "scan", "rationale": "Reads the repo first."}
+    draft = ArchitectDraft(
+        status="valid",
+        base=ArchitectBase(name="Docs"),
+        spec={
+            "root": {
+                "type": "sequence",
+                "id": "main",
+                "steps": [inner, {"type": "agent", "id": "old"}],
+            }
+        },
+        rounds=[ArchitectRound(round=1, op_count=2, valid=True, issue_codes=[])],
+    )
+
+    lines = summary_lines(draft)
+
+    assert lines[1:3] == ["why each node is there:", "  scan (agent): Reads the repo first."]
+    assert not any("old" in line for line in lines)
+
+
 @pytest.mark.integration
 async def test_the_connection_is_the_only_usable_one_or_a_fixed_exit(
     sessions: async_sessionmaker[AsyncSession],

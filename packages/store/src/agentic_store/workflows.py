@@ -95,27 +95,39 @@ async def create_workflow(
 ) -> StoredWorkflowVersion:
     """Store `spec` (a decoded workflow spec) as version 1 of the workflow its `id` names.
     Raises `WorkspaceNotFoundError` and `WorkflowExistsError`."""
-    workflow_id = cast(str, spec["id"])
     async with sessions.begin() as session:
-        if await session.get(Workspace, workspace_id) is None:
-            raise WorkspaceNotFoundError(workspace_id)
-        if await session.get(Workflow, (workspace_id, workflow_id)) is not None:
-            raise WorkflowExistsError(workflow_id)
-        session.add(Workflow(workspace_id=workspace_id, id=workflow_id, latest_version=1))
-        await session.flush()
-        row = WorkflowVersion(
-            workspace_id=workspace_id, workflow_id=workflow_id, version=1, spec=dict(spec)
-        )
-        session.add(row)
-        audit(
-            session,
-            workspace_id,
-            "workflow.created",
-            details={"workflow_id": workflow_id, "version": 1},
-        )
-        await session.flush()
-        await session.refresh(row)
-        return _stored(row)
+        return await create_workflow_in(session, workspace_id, spec)
+
+
+async def create_workflow_in(
+    session: AsyncSession,
+    workspace_id: UUID,
+    spec: Mapping[str, JsonValue],
+    *,
+    audit_extra: Mapping[str, JsonValue] | None = None,
+) -> StoredWorkflowVersion:
+    """`create_workflow` in the caller's transaction. `audit_extra` is added to the audit entry's
+    details (an accepted Architect draft names itself there, 9.4)."""
+    workflow_id = cast(str, spec["id"])
+    if await session.get(Workspace, workspace_id) is None:
+        raise WorkspaceNotFoundError(workspace_id)
+    if await session.get(Workflow, (workspace_id, workflow_id)) is not None:
+        raise WorkflowExistsError(workflow_id)
+    session.add(Workflow(workspace_id=workspace_id, id=workflow_id, latest_version=1))
+    await session.flush()
+    row = WorkflowVersion(
+        workspace_id=workspace_id, workflow_id=workflow_id, version=1, spec=dict(spec)
+    )
+    session.add(row)
+    audit(
+        session,
+        workspace_id,
+        "workflow.created",
+        details={"workflow_id": workflow_id, "version": 1, **(audit_extra or {})},
+    )
+    await session.flush()
+    await session.refresh(row)
+    return _stored(row)
 
 
 async def update_workflow(
@@ -131,68 +143,87 @@ async def update_workflow(
     the latest, `WorkflowExistsError` when the extracted workflow's id is taken, and the engine's
     `OpError` when the ops cannot apply (nothing is stored then)."""
     async with sessions.begin() as session:
-        workflow = await session.get(Workflow, (workspace_id, workflow_id), with_for_update=True)
-        if workflow is None:
-            raise WorkflowNotFoundError(workflow_id)
-        if base_version != workflow.latest_version:
-            raise VersionConflictError(workflow.latest_version)
-        base = await session.get(WorkflowVersion, (workspace_id, workflow_id, base_version))
-        assert base is not None, "a workflow's latest version is stored with it"
-        applied = apply_graph_ops(base.spec, ops)
-        spec = cast(dict[str, JsonValue], applied.spec)
-        version = base_version + 1
-        extracted: str | None = None
-        if applied.extracted is not None:
-            extracted = cast(str, applied.extracted["id"])
-            if await session.get(Workflow, (workspace_id, extracted)) is not None:
-                raise WorkflowExistsError(extracted)
-            session.add(Workflow(workspace_id=workspace_id, id=extracted, latest_version=1))
-            await session.flush()
-            session.add(
-                WorkflowVersion(
-                    workspace_id=workspace_id,
-                    workflow_id=extracted,
-                    version=1,
-                    spec=cast(dict[str, JsonValue], applied.extracted),
-                )
-            )
-            audit(
-                session,
-                workspace_id,
-                "workflow.created",
-                details={
-                    "workflow_id": extracted,
-                    "version": 1,
-                    "extracted_from": {"workflow_id": workflow_id, "version": version},
-                },
-            )
-        dumped: list[JsonValue] = [
-            op.model_dump(mode="json", by_alias=True, exclude_unset=True) for op in ops
-        ]
-        row = WorkflowVersion(
-            workspace_id=workspace_id,
-            workflow_id=workflow_id,
-            version=version,
-            spec=spec,
-            base_version=base_version,
-            ops=dumped,
-        )
-        session.add(row)
-        workflow.latest_version = version
-        workflow.updated_at = datetime.now(UTC)
-        kinds = Counter(op.op for op in ops)
-        details: dict[str, JsonValue] = {
-            "workflow_id": workflow_id,
-            "version": version,
-            "base_version": base_version,
-            "op_count": len(ops),
-            "ops": dict(sorted(kinds.items())),
-        }
-        audit(session, workspace_id, "workflow.updated", details=details)
+        return await update_workflow_in(session, workspace_id, workflow_id, base_version, ops)
+
+
+async def update_workflow_in(
+    session: AsyncSession,
+    workspace_id: UUID,
+    workflow_id: str,
+    base_version: int,
+    ops: Sequence[GraphOp],
+    *,
+    audit_extra: Mapping[str, JsonValue] | None = None,
+) -> StoredWorkflowVersion:
+    """`update_workflow` in the caller's transaction. `audit_extra` is added to the audit entry's
+    details (an accepted Architect draft names itself there, 9.4)."""
+    workflow = await session.get(Workflow, (workspace_id, workflow_id), with_for_update=True)
+    if workflow is None:
+        raise WorkflowNotFoundError(workflow_id)
+    if base_version != workflow.latest_version:
+        raise VersionConflictError(workflow.latest_version)
+    base = await session.get(WorkflowVersion, (workspace_id, workflow_id, base_version))
+    assert base is not None, "a workflow's latest version is stored with it"
+    applied = apply_graph_ops(base.spec, ops)
+    spec = cast(dict[str, JsonValue], applied.spec)
+    version = base_version + 1
+    extracted: str | None = None
+    if applied.extracted is not None:
+        extracted = cast(str, applied.extracted["id"])
+        if await session.get(Workflow, (workspace_id, extracted)) is not None:
+            raise WorkflowExistsError(extracted)
+        session.add(Workflow(workspace_id=workspace_id, id=extracted, latest_version=1))
         await session.flush()
-        await session.refresh(row)
-        published = await _publications(session, workspace_id, workflow_id)
-        return _stored(row, published).model_copy(update={"extracted": extracted})
+        session.add(
+            WorkflowVersion(
+                workspace_id=workspace_id,
+                workflow_id=extracted,
+                version=1,
+                spec=cast(dict[str, JsonValue], applied.extracted),
+            )
+        )
+        audit(
+            session,
+            workspace_id,
+            "workflow.created",
+            details={
+                "workflow_id": extracted,
+                "version": 1,
+                "extracted_from": {"workflow_id": workflow_id, "version": version},
+            },
+        )
+    dumped: list[JsonValue] = [
+        op.model_dump(mode="json", by_alias=True, exclude_unset=True) for op in ops
+    ]
+    row = WorkflowVersion(
+        workspace_id=workspace_id,
+        workflow_id=workflow_id,
+        version=version,
+        spec=spec,
+        base_version=base_version,
+        ops=dumped,
+    )
+    session.add(row)
+    workflow.latest_version = version
+    workflow.updated_at = datetime.now(UTC)
+    kinds = Counter(op.op for op in ops)
+    details: dict[str, JsonValue] = {
+        "workflow_id": workflow_id,
+        "version": version,
+        "base_version": base_version,
+        "op_count": len(ops),
+        "ops": dict(sorted(kinds.items())),
+    }
+    audit(
+        session,
+        workspace_id,
+        "workflow.updated",
+        details={**details, **(audit_extra or {})},
+    )
+    await session.flush()
+    await session.refresh(row)
+    published = await _publications(session, workspace_id, workflow_id)
+    return _stored(row, published).model_copy(update={"extracted": extracted})
 
 
 async def restore_workflow(

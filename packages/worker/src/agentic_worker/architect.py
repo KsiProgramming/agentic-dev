@@ -9,9 +9,10 @@ and no audit entry: 9.4 stores drafts.
 """
 
 import asyncio
+import inspect
 import json
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Any, Final, Literal, cast
 from uuid import UUID, uuid4
 
@@ -24,6 +25,7 @@ from agentic_engine.tool_manifests import ARCHITECT_TOOLS
 from agentic_runtime import (
     AgentEvent,
     AgentRequest,
+    AgentRun,
     Cancelled,
     Failed,
     Message,
@@ -64,7 +66,10 @@ ARCHITECT_INSTRUCTIONS: Final = (
     "primitives, tools and composites the tools showed you. A new workflow starts as a sequence "
     "with one starter agent, `agent_1`: add your "
     "steps after it, then remove `agent_1` in the same batch (or change it with setParam to be "
-    "your first step). An existing workflow is edited by changing only what the goal asks.\n"
+    "your first step). An existing workflow is edited by changing only what the goal asks. Give "
+    "every node you add a `rationale`: one line of plain text, at most 200 characters, that says "
+    "why the node serves the goal, written for the person who reviews the draft. The platform "
+    "refuses a draft with a node that has none.\n"
     "5. Hand in the draft only through architect.propose_ops, with every operation of the draft "
     "each time: the ops are applied to the base workflow, not to your last proposal. It answers "
     "whether the draft is valid, with the issues to fix or the op that failed. Fix every issue "
@@ -143,7 +148,17 @@ class ArchitectUsage(_Model):
 
 
 DraftStatus = Literal["valid", "invalid", "no_proposal", "failed"]
-DraftFailure = Literal["provider_failed", "timed_out", "cancelled"]
+DraftFailure = Literal[
+    "provider_failed",
+    "timed_out",
+    "cancelled",
+    "base_not_found",
+    "internal_error",
+    "worker_lost",
+]
+"""Why a draft failed, as a fixed code. `propose_ops` returns the first three; the draft job adds
+`base_not_found` (the base workflow was deleted after the draft was asked for) and
+`internal_error`, and the sweep `worker_lost` (9.4)."""
 
 
 class ArchitectDraft(_Model):
@@ -215,6 +230,11 @@ def _add_usage(usage: ArchitectUsage, event: Usage) -> None:
         usage.models.append(event.model)
 
 
+async def _cancel_when_set(cancelled: asyncio.Event, run: AgentRun) -> None:
+    await cancelled.wait()
+    run.cancel()
+
+
 async def propose_ops(
     sessions: async_sessionmaker[AsyncSession],
     workspace_id: UUID,
@@ -226,12 +246,18 @@ async def propose_ops(
     provider: Provider,
     model: str | None = None,
     connection: tuple[UUID, str] | None = None,
-    on_event: Callable[[AgentEvent], None] | None = None,
+    on_event: Callable[[AgentEvent], Awaitable[None] | None] | None = None,
+    on_round: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
+    cancelled: asyncio.Event | None = None,
 ) -> ArchitectDraft:
     """Run the Architect on `goal` for `repo`, starting from `base`, and return its draft. Raises
     `WorkflowNotFoundError` when `base` names a workflow (or version) the workspace lacks.
-    `connection` is the person whose Copilot is used, `(id, login)`."""
+    `connection` is the person whose Copilot is used, `(id, login)`. `on_event` gets each agent
+    event (awaited when it is async, so a writer keeps their order) and `on_round` each round as
+    its `propose_ops` answer returns (9.4). Setting `cancelled` cancels the runtime: the draft
+    then ends `failed` with `cancelled`."""
     draft = await DraftSession.open(sessions, workspace_id, base)
+    draft.on_round = on_round
     request = architect_request(goal, repo, draft.base_spec, provider, model)
     run = StoredRun(
         id=uuid4(),
@@ -253,11 +279,19 @@ async def propose_ops(
         open_architect_tools(sessions, workspace_id, draft) as tools,
         open_runtime(run, tools) as runtime,
     ):
+        agent_run = runtime.start(request)
+        watch = (
+            asyncio.create_task(_cancel_when_set(cancelled, agent_run))
+            if cancelled is not None
+            else None
+        )
         try:
             async with asyncio.timeout(ARCHITECT_TIMEOUT_S):
-                async for event in runtime.start(request):
+                async for event in agent_run:
                     if on_event is not None:
-                        on_event(event)
+                        handled = on_event(event)
+                        if inspect.isawaitable(handled):
+                            await handled
                     match event:
                         case Usage():
                             _add_usage(usage, event)
@@ -271,6 +305,9 @@ async def propose_ops(
                             pass
         except TimeoutError:
             failure = "timed_out"
+        finally:
+            if watch is not None:
+                watch.cancel()
     outcome = _outcome(draft, usage, text, failure)
     outcome.seconds = time.monotonic() - started
     return outcome

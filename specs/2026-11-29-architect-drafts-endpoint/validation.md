@@ -66,7 +66,7 @@ AC-4 in full (`docs/product/product-spec.md` §12): "From a plain-language goal,
   - the side panel shows the rationale;
   - the version history shows the draft's ops as one version.
 - [ ] **Stale base:** accepting the edit draft after changing that workflow on the canvas gives a clear `409` message, and nothing is saved.
-- [ ] **Cancel:** cancelling a running draft ends it as Failed · Cancelled within `CANCEL_POLL_S`, and its cost so far is shown.
+- [ ] **Cancel:** cancelling a running draft ends it as Cancelled (`failed` with `cancelled`, grey) within `CANCEL_POLL_S`, and its cost so far is shown.
 - [ ] **Worker restart:** a worker restarted mid-draft does not lose the draft. It starts again once and ends with a result.
 - [ ] **Data stays data:** a goal containing `<b>x</b>` and a node rationale containing Markdown or HTML render as text on the page.
 - [ ] **Screens:** the draft page and the goal sheet checked at 375 and 1440 px, in light and dark.

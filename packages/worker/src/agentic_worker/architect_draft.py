@@ -15,6 +15,7 @@ import argparse
 import asyncio
 import sys
 from pathlib import Path
+from typing import cast
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -31,6 +32,28 @@ from agentic_worker.main import (
 )
 
 
+def rationale_lines(draft: ArchitectDraft) -> list[str]:
+    """Each node of the draft's spec that has a `rationale`, in document order: its id, kind and
+    reason, so the CLI and the draft page (9.4) read the same."""
+    found: list[str] = []
+
+    def walk(value: object) -> None:
+        if isinstance(value, dict):
+            node = cast(dict[str, object], value)
+            reason = node.get("rationale")
+            if isinstance(node.get("type"), str) and isinstance(reason, str) and reason:
+                found.append(f"  {node.get('id')} ({node['type']}): {reason}")
+            for child in node.values():
+                walk(child)
+        elif isinstance(value, list):
+            for child in cast(list[object], value):
+                walk(child)
+
+    if draft.spec is not None:
+        walk(draft.spec.get("root"))
+    return found
+
+
 def summary_lines(draft: ArchitectDraft) -> list[str]:
     out = [
         f"round {r.round}: {r.op_count} ops, {'valid' if r.valid else 'not valid'}"
@@ -38,6 +61,8 @@ def summary_lines(draft: ArchitectDraft) -> list[str]:
         + (f", op error: {r.op_error_code}" if r.op_error_code else "")
         for r in draft.rounds
     ]
+    if reasons := rationale_lines(draft):
+        out += ["why each node is there:", *reasons]
     usage = draft.usage
     out.append(f"status: {draft.status}" + (f" ({draft.failure})" if draft.failure else ""))
     out.append(f"tokens: {usage.input_tokens} in, {usage.output_tokens} out")

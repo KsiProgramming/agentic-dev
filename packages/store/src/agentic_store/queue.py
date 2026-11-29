@@ -10,17 +10,23 @@ worker sweeps (`requeue_stale_runs`): a run left like that past a threshold is a
 Announcing an id twice is harmless, since only one claim of it succeeds.
 """
 
+from dataclasses import dataclass
 from datetime import timedelta
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from redis.asyncio import Redis
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from agentic_store.models import Run
+from agentic_store.architect_drafts import MAX_DRAFT_ATTEMPTS
+from agentic_store.models import ArchitectDraftRow, Run
 
 RUN_QUEUE = "runs:queue"
+ARCHITECT_QUEUE = "architect:queue"
+"""The Architect's draft jobs (9.4): a Redis list of draft ids, announced and swept like runs."""
+
+type JobKind = Literal["run", "draft"]
 
 
 async def enqueue_run(redis: Redis, run_id: UUID) -> None:
@@ -66,3 +72,104 @@ async def requeue_stale_runs(
     for run_id in ids:
         await enqueue_run(redis, run_id)
     return ids
+
+
+async def enqueue_draft(redis: Redis, draft_id: UUID) -> None:
+    await redis.lpush(ARCHITECT_QUEUE, str(draft_id))  # pyright: ignore[reportUnknownMemberType]
+
+
+async def dequeue_job(redis: Redis, timeout_s: float) -> tuple[JobKind, UUID] | None:
+    """The oldest id on the run queue or the draft queue, waiting up to `timeout_s`, and which
+    queue it came from; `None` if both stayed empty. Redis serves the first non-empty key, so a
+    run id is taken before a draft id while both wait."""
+    item: Any = await redis.brpop([RUN_QUEUE, ARCHITECT_QUEUE], timeout=timeout_s)  # pyright: ignore[reportUnknownMemberType]
+    if item is None:
+        return None
+    key = bytes(item[0]).decode()
+    return ("draft" if key == ARCHITECT_QUEUE else "run"), UUID(bytes(item[1]).decode())
+
+
+@dataclass(frozen=True)
+class DraftSweep:
+    """What one sweep did: drafts announced again, and drafts ended `worker_lost`."""
+
+    announced: list[UUID]
+    lost: list[UUID]
+
+
+async def requeue_stale_drafts(
+    sessions: async_sessionmaker[AsyncSession], redis: Redis, stale_s: float
+) -> DraftSweep:
+    """Recover drafts a worker left behind, with Postgres as the source of truth (12.1):
+
+    - a `queued` draft with no lease that neither became queued nor was announced in the last
+      `stale_s` seconds is announced again (its id was lost, or no worker took it);
+    - a `running` draft whose lease lapsed goes back to `queued` and is announced, once (its
+      second attempt starts from the beginning: a draft has no checkpoint and costs cents), and
+      ends `failed` with `worker_lost` when it was already on its second attempt.
+
+    Rows are locked with `SKIP LOCKED` and stamped `enqueued_at` before ids are pushed, so
+    workers sweeping at once act once on each draft."""
+    cutoff = func.now() - timedelta(seconds=stale_s)
+    async with sessions.begin() as session:
+        stale = (
+            select(ArchitectDraftRow.id)
+            .where(
+                ArchitectDraftRow.status == "queued",
+                ArchitectDraftRow.lease_expires_at.is_(None),
+                func.greatest(ArchitectDraftRow.created_at, ArchitectDraftRow.enqueued_at) < cutoff,
+            )
+            .with_for_update(skip_locked=True)
+        )
+        announced = list(
+            await session.scalars(
+                update(ArchitectDraftRow)
+                .where(ArchitectDraftRow.id.in_(stale))
+                .values(enqueued_at=func.now())
+                .returning(ArchitectDraftRow.id)
+            )
+        )
+        lapsed = (
+            select(ArchitectDraftRow.id)
+            .where(
+                ArchitectDraftRow.status == "running",
+                ArchitectDraftRow.lease_expires_at < func.now(),
+            )
+            .with_for_update(skip_locked=True)
+        )
+        again = list(
+            await session.scalars(
+                update(ArchitectDraftRow)
+                .where(
+                    ArchitectDraftRow.id.in_(lapsed),
+                    ArchitectDraftRow.attempt < MAX_DRAFT_ATTEMPTS,
+                )
+                .values(
+                    status="queued",
+                    worker_id=None,
+                    lease_expires_at=None,
+                    enqueued_at=func.now(),
+                )
+                .returning(ArchitectDraftRow.id)
+            )
+        )
+        lost = list(
+            await session.scalars(
+                update(ArchitectDraftRow)
+                .where(
+                    ArchitectDraftRow.id.in_(lapsed),
+                    ArchitectDraftRow.attempt >= MAX_DRAFT_ATTEMPTS,
+                )
+                .values(
+                    status="failed",
+                    failure="worker_lost",
+                    worker_id=None,
+                    lease_expires_at=None,
+                    finished_at=func.now(),
+                )
+                .returning(ArchitectDraftRow.id)
+            )
+        )
+    for draft_id in [*announced, *again]:
+        await enqueue_draft(redis, draft_id)
+    return DraftSweep(announced=[*announced, *again], lost=lost)

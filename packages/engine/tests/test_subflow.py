@@ -94,7 +94,7 @@ def test_a_subflow_names_a_workflow_and_a_version() -> None:
     assert (call.workflow.id, call.workflow.version, call.call) == ("child", 3, None)
     # The called root is never part of the spec as written.
     dumped = spec.model_dump(mode="json")
-    assert dumped["root"]["steps"][1] == subflow("call", "child", 3, input=None)
+    assert dumped["root"]["steps"][1] == subflow("call", "child", 3, input=None, rationale=None)
 
 
 @pytest.mark.parametrize(

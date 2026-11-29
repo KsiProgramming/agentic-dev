@@ -7,6 +7,11 @@
     "slots": [],
     "params": [
       {
+        "name": "rationale",
+        "type": "string",
+        "description": "One line, plain text, saying why this node is in the flow."
+      },
+      {
         "name": "role",
         "type": "string",
         "required": true
@@ -96,6 +101,11 @@
     "slots": [],
     "params": [
       {
+        "name": "rationale",
+        "type": "string",
+        "description": "One line, plain text, saying why this node is in the flow."
+      },
+      {
         "name": "tool",
         "type": "string",
         "required": true,
@@ -162,6 +172,11 @@
     "slots": [],
     "params": [
       {
+        "name": "rationale",
+        "type": "string",
+        "description": "One line, plain text, saying why this node is in the flow."
+      },
+      {
         "name": "title",
         "type": "string",
         "required": true,
@@ -220,6 +235,11 @@
     "category": "step",
     "slots": [],
     "params": [
+      {
+        "name": "rationale",
+        "type": "string",
+        "description": "One line, plain text, saying why this node is in the flow."
+      },
       {
         "name": "title",
         "type": "string",
@@ -293,7 +313,13 @@
     "slots": [
       "steps"
     ],
-    "params": []
+    "params": [
+      {
+        "name": "rationale",
+        "type": "string",
+        "description": "One line, plain text, saying why this node is in the flow."
+      }
+    ]
   },
   {
     "kind": "parallel",
@@ -304,6 +330,11 @@
       "branches"
     ],
     "params": [
+      {
+        "name": "rationale",
+        "type": "string",
+        "description": "One line, plain text, saying why this node is in the flow."
+      },
       {
         "name": "join",
         "type": "string",
@@ -332,6 +363,11 @@
       "default"
     ],
     "params": [
+      {
+        "name": "rationale",
+        "type": "string",
+        "description": "One line, plain text, saying why this node is in the flow."
+      },
       {
         "name": "routes",
         "type": "array of object",
@@ -363,6 +399,11 @@
     ],
     "params": [
       {
+        "name": "rationale",
+        "type": "string",
+        "description": "One line, plain text, saying why this node is in the flow."
+      },
+      {
         "name": "until",
         "type": "string",
         "description": "CEL condition checked after each iteration; true stops the loop."
@@ -389,6 +430,11 @@
     ],
     "params": [
       {
+        "name": "rationale",
+        "type": "string",
+        "description": "One line, plain text, saying why this node is in the flow."
+      },
+      {
         "name": "over",
         "type": "string",
         "required": true,
@@ -410,6 +456,11 @@
       "body"
     ],
     "params": [
+      {
+        "name": "rationale",
+        "type": "string",
+        "description": "One line, plain text, saying why this node is in the flow."
+      },
       {
         "name": "hub",
         "type": "object",
@@ -452,6 +503,11 @@
     "slots": [],
     "params": [
       {
+        "name": "rationale",
+        "type": "string",
+        "description": "One line, plain text, saying why this node is in the flow."
+      },
+      {
         "name": "workflow",
         "type": "object",
         "required": true,
@@ -471,6 +527,11 @@
     "category": "combine",
     "slots": [],
     "params": [
+      {
+        "name": "rationale",
+        "type": "string",
+        "description": "One line, plain text, saying why this node is in the flow."
+      },
       {
         "name": "from",
         "type": "string",

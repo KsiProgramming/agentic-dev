@@ -1,0 +1,507 @@
+"""Architect drafts (9.4): a goal the Flow Architect drafts a workflow for, as a queued job.
+
+The API stores a `queued` draft and announces its id (`agentic_store.queue`); a worker claims it
+with a lease, appends the agent's events as they arrive, records each round as its `propose_ops`
+answer returns, and finishes it. Postgres is the source of truth: a draft that was never claimed
+is announced again, and a `running` one whose lease lapsed starts over once, then fails with
+`worker_lost` (`requeue_stale_drafts`). Nothing here runs a draft or saves a workflow: accepting
+one only records what it became (`mark_draft_accepted`), in the transaction that created it.
+
+Every read and write takes the workspace, so another workspace's draft is "not found". The
+worker's writes also name the worker, so a worker that lost its lease writes nothing.
+"""
+
+import base64
+import binascii
+import json
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Final
+from uuid import UUID, uuid4
+
+from pydantic import JsonValue
+from sqlalchemy import Update, func, select, tuple_, update
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from agentic_engine.nodes import blank_spec
+from agentic_engine.spec import GraphOp
+from agentic_store.models import ArchitectDraftEventRow, ArchitectDraftRow
+from agentic_store.workflows import (
+    StoredWorkflowVersion,
+    create_workflow_in,
+    update_workflow_in,
+)
+
+LIVE_DRAFT_STATUSES: Final = ("queued", "running")
+FINISHED_DRAFT_STATUSES: Final = ("valid", "invalid", "no_proposal", "failed")
+MAX_DRAFT_ATTEMPTS: Final = 2
+"""A draft is claimed at most this many times: one start and one more after a lost worker."""
+
+
+class DraftNotFoundError(LookupError):
+    """No draft with that id in the workspace."""
+
+
+class DraftEndedError(Exception):
+    """The draft has already finished; there is nothing to cancel."""
+
+
+class DraftNotValidError(Exception):
+    """Only a `valid` draft is accepted; `status` is what this one is."""
+
+    def __init__(self, status: str) -> None:
+        super().__init__(f"the draft is {status}, not valid")
+        self.status = status
+
+
+class DraftAlreadyAcceptedError(Exception):
+    """The draft was accepted already; `workflow_id` and `version` are what it became."""
+
+    def __init__(self, workflow_id: str, version: int | None) -> None:
+        super().__init__(f"the draft became {workflow_id} version {version}")
+        self.workflow_id = workflow_id
+        self.version = version
+
+
+class InvalidDraftCursorError(ValueError):
+    """A page cursor that `list_drafts` did not hand out."""
+
+
+@dataclass(frozen=True)
+class StoredDraft:
+    id: UUID
+    workspace_id: UUID
+    goal: str
+    repo: str
+    base_name: str | None
+    base_workflow_id: str | None
+    base_version: int | None
+    mode: str
+    provider: str
+    model: str | None
+    copilot_connection_id: UUID | None
+    status: str
+    failure: str | None
+    result: dict[str, JsonValue] | None
+    created_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+    attempt: int
+    cancel_requested_at: datetime | None
+    accepted_workflow_id: str | None
+    accepted_version: int | None
+    accepted_at: datetime | None
+
+
+@dataclass(frozen=True)
+class StoredDraftEvent:
+    seq: int
+    type: str
+    payload: dict[str, JsonValue]
+    created_at: datetime
+
+
+def _stored(row: ArchitectDraftRow) -> StoredDraft:
+    return StoredDraft(
+        id=row.id,
+        workspace_id=row.workspace_id,
+        goal=row.goal,
+        repo=row.repo,
+        base_name=row.base_name,
+        base_workflow_id=row.base_workflow_id,
+        base_version=row.base_version,
+        mode=row.mode,
+        provider=row.provider,
+        model=row.model,
+        copilot_connection_id=row.copilot_connection_id,
+        status=row.status,
+        failure=row.failure,
+        result=row.result,
+        created_at=row.created_at,
+        started_at=row.started_at,
+        finished_at=row.finished_at,
+        attempt=row.attempt,
+        cancel_requested_at=row.cancel_requested_at,
+        accepted_workflow_id=row.accepted_workflow_id,
+        accepted_version=row.accepted_version,
+        accepted_at=row.accepted_at,
+    )
+
+
+async def create_draft(
+    sessions: async_sessionmaker[AsyncSession],
+    workspace_id: UUID,
+    *,
+    goal: str,
+    repo: str,
+    base_name: str | None,
+    base_workflow_id: str | None,
+    base_version: int | None,
+    provider: str,
+    model: str | None = None,
+    copilot_connection_id: UUID | None = None,
+    mode: str = "assisted",
+) -> StoredDraft:
+    """Store a `queued` draft; the caller announces its id (`enqueue_draft`)."""
+    row = ArchitectDraftRow(
+        id=uuid4(),
+        workspace_id=workspace_id,
+        goal=goal,
+        repo=repo,
+        base_name=base_name,
+        base_workflow_id=base_workflow_id,
+        base_version=base_version,
+        mode=mode,
+        provider=provider,
+        model=model,
+        copilot_connection_id=copilot_connection_id,
+        status="queued",
+    )
+    async with sessions.begin() as session:
+        session.add(row)
+        await session.flush()
+        await session.refresh(row)
+        return _stored(row)
+
+
+async def get_draft(
+    sessions: async_sessionmaker[AsyncSession], workspace_id: UUID, draft_id: UUID
+) -> StoredDraft | None:
+    async with sessions() as session:
+        row = await session.scalar(_one(workspace_id, draft_id))
+        return _stored(row) if row else None
+
+
+def _one(workspace_id: UUID, draft_id: UUID):
+    return select(ArchitectDraftRow).where(
+        ArchitectDraftRow.id == draft_id, ArchitectDraftRow.workspace_id == workspace_id
+    )
+
+
+def _encode_cursor(created_at: datetime, draft_id: UUID) -> str:
+    raw = json.dumps([created_at.isoformat(), str(draft_id)]).encode()
+    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+
+def _decode_cursor(cursor: str) -> tuple[datetime, UUID]:
+    try:
+        raw = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4))
+        created_at, draft_id = json.loads(raw)
+        return datetime.fromisoformat(created_at), UUID(draft_id)
+    except (binascii.Error, ValueError, TypeError) as e:
+        raise InvalidDraftCursorError(f"invalid cursor {cursor!r}") from e
+
+
+async def list_drafts(
+    sessions: async_sessionmaker[AsyncSession],
+    workspace_id: UUID,
+    *,
+    cursor: str | None = None,
+    limit: int = 25,
+) -> tuple[list[StoredDraft], str | None]:
+    """One page of the workspace's drafts, newest first, and the cursor of the next page (`None`
+    on the last). Raises `InvalidDraftCursorError` for a cursor this function did not return."""
+    query = select(ArchitectDraftRow).where(ArchitectDraftRow.workspace_id == workspace_id)
+    if cursor is not None:
+        query = query.where(
+            tuple_(ArchitectDraftRow.created_at, ArchitectDraftRow.id)
+            < tuple_(*_decode_cursor(cursor))
+        )
+    # One more than a page tells whether there is a next one.
+    query = query.order_by(ArchitectDraftRow.created_at.desc(), ArchitectDraftRow.id.desc()).limit(
+        limit + 1
+    )
+    async with sessions() as session:
+        rows = [_stored(row) for row in await session.scalars(query)]
+    if len(rows) <= limit:
+        return rows, None
+    last = rows[limit - 1]
+    return rows[:limit], _encode_cursor(last.created_at, last.id)
+
+
+# --- the worker's side -------------------------------------------------------------------------
+
+
+def _claim(worker_id: str, ttl_s: float) -> Update:
+    return update(ArchitectDraftRow).values(
+        status="running",
+        worker_id=worker_id,
+        lease_expires_at=func.now() + timedelta(seconds=ttl_s),
+        attempt=ArchitectDraftRow.attempt + 1,
+        started_at=func.coalesce(ArchitectDraftRow.started_at, func.now()),
+    )
+
+
+async def claim_draft(
+    sessions: async_sessionmaker[AsyncSession], draft_id: UUID, worker_id: str, ttl_s: float
+) -> StoredDraft | None:
+    """Take a newly queued draft; `None` if it is not queued or another worker already has it."""
+    claim = _claim(worker_id, ttl_s).where(
+        ArchitectDraftRow.id == draft_id,
+        ArchitectDraftRow.status == "queued",
+        ArchitectDraftRow.lease_expires_at.is_(None),
+    )
+    async with sessions.begin() as session:
+        row = await session.scalar(claim.returning(ArchitectDraftRow))
+        return _stored(row) if row else None
+
+
+def _held(workspace_id: UUID, draft_id: UUID, worker_id: str):
+    return (
+        ArchitectDraftRow.id == draft_id,
+        ArchitectDraftRow.workspace_id == workspace_id,
+        ArchitectDraftRow.worker_id == worker_id,
+        ArchitectDraftRow.status == "running",
+    )
+
+
+async def renew_draft_lease(
+    sessions: async_sessionmaker[AsyncSession],
+    workspace_id: UUID,
+    draft_id: UUID,
+    worker_id: str,
+    ttl_s: float,
+) -> bool:
+    """Extend `worker_id`'s lease on the draft; `False` if it no longer holds it."""
+    async with sessions.begin() as session:
+        renewed = await session.scalar(
+            update(ArchitectDraftRow)
+            .where(*_held(workspace_id, draft_id, worker_id))
+            .values(lease_expires_at=func.now() + timedelta(seconds=ttl_s))
+            .returning(ArchitectDraftRow.id)
+        )
+    return renewed is not None
+
+
+async def append_draft_event(
+    sessions: async_sessionmaker[AsyncSession],
+    workspace_id: UUID,
+    draft_id: UUID,
+    worker_id: str,
+    type: str,
+    payload: dict[str, JsonValue],
+) -> int | None:
+    """Add an event after the draft's last one and return its `seq` (from 1, with no gaps), or
+    `None` when `worker_id` does not hold the draft. The draft's row is locked, so two writers
+    cannot take the same `seq`."""
+    async with sessions.begin() as session:
+        locked = await session.scalar(
+            select(ArchitectDraftRow.id)
+            .where(*_held(workspace_id, draft_id, worker_id))
+            .with_for_update()
+        )
+        if locked is None:
+            return None
+        last = await session.scalar(
+            select(func.max(ArchitectDraftEventRow.seq)).where(
+                ArchitectDraftEventRow.draft_id == draft_id
+            )
+        )
+        seq = (last or 0) + 1
+        session.add(ArchitectDraftEventRow(draft_id=draft_id, seq=seq, type=type, payload=payload))
+        return seq
+
+
+async def list_draft_events(
+    sessions: async_sessionmaker[AsyncSession],
+    workspace_id: UUID,
+    draft_id: UUID,
+    *,
+    after_seq: int = 0,
+) -> list[StoredDraftEvent]:
+    """The draft's events with `seq > after_seq`, in order; none for another workspace's draft."""
+    async with sessions() as session:
+        rows = await session.scalars(
+            select(ArchitectDraftEventRow)
+            .join(ArchitectDraftRow, ArchitectDraftRow.id == ArchitectDraftEventRow.draft_id)
+            .where(
+                ArchitectDraftRow.workspace_id == workspace_id,
+                ArchitectDraftEventRow.draft_id == draft_id,
+                ArchitectDraftEventRow.seq > after_seq,
+            )
+            .order_by(ArchitectDraftEventRow.seq)
+        )
+        return [StoredDraftEvent(r.seq, r.type, r.payload, r.created_at) for r in rows]
+
+
+async def record_draft_round(
+    sessions: async_sessionmaker[AsyncSession],
+    workspace_id: UUID,
+    draft_id: UUID,
+    worker_id: str,
+    round_: dict[str, JsonValue],
+) -> bool:
+    """Add a round to the draft's `result.rounds` while it runs, so a poll shows progress;
+    `False` when `worker_id` does not hold the draft. `finish_draft` replaces the result."""
+    async with sessions.begin() as session:
+        row = await session.scalar(
+            select(ArchitectDraftRow)
+            .where(*_held(workspace_id, draft_id, worker_id))
+            .with_for_update()
+        )
+        if row is None:
+            return False
+        result = dict(row.result or {})
+        rounds = result.get("rounds")
+        result["rounds"] = [*(rounds if isinstance(rounds, list) else []), round_]
+        row.result = result
+        return True
+
+
+async def finish_draft(
+    sessions: async_sessionmaker[AsyncSession],
+    workspace_id: UUID,
+    draft_id: UUID,
+    worker_id: str,
+    *,
+    status: str,
+    failure: str | None,
+    result: dict[str, JsonValue],
+) -> bool:
+    """End a running draft with its outcome and release its lease; `False` when `worker_id` does
+    not hold it (a worker that lost its lease must not overwrite the next one's draft)."""
+    if status not in FINISHED_DRAFT_STATUSES:
+        raise ValueError(f"{status!r} is not a final draft status")
+    async with sessions.begin() as session:
+        done = await session.scalar(
+            update(ArchitectDraftRow)
+            .where(*_held(workspace_id, draft_id, worker_id))
+            .values(
+                status=status,
+                failure=failure,
+                result=result,
+                finished_at=func.now(),
+                worker_id=None,
+                lease_expires_at=None,
+            )
+            .returning(ArchitectDraftRow.id)
+        )
+    return done is not None
+
+
+async def release_draft(
+    sessions: async_sessionmaker[AsyncSession], draft_id: UUID, worker_id: str
+) -> None:
+    """Give the draft up (a drain): its lease is expired now, so the sweep queues it again."""
+    async with sessions.begin() as session:
+        await session.execute(
+            update(ArchitectDraftRow)
+            .where(
+                ArchitectDraftRow.id == draft_id,
+                ArchitectDraftRow.worker_id == worker_id,
+                ArchitectDraftRow.status == "running",
+            )
+            .values(lease_expires_at=func.now())
+        )
+
+
+# --- cancel and accept -------------------------------------------------------------------------
+
+
+async def request_draft_cancel(
+    sessions: async_sessionmaker[AsyncSession], workspace_id: UUID, draft_id: UUID
+) -> str:
+    """Record that the draft should be cancelled and return its status before: the worker ends it
+    as `failed` with `cancelled` within its poll (one that claims a cancelled draft ends it at
+    once). Asking again is harmless. Raises `DraftNotFoundError`, or `DraftEndedError` once the
+    draft has finished."""
+    async with sessions.begin() as session:
+        row = await session.scalar(_one(workspace_id, draft_id).with_for_update())
+        if row is None:
+            raise DraftNotFoundError(f"draft {draft_id} not found")
+        before = row.status
+        if before not in LIVE_DRAFT_STATUSES:
+            raise DraftEndedError(f"draft {draft_id} has already finished ({before})")
+        if row.cancel_requested_at is None:
+            row.cancel_requested_at = func.now()
+        return before
+
+
+async def draft_cancel_requested(
+    sessions: async_sessionmaker[AsyncSession], workspace_id: UUID, draft_id: UUID
+) -> bool:
+    async with sessions() as session:
+        at = await session.scalar(
+            select(ArchitectDraftRow.cancel_requested_at).where(
+                ArchitectDraftRow.id == draft_id, ArchitectDraftRow.workspace_id == workspace_id
+            )
+        )
+    return at is not None
+
+
+async def mark_draft_accepted(
+    session: AsyncSession,
+    workspace_id: UUID,
+    draft_id: UUID,
+    workflow_id: str,
+    version: int,
+) -> bool:
+    """Record the workflow and version a `valid` draft became, in the caller's transaction (the
+    one that created them), so a draft is never accepted without its workflow or the reverse.
+    `False` when the draft is not `valid` or is already accepted; the row is locked, so two
+    accepts cannot both succeed."""
+    row = await session.scalar(_one(workspace_id, draft_id).with_for_update())
+    if row is None or row.status != "valid" or row.accepted_workflow_id is not None:
+        return False
+    row.accepted_workflow_id = workflow_id
+    row.accepted_version = version
+    row.accepted_at = func.now()
+    return True
+
+
+async def get_draft_for_update(
+    session: AsyncSession, workspace_id: UUID, draft_id: UUID
+) -> StoredDraft | None:
+    """The draft, with its row locked until the caller's transaction ends: accept reads it, checks
+    it and applies it without another accept getting in between."""
+    row = await session.scalar(_one(workspace_id, draft_id).with_for_update())
+    return _stored(row) if row else None
+
+
+async def accept_draft(
+    sessions: async_sessionmaker[AsyncSession],
+    workspace_id: UUID,
+    draft_id: UUID,
+    *,
+    ops: Sequence[GraphOp],
+    name: str | None = None,
+) -> StoredWorkflowVersion:
+    """Make a `valid` draft a workflow version, all in one transaction with the draft's row locked:
+    for a new base, the blank workflow (version 1, called `name`, else the draft's base name) and
+    the draft's `ops` as its next version, so the version stores the ops and their base; for an
+    edit, the ops applied as `PATCH` applies them, on the draft's `base_version`. The audit
+    entries are the ones a `PATCH` or `POST /workflows` writes, with the draft's id. The draft is
+    marked accepted with the workflow and version it became.
+
+    Raises `DraftNotFoundError`, `DraftAlreadyAcceptedError`, `DraftNotValidError`,
+    `WorkflowExistsError` (a new base's id is taken), `WorkflowNotFoundError`,
+    `VersionConflictError` (the workflow moved on since the draft's base) and the engine's
+    `OpError`. Nothing is stored when one is raised."""
+    async with sessions.begin() as session:
+        draft = await get_draft_for_update(session, workspace_id, draft_id)
+        if draft is None:
+            raise DraftNotFoundError(f"draft {draft_id} not found")
+        if draft.accepted_workflow_id is not None:
+            raise DraftAlreadyAcceptedError(draft.accepted_workflow_id, draft.accepted_version)
+        if draft.status != "valid":
+            raise DraftNotValidError(draft.status)
+        extra: dict[str, JsonValue] = {"draft_id": str(draft_id)}
+        if draft.base_workflow_id is None:
+            assert draft.base_name is not None, "a draft's base is a name or a workflow"
+            blank = blank_spec(name or draft.base_name).model_dump(
+                mode="json", exclude_defaults=True
+            )
+            created = await create_workflow_in(session, workspace_id, blank, audit_extra=extra)
+            workflow_id, base_version = created.workflow_id, created.version
+        else:
+            assert draft.base_version is not None, "an edit draft has its base version resolved"
+            workflow_id, base_version = draft.base_workflow_id, draft.base_version
+        stored = await update_workflow_in(
+            session, workspace_id, workflow_id, base_version, ops, audit_extra=extra
+        )
+        accepted = await mark_draft_accepted(
+            session, workspace_id, draft_id, workflow_id, stored.version
+        )
+        assert accepted, "the row is locked and was checked above"
+        return stored

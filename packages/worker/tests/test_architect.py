@@ -5,7 +5,7 @@ text, and the request is asserted on what the agent receives (lessons 1)."""
 import json
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 import pytest
@@ -22,6 +22,7 @@ from agentic_runtime.copilot import (
     UsageReport,
 )
 from agentic_runtime.copilot_fake import CallTool, FakeCopilotConnector, Hang, Step
+from agentic_runtime.fake import FakeRuntime
 from agentic_store import (
     AuditEvent,
     StoredRun,
@@ -39,6 +40,7 @@ from agentic_worker.architect import (
     architect_request,
     propose_ops,
 )
+from agentic_worker.fake_scripts import ArchitectFakeRuntime
 
 pytestmark = pytest.mark.integration
 
@@ -47,7 +49,13 @@ PROPOSE = "architect__propose_ops"
 GOOD: list[Any] = [
     {
         "op": "addNode",
-        "node": {"type": "agent", "id": "write", "role": "Writer", "instructions": "Write."},
+        "node": {
+            "type": "agent",
+            "id": "write",
+            "role": "Writer",
+            "instructions": "Write.",
+            "rationale": "Writes the docs the goal asks for.",
+        },
         "at": {"after": "agent_1"},
     },
     {"op": "removeNode", "node_id": "agent_1"},
@@ -240,7 +248,13 @@ async def test_an_edit_base_is_the_stored_workflow_and_an_unknown_one_is_refused
     add: list[Any] = [
         {
             "op": "addNode",
-            "node": {"type": "agent", "id": "review", "role": "R", "instructions": "Review."},
+            "node": {
+                "type": "agent",
+                "id": "review",
+                "role": "R",
+                "instructions": "Review.",
+                "rationale": "Reviews the change before it ships.",
+            },
             "at": {"after": "plan"},
         }
     ]
@@ -348,3 +362,84 @@ async def test_it_stores_nothing_and_writes_no_audit_entry(
 
     assert await count(WorkflowVersion) == 0
     assert await count(AuditEvent) == audits
+
+
+class FakeStackOpener:
+    """The stack's fake agents (9.4, e2e) in place of Copilot."""
+
+    @asynccontextmanager
+    async def __call__(
+        self, run: StoredRun, tools: ToolExecutor | None
+    ) -> AsyncGenerator[AgentRuntime]:
+        yield ArchitectFakeRuntime(FakeRuntime(tools=tools), tools)
+
+
+async def fake_stack_draft(
+    sessions: async_sessionmaker[AsyncSession], workspace_id: UUID, goal: str, base: DraftBase
+) -> ArchitectDraft:
+    return await propose_ops(
+        sessions,
+        workspace_id,
+        FakeStackOpener(),
+        repo="acme/api",
+        goal=goal,
+        base=base,
+        provider="claude",
+    )
+
+
+async def test_the_stack_fake_architect_drafts_a_new_workflow_with_a_reason_per_node(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    draft = await fake_stack_draft(
+        sessions, await workspace(sessions), GOAL, DraftBase(name="Docs flow")
+    )
+
+    assert draft.status == "valid"
+    assert [r.valid for r in draft.rounds] == [True]
+    assert draft.spec is not None
+    steps = cast(list[dict[str, Any]], draft.spec["root"]["steps"])  # pyright: ignore
+    assert [s["id"] for s in steps] == ["scan", "write"]
+    assert all(s["rationale"] for s in steps)
+
+
+async def test_the_stack_fake_architect_is_sent_back_once_for_a_missing_rationale(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    draft = await fake_stack_draft(
+        sessions, await workspace(sessions), f"{GOAL} [fake:repair]", DraftBase(name="Docs flow")
+    )
+
+    assert draft.status == "valid"
+    assert [(r.round, r.valid, r.issue_codes) for r in draft.rounds] == [
+        (1, False, ["missing_rationale"]),
+        (2, True, []),
+    ]
+
+
+async def test_the_stack_fake_architect_adds_a_review_step_to_a_stored_workflow(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    workspace_id = await workspace(sessions)
+    spec: dict[str, Any] = {
+        "spec_version": "0",
+        "id": "docs",
+        "name": "Docs",
+        "root": {
+            "type": "sequence",
+            "id": "main",
+            "steps": [
+                {"type": "agent", "id": "plan", "role": "P", "instructions": "Plan."},
+                {"type": "agent", "id": "ship", "role": "S", "instructions": "Ship."},
+            ],
+        },
+    }
+    await create_workflow(sessions, workspace_id, spec)
+
+    draft = await fake_stack_draft(sessions, workspace_id, GOAL, DraftBase(workflow_id="docs"))
+
+    assert draft.status == "valid"
+    assert draft.spec is not None
+    steps = cast(list[dict[str, Any]], draft.spec["root"]["steps"])  # pyright: ignore
+    ids = [s["id"] for s in steps]
+    assert ids == ["plan", "review", "ship"]

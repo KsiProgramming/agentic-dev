@@ -4,6 +4,7 @@ import { CircleAlertIcon, CircleCheckIcon } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 
+import { GoalSheet } from "@/architect/goal-sheet";
 import { PageHeader } from "@/components/page-header";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { NewRunSheet } from "@/runs/new-run/new-run-sheet";
@@ -18,7 +19,7 @@ import { TemplateGallery } from "./template-gallery";
 
 /**
  * The start screen: a blank canvas and the template gallery, the "New run" sheet of the template
- * named by `?template=`, and the new workflow sheet with `?blank=1` (5.8). GitHub's install comes back here with `&github=connected|error` when it was
+ * named by `?template=`, the new workflow sheet with `?blank=1` (5.8) and the goal sheet with `?describe=1` (9.4). GitHub's install comes back here with `&github=connected|error` when it was
  * started from the sheet, and Atlassian's consent with `&jira=connected|error` (7.2); `reason` belongs to whichever
  * of the two is in the URL.
  */
@@ -36,6 +37,7 @@ export function TemplatesView({
   const readiness = useReadiness({ workspaceId, baseUrl });
   const templateId = searchParams.get("template");
   const blank = searchParams.get("blank") === "1";
+  const describe = searchParams.get("describe") === "1";
   const reason = searchParams.get("reason") ?? undefined;
   const githubBanner = installResult(searchParams.get("github") ?? undefined, reason);
   const banner = githubBanner ?? connectResult(searchParams.get("jira") ?? undefined, reason);
@@ -44,6 +46,7 @@ export function TemplatesView({
     router.replace(`${pathname}?template=${encodeURIComponent(id)}`, { scroll: false });
   const close = () => router.replace(pathname, { scroll: false });
   const openBlank = () => router.replace(`${pathname}?blank=1`, { scroll: false });
+  const openDescribe = () => router.replace(`${pathname}?describe=1`, { scroll: false });
   const fromTemplate = useWorkflowFromTemplate(workspaceId, baseUrl);
   const edit = (id: string) =>
     fromTemplate.mutate(id, {
@@ -76,6 +79,7 @@ export function TemplatesView({
         onStart={open}
         onEdit={edit}
         onBlank={openBlank}
+        onDescribe={openDescribe}
         editing={fromTemplate.isPending ? (fromTemplate.variables ?? null) : null}
         baseUrl={baseUrl}
       />
@@ -88,6 +92,12 @@ export function TemplatesView({
       />
       <NewWorkflowSheet
         open={blank}
+        onOpenChange={(next) => (next ? undefined : close())}
+        workspaceId={workspaceId}
+        baseUrl={baseUrl}
+      />
+      <GoalSheet
+        open={describe}
         onOpenChange={(next) => (next ? undefined : close())}
         workspaceId={workspaceId}
         baseUrl={baseUrl}

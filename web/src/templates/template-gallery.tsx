@@ -5,6 +5,7 @@ import {
   PencilRulerIcon,
   PlayIcon,
   PlusIcon,
+  SparklesIcon,
   SquareDashedIcon,
 } from "lucide-react";
 
@@ -113,6 +114,39 @@ function BlankCanvasCard({ onCreate }: { onCreate: () => void }) {
   );
 }
 
+/** Describes a goal in words and lets the Architect draft the workflow (9.4): opens the goal
+ * sheet. */
+function DescribeGoalCard({ onDescribe }: { onDescribe: () => void }) {
+  return (
+    <Card
+      role="article"
+      aria-labelledby="template-describe-goal"
+      data-testid="describe-goal-card"
+      className="flex flex-col"
+    >
+      <CardHeader className="flex flex-1 flex-col gap-3">
+        <span className="flex size-9 items-center justify-center rounded-md border bg-surface-subtle">
+          <SparklesIcon aria-hidden="true" className="size-4" />
+        </span>
+        <CardTitle>
+          <h2 id="template-describe-goal">Describe a goal</h2>
+        </CardTitle>
+        <CardDescription>
+          Say what you want in a few words. The Architect drafts a workflow, and you read it before
+          anything is saved.
+        </CardDescription>
+      </CardHeader>
+      <CardFooter className="flex justify-end">
+        <Button type="button" variant="outline" onClick={onDescribe}>
+          <SparklesIcon aria-hidden="true" data-icon="inline-start" />
+          Describe
+          <span className="sr-only"> a goal for the Architect</span>
+        </Button>
+      </CardFooter>
+    </Card>
+  );
+}
+
 /** The blank canvas card (5.8), then one card per template from `GET /templates`. Starting one opens the "New run" sheet; editing
  * one opens it as a stored workflow in the builder (5.2). */
 export function TemplateGallery({
@@ -120,12 +154,15 @@ export function TemplateGallery({
   onStart,
   onEdit,
   onBlank,
+  onDescribe,
   editing = null,
   baseUrl,
 }: {
   readiness: Readiness;
   /** Shows the blank canvas card first, which calls this. */
   onBlank?: () => void;
+  /** Shows the "Describe a goal" card (9.4) beside it, which calls this. */
+  onDescribe?: () => void;
   onStart: (id: string) => void;
   onEdit?: (id: string) => void;
   /** The template being opened in the builder. */
@@ -155,6 +192,7 @@ export function TemplateGallery({
   return (
     <div className="grid gap-4 md:grid-cols-2">
       {onBlank ? <BlankCanvasCard onCreate={onBlank} /> : null}
+      {onDescribe ? <DescribeGoalCard onDescribe={onDescribe} /> : null}
       {templates.data.map((template) => (
         <TemplateCard
           key={template.id}

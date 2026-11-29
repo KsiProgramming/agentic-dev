@@ -1,9 +1,11 @@
 "use client";
 
-import { PlusIcon, WorkflowIcon } from "lucide-react";
+import { PlusIcon, SparklesIcon, WorkflowIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
+import { DraftsList } from "@/architect/drafts-list";
+import { GoalSheet } from "@/architect/goal-sheet";
 import { RelativeTime } from "@/components/display";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
@@ -127,11 +129,19 @@ export function WorkflowsView({
   const blank = searchParams.get("blank") === "1";
   const openBlank = () => router.replace(`${pathname}?blank=1`, { scroll: false });
   const closeBlank = () => router.replace(pathname, { scroll: false });
+  const describe = searchParams.get("describe") === "1";
+  const openDescribe = () => router.replace(`${pathname}?describe=1`, { scroll: false });
 
   const newWorkflow = (
     <Button type="button" onClick={openBlank}>
       <PlusIcon aria-hidden="true" data-icon="inline-start" />
       New workflow
+    </Button>
+  );
+  const describeGoal = (
+    <Button type="button" variant="outline" onClick={openDescribe}>
+      <SparklesIcon aria-hidden="true" data-icon="inline-start" />
+      Describe a goal
     </Button>
   );
 
@@ -140,7 +150,14 @@ export function WorkflowsView({
       <PageHeader
         title="Workflows"
         description="Workflows stored in this workspace. Open one to edit, compare versions or run it."
-        actions={items.length > 0 ? newWorkflow : undefined}
+        actions={
+          items.length > 0 ? (
+            <>
+              {describeGoal}
+              {newWorkflow}
+            </>
+          ) : undefined
+        }
       />
       {workflows.isPending ? (
         <LoadingState rows={4} label="Loading workflows…" />
@@ -151,7 +168,12 @@ export function WorkflowsView({
           icon={WorkflowIcon}
           message="No workflows yet."
           description="Start from a blank canvas, or open a template in the builder."
-          action={newWorkflow}
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              {newWorkflow}
+              {describeGoal}
+            </div>
+          }
         />
       ) : (
         <>
@@ -167,8 +189,15 @@ export function WorkflowsView({
           </ul>
         </>
       )}
+      <DraftsList workspaceId={workspaceId} baseUrl={baseUrl} />
       <NewWorkflowSheet
         open={blank}
+        onOpenChange={(next) => (next ? undefined : closeBlank())}
+        workspaceId={workspaceId}
+        baseUrl={baseUrl}
+      />
+      <GoalSheet
+        open={describe}
         onOpenChange={(next) => (next ? undefined : closeBlank())}
         workspaceId={workspaceId}
         baseUrl={baseUrl}

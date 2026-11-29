@@ -123,6 +123,23 @@
           "description": "Unset means the workspace default.",
           "title": "Provider"
         },
+        "rationale": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.",
+          "examples": [
+            "Reads the repo first, so the later steps work from facts."
+          ],
+          "title": "Rationale"
+        },
         "reads": {
           "description": "Take these run artifacts as input, instead of the previous output: one artifact's content, or an object by name for several.",
           "items": {
@@ -518,6 +535,23 @@
           "description": "More guidance for the approver, shown with the input.",
           "title": "Prompt"
         },
+        "rationale": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.",
+          "examples": [
+            "Reads the repo first, so the later steps work from facts."
+          ],
+          "title": "Rationale"
+        },
         "review": {
           "anyOf": [
             {
@@ -789,6 +823,23 @@
           "title": "Max Iterations",
           "type": "integer"
         },
+        "rationale": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.",
+          "examples": [
+            "Reads the repo first, so the later steps work from facts."
+          ],
+          "title": "Rationale"
+        },
         "type": {
           "const": "loop",
           "title": "Type",
@@ -902,6 +953,23 @@
           "minLength": 1,
           "title": "Over",
           "type": "string"
+        },
+        "rationale": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.",
+          "examples": [
+            "Reads the repo first, so the later steps work from facts."
+          ],
+          "title": "Rationale"
         },
         "type": {
           "const": "map",
@@ -1079,6 +1147,23 @@
           "minimum": 1,
           "title": "Max Workers",
           "type": "integer"
+        },
+        "rationale": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.",
+          "examples": [
+            "Reads the repo first, so the later steps work from facts."
+          ],
+          "title": "Rationale"
         },
         "replan": {
           "anyOf": [
@@ -1261,6 +1346,23 @@
           "description": "`quorum` only, and required: how many branches must complete.",
           "title": "Quorum"
         },
+        "rationale": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.",
+          "examples": [
+            "Reads the repo first, so the later steps work from facts."
+          ],
+          "title": "Rationale"
+        },
         "type": {
           "const": "parallel",
           "title": "Type",
@@ -1406,6 +1508,23 @@
           "default": null,
           "description": "`vote` only: how many sources must report an issue to keep it (default a majority of the sources that completed).",
           "title": "Min Votes"
+        },
+        "rationale": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.",
+          "examples": [
+            "Reads the repo first, so the later steps work from facts."
+          ],
+          "title": "Rationale"
         },
         "separator": {
           "anyOf": [
@@ -1755,6 +1874,23 @@
           "title": "Otherwise",
           "type": "string"
         },
+        "rationale": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.",
+          "examples": [
+            "Reads the repo first, so the later steps work from facts."
+          ],
+          "title": "Rationale"
+        },
         "routes": {
           "items": {
             "$ref": "#/$defs/Route"
@@ -1786,6 +1922,23 @@
           "pattern": "^[a-z][a-z0-9_-]{0,62}$",
           "title": "Id",
           "type": "string"
+        },
+        "rationale": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.",
+          "examples": [
+            "Reads the repo first, so the later steps work from facts."
+          ],
+          "title": "Rationale"
         },
         "steps": {
           "items": {
@@ -1896,6 +2049,23 @@
           "description": "A CEL expression over `last`, `results` and `artifacts` whose value is the called workflow's input (a string as it is, any other value as JSON); unset, it gets the subflow's input.",
           "title": "Input"
         },
+        "rationale": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.",
+          "examples": [
+            "Reads the repo first, so the later steps work from facts."
+          ],
+          "title": "Rationale"
+        },
         "type": {
           "const": "subflow",
           "title": "Type",
@@ -1986,6 +2156,23 @@
           "default": null,
           "description": "Its structured result (else its text as JSON) must match this, or it fails.",
           "title": "Output Schema"
+        },
+        "rationale": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.",
+          "examples": [
+            "Reads the repo first, so the later steps work from facts."
+          ],
+          "title": "Rationale"
         },
         "reads": {
           "description": "Take these run artifacts as input, instead of the previous output: one artifact's content, or an object by name for several.",
@@ -2110,6 +2297,23 @@
           "default": null,
           "description": "More guidance for the approver, shown with the input.",
           "title": "Prompt"
+        },
+        "rationale": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.",
+          "examples": [
+            "Reads the repo first, so the later steps work from facts."
+          ],
+          "title": "Rationale"
         },
         "review": {
           "anyOf": [
