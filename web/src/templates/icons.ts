@@ -2,6 +2,7 @@ import {
   ClipboardCheckIcon,
   FileTextIcon,
   LayoutTemplateIcon,
+  ListChecksIcon,
   MessageSquareTextIcon,
   ScanSearchIcon,
   UsersIcon,
@@ -14,6 +15,7 @@ const ICONS: Record<string, LucideIcon> = {
   "audit-codebase": ScanSearchIcon,
   "plan-build-review": UsersIcon,
   sdd: ClipboardCheckIcon,
+  "long-build": ListChecksIcon,
   "jira-issue-answer": MessageSquareTextIcon,
 };
 

@@ -32,7 +32,7 @@
 - [x] **Smoke runner** unit tests (scripted sandbox): network `none`, timeout, missing script, failing exit with fixed reasons, output tail capped and redacted.
 - [x] **Web** (`cd web`): `pnpm lint && pnpm typecheck && pnpm test`. Features view tests cover the loading, empty and error states and one badge per feature state.
 - [ ] **E2E** (`pnpm test:e2e`): layout screenshots of a run with a features loop at 375, 768 and 1440 px, and axe with no serious issues.
-- [ ] **Backend**: `uv run ruff check`, `uv run pyright` and the engine, tools and API test suites. API tests run from `packages/api`.
+- [x] **Backend**: `uv run ruff check` and `ruff format` are clean; the engine suite (1607) and the web suite pass. The tools suite passes except four `test_scan_base_config` docker tests, and the worker suite except `test_build_runtime` and `test_copilot_setup` (the fake stack): none touches 13.10. The API suite passes except `test_run_summaries` (a gate's `breaker` and `reason` keys), `test_stream_delivers_a_live_run_in_order` (a read timeout) and `test_templates`' SDD options (13.6's `review_*`), which fail on code 13.10 does not change. `uv run pyright` reports only the errors `main` already has, none in the 13.10 files. API tests were run from `packages/api`.
 
 ## Manual / demo checks
 
