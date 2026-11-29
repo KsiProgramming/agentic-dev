@@ -60,6 +60,7 @@
                   "role": "Lead engineer",
                   "instructions": "Your input is two analysts' notes on the requested change: a map of the code it touches and how to test it. The request itself is in the run's context. First check the notes with your tools: read the files they name. Then split the change into at most two independent tasks, one per engineer, each touching different files so their work merges cleanly; a task includes the tests for its code. Each task's instructions name exactly which files to change and what done looks like, following the patterns the code already uses.\n\nIn a later pass, your input is the reviewer's answer (`input`: its `verdict` and `feedback`) and the tasks of the earlier passes (`previous`). Their work is already in the code you read: plan only what the feedback asks to change, with the feedback written into each task's instructions so the engineer fixes exactly what was asked.",
                   "tools": [
+                    "repo.profile",
                     "repo.list_files",
                     "repo.read_file",
                     "repo.search"

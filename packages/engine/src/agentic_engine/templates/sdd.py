@@ -623,7 +623,7 @@ def _build(
         + (_CHECKS_LEAD if checks else "")
         + (_REVIEW_LEAD if params.review else "")
         + (_TEST_FIRST_LEAD if first else ""),
-        "tools": list(_READ_TOOLS),
+        "tools": ["repo.profile", *_READ_TOOLS],
     }
     if params.engineer_model is not None:
         hub["model"] = params.engineer_model

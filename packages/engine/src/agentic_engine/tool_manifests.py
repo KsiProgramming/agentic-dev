@@ -71,6 +71,7 @@ _MANIFESTS: tuple[ToolManifest, ...] = (
     _read("repo.read_file", "Reads a file of the run's repo."),
     _read("repo.search", "Searches the run's repo."),
     _read("repo.list_modules", "Lists the modules of the run's repo."),
+    _read("repo.profile", "Describes the run's repo: its stack, modules and checks."),
     _read("repo.diff", "Shows a branch's change against its base."),
     _read("scan.lint", "Lints the run's repo."),
     _read("scan.secrets", "Scans the run's repo for secrets."),

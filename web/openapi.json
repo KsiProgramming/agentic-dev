@@ -1908,6 +1908,85 @@
         }
       }
     },
+    "/workspaces/{workspace_id}/repo-profiles": {
+      "get": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Get Repo Profile",
+        "description": "The profile of `repo` at `sha`, or its newest one without `sha`.",
+        "operationId": "getRepoProfile",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "`owner/name`.",
+              "title": "Repo"
+            },
+            "description": "`owner/name`."
+          },
+          {
+            "name": "sha",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{40}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A full commit id.",
+              "title": "Sha"
+            },
+            "description": "A full commit id."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepoProfileOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace, or no profile (`profile_not_found`)"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/workspaces/{workspace_id}/connections/github/install": {
       "post": {
         "tags": [
@@ -8465,7 +8544,7 @@
             },
             "type": "array",
             "title": "Tools",
-            "description": "The repo tools the hub may call while it plans: `repo.list_files`, `repo.read_file`, `repo.search`, `repo.list_modules` and `repo.diff` only."
+            "description": "The repo tools the hub may call while it plans: `repo.list_files`, `repo.read_file`, `repo.search`, `repo.list_modules`, `repo.diff` and `repo.profile` only."
           }
         },
         "additionalProperties": false,
@@ -9456,6 +9535,109 @@
         ],
         "title": "RepoOut",
         "description": "A repo the workspace's GitHub App installation can reach."
+      },
+      "RepoProfileOut": {
+        "properties": {
+          "repo": {
+            "type": "string",
+            "title": "Repo"
+          },
+          "sha": {
+            "type": "string",
+            "title": "Sha"
+          },
+          "profiler_version": {
+            "type": "integer",
+            "title": "Profiler Version"
+          },
+          "facts": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Facts",
+            "description": "A `RepoProfile`."
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary",
+            "description": "Null when no summary could be made yet."
+          },
+          "summary_provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Provider"
+          },
+          "summary_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Model"
+          },
+          "summary_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Error",
+            "description": "A fixed code, when the summary failed."
+          },
+          "built_by_run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Built By Run Id",
+            "description": "The run that built the facts."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "repo",
+          "sha",
+          "profiler_version",
+          "facts",
+          "summary",
+          "summary_provider",
+          "summary_model",
+          "summary_error",
+          "built_by_run_id",
+          "created_at"
+        ],
+        "title": "RepoProfileOut",
+        "description": "A repository at one commit: the facts (`schemas/repo-profile.v1.json`) and a short summary.\nThe README excerpt in the facts and the summary are repo content and a model's words: show\nthem as text."
       },
       "RepoSource": {
         "properties": {

@@ -521,6 +521,24 @@ test("the gate review sheet", async ({ page, request }) => {
   await request.post(`${apiURL}/runs/${runId}/cancel`);
 });
 
+test("the repository profile sheet", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const runId = await startRun(request, [REPO_READER], "E2E profile layout", DOCS_DEMO_URL);
+  await page.goto(`/runs/${runId}`);
+  await page.getByRole("button", { name: "Show the repository profile" }).click();
+  const sheet = page.getByRole("dialog", { name: "Repository profile" });
+  await expect(sheet.getByRole("heading", { name: "Modules" })).toBeVisible({ timeout: 60_000 });
+  // Wide content scrolls in the sheet, never in the page; modules are a table from 768 px and
+  // cards below.
+  const viewport = page.viewportSize()!;
+  if (viewport.width >= 768) await expect(sheet.getByRole("table")).toBeVisible();
+  else await expect(sheet.getByRole("table")).toBeHidden();
+  await expectNoHorizontalScroll(page);
+  await screenshot(page, "run-repo-profile");
+  await page.keyboard.press("Escape");
+  await request.post(`${apiURL}/runs/${runId}/cancel`);
+});
+
 test("an unknown run", async ({ page }) => {
   await page.goto("/runs/00000000-0000-0000-0000-000000000000");
   await expect(page.getByText("Run not found.")).toBeVisible();

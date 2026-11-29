@@ -113,6 +113,12 @@ commits stay only in the sandbox. Not repeated for the same tip."""
 BRANCHES_RESTORED: Final = "branches_restored"
 """A fresh sandbox got the run's saved branches back before its graph resumed (12.2):
 `branches` (`branch` and `head` of each)."""
+REPO_PROFILE: Final = "repo_profile"
+"""The run's profile of its repository at its base commit was built or reused (9.1), before its
+first step: `status` (`built`, `reused` or `failed`), `repo` and `sha` (the cache key, with the
+run's workspace), `profiler_version`, `built_by_run_id` (the run that built it), `summary` (`ok`,
+`failed` or `skipped`), `ms`, and a fixed `reason` or `summary_error` when something failed. The
+summary call's `usage` is logged just before it, run-level (no node)."""
 TASK_STARTED: Final = "task_started"
 """An orchestrator starts its body for one planned task: `index` (from 0), `task_id`, `title`.
 The worker's events carry `item`, the task's index, as a map item's do."""

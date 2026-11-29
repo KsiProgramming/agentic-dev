@@ -111,6 +111,7 @@ erDiagram
 | `runs` | One row per run: what it was started with, its frozen policy, lease, and a summary projected from its events (status, times, tokens, cost, PR, waiting gate). | Summary columns updated by the event sink only |
 | `run_events` | The run's history. `(run_id, seq)` is unique and orders it. | Append-only |
 | `run_artifacts` | Every version of every named artifact a node wrote (`findings.json`, `report.md`, …), with hash and size. | Append-only |
+| `repo_profiles` | A repository at one commit as facts and a short summary (9.1), unique per workspace, repo, commit and profiler version, so every run at that commit reuses it. Written by the first run that needs it (`built_by_run_id`); the summary is filled in later if it failed. | Insert once; the summary is added |
 | `approvals` | One decision per gate and run, with comment and edits. | Insert once |
 | `audit_events` | Settings changes, runs, approvals, cancellations, workflow edits. Written in the same transaction as the change. | Append-only (trigger) |
 

@@ -86,6 +86,7 @@ def test_a_lens_is_fresh_read_only_and_the_default_three(name: str) -> None:
         assert lens["review"]["of"] == "implement"
         assert set(lens["tools"]) == {
             "repo.list_files", "repo.read_file", "repo.search", "repo.list_modules", "repo.diff",
+            "repo.profile",
         }  # fmt: skip
         assert not lens.get("reads") and not lens.get("output_schema")
         assert "artifacts.read" not in lens["tools"]

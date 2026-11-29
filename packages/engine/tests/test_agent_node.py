@@ -80,6 +80,19 @@ def test_an_agent_without_tools_is_told_it_has_none() -> None:
     assert TOOL_INTENT_INSTRUCTION not in instructions
 
 
+async def test_an_agent_granted_the_repo_profile_is_told_it_has_tools_and_asks_for_it() -> None:
+    """9.1: the profile is a tool, so what an agent receives is its name in `tools`."""
+    node = NODE.model_copy(update={"tools": ["repo.profile", "repo.read_file"]})
+    runtime = FakeRuntime({"writer": [Message(text="ok"), ECHO_USAGE]})
+
+    await run_agent_node(node, runtime, "")
+
+    [request] = runtime.requests
+    assert request.tools == ["repo.profile", "repo.read_file"]
+    assert TOOL_INTENT_INSTRUCTION in request.instructions
+    assert NO_TOOLS_INSTRUCTION not in request.instructions
+
+
 async def test_runs_a_step_of_a_sequence_spec() -> None:
     node = load_agent("two-step-sequence.json", index=0)
     runtime = FakeRuntime({node.id: [Message(text="draft v1"), ECHO_USAGE]})

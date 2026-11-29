@@ -53,6 +53,7 @@ export const EVENT_TYPES = [
   "branch_saved",
   "branch_save_failed",
   "branches_restored",
+  "repo_profile",
   "provider_fallback",
   "text_delta",
   "reasoning_delta",

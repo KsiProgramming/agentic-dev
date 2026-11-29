@@ -9,7 +9,7 @@ import {
   WorkflowIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { createElement, type ReactNode } from "react";
+import { createElement, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { IdChip, RelativeTime, shortId } from "@/components/display";
@@ -29,6 +29,8 @@ import { ProvidersFact, RunTrigger } from "../trigger";
 import { repoLabel } from "../summaries";
 import type { ReceivedRunEvent } from "../types";
 import type { RunDetail } from "../use-run-detail";
+import { runProfile } from "../use-repo-profile";
+import { RepoProfileSheet } from "./repo-profile-sheet";
 import { pullRequestNumber } from "./run-stats";
 
 export interface HeaderFacts {
@@ -119,6 +121,7 @@ export function RunHeader({
 }) {
   const repo = run?.repo ?? null;
   const branch = run?.branch ?? repo?.ref ?? null;
+  const [profileOpen, setProfileOpen] = useState(false);
   return (
     // The template's icon, as on its gallery card; a generic one for a run without a template.
     <PageHeader
@@ -140,7 +143,23 @@ export function RunHeader({
         <ul className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-meta">
           {repo ? (
             <li className="flex min-w-0 items-center gap-1.5">
-              <span className="truncate font-mono">{repoLabel(repo.url)}</span>
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                title="Show the repository profile"
+                onClick={() => setProfileOpen(true)}
+                className="min-w-0 truncate rounded-sm font-mono underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {repoLabel(repo.url)}
+              </button>
+              {run ? (
+                <RepoProfileSheet
+                  workspaceId={run.workspace_id}
+                  profile={runProfile(events)}
+                  open={profileOpen}
+                  onOpenChange={setProfileOpen}
+                />
+              ) : null}
               {branch ? (
                 <span className="flex min-w-0 items-center gap-1 font-mono">
                   <span aria-hidden="true" className="text-placeholder">

@@ -415,6 +415,20 @@ for (const colorScheme of ["light", "dark"] as const) {
       await request.post(`${apiURL}/runs/${runId}/cancel`);
     });
 
+    test("the repository profile sheet has no serious a11y issues", async ({ page, request }) => {
+      test.setTimeout(120_000);
+      const runId = await startRun(request, [REPO_READER], "E2E profile a11y", DOCS_DEMO_URL);
+      await open(page, `/runs/${runId}`);
+      await page.getByRole("button", { name: "Show the repository profile" }).click();
+      const sheet = page.getByRole("dialog", { name: "Repository profile" });
+      await expect(sheet.getByRole("heading", { name: "Modules" })).toBeVisible({
+        timeout: 60_000,
+      });
+      await expectNoSeriousIssues(page);
+      await page.keyboard.press("Escape");
+      await request.post(`${apiURL}/runs/${runId}/cancel`);
+    });
+
     test("a run's graph, a selected node and an event's payload have no serious a11y issues", async ({
       page,
       request,

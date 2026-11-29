@@ -539,6 +539,40 @@ class Run(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class RepoProfileRow(Base):
+    """A repository at one commit, as facts and a short summary (9.1), built once and reused by
+    every run at that commit. The key is per workspace, so a private repo's profile never leaves
+    the workspace that can read it, and per `profiler_version`, so changed detection builds it
+    again. `facts` is a `RepoProfile`; `summary` is a model's plain text about it, made by
+    `summary_provider`'s `summary_model`, or null with `summary_error` (a fixed code) when the
+    call failed: the next run at the same commit tries it again."""
+
+    __tablename__ = "repo_profiles"
+    __table_args__ = (
+        UniqueConstraint(
+            "workspace_id",
+            "repo",
+            "sha",
+            "profiler_version",
+            name="uq_repo_profiles_workspace_repo_sha_version",
+        ),
+        Index("ix_repo_profiles_workspace_repo_created", "workspace_id", "repo", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    workspace_id: Mapped[UUID] = mapped_column(ForeignKey("workspaces.id"))
+    repo: Mapped[str] = mapped_column(String(255))
+    sha: Mapped[str] = mapped_column(String(40))
+    profiler_version: Mapped[int] = mapped_column(Integer)
+    facts: Mapped[dict[str, JsonValue]] = mapped_column(JSONB)
+    summary: Mapped[str | None] = mapped_column(Text)
+    summary_provider: Mapped[str | None] = mapped_column(String(32))
+    summary_model: Mapped[str | None] = mapped_column(String(128))
+    summary_error: Mapped[str | None] = mapped_column(String(64))
+    built_by_run_id: Mapped[UUID | None] = mapped_column(ForeignKey("runs.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class RunEventRow(Base):
     """One event of a run, append only. `(run_id, seq)` is unique and gives the order."""
 

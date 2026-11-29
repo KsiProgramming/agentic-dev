@@ -72,6 +72,7 @@
               "repo.diff",
               "repo.list_files",
               "repo.list_modules",
+              "repo.profile",
               "repo.read_file",
               "repo.search",
               "repo.write_file",
@@ -263,6 +264,14 @@
         "exempt": null
       },
       {
+        "name": "repo.profile",
+        "description": "Describes the run's repo: its stack, modules and checks.",
+        "reads_private": true,
+        "reads_untrusted": true,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
         "name": "repo.read_file",
         "description": "Reads a file of the run's repo.",
         "reads_private": true,
@@ -405,6 +414,7 @@
             "repo.diff",
             "repo.list_files",
             "repo.list_modules",
+            "repo.profile",
             "repo.read_file",
             "repo.search",
             "repo.write_file",
@@ -630,6 +640,14 @@
       {
         "name": "repo.list_modules",
         "description": "Lists the modules of the run's repo.",
+        "reads_private": true,
+        "reads_untrusted": true,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "repo.profile",
+        "description": "Describes the run's repo: its stack, modules and checks.",
         "reads_private": true,
         "reads_untrusted": true,
         "sends_out": false,
@@ -1947,13 +1965,14 @@
               "title": "Model"
             },
             "tools": {
-              "description": "The repo tools the hub may call while it plans: `repo.list_files`, `repo.read_file`, `repo.search`, `repo.list_modules` and `repo.diff` only.",
+              "description": "The repo tools the hub may call while it plans: `repo.list_files`, `repo.read_file`, `repo.search`, `repo.list_modules`, `repo.diff` and `repo.profile` only.",
               "items": {
                 "type": "string",
                 "enum": [
                   "repo.diff",
                   "repo.list_files",
                   "repo.list_modules",
+                  "repo.profile",
                   "repo.read_file",
                   "repo.search"
                 ]
@@ -2042,6 +2061,14 @@
       {
         "name": "repo.list_modules",
         "description": "Lists the modules of the run's repo.",
+        "reads_private": true,
+        "reads_untrusted": true,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "repo.profile",
+        "description": "Describes the run's repo: its stack, modules and checks.",
         "reads_private": true,
         "reads_untrusted": true,
         "sends_out": false,

@@ -127,7 +127,7 @@ flowchart TB
         api["agentic_api<br/>routes, settings, SSE listener"]
     end
     subgraph proc_worker["Worker process"]
-        worker["agentic_worker<br/>claim loop, leases, gate sweep,<br/>sandbox and tool wiring"]
+        worker["agentic_worker<br/>claim loop, leases, gate sweep,<br/>sandbox and tool wiring,<br/>repo profile"]
     end
 
     engine["agentic_engine<br/>spec models, graph ops, validator,<br/>compile to LangGraph, policy,<br/>budget meter, CEL, templates, manifests"]
@@ -157,6 +157,10 @@ flowchart TB
 | `agentic_api` | `runs/`, `workflows/`, `workspaces/`, `github/`, `templates/`, `node_types/` | HTTP surface. Its OpenAPI document generates the TypeScript client (`web/src/api`); CI fails if either is stale. |
 | `agentic_worker` | `main.py`, `review.py`, `artifacts.py` | The run loop: claim, open sandbox, wire tools, execute, release; gate sweeps; cancellation. |
 
+### Where the repo profile comes from
+
+A run's first attempt, after cloning and before its first step, asks the worker for the run's profile of its repository (9.1). The worker reads `repo_profiles` by workspace, repo, commit and profiler version; on a miss it runs one script in the sandbox (the scanners' and build tools' own detection, no model), stores the facts, and makes one summary call with no tools on the run's provider. Every later run at the same commit reuses it with no model call. Agents read it through `repo.profile`, people through the run console, and the Architect (9.2) will read the same store. A profile that cannot be made never fails a run.
+
 ### Frontend structure
 
 `web/` is a Next.js App Router application. Feature folders (`src/runs`, `src/workflows`, `src/inbox`, `src/settings`) sit on shared building blocks: `src/components/ui` (shadcn/ui primitives, owned in-repo), `src/components/display` (the only way to render times, durations, money, tokens, ids and paths), `src/components/states` (loading, empty and error states), and a generated API client. The canvas is a plain-HTML card tree (`SpecTree`) shared by the run map and the builder: no graph-layout engine. Server state goes through TanStack Query, live runs through `EventSource`. Look and feel are governed by [`specs/design-language.md`](../../specs/design-language.md) and enforced by lint rules and Playwright/axe checks.
@@ -171,6 +175,7 @@ flowchart TB
 | Graph operations | `agentic_engine.spec.ops` → [`schemas/graph-ops.v1.json`](../../schemas/graph-ops.v1.json) | Builder canvas, (future) Architect | Same; the browser mirror of `apply_ops` is tested against shared fixtures |
 | Findings report | `agentic_runtime.findings` → [`schemas/findings.v1.json`](../../schemas/findings.v1.json) | Scanners, `reduce` dedupe/vote, audit template | Additive-only evolution |
 | HTTP API | FastAPI OpenAPI | `web/src/api` (generated) | CI job "API contract" fails on a stale client |
+| Repo profile | `agentic_tools.repo.profile` → [`schemas/repo-profile.v1.json`](../../schemas/repo-profile.v1.json) | Worker (builds and caches it), `repo.profile`, `GET /workspaces/{id}/repo-profiles`, the run console, (future) Architect | CI regenerates the schema and fails if the committed one is stale |
 | Agent event stream | `agentic_runtime.protocol` + `contract.check_events` | Engine, every adapter | Contract tests run against each adapter |
 | Node manifests | `agentic_engine.nodes`, served by `GET /node-types` | Palette and side panel | A test enforces one manifest per primitive |
 

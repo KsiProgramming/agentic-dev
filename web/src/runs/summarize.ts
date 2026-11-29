@@ -117,6 +117,10 @@ export function summarizePayload(event: RunEvent): string {
       const n = Array.isArray(payload.branches) ? payload.branches.length : 0;
       return `${n} saved ${n === 1 ? "branch" : "branches"} restored into a fresh sandbox`;
     }
+    case "repo_profile": {
+      const sha = str(payload.sha).slice(0, 8);
+      return truncate(`profile ${str(payload.status)} at ${sha}, summary ${str(payload.summary)}`);
+    }
     default:
       return truncate(fields(payload));
   }

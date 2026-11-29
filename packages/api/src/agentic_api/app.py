@@ -34,6 +34,7 @@ from agentic_api.workspaces.claude_keys import (
     ClaudeKeyVerifier,
     FakeKeyVerifier,
 )
+from agentic_api.workspaces.repo_profiles import router as repo_profiles_router
 from agentic_api.workspaces.routes import router as workspaces_router
 from agentic_engine.events import RunEvent
 from agentic_github import (
@@ -123,6 +124,7 @@ def create_app(
     app.include_router(health_router)
     app.include_router(runs_router)
     app.include_router(workspaces_router)
+    app.include_router(repo_profiles_router)
     app.include_router(github_router)
     app.include_router(github_webhooks_router)
     app.include_router(github_user_router)

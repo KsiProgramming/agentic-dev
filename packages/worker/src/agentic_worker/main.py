@@ -276,6 +276,7 @@ from agentic_worker.errors import RunSetupError
 from agentic_worker.fake_scripts import RepeatingFakeRuntime
 from agentic_worker.integrate import SandboxIntegrator
 from agentic_worker.providers import ProviderRouter, RoutedRuntimes, run_providers
+from agentic_worker.repo_profile import ensure_profile, profile_reader
 from agentic_worker.review import SandboxGateReview
 
 log = logging.getLogger("agentic_worker")
@@ -1070,6 +1071,7 @@ async def _attempt(
         protected: ProtectedPaths | None = None
         artifacts: ArtifactStore = PostgresArtifactStore(worker.sessions, run.id)
         mirror_dir: str | None = None
+        sandbox: Sandbox | None = None
         if to_create and target is not None:
             assert worker.github is not None  # `_github_target` checked it
             tools = await stack.enter_async_context(
@@ -1102,7 +1104,7 @@ async def _attempt(
                     # Runs before the sandbox closes: the stack unwinds in reverse.
                     stack.callback(setattr, keeper, "sandbox", None)
                 if run.base_sha is None:
-                    await _record_base(worker, run, sandbox)
+                    run = replace(run, base_sha=await _record_base(worker, run, sandbox))
             except SandboxError as e:
                 log.warning("run %s has no sandbox: %s", run.id, e)
                 await _fail(run, sink, last_seq, str(e))
@@ -1134,6 +1136,7 @@ async def _attempt(
                     task_writers=tasked,
                     readable=readable,
                     protected=protected,
+                    profile=profile_reader(worker.sessions, run),
                 )
             )
             scanning = await stack.enter_async_context(open_scan_tools(sandbox, readable=readable))
@@ -1172,6 +1175,19 @@ async def _attempt(
             log.warning("run %s cannot start: %s", run.id, e)
             await _fail(run, sink, last_seq, str(e))
             return "failed"
+        if first and sandbox is not None:
+            # Built or reused before the first step, and logged just before the graph starts.
+            profiled = await ensure_profile(
+                run,
+                sandbox,
+                worker.sessions,
+                runtime,
+                run_providers(run),
+                sink,
+                last_seq,
+            )
+            last_seq = profiled.last_seq
+            run = replace(run, spent=run.spent + profiled.spent)
         result = await _workflow(
             worker,
             run,
@@ -1215,11 +1231,11 @@ async def _saved_branches(worker: Worker, run: StoredRun, last_seq: int) -> list
     )
 
 
-async def _record_base(worker: Worker, run: StoredRun, sandbox: Sandbox) -> None:
+async def _record_base(worker: Worker, run: StoredRun, sandbox: Sandbox) -> str:
     """Record the commit the run's first clone is at, which its later sandboxes are cloned at
-    (12.2). Raises `SandboxError` if git cannot say."""
+    (12.2), and return it. Raises `SandboxError` if git cannot say."""
     heads = await branch_heads(sandbox, branch_name(run.id, ""))
-    await record_base_sha(worker.sessions, run.id, heads.base)
+    return await record_base_sha(worker.sessions, run.id, heads.base)
 
 
 async def _log_restored(
@@ -1589,6 +1605,7 @@ async def _workflow(
             readable=readable,
             protected=protected,
             cost_baselines=run.cost_baselines,
+            next_seq=last_seq + 1,
         )
     log.info("run %s resumed (attempt %d)", run.id, run.attempt)
     return await resume_workflow(

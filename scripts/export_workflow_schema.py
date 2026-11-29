@@ -1,7 +1,8 @@
 """Write the workflow spec's JSON Schema to schemas/workflow-spec.v0.json, and the scan tools'
 findings report (4.4) to schemas/findings.v1.json, the build report (13.2) to
 schemas/build.v1.json, the graph operations (5.1) to schemas/graph-ops.v1.json and the write plan
-(13.8) to schemas/write-plan.v1.json and the features list (13.10) to schemas/features.v1.json;
+(13.8) to schemas/write-plan.v1.json, the features list (13.10) to schemas/features.v1.json and
+the repo profile (9.1) to schemas/repo-profile.v1.json;
 and the node manifests (5.3) to schemas/fixtures/node-types.json, which the web's palette tests
 read as `GET /node-types` answers."""
 
@@ -17,6 +18,7 @@ from agentic_runtime.findings import FindingsReport
 from agentic_runtime.plans import WritePlan
 from agentic_tools.build.report import BuildReport
 from agentic_tools.build.tests import TestReport
+from agentic_tools.repo.profile import RepoProfile
 
 SCHEMAS = Path(__file__).resolve().parents[1] / "schemas"
 SCHEMA_BASE = "https://github.com/KsiProgramming/agentic-dev/schemas"
@@ -28,6 +30,7 @@ OUTPUTS: dict[str, tuple[type[BaseModel], str]] = {
     "tests.v1.json": (TestReport, "Test report v1"),
     "write-plan.v1.json": (WritePlan, "Write plan v1"),
     "features.v1.json": (FeatureList, "Features v1"),
+    "repo-profile.v1.json": (RepoProfile, "Repo profile v1"),
 }
 
 
