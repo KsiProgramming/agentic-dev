@@ -65,6 +65,21 @@
       "minItems": 1,
       "title": "Features",
       "type": "array"
+    },
+    "init_script": {
+      "anyOf": [
+        {
+          "maxLength": 4000,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The smoke script's text (`sh`): the engine keeps it with the feature list and runs it after every pass, in the writer's tree, so it is never committed and never reaches the pull request. Unset: the loop runs the committed `features.smoke` file.",
+      "title": "Init Script"
     }
   },
   "required": [

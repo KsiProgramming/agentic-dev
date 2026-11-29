@@ -157,3 +157,26 @@ def test_a_feature_id_links_a_test_like_a_criterion_id() -> None:
     assert criterion_ids("test_SAFE_001") == []  # `F` must be a token of its own
     assert is_criterion_id("F-001")
     assert not is_criterion_id("F-1")
+
+
+def test_the_script_text_is_placed_in_the_tree_and_replaces_a_committed_file(
+    tmp_path: object,
+) -> None:
+    import subprocess
+    from pathlib import Path
+
+    from agentic_tools.build.server import PLACE_SMOKE
+
+    tree = Path(str(tmp_path)) / "tree"
+    (tree / "scripts").mkdir(parents=True)
+    (tree / "scripts" / "smoke.sh").write_text("old", encoding="utf-8")
+    staged = Path(str(tmp_path)) / "staged"
+    staged.write_text("echo new", encoding="utf-8")
+
+    done = subprocess.run(
+        ["sh", "-c", PLACE_SMOKE, "place", str(staged), "scripts/smoke.sh"], cwd=tree, check=False
+    )
+
+    assert done.returncode == 0
+    assert (tree / "scripts" / "smoke.sh").read_text(encoding="utf-8") == "echo new"
+    assert not staged.exists()

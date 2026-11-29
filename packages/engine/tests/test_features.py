@@ -53,6 +53,7 @@ NODE_NOTE = "per-test results are not read for node yet"
 def listing(n: int) -> FeatureList:
     return FeatureList.model_validate(
         {
+            "init_script": "set -eu\ndotnet build --no-restore",
             "features": [
                 {
                     "id": f"F-{i:03d}",
@@ -61,7 +62,7 @@ def listing(n: int) -> FeatureList:
                     "tests": [f"tests.test_app::test_f_{i:03d}_works"],
                 }
                 for i in range(1, n + 1)
-            ]
+            ],
         }
     )
 
@@ -668,6 +669,22 @@ async def test_each_pass_gets_one_named_feature_the_list_the_progress_the_log_an
     assert "acme/shop" in first.context  # and so is the repository (lessons 2)
     assert set(first.tools) >= {"repo.write_file", "repo.commit", "artifacts.read"}
     assert "repo.write_file" in first.tools and "build.test" not in first.tools
+
+
+async def test_the_smoke_script_is_the_initializers_answer_never_a_committed_file() -> None:
+    run = Run(2)
+    await run.to_pr_gate()
+
+    smoke = [a for n, a, _ in run.tools.calls if n == "build.smoke"]
+    assert len(smoke) == 2
+    assert all(a["script_text"] == "set -eu\ndotnet build --no-restore" for a in smoke)
+    # The engine keeps it with the list through every new version: it is not in a branch.
+    latest = await run.artifacts.get("features.json", None)
+    assert (
+        FeatureList.model_validate_json(latest.content).init_script
+        == "set -eu\ndotnet build --no-restore"
+    )  # type: ignore[union-attr]
+    assert "Commit `init.sh`" not in run.spec.model_dump_json()
 
 
 async def test_the_coder_starts_from_the_initializers_branch_and_the_baseline_is_its_tree() -> None:

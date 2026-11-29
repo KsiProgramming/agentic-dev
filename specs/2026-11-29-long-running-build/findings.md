@@ -19,6 +19,15 @@ Everything below ran on the fake runtime, on scripted sandboxes or in component 
 | Playwright layout (375, 768, 1440 px) and axe for a run with a features loop | The e2e stack runs the fake runtime, whose tools cannot grade tests, so a features loop never reaches a pass there; the view is covered by component tests | A recorded run with `features_checked` events replayed in the stack |
 | A clean-clone check (lessons 12) | `git status --short` listed every new file at each commit, and `packages/tools/src/agentic_tools/build/` is already un-ignored; a clone was not made | Clone `main` plus this branch and run the suites |
 
+## A real run, on Copilot with a .NET repo (2026-11-29)
+
+Run `2060defc-b224-4ce8-bc35-55094dfb8c9e`: 2 features, $0.024, completed with `all_features_pass` after 5 passes. What it showed:
+
+- The plan gate's baseline check sent the initializer back once with no person, then the person approved. The console showed the progress by feature, the badges and the passes.
+- **Bug found: the smoke job failed on every pass** (`NETSDK1004`, no restore): `build.smoke` restored only Node and Python modules, and `init.sh` built with `--no-restore`. Fixed: it restores C# projects on the NuGet network first (scripted tests `test_build_dotnet_test.py`).
+- **Bug found: `init.sh` was committed and reached the pull request.** Fixed by keeping the script out of the repo: the initializer answers it as `init_script`, the engine keeps it in `features.json` and runs it from a throwaway copy of the tree.
+- **Open: F-001 went regressed, regressed, stuck, then both passed in pass 5.** The grading follows the tests, so either the coder broke F-001 or its tests flipped. Read the Activity of passes 2 to 4 in the console. The fixes above should be re-run to see whether the instability was the failed smoke feedback.
+
 ## Things the real run should look at first
 
 These are the places the fake runtime cannot show, so a real run must read them (lessons 1 and 14):

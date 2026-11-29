@@ -29,6 +29,8 @@ FEATURE_ID_PATTERN = r"^F-\d{3}$"
 MAX_FEATURES = 100
 """The most features one list holds: the platform's `feature_passes` ceiling."""
 
+MAX_SCRIPT_CHARS = 4_000
+"""The longest smoke script a feature list carries."""
 MAX_PROGRESS_CHARS = 20_000
 """The most text `progress.md` keeps: the oldest passes are dropped first."""
 MAX_ANSWER_CHARS = 2_000
@@ -82,6 +84,12 @@ class FeatureList(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     features: Annotated[list[Feature], Field(min_length=1, max_length=MAX_FEATURES)]
+    init_script: Annotated[str, Field(min_length=1, max_length=MAX_SCRIPT_CHARS)] | None = Field(
+        default=None,
+        description="The smoke script's text (`sh`): the engine keeps it with the feature list "
+        "and runs it after every pass, in the writer's tree, so it is never committed and never "
+        "reaches the pull request. Unset: the loop runs the committed `features.smoke` file.",
+    )
 
     @model_validator(mode="after")
     def _unique(self) -> Self:
@@ -225,10 +233,13 @@ def grade(
 def as_list(features: FeatureList, progress: Progress) -> FeatureList:
     """`features` with each `passes` the engine's: true only for a feature that is `passing`."""
     state = {f.id: f.state for f in progress.features}
-    return FeatureList(
-        features=[
-            f.model_copy(update={"passes": state.get(f.id) == "passing"}) for f in features.features
-        ]
+    return features.model_copy(
+        update={
+            "features": [
+                f.model_copy(update={"passes": state.get(f.id) == "passing"})
+                for f in features.features
+            ]
+        }
     )
 
 
@@ -427,6 +438,7 @@ async def run_checks(
     ids: Sequence[str],
     smoke_script: str | None,
     node_id: str,
+    script_text: str | None = None,
 ) -> tuple[TestCases | None, str | None, dict[str, JsonValue] | None]:
     """The engine's checks of the writer `node`'s branch: the smoke script (unless `smoke_script`
     is `None`, as at the baseline, whose tree has no coder) and then `build.test` for the tests
@@ -434,9 +446,10 @@ async def run_checks(
     the smoke result."""
     smoke: dict[str, JsonValue] | None = None
     if smoke_script is not None:
-        data, why = await _call(
-            tools, "build.smoke", {"node": node, "script": smoke_script}, node_id
-        )
+        arguments: dict[str, JsonValue] = {"node": node, "script": smoke_script}
+        if script_text is not None:
+            arguments["script_text"] = script_text
+        data, why = await _call(tools, "build.smoke", arguments, node_id)
         if data is not None:
             smoke = json.loads(json.dumps(dict(data)))
         else:

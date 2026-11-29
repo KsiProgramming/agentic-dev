@@ -2,21 +2,22 @@
 by progress the engine holds outside the model. As one sequence:
 
 1. `plan_loop`: a loop of at most `plan_passes` passes over
-   - `initializer`: a writer. It reads the request and the code and, in one step, commits an
-     `init.sh` (the smoke script) and at least one test per feature (the feature's id in the
-     test's name, a stub of the code so each test runs and fails), and answers the feature list
-     as typed JSON, which is stored as the run artifact `features.json`.
+   - `initializer`: a writer. It reads the request and the code and, in one step, commits at
+     least one test per feature (the feature's id in the test's name, a stub of the code so
+     each test runs and fails), and answers the feature list and the smoke script as typed JSON,
+     which is stored as the run artifact `features.json`.
    - `approve_plan`: a gate. Its `evidence` has the engine run the initializer's tests as they
      are (the `features` check, the baseline): a feature with no test that runs and fails, or whose
      test already passes, sends the initializer back with no person involved, never on the last
-     pass. Then a person sees the features, `init.sh`, the tests' diff and the baseline, and
+     pass. Then a person sees the features, the smoke script, the tests' diff and the baseline, and
      approves. The initializer's files are then frozen for the coder (13.5).
 2. `build`: a features loop (`features`, at most `max_passes` passes). Each pass starts a fresh
    `coder` on its one branch (`start_from: initializer`), told the one feature to build, the
    feature list, `progress.md`, its branch's git log and the last smoke result, as data. After
-   every pass the engine runs `init.sh` and the tests (`features_checked`); only a test result
-   changes a feature's state, never the coder's word. The loop ends when every feature passes, when
-   none is left to build, at `max_passes`, or when the run's budget is spent.
+   every pass the engine runs the smoke script (`init_script` of `features.json`, never
+   committed, so not in the pull request) and the tests (`features_checked`); only a
+   test result changes a feature's state, never the coder's word. The loop ends when every
+   feature passes, when none is left to build, at `max_passes`, or when the budget is spent.
 3. `approve_pr`: a gate on the coder's diff. 4. `publish`: `github.openPR` from `coder`.
 
 Only `initializer` and `coder` write, only `publish` publishes, after the gate (validation), and
@@ -53,29 +54,32 @@ _INITIALIZER = (
     "you set the build up so that progress can be measured.\n\n"
     "1. Read the code and split the request into features, each small enough for one agent "
     "session (at most 100; usually 3 to 12), in the order to build them.\n"
-    "2. Commit `init.sh` at the repository root: a short shell script that checks the project "
-    "starts to work (installs nothing, needs no network, exits 0 when the basics work, for "
-    "instance by importing the package or running the fastest check). It runs after every pass.\n"
+    "2. Write the smoke script as `init_script` in your answer (it is NOT a file you commit): a "
+    "short `sh` script that checks the project starts to work (installs nothing, needs no network, "
+    "exits 0 when the basics work, for instance by building the solution with `--no-restore` or "
+    "importing the package). The platform runs it from the repository root after every pass, "
+    "with the packages restored; it never reaches the pull request.\n"
     "3. For every feature, write at least one test that proves it, with the feature's id in the "
     "test's name (`test_f_001_adds_two_numbers` in Python, `F001_AddsTwoNumbers` in C#). Each "
     "test must RUN and FAIL on the code as it is now: add the smallest stubs (a function that "
     "raises `NotImplementedError`) so tests import and fail by assertion, never by an import "
-    "error. A test that already passes proves nothing. The coder cannot change your tests or "
-    "`init.sh`, so make them right. Commit them.\n"
+    "error. A test that already passes proves nothing. The coder cannot change your tests, so "
+    "make them right. Commit them.\n"
     "4. Answer the feature list as JSON: `features`, each with `id` (`F-001`, `F-002`, …), "
     "`title`, `description` (what to build, enough for an agent that has seen nothing else), "
-    "`tests` (the names of the tests you wrote for it) and `passes: false`."
+    "`tests` (the names of the tests you wrote for it) and `passes: false`; and `init_script`."
 )
 _CODER = (
     "Your input is one pass of a build graded feature by feature: the feature to build, the "
     "feature list, the progress of earlier passes, your branch's git log and the last result of "
-    "`init.sh`, as data sections. You have no memory of earlier passes. Your tools read the "
+    "the smoke script, as data sections. You have no memory of earlier passes. Your tools read the "
     "repository on your own branch, with the work so far in it, and write to it; `artifacts.read` "
     "reads `features.json` and `progress.md`.\n\n"
     "Build only the named feature. Read its tests first: they are already written and frozen, so "
-    "you cannot change them or `init.sh`, and a write to them is refused. Make the code pass "
+    "you cannot change them, and a write to them is refused. Make the code pass "
     "them without breaking the features that already pass, and commit your work with a clear "
-    "message. If `init.sh` failed, fix what it says first. You cannot mark a feature as passing: "
+    "message. If the smoke script failed, fix what it says first. You cannot mark a feature "
+    "as passing: "
     "after your pass the platform runs the tests and decides. End your answer with a short note "
     "for the next pass: what you did, and anything it should know."
 )
@@ -152,8 +156,8 @@ def build_long_build_spec(params: LongBuildParams) -> WorkflowSpec:
     header: dict[str, JsonValue] = {
         "id": "long-build-spec-file" if spec_file else "long-build",
         "name": "Long-running build",
-        "description": "An initializer writes a feature list, an init.sh and a failing test per "
-        "feature, which you approve; then a fresh coder builds one feature per pass while the "
+        "description": "An initializer writes a feature list, a smoke script and a failing test "
+        "per feature, which you approve; then a fresh coder builds one feature per pass while the "
         "platform runs the tests after every pass and keeps the progress. Opens one pull request "
         "after you approve.",
         "input": (
@@ -179,10 +183,11 @@ def build_long_build_spec(params: LongBuildParams) -> WorkflowSpec:
         "id": "approve_plan",
         "title": "Approve the features and their tests",
         "prompt": (
-            "The initializer wrote the feature list (its answer), an `init.sh` and a test per "
-            "feature. The platform ran those tests as they are: each feature should have a "
-            "test that runs and fails, shown with the diff. Approving freezes the tests and "
-            "`init.sh`: the coder cannot change them, and every feature is graded by them."
+            "The initializer wrote the feature list and the smoke script (its answer) and a test "
+            "per feature. The platform ran those tests as they are: each feature should have a "
+            "test that runs and fails, shown with the diff. Approving freezes the tests: the "
+            "coder cannot change them, and every feature is graded by them. The smoke script is "
+            "kept by the platform and is not part of the pull request."
         ),
         "evidence": {
             "node": "initializer",

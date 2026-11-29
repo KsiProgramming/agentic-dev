@@ -2196,6 +2196,7 @@ def _features_verify(
             ids=[f.id for f in progress.features],
             smoke_script=spec.smoke,
             node_id=node_id,
+            script_text=listed.init_script,
         )
         worked_on = progress.named
         graded = feats.grade(
