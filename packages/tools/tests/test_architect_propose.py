@@ -19,6 +19,7 @@ from agentic_tools.architect import (
     DRAFT_VALID,
     MAX_ROUNDS,
     NO_EXTRACT,
+    OPS_REFERENCE,
     DraftBase,
     DraftSession,
     build_architect_server,
@@ -133,6 +134,7 @@ async def test_a_malformed_op_is_a_schema_error(
     _, found = await propose(sessions, workspace_id, draft, [{"op": "explode"}])
 
     assert (found["op_error"]["code"], found["op_error"]["op_index"]) == ("schema", 0)
+    assert OPS_REFERENCE in found["op_error"]["message"]  # the agent is told the real shapes
     assert found["rounds_left"] == MAX_ROUNDS - 1
 
 
@@ -284,6 +286,8 @@ async def test_a_draft_session_has_no_validate_and_a_plain_one_has_no_propose_op
     assert propose_tool.input_schema["additionalProperties"] is False
     assert propose_tool.input_schema["examples"]
     assert len(propose_tool.description or "") > 80
+    schema = json.dumps(propose_tool.input_schema)
+    assert '\\"at\\"' in schema or "`at`" in schema  # the field names an agent kept guessing
     # The base is fixed by the caller: no argument names a workflow or a spec.
     assert set(propose_tool.input_schema["properties"]) == {"ops", "description"}
     is_error, _ = await propose(sessions, workspace_id, draft, GOOD, workflow_id="other")

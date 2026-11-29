@@ -65,6 +65,21 @@ REPAIR_HINT = (
     "Fix every issue named above and call propose_ops again with the whole corrected batch of "
     "ops (it is applied to the base workflow, not to your last proposal)."
 )
+OPS_REFERENCE = (
+    "The operations and their fields (no others are allowed): "
+    '{"op":"addNode","node":{...a whole node...},"at":{"after":"<step id>"} or '
+    '{"parent":"<container id>","index":N,"route":"<router only>"}} (without `at` the node is '
+    'detached and must be placed with connect); {"op":"removeNode","node_id":"<id>"}; '
+    '{"op":"connect","from":"<id>","to":"<id>"} (places `to` right after `from`; `sequence_id` '
+    'only when `from` is not a step of a sequence); {"op":"disconnect","from":"<id>","to":"<id>"}; '
+    '{"op":"setParam","node_id":"<id>","path":"instructions","value":...}; '
+    '{"op":"wrap","node_ids":["<id>"],'
+    '"with":{"type":"sequence|parallel|loop|map","id":"<new id>"}}. '
+    "`at`, `after`, `parent`, `index` and `route` belong inside `at`, never beside `node`."
+)
+"""The shapes of the graph ops, in the tool description and in a schema error, so an agent never has
+to guess a field name."""
+
 DRAFT_TOOLS = frozenset({"list_primitives", "list_custom_nodes", "get_repo_profile", "propose_ops"})
 """What a draft session offers: `validate` is left out so every check is a counted round."""
 
@@ -163,7 +178,7 @@ def _ops_error(error: ValidationError) -> dict[str, Any]:
     where = ".".join(str(p) for p in first["loc"])
     return {
         "code": "schema",
-        "message": f"the ops are not graph operations: {where}: {first['msg']}",
+        "message": f"the ops are not graph operations: {where}: {first['msg']}. {OPS_REFERENCE}",
         "op_index": index,
         "node_id": None,
     }
@@ -378,9 +393,8 @@ class _ArchitectTools:
             list[dict[str, JsonValue]],
             Field(
                 max_length=200,
-                description="The whole draft as graph operations, in order: objects with an `op` "
-                "(`addNode`, `removeNode`, `connect`, `disconnect`, `setParam`, `wrap`) and that "
-                "operation's fields. They are applied to the base workflow.",
+                description="The whole draft as graph operations, in order, applied to the base "
+                "workflow. " + OPS_REFERENCE,
             ),
         ],
     ) -> str:
