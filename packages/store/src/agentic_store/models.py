@@ -573,6 +573,80 @@ class RepoProfileRow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class ArchitectDraftRow(Base):
+    """A goal the Flow Architect drafts a workflow for (9.4), a queued worker job: `queued` when
+    the API stores it, `running` while a worker holds its lease, then `valid`, `invalid`,
+    `no_proposal` or `failed` (`failure` is a fixed code). `result` is the worker's
+    `ArchitectDraft` (ops, spec, issues, rounds, usage, final text). The base is a blank workflow
+    (`base_name`) or a stored one (`base_workflow_id` at the `base_version` resolved when the
+    draft was made). A draft never runs or saves a workflow by itself: accepting one records the
+    workflow and version it became."""
+
+    __tablename__ = "architect_drafts"
+    __table_args__ = (
+        CheckConstraint(
+            "(base_name IS NULL) <> (base_workflow_id IS NULL)", name="ck_architect_drafts_base"
+        ),
+        CheckConstraint(
+            "status IN ('queued', 'running', 'valid', 'invalid', 'no_proposal', 'failed')",
+            name="ck_architect_drafts_status",
+        ),
+        Index("ix_architect_drafts_workspace_created", "workspace_id", text("created_at DESC")),
+        Index(
+            "ix_architect_drafts_live_lease",
+            "lease_expires_at",
+            postgresql_where=text("status IN ('queued', 'running')"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    workspace_id: Mapped[UUID] = mapped_column(ForeignKey("workspaces.id"))
+    goal: Mapped[str] = mapped_column(Text)
+    repo: Mapped[str] = mapped_column(String(255))
+    base_name: Mapped[str | None] = mapped_column(String(255))
+    base_workflow_id: Mapped[str | None] = mapped_column(String(64))
+    base_version: Mapped[int | None] = mapped_column(Integer)
+    mode: Mapped[str] = mapped_column(String(16), server_default="assisted")
+    provider: Mapped[str] = mapped_column(String(16))
+    model: Mapped[str | None] = mapped_column(String(128))
+    copilot_connection_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("github_user_connections.id", ondelete="SET NULL")
+    )
+    status: Mapped[str] = mapped_column(String(16), server_default="queued")
+    failure: Mapped[str | None] = mapped_column(String(32))
+    result: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # When the sweep last pushed the id, like `runs.enqueued_at`.
+    enqueued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    worker_id: Mapped[str | None] = mapped_column(String(128))
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempt: Mapped[int] = mapped_column(Integer, server_default="0")
+    cancel_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    accepted_workflow_id: Mapped[str | None] = mapped_column(String(64))
+    accepted_version: Mapped[int | None] = mapped_column(Integer)
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ArchitectDraftEventRow(Base):
+    """One agent event of a draft, append only. `(draft_id, seq)` is unique and gives the order;
+    `seq` starts at 1. A draft started again after a lost worker begins with a new `attempt`
+    marker event and carries on numbering."""
+
+    __tablename__ = "architect_draft_events"
+    __table_args__ = (
+        UniqueConstraint("draft_id", "seq", name="uq_architect_draft_events_draft_id_seq"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    draft_id: Mapped[UUID] = mapped_column(ForeignKey("architect_drafts.id"))
+    seq: Mapped[int]
+    type: Mapped[str] = mapped_column(String(32))
+    payload: Mapped[dict[str, JsonValue]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class RunEventRow(Base):
     """One event of a run, append only. `(run_id, seq)` is unique and gives the order."""
 

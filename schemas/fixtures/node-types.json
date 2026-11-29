@@ -35,6 +35,15 @@
       "additionalProperties": false,
       "description": "One agent turn: a role and instructions run on a provider.",
       "properties": {
+        "rationale": {
+          "maxLength": 200,
+          "type": "string",
+          "description": "One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.",
+          "examples": [
+            "Reads the repo first, so the later steps work from facts."
+          ],
+          "title": "Rationale"
+        },
         "role": {
           "minLength": 1,
           "title": "Role",
@@ -391,6 +400,15 @@
       "additionalProperties": false,
       "description": "One call of a platform tool with fixed arguments; no model is involved. Its output is the\nnext node's input, and an error result fails the node.",
       "properties": {
+        "rationale": {
+          "maxLength": 200,
+          "type": "string",
+          "description": "One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.",
+          "examples": [
+            "Reads the repo first, so the later steps work from facts."
+          ],
+          "title": "Rationale"
+        },
         "tool": {
           "description": "The platform tool to call, e.g. `repo.list_files`.",
           "minLength": 1,
@@ -981,6 +999,15 @@
       "additionalProperties": false,
       "description": "A human decision point: the run pauses here until someone approves or rejects. Its input\n(the previous node's output) is shown to the approver and passes through unchanged, unless\nit selects (6.7): then its output is the artifact's items the approver chose.",
       "properties": {
+        "rationale": {
+          "maxLength": 200,
+          "type": "string",
+          "description": "One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.",
+          "examples": [
+            "Reads the repo first, so the later steps work from facts."
+          ],
+          "title": "Rationale"
+        },
         "title": {
           "description": "What the approver is asked to decide.",
           "minLength": 1,
@@ -1340,6 +1367,15 @@
       "additionalProperties": false,
       "description": "A step that holds the run until an answer arrives (7.9), in the waiting state of a gate\n(checkpointed, no active time, expires after `ttl_s`) but continued by the platform when the\nanswer is found, never by a person's decision. `jira_comment`: a comment on the run's Jira\nissue, made after the comment the tool node `after_from` posted, by someone other than the\nplatform's account. Every rule about a gate (where it may sit) applies to it.",
       "properties": {
+        "rationale": {
+          "maxLength": 200,
+          "type": "string",
+          "description": "One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.",
+          "examples": [
+            "Reads the repo first, so the later steps work from facts."
+          ],
+          "title": "Rationale"
+        },
         "title": {
           "description": "What the approver is asked to decide.",
           "minLength": 1,
@@ -1451,7 +1487,17 @@
     "parameters": {
       "additionalProperties": false,
       "description": "Runs its steps in order.",
-      "properties": {},
+      "properties": {
+        "rationale": {
+          "maxLength": 200,
+          "type": "string",
+          "description": "One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.",
+          "examples": [
+            "Reads the repo first, so the later steps work from facts."
+          ],
+          "title": "Rationale"
+        }
+      },
       "required": [],
       "title": "SequenceNode",
       "type": "object"
@@ -1488,6 +1534,15 @@
       "additionalProperties": false,
       "description": "Runs its branches at the same time, each on the parallel's input, and joins them.\n\n`join` says when the parallel is done: `all` once every branch completed, `any` once one\ndid, `quorum` once `quorum` did. It decides as soon as the outcome is known (`all` fails on\nthe first branch that does not complete, the others once the join can no longer be met) and\nthe branches still running end `node_cancelled`. `settled` (4.6) never decides early: it\nwaits for every branch to end and completes if at least one completed, so one failed branch\ndoes not cancel the others. Its output is the completed branches' outputs in branch order.\nA branch is one `agent`, `tool` or `sequence` node (4.6: or a `parallel` or a router, and a\nreduce that writes nothing), its id names the branch, and it holds no gate, writer or\npublisher. Every agent in the branches counts toward the run's `agents_spawned` limit when\nthe parallel starts.",
       "properties": {
+        "rationale": {
+          "maxLength": 200,
+          "type": "string",
+          "description": "One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.",
+          "examples": [
+            "Reads the repo first, so the later steps work from facts."
+          ],
+          "title": "Rationale"
+        },
         "join": {
           "enum": [
             "all",
@@ -1555,6 +1610,15 @@
       "additionalProperties": false,
       "description": "Runs exactly one of its routes, on the router's input, and outputs what that route outputs.\n\nIn rule mode every route has `when`, a CEL condition over `last` (the router's input),\n`results` and `artifacts` (as for a loop's `until`); the first route whose condition is true\nruns, else `default`. In classifier mode no route has `when`: one agent (`classifier`)\nchooses a route id, `default` included when there is one, and says why. A router with no\nmatching route and no `default` fails, unless `otherwise` is `\"skip\"` (7.5): then it runs\nnothing and passes its input on. The routes not taken never start. A route is one `agent`,\n`tool` or `sequence` node, and it may hold what the router's own place allows.",
       "properties": {
+        "rationale": {
+          "maxLength": 200,
+          "type": "string",
+          "description": "One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.",
+          "examples": [
+            "Reads the repo first, so the later steps work from facts."
+          ],
+          "title": "Rationale"
+        },
         "routes": {
           "items": {
             "$ref": "#/$defs/Route"
@@ -1723,6 +1787,15 @@
       "additionalProperties": false,
       "description": "Runs its body again and again until `until` is true, at most `max_iterations` times.\n\nIteration 1 gets the loop's input; each later one gets the previous iteration's output, and\nthe loop's output is its last iteration's. `until` is a CEL condition over `last` (the body's\noutput), `iteration` (iterations completed, from 1) and `results` (node id → `{status, text,\ndata}`, the latest result of each node run so far). Reaching `max_iterations` ends the loop\nnormally. The body cannot contain publishers, Jira writes or loops: each is keyed by node\nid, which repeats in every iteration. A gate (7.8: one approval per pass) and a writer (one\nbranch, committed to on every pass) may be in it. It may hold an orchestrator (6.9), whose\nplans are kept per iteration and whose writers all land on its one integration branch.\n\nWith `features` (13.10) the loop is a features loop: its `max_iterations` is held to the\n`feature_passes` limit instead of `loop_iterations`, and `until` is optional: it also ends\nwhen every feature passes, or the run's budget is spent.",
       "properties": {
+        "rationale": {
+          "maxLength": 200,
+          "type": "string",
+          "description": "One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.",
+          "examples": [
+            "Reads the repo first, so the later steps work from facts."
+          ],
+          "title": "Rationale"
+        },
         "until": {
           "minLength": 1,
           "type": "string",
@@ -1831,6 +1904,15 @@
       "additionalProperties": false,
       "description": "Runs its body once per item of the list `over` evaluates to, at most `max_concurrency` at\na time, and outputs the items' outputs in item order.\n\n`over` is a CEL expression over `last` (the map's input) and `results` (as for a loop's\n`until`), e.g. `results.list_modules.data.modules`. Each item is its body's input: a string\nas is, any other value as JSON. The body can only hold agent, tool and sequence nodes: the\nothers are keyed by node id, which repeats for every item. Its items' agents count toward the\nrun's `agents_spawned` limit; one item that does not complete fails the map.",
       "properties": {
+        "rationale": {
+          "maxLength": 200,
+          "type": "string",
+          "description": "One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.",
+          "examples": [
+            "Reads the repo first, so the later steps work from facts."
+          ],
+          "title": "Rationale"
+        },
         "over": {
           "description": "CEL expression that evaluates to the list of items.",
           "examples": [
@@ -1890,6 +1972,15 @@
       "additionalProperties": false,
       "description": "A hub agent plans subtasks at runtime, and the engine runs its body (the worker) once per\ntask, at most `max_concurrency` at a time (6.1).\n\nThe hub gets the orchestrator's input and answers with at most `max_workers` tasks, each an\n`id`, a `title` and `instructions`. Each worker's input is `{\"task\": …, \"input\": …}` as JSON\n(the task is data, never the worker's instructions). The output is the workers' outputs in\ntask order, and a `reduce` may combine them (its sources are the task ids). The body is one\n`agent` or a `sequence` of agent and tool nodes; a writer in it commits on its task's own\nbranch (`agent/<run>/<orchestrator>.<task>`). The hub and every worker's agents count toward\nthe run's `agents_spawned` limit once the plan is made; one worker that does not complete\ncancels the others and fails the orchestrator, unless `replan` (6.2) lets the hub plan the\nremaining work again. In a loop's body (6.9) it plans afresh each iteration, from the loop\nbody's input and every earlier iteration's tasks, and every iteration's tasks build on its one\nintegration branch.",
       "properties": {
+        "rationale": {
+          "maxLength": 200,
+          "type": "string",
+          "description": "One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.",
+          "examples": [
+            "Reads the repo first, so the later steps work from facts."
+          ],
+          "title": "Rationale"
+        },
         "hub": {
           "$ref": "#/$defs/OrchestratorHub",
           "title": "Hub"
@@ -2163,6 +2254,15 @@
       "additionalProperties": false,
       "description": "Runs another stored workflow, by id and version, as one step of this one (6.5).\n\nThe called workflow is read from the run's workspace when the run is created and runs inside\nthis run: its nodes share the run's repo, sandbox, limits, budget, artifacts and event log,\nand their ids are its own. Its input is the subflow's input, or the value\nof `input`; its output is the called workflow's. A spec names the workflow only: the engine\nattaches the called workflow's root (`call`) when it resolves the run (`expand_workflow`). A\nnode of the called workflow whose id the run already uses runs as `<subflow>-<id>`; the\ncalled workflow's own expressions still name it by its id.",
       "properties": {
+        "rationale": {
+          "maxLength": 200,
+          "type": "string",
+          "description": "One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.",
+          "examples": [
+            "Reads the repo first, so the later steps work from facts."
+          ],
+          "title": "Rationale"
+        },
         "workflow": {
           "$ref": "#/$defs/WorkflowRef",
           "description": "The workflow to run, and which version.",
@@ -2257,6 +2357,15 @@
       "additionalProperties": false,
       "description": "Combines the outputs of the map or parallel `from`, which runs before it: a map's items in\nitem order, a parallel's completed branches in branch order.\n\n`concat` joins them with `separator`. `agent` runs one agent turn whose input is the JSON\narray `[{\"item\": …, \"output\": …}]` (data, never instructions; a branch's item is its id).\n`dedupe` and `vote` (4.5) merge findings reports with no model: one finding per issue, with\nthe highest severity, the sources that reported it and a confidence; `vote` keeps only the\nissues `min_votes` sources reported. Their output is a findings report.",
       "properties": {
+        "rationale": {
+          "maxLength": 200,
+          "type": "string",
+          "description": "One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.",
+          "examples": [
+            "Reads the repo first, so the later steps work from facts."
+          ],
+          "title": "Rationale"
+        },
         "from": {
           "description": "The map or parallel whose outputs are combined.",
           "pattern": "^[a-z][a-z0-9_-]{0,62}$",

@@ -1,0 +1,221 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+
+import {
+  CLAUDE,
+  CONNECTIONS_PATH,
+  json,
+  renderWithQueries,
+  stubApi,
+  type Routes,
+} from "@/testing/api";
+import { DEFAULT_WORKSPACE_ID } from "@/workspace";
+
+import {
+  GoalSheet,
+  MAX_GOAL_CHARS,
+  draftRequest,
+  fieldOfRefusal,
+  goalProblems,
+} from "./goal-sheet";
+
+const navigation = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: navigation.push, replace: vi.fn() }),
+}));
+
+const WS = DEFAULT_WORKSPACE_ID;
+const CREATE = `POST /architect/drafts?workspace_id=${WS}`;
+const DRAFT_ID = "0b7a1c9e-4d2f-4a6b-8c3d-5e6f7a8b9c0d";
+const FORM = {
+  goal: "Document it",
+  repo: "acme/api",
+  mode: "new" as const,
+  name: "Docs",
+  workflowId: "",
+};
+
+beforeEach(() => navigation.push.mockReset());
+afterEach(() => vi.unstubAllGlobals());
+
+describe("goalProblems", () => {
+  test("a complete form has none", () => {
+    expect(goalProblems(FORM)).toEqual({});
+    expect(goalProblems({ ...FORM, mode: "edit", name: "", workflowId: "docs" })).toEqual({});
+  });
+
+  test("an empty or long goal, a bad repo and a missing base are named on their fields", () => {
+    expect(goalProblems({ ...FORM, goal: "   " }).goal).toMatch(/Describe/);
+    expect(goalProblems({ ...FORM, goal: "x".repeat(MAX_GOAL_CHARS + 1) }).goal).toMatch(/at most/);
+    expect(goalProblems({ ...FORM, goal: "x".repeat(MAX_GOAL_CHARS) }).goal).toBeUndefined();
+    expect(goalProblems({ ...FORM, repo: "not a repo" }).repo).toMatch(/owner\/name/);
+    expect(goalProblems({ ...FORM, name: " " }).name).toMatch(/name/);
+    expect(goalProblems({ ...FORM, mode: "edit", workflowId: "" }).workflow).toMatch(/Pick/);
+  });
+});
+
+describe("draftRequest", () => {
+  test("a new workflow is a base name; a change is a workflow id", () => {
+    expect(draftRequest({ ...FORM, goal: "  Do it " }, "claude", "")).toEqual({
+      goal: "Do it",
+      repo: "acme/api",
+      base: { name: "Docs" },
+      provider: "claude",
+    });
+    expect(draftRequest({ ...FORM, mode: "edit", workflowId: "docs" }, "claude", "").base).toEqual({
+      workflow_id: "docs",
+    });
+  });
+
+  test("a Copilot draft names the connection; a Claude one never does", () => {
+    expect(draftRequest(FORM, "copilot", "conn-1").copilot_connection_id).toBe("conn-1");
+    expect(draftRequest(FORM, "claude", "conn-1").copilot_connection_id).toBeUndefined();
+  });
+});
+
+test("a refusal code says which field it belongs on", () => {
+  expect(fieldOfRefusal("goal_too_long")).toBe("goal");
+  expect(fieldOfRefusal("repo_not_reachable")).toBe("repo");
+  expect(fieldOfRefusal("workflow_not_found")).toBe("workflow");
+  expect(fieldOfRefusal("copilot_connection_required")).toBe("provider");
+  expect(fieldOfRefusal("something_else")).toBeNull();
+  expect(fieldOfRefusal(null)).toBeNull();
+});
+
+function routes(extra: Routes = {}): Routes {
+  return {
+    [`GET ${CONNECTIONS_PATH}`]: () => json(200, [CLAUDE]),
+    [`GET /workspaces/${WS}/provider-settings`]: () =>
+      json(200, {
+        default_provider: "claude",
+        copilot_model: null,
+        copilot_credit_usd: 0.01,
+        default_copilot_credit_usd: 0.01,
+      }),
+    [`GET /workflows?workspace_id=${WS}`]: () =>
+      json(200, {
+        items: [
+          {
+            workflow_id: "docs",
+            name: "Docs",
+            description: null,
+            latest_version: 1,
+            created_at: "2026-11-01T10:00:00Z",
+            updated_at: "2026-11-01T10:00:00Z",
+          },
+        ],
+      }),
+    ...extra,
+  };
+}
+
+function show() {
+  const navigate = vi.fn();
+  renderWithQueries(
+    <GoalSheet
+      open
+      onOpenChange={() => {}}
+      workspaceId={WS}
+      baseUrl="http://api.test"
+      navigate={navigate}
+    />,
+  );
+  return { sheet: within(screen.getByTestId("goal-sheet")), navigate };
+}
+
+function fill(sheet: ReturnType<typeof within>, goal = "Document the repo") {
+  fireEvent.change(sheet.getByLabelText("Goal"), { target: { value: goal } });
+  fireEvent.change(sheet.getByLabelText("Repository"), { target: { value: "acme/api" } });
+  fireEvent.change(sheet.getByLabelText("Name"), { target: { value: "Docs flow" } });
+}
+
+test("an empty form shows what is missing on each field and sends nothing", async () => {
+  const fetch = stubApi(routes());
+  const { sheet } = show();
+
+  fireEvent.click(sheet.getByRole("button", { name: "Draft workflow" }));
+
+  expect(await sheet.findByText("Describe what the workflow should do.")).toBeDefined();
+  expect(sheet.getByText("Pick a repository, as owner/name.")).toBeDefined();
+  expect(sheet.getByText("Give the new workflow a name.")).toBeDefined();
+  expect(sheet.getByLabelText("Goal").getAttribute("aria-invalid")).toBe("true");
+  expect(fetch.mock.calls.some(([r]) => r.method === "POST")).toBe(false);
+});
+
+test("asking queues the draft and opens its page", async () => {
+  let body: unknown;
+  stubApi(
+    routes({
+      [CREATE]: async (request) => {
+        body = await request.json();
+        return json(202, { id: DRAFT_ID });
+      },
+    }),
+  );
+  const { sheet, navigate } = show();
+
+  fill(sheet);
+  fireEvent.click(sheet.getByRole("button", { name: "Draft workflow" }));
+
+  await waitFor(() => expect(navigate).toHaveBeenCalledWith(`/workflows/drafts/${DRAFT_ID}`));
+  expect(body).toEqual({
+    goal: "Document the repo",
+    repo: "acme/api",
+    base: { name: "Docs flow" },
+    provider: "claude",
+    mode: "assisted",
+  });
+});
+
+test("changing a workflow sends its id as the base", async () => {
+  let body: { base?: unknown } = {};
+  stubApi(
+    routes({
+      [CREATE]: async (request) => {
+        body = (await request.json()) as typeof body;
+        return json(202, { id: DRAFT_ID });
+      },
+    }),
+  );
+  const { sheet, navigate } = show();
+
+  fireEvent.change(sheet.getByLabelText("Goal"), { target: { value: "Add a review step" } });
+  fireEvent.change(sheet.getByLabelText("Repository"), { target: { value: "acme/api" } });
+  fireEvent.mouseDown(sheet.getByRole("tab", { name: "Change a workflow" }));
+  fireEvent.click(sheet.getByRole("tab", { name: "Change a workflow" }));
+  await sheet.findByRole("option", { name: "Docs" });
+  fireEvent.change(sheet.getByLabelText("Workflow"), { target: { value: "docs" } });
+  fireEvent.click(sheet.getByRole("button", { name: "Draft workflow" }));
+
+  await waitFor(() => expect(navigate).toHaveBeenCalled());
+  expect(body.base).toEqual({ workflow_id: "docs" });
+});
+
+test("the refusal shows on the field its code names, and the sheet stays open", async () => {
+  stubApi(
+    routes({
+      [CREATE]: () =>
+        json(422, {
+          detail: { code: "repo_not_reachable", message: "The installation cannot reach acme/api" },
+        }),
+    }),
+  );
+  const { sheet, navigate } = show();
+
+  fill(sheet);
+  fireEvent.click(sheet.getByRole("button", { name: "Draft workflow" }));
+
+  expect(await sheet.findByText("The installation cannot reach acme/api")).toBeDefined();
+  expect(sheet.getByLabelText("Repository").getAttribute("aria-invalid")).toBe("true");
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+test("an unexpected failure is an alert above the footer", async () => {
+  stubApi(routes({ [CREATE]: () => json(500, { detail: "Boom" }) }));
+  const { sheet } = show();
+
+  fill(sheet);
+  fireEvent.click(sheet.getByRole("button", { name: "Draft workflow" }));
+
+  expect(await sheet.findByText("Boom")).toBeDefined();
+});

@@ -1,0 +1,18 @@
+{
+  "valid": false,
+  "issues": [
+    {
+      "code": "missing_rationale",
+      "path": "root.steps[0]",
+      "node_id": "review",
+      "message": "node 'review' has no `rationale`: set it to one line, at most 200 characters, saying why this node serves the goal"
+    }
+  ],
+  "node_count": 2,
+  "added": ["review"],
+  "removed": ["agent_1"],
+  "round": 1,
+  "rounds_left": 2,
+  "next": "Fix every issue named above and call propose_ops again with the whole corrected batch of ops (it is applied to the base workflow, not to your last proposal).",
+  "truncated": false
+}

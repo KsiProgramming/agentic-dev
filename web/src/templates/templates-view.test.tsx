@@ -514,3 +514,28 @@ test("?blank=1 opens the new workflow sheet, and the blank canvas shows with no 
   expect(await screen.findByTestId("blank-canvas-card")).toBeDefined();
   expect(screen.queryByText("No templates are available yet.")).toBeNull();
 });
+
+test("Describe a goal sits beside the blank canvas and opens the goal sheet", async () => {
+  stubApi({ ...connected(), "GET /node-types": () => json(200, []) });
+  show();
+
+  const cards = await screen.findAllByRole("article");
+  expect(cards[1]?.getAttribute("data-testid")).toBe("describe-goal-card");
+  fireEvent.click(within(cards[1]!).getByRole("button", { name: /goal for the Architect/ }));
+  expect(navigation.replace).toHaveBeenCalledWith("/templates?describe=1", { scroll: false });
+});
+
+test("?describe=1 opens the goal sheet", async () => {
+  stubApi({
+    ...connected(),
+    "GET /templates": () => json(200, []),
+    "GET /node-types": () => json(200, []),
+    [`GET /workflows?workspace_id=${DEFAULT_WORKSPACE_ID}`]: () => json(200, { items: [] }),
+    [`GET /workspaces/${DEFAULT_WORKSPACE_ID}/provider-settings`]: () =>
+      json(200, { default_provider: "claude", copilot_model: null }),
+  });
+  navigation.search = new URLSearchParams({ describe: "1" });
+  renderWithQueries(<TemplatesView baseUrl="http://api.test" />);
+
+  expect(await screen.findByTestId("goal-sheet")).toBeDefined();
+});

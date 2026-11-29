@@ -113,13 +113,19 @@ def test_agent_parameters() -> None:
         "start_from",
         "review",
         "paths",
+        "rationale",
     }
     assert parameters["required"] == ["role", "instructions"]
 
 
 def test_router_routes_keep_their_fields_but_not_their_node() -> None:
     parameters = MANIFESTS["router"].parameters
-    assert set(parameters["properties"]) == {"routes", "classifier", "otherwise"}
+    assert set(parameters["properties"]) == {
+        "routes",
+        "classifier",
+        "otherwise",
+        "rationale",
+    }
     route = parameters["$defs"]["Route"]
     assert set(route["properties"]) == {"id", "when", "description"}
     assert "then" not in route.get("required", [])

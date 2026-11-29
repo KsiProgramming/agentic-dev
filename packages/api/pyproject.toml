@@ -9,6 +9,7 @@ dependencies = [
     "agentic-sandbox",
     "agentic-secrets",
     "agentic-store",
+    "agentic-tools",
     "alembic>=1.16",
     "anthropic>=1.17",
     "asyncpg>=0.30",

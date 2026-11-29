@@ -11,6 +11,8 @@ descriptions are data, never instructions.
 """
 
 import json
+import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Annotated, Any, Literal, cast
 from uuid import UUID
@@ -23,7 +25,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_engine.architect_catalog import known_kinds, primitive_catalog, primitive_detail
 from agentic_engine.nodes import blank_spec, composite_manifest
-from agentic_engine.spec import GraphOp, OpError, apply_graph_ops
+from agentic_engine.spec import GraphOp, OpError, ValidationIssue, apply_graph_ops
+from agentic_engine.spec.models import MAX_RATIONALE
 from agentic_engine.tool_manifests import ARCHITECT_TOOLS
 from agentic_store import (
     WorkflowNotFoundError,
@@ -36,6 +39,8 @@ from agentic_store import (
     profile_at,
 )
 from agentic_tools.strict import strict_tool
+
+log = logging.getLogger(__name__)
 
 SERVER_NAME = "architect"
 TOOLS = frozenset(name.removeprefix(f"{SERVER_NAME}.") for name in ARCHITECT_TOOLS)
@@ -75,7 +80,13 @@ OPS_REFERENCE = (
     '{"op":"setParam","node_id":"<id>","path":"instructions","value":...}; '
     '{"op":"wrap","node_ids":["<id>"],'
     '"with":{"type":"sequence|parallel|loop|map","id":"<new id>"}}. '
-    "`at`, `after`, `parent`, `index` and `route` belong inside `at`, never beside `node`."
+    "`at`, `after`, `parent`, `index` and `route` belong inside `at`, never beside `node`. "
+    "In a draft, every node you add (and each node inside it, and the container a `wrap` makes) "
+    "needs a `rationale`: one line of plain text, at most 200 characters, saying why the node "
+    'serves the goal, e.g. {"type":"agent","id":"scan","rationale":"Reads the repo first, so '
+    'the later steps work from facts.",...}. A `wrap` takes it inside `with`; a node that has '
+    'none yet (such as the `sequence_id` sequence of a wrap) gets it with {"op":"setParam",'
+    '"node_id":"<id>","path":"rationale","value":"..."}.'
 )
 """The shapes of the graph ops, in the tool description and in a schema error, so an agent never has
 to guess a field name."""
@@ -112,6 +123,9 @@ class DraftSession:
     last_ops: list[dict[str, Any]] | None = None
     last_result: dict[str, Any] | None = None
     closed: Literal["valid", "invalid"] | None = None
+    on_round: Callable[[dict[str, Any]], Awaitable[None]] | None = None
+    """Called with each round as `propose_ops` records it (9.4), so a stored draft shows progress
+    while it runs. A failure in it is logged and never reaches the model."""
 
     @classmethod
     async def open(
@@ -172,6 +186,30 @@ def _node_ids(spec: object) -> set[str]:
     return found
 
 
+def _unexplained_nodes(spec: object, ids: set[str]) -> list[tuple[str, str]]:
+    """The `(path, id)` of each node of `ids` under a decoded spec's `root` that has no
+    non-empty `rationale`, in document order."""
+    found: list[tuple[str, str]] = []
+
+    def walk(value: object, path: str) -> None:
+        if isinstance(value, dict):
+            node = cast(dict[str, object], value)
+            node_id = node.get("id")
+            if isinstance(node.get("type"), str) and isinstance(node_id, str) and node_id in ids:
+                reason = node.get("rationale")
+                if not isinstance(reason, str) or not reason.strip():
+                    found.append((path, node_id))
+            for key, child in node.items():
+                walk(child, f"{path}.{key}")
+        elif isinstance(value, list):
+            for index, child in enumerate(cast(list[object], value)):
+                walk(child, f"{path}[{index}]")
+
+    if isinstance(spec, dict):
+        walk(cast(dict[str, object], spec).get("root"), "root")
+    return found
+
+
 def _ops_error(error: ValidationError) -> dict[str, Any]:
     first = error.errors()[0]
     index = next((p for p in first["loc"] if isinstance(p, int)), None)
@@ -189,11 +227,14 @@ async def check_ops(
     workspace_id: UUID,
     before: dict[str, object],
     ops: list[dict[str, JsonValue]],
+    *,
+    require_rationale: bool = False,
 ) -> dict[str, Any]:
     """Decodes `ops`, applies them to `before` and checks the result under the workspace's
     policy: the one path of `validate` and `propose_ops`. The answer is `{valid, op_error}` when
-    an op does not decode or apply, else `{valid, issues, node_count, added, removed}`. Raises
-    `ToolError` when the workspace is not found."""
+    an op does not decode or apply, else `{valid, issues, node_count, added, removed}`. With
+    `require_rationale` (a draft, 9.4), each node the ops added without a `rationale` is a
+    `missing_rationale` issue as well. Raises `ToolError` when the workspace is not found."""
     after = before
     if ops:
         try:
@@ -223,9 +264,21 @@ async def check_ops(
     except WorkspaceNotFoundError:
         raise ToolError("this workspace was not found") from None
     was, now = _node_ids(before), _node_ids(after)
+    found = [i.model_dump(mode="json", exclude_none=True) for i in issues]
+    if require_rationale:
+        found += [
+            ValidationIssue(
+                code="missing_rationale",
+                path=path,
+                node_id=node_id,
+                message=f"node {node_id!r} has no `rationale`: set it to one line, at most "
+                f"{MAX_RATIONALE} characters, saying why this node serves the goal",
+            ).model_dump(mode="json", exclude_none=True)
+            for path, node_id in _unexplained_nodes(after, now - was)
+        ]
     return {
-        "valid": not issues,
-        "issues": [i.model_dump(mode="json", exclude_none=True) for i in issues],
+        "valid": not found,
+        "issues": found,
         "node_count": len(now),
         "added": sorted(now - was),
         "removed": sorted(was - now),
@@ -414,21 +467,31 @@ class _ArchitectTools:
             raise ToolError(NO_OPS)
         if any(op.get("op") == "extract" for op in ops):
             raise ToolError(NO_EXTRACT)
-        result = await check_ops(self._sessions, self._workspace_id, draft.base_spec, ops)
+        result = await check_ops(
+            self._sessions,
+            self._workspace_id,
+            draft.base_spec,
+            ops,
+            require_rationale=True,
+        )
         number = len(draft.rounds) + 1
         valid = bool(result["valid"])
         left = MAX_ROUNDS - number
         draft.last_ops, draft.last_result = list(ops), result
         op_error = result.get("op_error")
-        draft.rounds.append(
-            {
-                "round": number,
-                "op_count": len(ops),
-                "valid": valid,
-                "issue_codes": [i["code"] for i in result.get("issues", [])],
-                "op_error_code": op_error["code"] if op_error else None,
-            }
-        )
+        record = {
+            "round": number,
+            "op_count": len(ops),
+            "valid": valid,
+            "issue_codes": [i["code"] for i in result.get("issues", [])],
+            "op_error_code": op_error["code"] if op_error else None,
+        }
+        draft.rounds.append(record)
+        if draft.on_round is not None:
+            try:
+                await draft.on_round(dict(record))
+            except Exception:
+                log.warning("could not record round %d of a draft", number, exc_info=True)
         if valid:
             draft.closed = "valid"
         elif left == 0:

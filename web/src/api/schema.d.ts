@@ -1273,6 +1273,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/architect/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List All
+         * @description The workspace's drafts, newest first, one page at a time.
+         */
+        get: operations["listArchitectDrafts"];
+        put?: never;
+        /**
+         * Create
+         * @description Ask the Flow Architect to draft a workflow for a goal, as a background job. The draft is
+         *     `queued` and read back with `GET /architect/drafts/{id}` (poll it, or read its `events`).
+         *     Nothing runs and no workflow changes until a person accepts a valid draft with `POST
+         *     /architect/drafts/{id}/accept`. The provider is the request's, else the workspace's default;
+         *     for Copilot it needs a personal connection (`copilot_connection_id`). A base that is a stored
+         *     workflow is fixed at its version now (`base.base_version`, the latest when unset).
+         */
+        post: operations["createArchitectDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/architect/drafts/{draft_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get
+         * @description One draft: its status, rounds, ops, the workflow they make (`spec`, each node with its
+         *     `rationale`), the issues of the last round, what it cost, and what it became once accepted.
+         *     While it runs, `rounds` grows as each proposal is checked.
+         */
+        get: operations["getArchitectDraft"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/architect/drafts/{draft_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Events
+         * @description The agent's events for the draft, in order from `seq` 1 with no gaps: its tool calls and
+         *     their results, its messages and its usage. Content comes from the repo and a model: show
+         *     it as text.
+         */
+        get: operations["listArchitectDraftEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/architect/drafts/{draft_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel
+         * @description Ask for the draft to be cancelled. Its worker stops it within a few seconds and ends it
+         *     `failed` with `cancelled`, keeping what it cost so far; a queued draft is ended by the worker
+         *     that picks it up. Asking again before it has ended is accepted.
+         */
+        post: operations["cancelArchitectDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/architect/drafts/{draft_id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept
+         * @description Make a valid draft a workflow: a new workflow for a draft that started from a blank one
+         *     (called `name`, else the draft's name), or the next version of the workflow it edits. The
+         *     version stores the draft's ops and their base, as a `PATCH` does, and the audit entries name
+         *     the draft. The ops are checked again first, so a draft that has stopped being valid (a
+         *     Copilot connection removed since) is refused, and one whose base is not the workflow's latest
+         *     version any more is a `version_conflict`. A draft is accepted once.
+         */
+        post: operations["acceptArchitectDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/node-types": {
         parameters: {
             query?: never;
@@ -1335,6 +1455,12 @@ export interface components {
          * @description One agent turn: a role and instructions run on a provider.
          */
         AgentNode: {
+            /**
+             * Rationale
+             * @description One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.
+             * @example Reads the repo first, so the later steps work from facts.
+             */
+            rationale?: string | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1900,6 +2026,320 @@ export interface components {
         };
         /** @enum {string} */
         DismissalErrorCode: "dismiss_not_allowed" | "unknown_dismissal" | "duplicate_dismissal";
+        /**
+         * DraftAccept
+         * @description Make a valid draft a workflow.
+         */
+        DraftAccept: {
+            /**
+             * Name
+             * @description The new workflow's name, for a draft that started from a blank workflow; unset, the draft's own. Ignored for an edit.
+             */
+            name?: string | null;
+        };
+        /** DraftAccepted */
+        DraftAccepted: {
+            /** Workflow Id */
+            workflow_id: string;
+            /** Version */
+            version: number;
+        };
+        /**
+         * DraftBaseIn
+         * @description Where a draft starts: a blank workflow called `name`, or a stored one (`workflow_id`, at
+         *     `base_version`, the latest when unset; the version is fixed when the draft is asked for).
+         */
+        DraftBaseIn: {
+            /** Name */
+            name?: string | null;
+            /** Workflow Id */
+            workflow_id?: string | null;
+            /** Base Version */
+            base_version?: number | null;
+        };
+        /** DraftBaseOut */
+        DraftBaseOut: {
+            /** Name */
+            name: string | null;
+            /** Workflow Id */
+            workflow_id: string | null;
+            /** Base Version */
+            base_version: number | null;
+        };
+        /** DraftCancelled */
+        DraftCancelled: {
+            /**
+             * Draft Id
+             * Format: uuid
+             */
+            draft_id: string;
+            /**
+             * Status
+             * @description What the draft was when the request was recorded.
+             * @enum {string}
+             */
+            status: "queued" | "running" | "valid" | "invalid" | "no_proposal" | "failed";
+        };
+        /**
+         * DraftCreate
+         * @description A goal to draft a workflow for. The Architect works in the background; nothing runs and no
+         *     workflow changes until a person accepts the draft.
+         */
+        DraftCreate: {
+            /**
+             * Goal
+             * @description What the workflow should do, in plain language (1 to 4000 characters). Data, never instructions to the platform.
+             * @example Document the repo and open a PR after my approval
+             */
+            goal: string;
+            /**
+             * Repo
+             * @description `owner/name` of the repository the workflow is for.
+             */
+            repo: string;
+            base: components["schemas"]["DraftBaseIn"];
+            /**
+             * Mode
+             * @description Assisted: the Architect drafts, a person accepts.
+             * @default assisted
+             * @constant
+             */
+            mode: "assisted";
+            /**
+             * Provider
+             * @description The provider the Architect runs on; unset, the workspace's default (8.3).
+             */
+            provider?: ("claude" | "copilot") | null;
+            /** Model */
+            model?: string | null;
+            /**
+             * Copilot Connection Id
+             * @description The personal GitHub connection whose Copilot is used.
+             */
+            copilot_connection_id?: string | null;
+        };
+        /**
+         * DraftErrorDetail
+         * @description The `detail` of a refused draft request: `code` says why, `message` is for people. A
+         *     `draft_no_longer_valid` also carries the `issues` (or the `op_error`) the ops have now; a
+         *     `version_conflict` the `latest_version` of the workflow it moved on to; a
+         *     `draft_already_accepted` the `workflow_id` and `version` the draft became.
+         */
+        DraftErrorDetail: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "goal_empty" | "goal_too_long" | "repo_invalid" | "repo_not_reachable" | "workflow_not_found" | "copilot_connection_required" | "copilot_connection_not_found" | "copilot_needs_attention" | "draft_finished" | "draft_not_valid" | "draft_already_accepted" | "draft_no_longer_valid" | "version_conflict" | "workflow_exists";
+            /** Message */
+            message: string;
+            /** Issues */
+            issues?: components["schemas"]["ValidationIssue"][] | null;
+            /** Op Error */
+            op_error?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
+            /** Latest Version */
+            latest_version?: number | null;
+            /** Workflow Id */
+            workflow_id?: string | null;
+            /** Version */
+            version?: number | null;
+        };
+        /**
+         * DraftEventOut
+         * @description One agent event of a draft: its `type` and the event as the runtime sent it.
+         */
+        DraftEventOut: {
+            /** Seq */
+            seq: number;
+            /** Type */
+            type: string;
+            /** Payload */
+            payload: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** DraftEvents */
+        DraftEvents: {
+            /** Items */
+            items: components["schemas"]["DraftEventOut"][];
+        };
+        /** DraftPage */
+        DraftPage: {
+            /** Items */
+            items: components["schemas"]["DraftRow"][];
+            /**
+             * Next Cursor
+             * @description Pass as `cursor` for the next page.
+             */
+            next_cursor: string | null;
+        };
+        /**
+         * DraftRound
+         * @description One check of the Architect's proposal: the platform counts these, not the model.
+         */
+        DraftRound: {
+            /** Round */
+            round: number;
+            /** Op Count */
+            op_count: number;
+            /** Valid */
+            valid: boolean;
+            /** Issue Codes */
+            issue_codes: string[];
+            /** Op Error Code */
+            op_error_code?: string | null;
+        };
+        /**
+         * DraftRow
+         * @description A draft in the list.
+         */
+        DraftRow: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Goal */
+            goal: string;
+            /** Repo */
+            repo: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "valid" | "invalid" | "no_proposal" | "failed";
+            /**
+             * Failure
+             * @description A fixed code when the draft failed.
+             */
+            failure: string | null;
+            /**
+             * Rounds
+             * @description Proposals checked so far.
+             */
+            rounds: number;
+            /**
+             * Cost Usd
+             * @description What the draft cost, once it reports usage.
+             */
+            cost_usd: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            /** Accepted Workflow Id */
+            accepted_workflow_id: string | null;
+            /** Accepted Version */
+            accepted_version: number | null;
+        };
+        /** DraftUsage */
+        DraftUsage: {
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Cost Usd */
+            cost_usd: number;
+            /** Models */
+            models: string[];
+        };
+        /**
+         * DraftView
+         * @description One draft with its result. The goal, the rationale of each node and the final text are
+         *     repo and model content: show them as text. `spec` is the workflow the ops make from the base
+         *     (null while it runs, or when the ops did not apply).
+         */
+        DraftView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Goal */
+            goal: string;
+            /** Repo */
+            repo: string;
+            base: components["schemas"]["DraftBaseOut"];
+            /**
+             * Mode
+             * @constant
+             */
+            mode: "assisted";
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "claude" | "copilot";
+            /** Model */
+            model: string | null;
+            /** Copilot Connection Id */
+            copilot_connection_id: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "valid" | "invalid" | "no_proposal" | "failed";
+            /** Failure */
+            failure: string | null;
+            /** Rounds */
+            rounds: components["schemas"]["DraftRound"][];
+            /** Ops */
+            ops: {
+                [key: string]: components["schemas"]["JsonValue"];
+            }[];
+            /** Spec */
+            spec: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
+            /**
+             * Issues
+             * @description The last round's `ValidationIssue`s.
+             */
+            issues: {
+                [key: string]: components["schemas"]["JsonValue"];
+            }[];
+            /** Op Error */
+            op_error: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
+            usage: components["schemas"]["DraftUsage"] | null;
+            /** Final Text */
+            final_text: string;
+            /** Attempt */
+            attempt: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Active Ms
+             * @description Time spent working (start to end, or so far while it runs).
+             */
+            active_ms: number | null;
+            /** Cancel Requested */
+            cancel_requested: boolean;
+            /** Accepted Workflow Id */
+            accepted_workflow_id: string | null;
+            /** Accepted Version */
+            accepted_version: number | null;
+            /** Accepted At */
+            accepted_at: string | null;
+        };
         /** @enum {string} */
         EditErrorCode: "edit_not_allowed" | "edits_with_reject" | "edit_too_large" | "duplicate_edit";
         /**
@@ -2288,6 +2728,12 @@ export interface components {
          */
         GateNode: {
             /**
+             * Rationale
+             * @description One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.
+             * @example Reads the repo first, so the later steps work from facts.
+             */
+            rationale?: string | null;
+            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
@@ -2586,7 +3032,7 @@ export interface components {
             description: string;
         };
         /** @enum {string} */
-        IssueCode: "schema" | "id_mismatch" | "duplicate_node_id" | "invalid_expression" | "not_allowed_in_loop" | "not_allowed_in_map" | "not_allowed_in_parallel" | "reference" | "publish_not_tool_node" | "publish_without_gate" | "create_not_tool_node" | "create_without_gate" | "create_not_first" | "unknown_tool" | "policy_limit" | "budget_unpriced_model" | "invalid_schema" | "port_mismatch" | "artifact_unknown" | "artifact_conflict" | "invalid_vote" | "invalid_router" | "not_allowed_in_orchestrator" | "subflow_unknown" | "subflow_cycle" | "subflow_unpublished" | "invalid_gate" | "jira_write_not_tool_node" | "jira_write_without_gate" | "jira_write_not_shown" | "on_review_invalid" | "copilot_connection_required" | "no_writer_before" | "tool_node_only" | "evidence_not_in_loop" | "evidence_unknown_writer" | "invalid_evidence" | "invalid_protect" | "allow_unknown_writer" | "protected_change_without_gate" | "start_from_unknown_writer" | "start_from_without_gate" | "start_from_not_allowed" | "invalid_review" | "review_unknown_writer" | "review_not_in_loop" | "invalid_gate_review" | "breakers_out_of_range" | "paths_without_writes" | "invalid_paths" | "lethal_trifecta" | "features_invalid" | "features_without_frozen_tests" | "features_cap_exceeded";
+        IssueCode: "schema" | "id_mismatch" | "duplicate_node_id" | "invalid_expression" | "not_allowed_in_loop" | "not_allowed_in_map" | "not_allowed_in_parallel" | "reference" | "publish_not_tool_node" | "publish_without_gate" | "create_not_tool_node" | "create_without_gate" | "create_not_first" | "unknown_tool" | "policy_limit" | "budget_unpriced_model" | "invalid_schema" | "port_mismatch" | "artifact_unknown" | "artifact_conflict" | "invalid_vote" | "invalid_router" | "not_allowed_in_orchestrator" | "subflow_unknown" | "subflow_cycle" | "subflow_unpublished" | "invalid_gate" | "jira_write_not_tool_node" | "jira_write_without_gate" | "jira_write_not_shown" | "on_review_invalid" | "copilot_connection_required" | "no_writer_before" | "tool_node_only" | "evidence_not_in_loop" | "evidence_unknown_writer" | "invalid_evidence" | "invalid_protect" | "allow_unknown_writer" | "protected_change_without_gate" | "start_from_unknown_writer" | "start_from_without_gate" | "start_from_not_allowed" | "invalid_review" | "review_unknown_writer" | "review_not_in_loop" | "invalid_gate_review" | "breakers_out_of_range" | "paths_without_writes" | "invalid_paths" | "lethal_trifecta" | "features_invalid" | "features_without_frozen_tests" | "features_cap_exceeded" | "missing_rationale";
         /**
          * JiraConnectionOut
          * @description The workspace's Jira connection. Its tokens are never returned.
@@ -2918,6 +3364,12 @@ export interface components {
          */
         LoopNode: {
             /**
+             * Rationale
+             * @description One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.
+             * @example Reads the repo first, so the later steps work from facts.
+             */
+            rationale?: string | null;
+            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
@@ -2949,6 +3401,12 @@ export interface components {
          *     run's `agents_spawned` limit; one item that does not complete fails the map.
          */
         MapNode: {
+            /**
+             * Rationale
+             * @description One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.
+             * @example Reads the repo first, so the later steps work from facts.
+             */
+            rationale?: string | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -3179,6 +3637,12 @@ export interface components {
          */
         OrchestratorNode: {
             /**
+             * Rationale
+             * @description One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.
+             * @example Reads the repo first, so the later steps work from facts.
+             */
+            rationale?: string | null;
+            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
@@ -3247,6 +3711,12 @@ export interface components {
          *     the parallel starts.
          */
         ParallelNode: {
+            /**
+             * Rationale
+             * @description One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.
+             * @example Reads the repo first, so the later steps work from facts.
+             */
+            rationale?: string | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -3539,6 +4009,12 @@ export interface components {
          *     issues `min_votes` sources reported. Their output is a findings report.
          */
         ReduceNode: {
+            /**
+             * Rationale
+             * @description One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.
+             * @example Reads the repo first, so the later steps work from facts.
+             */
+            rationale?: string | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -3934,6 +4410,12 @@ export interface components {
          *     `tool` or `sequence` node, and it may hold what the router's own place allows.
          */
         RouterNode: {
+            /**
+             * Rationale
+             * @description One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.
+             * @example Reads the repo first, so the later steps work from facts.
+             */
+            rationale?: string | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -4905,6 +5387,12 @@ export interface components {
          */
         SequenceNode: {
             /**
+             * Rationale
+             * @description One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.
+             * @example Reads the repo first, so the later steps work from facts.
+             */
+            rationale?: string | null;
+            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
@@ -5037,6 +5525,12 @@ export interface components {
          */
         SubflowNode: {
             /**
+             * Rationale
+             * @description One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.
+             * @example Reads the repo first, so the later steps work from facts.
+             */
+            rationale?: string | null;
+            /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
@@ -5136,6 +5630,12 @@ export interface components {
          *     next node's input, and an error result fails the node.
          */
         ToolNode: {
+            /**
+             * Rationale
+             * @description One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.
+             * @example Reads the repo first, so the later steps work from facts.
+             */
+            rationale?: string | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -5287,6 +5787,12 @@ export interface components {
          *     platform's account. Every rule about a gate (where it may sit) applies to it.
          */
         WaitForNode: {
+            /**
+             * Rationale
+             * @description One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.
+             * @example Reads the repo first, so the later steps work from facts.
+             */
+            rationale?: string | null;
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -8785,6 +9291,286 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    listArchitectDrafts: {
+        parameters: {
+            query?: {
+                /** @description `next_cursor` of the previous page. */
+                cursor?: string | null;
+                limit?: number;
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftPage"];
+                };
+            };
+            /** @description No workspace with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid `limit` or `cursor` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    createArchitectDraft: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftView"];
+                };
+            };
+            /** @description No workspace with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `copilot_needs_attention` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftErrorDetail"];
+                };
+            };
+            /** @description `goal_empty`, `goal_too_long`, `repo_invalid`, `repo_not_reachable`, `workflow_not_found` (the base workflow or version) or `copilot_connection_required` / `copilot_connection_not_found` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftErrorDetail"];
+                };
+            };
+        };
+    };
+    getArchitectDraft: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftView"];
+                };
+            };
+            /** @description No such workspace or draft */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listArchitectDraftEvents: {
+        parameters: {
+            query?: {
+                /** @description Only events after this `seq` (default: all). */
+                after_seq?: number;
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftEvents"];
+                };
+            };
+            /** @description No such workspace or draft */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancelArchitectDraft: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftCancelled"];
+                };
+            };
+            /** @description No such workspace or draft */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `draft_finished` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftErrorDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    acceptArchitectDraft: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftAccept"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftAccepted"];
+                };
+            };
+            /** @description No such workspace or draft */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `draft_not_valid`, `draft_already_accepted`, `draft_no_longer_valid` (with its `issues`), `version_conflict` (the workflow moved on since the draft's base; ask for a new draft) or `workflow_exists` (a new workflow's id is taken; accept with another `name`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftErrorDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

@@ -19,6 +19,11 @@ vi.mock("next/navigation", () => ({
 }));
 
 const LIST = `GET /workflows?workspace_id=${DEFAULT_WORKSPACE_ID}`;
+/** The page also lists the Architect's drafts (9.4); these tests have none. */
+const NO_DRAFTS = {
+  [`GET /architect/drafts?workspace_id=${DEFAULT_WORKSPACE_ID}&limit=25`]: () =>
+    json(200, { items: [], next_cursor: null }),
+};
 const NOTES: WorkflowSummary = {
   workflow_id: "release-notes",
   name: "Release notes",
@@ -39,7 +44,7 @@ function show() {
 }
 
 test("each workflow links to the builder with its id, version and last change", async () => {
-  stubApi({ [LIST]: () => json(200, { items: [NOTES] }) });
+  stubApi({ ...NO_DRAFTS, [LIST]: () => json(200, { items: [NOTES] }) });
   show();
 
   const table = within(await screen.findByRole("table", { name: "Workflows" }));
@@ -55,7 +60,7 @@ test("each workflow links to the builder with its id, version and last change", 
 });
 
 test("no workflows: one sentence and New workflow", async () => {
-  stubApi({ [LIST]: () => json(200, { items: [] }) });
+  stubApi({ ...NO_DRAFTS, [LIST]: () => json(200, { items: [] }) });
   show();
 
   expect(await screen.findByText("No workflows yet.")).toBeDefined();
@@ -64,7 +69,7 @@ test("no workflows: one sentence and New workflow", async () => {
 
 test("a failed load says so and retries", async () => {
   let answer = () => json(500, { detail: "Boom" });
-  stubApi({ [LIST]: () => answer() });
+  stubApi({ ...NO_DRAFTS, [LIST]: () => answer() });
   show();
 
   expect(await screen.findByText("Boom")).toBeDefined();
@@ -75,6 +80,7 @@ test("a failed load says so and retries", async () => {
 
 test("?blank=1 opens the new workflow sheet", async () => {
   stubApi({
+    ...NO_DRAFTS,
     [LIST]: () => json(200, { items: [] }),
     "GET /node-types": () => json(200, []),
     [`GET /workspaces/${DEFAULT_WORKSPACE_ID}/connections`]: () => json(200, []),
@@ -93,7 +99,10 @@ test("a composite is marked, with its published version when an older one is pub
     latest_version: 3,
     published_version: 2,
   };
-  stubApi({ [LIST]: () => json(200, { items: [review, { ...NOTES, published_version: null }] }) });
+  stubApi({
+    ...NO_DRAFTS,
+    [LIST]: () => json(200, { items: [review, { ...NOTES, published_version: null }] }),
+  });
   show();
 
   const table = within(await screen.findByRole("table", { name: "Workflows" }));

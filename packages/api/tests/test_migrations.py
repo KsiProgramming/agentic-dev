@@ -40,7 +40,7 @@ async def test_upgrade_head_creates_run_tables(postgres_url: str) -> None:
         table_names = list(tables)
     await engine.dispose()
 
-    assert version == "0047_repo_profiles"
+    assert version == "0048_architect_drafts"
     assert {
         "runs",
         "run_events",
@@ -55,6 +55,8 @@ async def test_upgrade_head_creates_run_tables(postgres_url: str) -> None:
         "workflow_versions",
         "workflow_publications",
         "github_deliveries",
+        "architect_drafts",
+        "architect_draft_events",
     } | CHECKPOINT_TABLES <= set(table_names)
     # The migrations match the `agentic_store` models.
     await asyncio.to_thread(command.check, config)
@@ -93,6 +95,17 @@ async def test_the_jira_field_mapping_revision_downgrades_and_upgrades(postgres_
     await asyncio.to_thread(command.upgrade, config, "head")
     assert "jira_brief" in await run_columns(postgres_url)
     assert "jira_field_mappings" in await table_names(postgres_url)
+
+
+async def test_the_architect_drafts_revision_downgrades_and_upgrades(postgres_url: str) -> None:
+    config = Config(str(ALEMBIC_INI))
+    config.set_main_option("sqlalchemy.url", postgres_url)
+    await asyncio.to_thread(command.upgrade, config, "head")
+
+    await asyncio.to_thread(command.downgrade, config, "0047_repo_profiles")
+    assert not {"architect_drafts", "architect_draft_events"} & await table_names(postgres_url)
+    await asyncio.to_thread(command.upgrade, config, "head")
+    assert {"architect_drafts", "architect_draft_events"} <= await table_names(postgres_url)
 
 
 async def run_columns(postgres_url: str) -> set[str]:

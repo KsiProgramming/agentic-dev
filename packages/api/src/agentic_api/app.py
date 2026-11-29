@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from agentic_api.architect.routes import router as architect_router
 from agentic_api.github.routes import router as github_router
 from agentic_api.github.webhooks import router as github_webhooks_router
 from agentic_api.github_user.routes import router as github_user_router
@@ -134,6 +135,7 @@ def create_app(
     app.include_router(jira_webhooks_router)
     app.include_router(templates_router)
     app.include_router(workflows_router)
+    app.include_router(architect_router)
     app.include_router(node_types_router)
     app.add_exception_handler(RequestValidationError, _validation_error)
     _add_schema_components(app, RunEvent)

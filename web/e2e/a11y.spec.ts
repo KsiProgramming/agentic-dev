@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
+import { askDraft, finishedDraft } from "./architect";
 import { DOCS_DEMO, ensureJiraTrigger, pretendConnections } from "./connections";
 import {
   apiURL,
@@ -75,6 +76,27 @@ for (const colorScheme of ["light", "dark"] as const) {
       await open(page, "/workflows?blank=1");
       const sheet = page.getByTestId("new-workflow-sheet");
       await expect(sheet.getByRole("radio").first()).toBeVisible();
+      // Check it where it rests: mid-slide, its fading text reads as low contrast.
+      await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+      await expectNoSeriousIssues(page);
+    });
+
+    test("a draft of the Architect and the goal sheet have no serious a11y issues", async ({
+      page,
+      request,
+    }) => {
+      const draftId = await askDraft(request, {
+        goal: "Document the repo and open a PR after my approval",
+        base: { name: `E2E a11y draft ${Date.now()}` },
+      });
+      await finishedDraft(request, draftId);
+      await open(page, `/workflows/drafts/${draftId}`);
+      await expect(page.getByRole("list", { name: "Steps of the draft" })).toBeVisible();
+      await expect(page.getByRole("status")).toHaveCount(0); // the draft and its activity have loaded
+      await expectNoSeriousIssues(page);
+      await open(page, "/templates?describe=1");
+      const sheet = page.getByTestId("goal-sheet");
+      await expect(sheet.getByLabel("Goal")).toBeVisible();
       // Check it where it rests: mid-slide, its fading text reads as low contrast.
       await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
       await expectNoSeriousIssues(page);

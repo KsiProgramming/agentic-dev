@@ -19,7 +19,13 @@ from agentic_tools.architect import DraftBase, DraftSession, build_architect_ser
 
 pytestmark = pytest.mark.integration
 
-STEP = {"type": "agent", "id": "write", "role": "Writer", "instructions": "Write the docs."}
+STEP = {
+    "type": "agent",
+    "id": "write",
+    "role": "Writer",
+    "instructions": "Write the docs.",
+    "rationale": "Writes the docs the goal asks for.",
+}
 GOOD: list[Any] = [
     {"op": "addNode", "node": STEP, "at": {"after": "agent_1"}},
     {"op": "removeNode", "node_id": "agent_1"},

@@ -34,6 +34,15 @@
     "additionalProperties": false,
     "description": "One agent turn: a role and instructions run on a provider.",
     "properties": {
+      "rationale": {
+        "maxLength": 200,
+        "type": "string",
+        "description": "One line, plain text, saying why this node is in the flow. For the people who read it; it is never given to an agent.",
+        "examples": [
+          "Reads the repo first, so the later steps work from facts."
+        ],
+        "title": "Rationale"
+      },
       "role": {
         "minLength": 1,
         "title": "Role",
