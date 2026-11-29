@@ -60,7 +60,7 @@ cost is always known."""
 FINDINGS_ARTIFACT = "findings.json"
 REPORT_ARTIFACT = "report.md"
 
-_READ_TOOLS = ["repo.list_files", "repo.read_file", "repo.search"]
+_READ_TOOLS = ["repo.profile", "repo.list_files", "repo.read_file", "repo.search"]
 _PATH = r"^(\.|[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*)/?$"
 
 _FOCUS: Final[dict[Check, tuple[str, str]]] = {

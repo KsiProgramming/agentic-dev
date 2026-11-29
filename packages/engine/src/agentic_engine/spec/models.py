@@ -830,7 +830,8 @@ class OrchestratorHub(_Base):
     tools: list[str] = Field(
         default_factory=list[str],
         description="The repo tools the hub may call while it plans: `repo.list_files`, "
-        "`repo.read_file`, `repo.search`, `repo.list_modules` and `repo.diff` only.",
+        "`repo.read_file`, `repo.search`, `repo.list_modules`, `repo.diff` and `repo.profile` "
+        "only.",
     )
 
     @field_validator("tools")
@@ -1134,7 +1135,14 @@ def node_tools(node: Node) -> list[str]:
 
 
 READ_TOOLS = frozenset(
-    {"repo.list_files", "repo.read_file", "repo.search", "repo.list_modules", "repo.diff"}
+    {
+        "repo.list_files",
+        "repo.read_file",
+        "repo.search",
+        "repo.list_modules",
+        "repo.diff",
+        "repo.profile",
+    }
 )
 """Tools that read the run's repo in the sandbox."""
 
@@ -2373,7 +2381,8 @@ def review_issues(root: Node) -> list[ValidationIssue]:
                 "invalid_review",
                 ".tools",
                 f"{where}: a review agent may only read the repo (repo.list_files, "
-                f"repo.read_file, repo.search, repo.list_modules, repo.diff), not {other}",
+                f"repo.read_file, repo.search, repo.list_modules, repo.diff, repo.profile), "
+                f"not {other}",
             )
         for name, present in (
             ("reads", bool(node.reads)),

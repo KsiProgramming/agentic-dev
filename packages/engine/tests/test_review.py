@@ -138,7 +138,8 @@ async def test_a_lens_has_only_the_read_tools_and_is_told_the_request() -> None:
     for lens in LENS_IDS:
         request = run.request(f"review_{lens}")
         assert sorted(request.tools) == [
-            "repo.diff", "repo.list_files", "repo.list_modules", "repo.read_file", "repo.search",
+            "repo.diff", "repo.list_files", "repo.list_modules", "repo.profile", "repo.read_file",
+            "repo.search",
         ]  # fmt: skip
         assert not any(t.startswith("artifacts.") for t in request.tools)
         assert REQUEST in request.context  # lessons 8: it still knows the goal

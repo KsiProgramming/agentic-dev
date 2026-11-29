@@ -576,6 +576,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspace_id}/repo-profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Repo Profile
+         * @description The profile of `repo` at `sha`, or its newest one without `sha`.
+         */
+        get: operations["getRepoProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspace_id}/connections/github/install": {
         parameters: {
             query?: never;
@@ -3136,7 +3156,7 @@ export interface components {
             model?: string | null;
             /**
              * Tools
-             * @description The repo tools the hub may call while it plans: `repo.list_files`, `repo.read_file`, `repo.search`, `repo.list_modules` and `repo.diff` only.
+             * @description The repo tools the hub may call while it plans: `repo.list_files`, `repo.read_file`, `repo.search`, `repo.list_modules`, `repo.diff` and `repo.profile` only.
              */
             tools?: string[];
         };
@@ -3587,6 +3607,51 @@ export interface components {
             default_branch: string;
             /** Html Url */
             html_url: string;
+        };
+        /**
+         * RepoProfileOut
+         * @description A repository at one commit: the facts (`schemas/repo-profile.v1.json`) and a short summary.
+         *     The README excerpt in the facts and the summary are repo content and a model's words: show
+         *     them as text.
+         */
+        RepoProfileOut: {
+            /** Repo */
+            repo: string;
+            /** Sha */
+            sha: string;
+            /** Profiler Version */
+            profiler_version: number;
+            /**
+             * Facts
+             * @description A `RepoProfile`.
+             */
+            facts: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * Summary
+             * @description Null when no summary could be made yet.
+             */
+            summary: string | null;
+            /** Summary Provider */
+            summary_provider: string | null;
+            /** Summary Model */
+            summary_model: string | null;
+            /**
+             * Summary Error
+             * @description A fixed code, when the summary failed.
+             */
+            summary_error: string | null;
+            /**
+             * Built By Run Id
+             * @description The run that built the facts.
+             */
+            built_by_run_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /**
          * RepoSource
@@ -7042,6 +7107,49 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    getRepoProfile: {
+        parameters: {
+            query: {
+                /** @description `owner/name`. */
+                repo: string;
+                /** @description A full commit id. */
+                sha?: string | null;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoProfileOut"];
+                };
+            };
+            /** @description No such workspace, or no profile (`profile_not_found`) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

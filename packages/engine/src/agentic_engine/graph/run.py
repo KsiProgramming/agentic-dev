@@ -109,6 +109,7 @@ async def run_workflow(
     readable: ReadableWriters | None = None,
     protected: ProtectedPaths | None = None,
     cost_baselines: Mapping[str, JsonValue] | None = None,
+    next_seq: int = 1,
 ) -> WorkflowRunResult:
     """Compile `spec`, run it with `input` for the first node, and summarise the outcome.
 
@@ -137,6 +138,9 @@ async def run_workflow(
     the provider and model each agent runs on, as the run stored them (8.3); without it, each
     node's own, on Claude when it names none. `resume_workflow` and `rerun_workflow` take it too.
 
+    `next_seq` is the seq of its first event: one past the events the worker wrote before it (the
+    run's `repo_profile`, 9.1).
+
     Every step is written to `sink` in order: `run_started`, then per node `node_started`, its
     agent events and `node_<status>`, then `run_<status>`. An exception from the graph is logged
     as `run_failed` and re-raised.
@@ -149,7 +153,7 @@ async def run_workflow(
     in `artifacts` (in memory without one); a run that pauses needs a store that outlives the
     attempt, as its checkpoints do.
     """
-    log = RunEventLog(run_id or uuid4(), sink or NullEventSink())
+    log = RunEventLog(run_id or uuid4(), sink or NullEventSink(), next_seq=next_seq)
     budget = budget_meter(policy, spent)
     if inputs and artifacts is None:
         artifacts = InMemoryArtifactStore()

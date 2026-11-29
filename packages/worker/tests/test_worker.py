@@ -3299,3 +3299,71 @@ async def test_a_run_s_frozen_cost_baselines_reach_its_cost_breaker(
     [trip] = [e for e in events if e.type == "breaker_tripped"]
     assert (trip.node_id, trip.payload["breaker"]) == ("a", "cost")
     assert trip.payload["threshold"] == 0.6
+
+
+# --- The repo profile (9.1) ------------------------------------------------------------------
+
+
+async def test_done_when_a_second_run_at_the_same_commit_reuses_the_profile_an_agent_reads(
+    sessions: async_sessionmaker[AsyncSession], postgres_url: str, redis_url: str, tmp_path: Path
+) -> None:
+    """Done when (9.1): the first run builds the profile and summarises it; the second, at the
+    same commit, reuses it with no model call; an agent that calls `repo.profile` gets both."""
+    repos, boxes = tmp_path / "repos", tmp_path / "sandboxes"
+    make_repo(
+        repos / "hello", {"pyproject.toml": "[project]\nname = 'hello'\n", "app.py": "x = 1\n"}
+    )
+    boxes.mkdir()
+    spec = parse_spec(
+        {
+            "spec_version": "0",
+            "id": "profile-reader",
+            "name": "Profile reader",
+            "root": {
+                "type": "agent",
+                "id": "explorer",
+                "role": "Explorer",
+                "instructions": "Learn the repository.",
+                "tools": ["repo.profile"],
+            },
+        }
+    )
+    priced = Usage(
+        model="claude-haiku-5-5", input_tokens=500, output_tokens=40, estimated_usd=0.002
+    )
+    scripts: dict[str, Script] = {
+        "repo_profile": [Message(text="A tiny Python repo."), priced, Completed()],
+        "explorer": [CallTool("repo.profile"), Message(text="Read it."), ECHO_USAGE, Completed()],
+    }
+    repo = RepoSource(url=str(repos / "hello"))
+
+    async with worker(
+        postgres_url,
+        redis_url,
+        make_runtime=scripted(scripts),
+        sandboxes=FakeSandboxManager(local_root=repos, base_dir=boxes),
+    ):
+        first = await submit(sessions, redis_url, spec, repo)
+        await wait_for_status(sessions, first, "completed")
+        second = await submit(sessions, redis_url, spec, repo)
+        await wait_for_status(sessions, second, "completed")
+
+    one, two = await list_run_events(sessions, first), await list_run_events(sessions, second)
+    # The summary's usage, then the profile, then the graph: all before the first step.
+    assert [e.type for e in one][:3] == ["usage", "repo_profile", "run_started"]
+    assert [e.seq for e in one] == list(range(1, len(one) + 1))
+    [built] = [e.payload for e in one if e.type == "repo_profile"]
+    assert (built["status"], built["summary"]) == ("built", "ok")
+    [reused] = [e.payload for e in two if e.type == "repo_profile"]
+    assert (reused["status"], reused["summary"]) == ("reused", "ok")
+    assert reused["built_by_run_id"] == str(first) and reused["sha"] == built["sha"]
+    assert not [e for e in two if e.type == "usage" and e.node_id is None]
+    summary_usage = [e for e in one if e.type == "usage" and e.node_id is None]
+    assert [e.payload["estimated_usd"] for e in summary_usage] == [0.002]
+    for events in (one, two):
+        [result] = [e for e in events if e.type == "tool_result"]
+        assert result.payload["is_error"] is False
+        assert "A tiny Python repo." in str(result.payload["output"])
+        assert '"sha"' in str(result.payload["output"])
+    done = await get_run(sessions, first)
+    assert done is not None and done.spent >= Decimal("0.0021")

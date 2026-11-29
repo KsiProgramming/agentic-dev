@@ -34,6 +34,7 @@ from pydantic import JsonValue
 from agentic_runtime.tools import ProtectedPaths, ReadableWriters, ToolDefinition, ToolOutput
 from agentic_sandbox import Sandbox, SandboxError, Worktree, add_worktree
 from agentic_tools.mcp_bridge import McpToolExecutor
+from agentic_tools.repo.profile import ProfileReader
 from agentic_tools.repo.server import SERVER_NAME, RepoLimits, build_repo_server
 
 log = logging.getLogger("agentic_tools.repo")
@@ -202,6 +203,7 @@ async def open_repo_tools(
     limits: RepoLimits | None = None,
     readable: ReadableWriters | None = None,
     protected: ProtectedPaths | None = None,
+    profile: ProfileReader | None = None,
 ) -> AsyncGenerator[RepoTools]:
     """The `repo.*` tools for one run, connected in memory: a read-only `repo` server bound to
     `sandbox`, and for each node in `writers` (which needs `run_id`) a writable one bound to its
@@ -214,7 +216,9 @@ async def open_repo_tools(
     in `sandbox`, the run's checkout.
 
     With `protected` (13.5), every writer's `write_file` and `commit` refuse the paths it protects
-    for that writer (a task's key for an orchestrator's worker)."""
+    for that writer (a task's key for an orchestrator's worker).
+
+    With `profile` (9.1), `repo.profile` returns the run's profile of its repository."""
     if (writers or task_writers) and run_id is None:
         raise ValueError("writers need the run id, which names their branches")
 
@@ -228,6 +232,7 @@ async def open_repo_tools(
                 refs=sandbox,
                 protected=protected,
                 node_id=node_id,
+                profile=profile,
             )
             client = await stack.enter_async_context(Client(server))
             return await McpToolExecutor.connect(client, SERVER_NAME)

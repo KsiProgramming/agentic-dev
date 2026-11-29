@@ -54,7 +54,12 @@ def test_default_options_build_the_docs_flow() -> None:
     assert steps["document"].over == "results.list_modules.data.modules"
     body = steps["document_module"]
     assert isinstance(body, AgentNode)
-    assert set(body.tools) == {"repo.list_files", "repo.read_file", "repo.search"}
+    assert set(body.tools) == {
+        "repo.profile",
+        "repo.list_files",
+        "repo.read_file",
+        "repo.search",
+    }
     assert "`docs/README.md`" in steps["writer"].instructions
     assert "<user-preferences>" not in steps["writer"].instructions
 

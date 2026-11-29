@@ -234,7 +234,7 @@ def build_plan_build_review_spec(params: PlanBuildReviewParams) -> WorkflowSpec:
     hub: dict[str, JsonValue] = {
         "role": "Lead engineer",
         "instructions": _LEAD + (_REVIEW_FEEDBACK if params.review or params.checks else ""),
-        "tools": list(_READ_TOOLS),
+        "tools": ["repo.profile", *_READ_TOOLS],
     }
     if params.engineer_model is not None:
         hub["model"] = params.engineer_model

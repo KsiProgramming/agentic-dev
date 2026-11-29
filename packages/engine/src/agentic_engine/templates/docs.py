@@ -35,7 +35,7 @@ map with the reason."""
 PAGE_SEPARATOR = "\n\n---8<--- next page ---8<---\n\n"
 """What `combine` puts between pages; the writer splits on it."""
 
-_READ_TOOLS = ["repo.list_files", "repo.read_file", "repo.search"]
+_READ_TOOLS = ["repo.profile", "repo.list_files", "repo.read_file", "repo.search"]
 _OUTPUT_DIR = r"^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*/?$"
 
 

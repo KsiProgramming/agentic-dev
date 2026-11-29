@@ -98,7 +98,12 @@ def test_default_options_build_the_audit_flow() -> None:
     assert nodes["secrets"].args == {"path": "."}
     review = nodes["security"]
     assert isinstance(review, AgentNode)
-    assert set(review.tools) == {"repo.list_files", "repo.read_file", "repo.search"}
+    assert set(review.tools) == {
+        "repo.profile",
+        "repo.list_files",
+        "repo.read_file",
+        "repo.search",
+    }
     assert review.output_schema is not None and review.model is None
     assert '`category` "security"' in review.instructions
     merge = nodes["merge"]
