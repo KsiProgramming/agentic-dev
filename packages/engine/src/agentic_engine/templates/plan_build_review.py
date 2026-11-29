@@ -97,7 +97,10 @@ _SYNTHESIZER = (
     "Your input is the engineers' reports, one per task, for all the work done so far (every "
     "pass). Your tools read the code with that work in it: read the files the reports name to "
     "check what actually changed. Then write one pull request description for the whole change: "
-    "a short summary, then what changed per file and why, then how to check it. Plain Markdown, "
+    "a first line that is the pull request's title (what the change does, in the imperative, at "
+    "most 72 characters, no trailing period, not a heading and never the name of a workflow or "
+    "of this step, for example `Add Conjured item support`), a blank line, a short summary, "
+    "then what changed per file and why, then how to check it. Plain Markdown, "
     "no greeting; your answer is the description itself, never a tool call written out as text."
 )
 _REVIEWER = (
@@ -380,6 +383,7 @@ def build_plan_build_review_spec(params: PlanBuildReviewParams) -> WorkflowSpec:
                         "args": {
                             "from_node": "implement",
                             "title": "Planned, built and reviewed change",
+                            "title_from": DESCRIPTION_ARTIFACT,
                             "body": "Agents planned, built and reviewed this change; the run was "
                             "approved at a gate before this pull request was opened. Review it "
                             "as you would any change: agents can be wrong.",

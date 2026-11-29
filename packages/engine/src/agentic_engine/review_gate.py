@@ -226,6 +226,26 @@ _TAG = re.compile(r"<[^>]*>")
 _MENTION = re.compile(r"@(?=[A-Za-z0-9_])")
 
 
+MAX_TITLE_CHARS = 120
+"""The longest pull request title taken from an artifact."""
+
+
+def split_title(text: str) -> tuple[str | None, str]:
+    """The pull request title a description starts with, and the rest (13.13). The title is the
+    first non-blank line with its Markdown heading marks, emphasis and quotes removed, HTML tags
+    removed, every `@name` mention given a zero-width joiner after the `@` and the whitespace
+    collapsed, cut at `MAX_TITLE_CHARS`; `None` when that leaves nothing, and then the text is
+    returned whole. It is model output: never trusted."""
+    lines = text.lstrip().split("\n")
+    first = _MENTION.sub("@\u200d", _TAG.sub("", lines[0])).replace("**", "").replace("`", "")
+    title = re.sub(r"\s+", " ", first).strip().lstrip("#").strip().strip("_\"'").strip()
+    if not title:
+        return None, text
+    if len(title) > MAX_TITLE_CHARS:
+        title = title[: MAX_TITLE_CHARS - 1].rstrip() + "\u2026"
+    return title, "\n".join(lines[1:]).lstrip()
+
+
 def neutralise_notes(text: str) -> str:
     """Review notes as they go into a pull request body (13.6): HTML tags removed, every `@name`
     mention given a zero-width joiner after the `@` so it notifies nobody, and the whole capped at

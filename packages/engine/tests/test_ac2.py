@@ -208,8 +208,9 @@ async def test_the_flow_runs_two_passes_and_opens_one_pull_request() -> None:
     assert run.merger.merged == ["implement.form", "implement.api", "implement.tests"]
     [call] = [args for name, args in run.tools.calls if name == "github.openPR"]
     assert call["from_node"] == "implement"
-    body = call["body"]
-    assert isinstance(body, str) and body.endswith("## Signup validation (pass 2)")
+    # The description's first line is the title (13.13), not repeated in the body.
+    assert call["title"] == "Signup validation (pass 2)"
+    assert "Signup validation" not in str(call["body"])
     assert run.last("pr_opened").payload == PULL
 
 
