@@ -9,7 +9,7 @@ Use these headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Secur
 ## [Unreleased]
 
 ### Added
-- Phase 9.2 Architect tools:
+- Phase 9.2 Architect tools ([#278](https://github.com/KsiProgramming/agentic-dev/pull/278)):
   - **Four read-only tools on a platform-owned `architect` MCP server**, built per workspace so no tool takes a workspace argument: `architect.list_primitives {kind?}` (a compact catalog of every primitive in palette order, built from the node manifests and pinned under 16 KB, or one kind in full), `architect.list_custom_nodes` (the workspace's composites with their ports and the `subflow` that calls each), `architect.get_repo_profile {repo, sha?}` (the stored 9.1 profile; it never builds one) and `architect.validate {spec | workflow_id, base_version, ops}`, which applies graph ops with `apply_graph_ops` and checks the result with `check_workflow`, the applier and validator the canvas uses, and stores nothing. An op that cannot apply answers `op_error` with its `op_index`. Answers are JSON text cut at 256 KB (`truncated`); refusals are fixed texts.
   - **Not workflow tools:** `ARCHITECT_TOOLS` and `ARCHITECT_MANIFESTS` (with their legs) are outside `PLATFORM_TOOLS`, so a spec that grants `architect.*` has an `unknown_tool` issue.
   - **`agentic_worker.architect_probe`**, a development tool: one agent on Copilot or Claude with the four tools and a goal as data, its events written as JSONL.
