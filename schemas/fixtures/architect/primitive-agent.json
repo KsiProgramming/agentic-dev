@@ -1,0 +1,320 @@
+{
+  "kind": "agent",
+  "label": "Agent",
+  "description": "One agent turn: a role and instructions run on a model.",
+  "category": "step",
+  "slots": [],
+  "parameters": {
+    "$defs": {
+      "JsonValue": {},
+      "ReviewOf": {
+        "additionalProperties": false,
+        "description": "Makes an agent an independent reviewer (13.6). The engine builds its input (the spec, the\nreviewed writer's change and its evidence pack, never the previous step's output), gives it\nonly read tools, answers findings typed by the engine, and points its reads at the reviewed\nwriter's committed work.",
+        "properties": {
+          "of": {
+            "pattern": "^[a-z][a-z0-9_-]{0,62}$",
+            "type": "string",
+            "description": "The writer (or an orchestrator whose body writes) whose work is reviewed: a node that completes before this one. Unset means the latest such writer in run order, so a stored review composite works in any caller.",
+            "title": "Of"
+          },
+          "spec_from": {
+            "description": "A Markdown run artifact written before this node: the spec the change is reviewed against.",
+            "examples": [
+              "findings.json"
+            ],
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,58}\\.(json|md|txt)$",
+            "type": "string",
+            "title": "Spec from"
+          }
+        },
+        "title": "ReviewOf",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "description": "One agent turn: a role and instructions run on a provider.",
+    "properties": {
+      "role": {
+        "minLength": 1,
+        "title": "Role",
+        "type": "string"
+      },
+      "instructions": {
+        "minLength": 1,
+        "title": "Instructions",
+        "type": "string"
+      },
+      "provider": {
+        "enum": [
+          "claude",
+          "copilot"
+        ],
+        "type": "string",
+        "description": "Unset means the workspace default.",
+        "title": "Provider"
+      },
+      "model": {
+        "minLength": 1,
+        "type": "string",
+        "title": "Model"
+      },
+      "tools": {
+        "items": {
+          "type": "string",
+          "enum": [
+            "artifacts.list",
+            "artifacts.read",
+            "jira.getIssue",
+            "jira.listTransitions",
+            "jira.search",
+            "repo.commit",
+            "repo.diff",
+            "repo.list_files",
+            "repo.list_modules",
+            "repo.profile",
+            "repo.read_file",
+            "repo.search",
+            "repo.write_file",
+            "scan.dependencies",
+            "scan.lint",
+            "scan.secrets"
+          ]
+        },
+        "title": "Tools",
+        "type": "array",
+        "uniqueItems": true
+      },
+      "input_schema": {
+        "additionalProperties": {
+          "$ref": "#/$defs/JsonValue"
+        },
+        "description": "Its input must be JSON that matches this, or it does not start.",
+        "examples": [
+          {
+            "properties": {
+              "findings": {}
+            },
+            "required": [
+              "findings"
+            ],
+            "type": "object"
+          }
+        ],
+        "type": "object",
+        "title": "Input schema"
+      },
+      "output_schema": {
+        "additionalProperties": {
+          "$ref": "#/$defs/JsonValue"
+        },
+        "description": "It is asked to answer with JSON that matches this, and fails if it does not; the parsed object is its `data`.",
+        "examples": [
+          {
+            "properties": {
+              "findings": {}
+            },
+            "required": [
+              "findings"
+            ],
+            "type": "object"
+          }
+        ],
+        "type": "object",
+        "title": "Output schema"
+      },
+      "reads": {
+        "description": "Take these run artifacts as input, instead of the previous output: one artifact's content, or an object by name for several.",
+        "items": {
+          "description": "A run artifact's name: letters, digits, `.`, `_` and `-`, ending in `.json`, `.md` or `.txt`, which give its media type.",
+          "examples": [
+            "findings.json"
+          ],
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,58}\\.(json|md|txt)$",
+          "type": "string"
+        },
+        "maxItems": 8,
+        "title": "Reads",
+        "type": "array"
+      },
+      "writes": {
+        "description": "Write the node's output as this run artifact (a new version each time it runs); a `.json` artifact must be JSON.",
+        "examples": [
+          "findings.json"
+        ],
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,58}\\.(json|md|txt)$",
+        "type": "string",
+        "title": "Writes"
+      },
+      "start_from": {
+        "pattern": "^[a-z][a-z0-9_-]{0,62}$",
+        "type": "string",
+        "description": "Start this writer's branch on top of the earlier writer's (13.5): its files are frozen for this node, which can read but not change them. A gate must come between them.",
+        "title": "Start from"
+      },
+      "review": {
+        "$ref": "#/$defs/ReviewOf",
+        "description": "Make this an independent reviewer (13.6): the engine builds its input from the spec and the reviewed writer's change, it has only read tools, and its answer is findings. Not with `reads`, `input_schema` or `output_schema`.",
+        "title": "Review"
+      },
+      "paths": {
+        "items": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "maxItems": 64,
+        "type": "array",
+        "description": "The only repo paths this writer may write (globs on repo-relative paths: `**`, `*`, `?`, 13.7). A write outside them pauses the run (circuit breaker) and the repo tools refuse it. Needs a write tool; unset, it may write anywhere that is not protected.",
+        "examples": [
+          [
+            "docs/**"
+          ]
+        ],
+        "title": "Paths"
+      }
+    },
+    "required": [
+      "role",
+      "instructions"
+    ],
+    "title": "AgentNode",
+    "type": "object"
+  },
+  "default": {
+    "type": "agent",
+    "id": "agent",
+    "role": "Agent",
+    "instructions": "Describe what this agent does.",
+    "tools": [],
+    "reads": []
+  },
+  "tools": [
+    {
+      "name": "artifacts.list",
+      "description": "Lists the run's artifacts.",
+      "reads_private": false,
+      "reads_untrusted": false,
+      "sends_out": false,
+      "exempt": null
+    },
+    {
+      "name": "artifacts.read",
+      "description": "Reads a run artifact.",
+      "reads_private": false,
+      "reads_untrusted": false,
+      "sends_out": false,
+      "exempt": null
+    },
+    {
+      "name": "jira.getIssue",
+      "description": "Reads a Jira issue.",
+      "reads_private": true,
+      "reads_untrusted": true,
+      "sends_out": false,
+      "exempt": null
+    },
+    {
+      "name": "jira.listTransitions",
+      "description": "Lists the transitions an issue may take.",
+      "reads_private": true,
+      "reads_untrusted": false,
+      "sends_out": false,
+      "exempt": null
+    },
+    {
+      "name": "jira.search",
+      "description": "Searches Jira issues.",
+      "reads_private": true,
+      "reads_untrusted": true,
+      "sends_out": false,
+      "exempt": null
+    },
+    {
+      "name": "repo.commit",
+      "description": "Commits the node's own branch in the sandbox.",
+      "reads_private": false,
+      "reads_untrusted": false,
+      "sends_out": false,
+      "exempt": null
+    },
+    {
+      "name": "repo.diff",
+      "description": "Shows a branch's change against its base.",
+      "reads_private": true,
+      "reads_untrusted": true,
+      "sends_out": false,
+      "exempt": null
+    },
+    {
+      "name": "repo.list_files",
+      "description": "Lists the files of the run's repo.",
+      "reads_private": true,
+      "reads_untrusted": true,
+      "sends_out": false,
+      "exempt": null
+    },
+    {
+      "name": "repo.list_modules",
+      "description": "Lists the modules of the run's repo.",
+      "reads_private": true,
+      "reads_untrusted": true,
+      "sends_out": false,
+      "exempt": null
+    },
+    {
+      "name": "repo.profile",
+      "description": "Describes the run's repo: its stack, modules and checks.",
+      "reads_private": true,
+      "reads_untrusted": true,
+      "sends_out": false,
+      "exempt": null
+    },
+    {
+      "name": "repo.read_file",
+      "description": "Reads a file of the run's repo.",
+      "reads_private": true,
+      "reads_untrusted": true,
+      "sends_out": false,
+      "exempt": null
+    },
+    {
+      "name": "repo.search",
+      "description": "Searches the run's repo.",
+      "reads_private": true,
+      "reads_untrusted": true,
+      "sends_out": false,
+      "exempt": null
+    },
+    {
+      "name": "repo.write_file",
+      "description": "Writes a file on the node's own branch in the sandbox.",
+      "reads_private": false,
+      "reads_untrusted": false,
+      "sends_out": false,
+      "exempt": null
+    },
+    {
+      "name": "scan.dependencies",
+      "description": "Scans the run's repo's dependencies.",
+      "reads_private": true,
+      "reads_untrusted": true,
+      "sends_out": false,
+      "exempt": null
+    },
+    {
+      "name": "scan.lint",
+      "description": "Lints the run's repo.",
+      "reads_private": true,
+      "reads_untrusted": true,
+      "sends_out": false,
+      "exempt": null
+    },
+    {
+      "name": "scan.secrets",
+      "description": "Scans the run's repo for secrets.",
+      "reads_private": true,
+      "reads_untrusted": true,
+      "sends_out": false,
+      "exempt": null
+    }
+  ]
+}

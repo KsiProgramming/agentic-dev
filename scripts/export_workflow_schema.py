@@ -3,14 +3,16 @@ findings report (4.4) to schemas/findings.v1.json, the build report (13.2) to
 schemas/build.v1.json, the graph operations (5.1) to schemas/graph-ops.v1.json and the write plan
 (13.8) to schemas/write-plan.v1.json, the features list (13.10) to schemas/features.v1.json and
 the repo profile (9.1) to schemas/repo-profile.v1.json;
-and the node manifests (5.3) to schemas/fixtures/node-types.json, which the web's palette tests
-read as `GET /node-types` answers."""
+the node manifests (5.3) to schemas/fixtures/node-types.json, which the web's palette tests
+read as `GET /node-types` answers, and the Architect's catalog answers (9.2) to
+schemas/fixtures/architect/."""
 
 import json
 from pathlib import Path
 
 from pydantic import BaseModel
 
+from agentic_engine.architect_catalog import primitive_catalog, primitive_detail
 from agentic_engine.features import FeatureList
 from agentic_engine.nodes import NODE_MANIFESTS
 from agentic_engine.spec import GraphOps, WorkflowSpec
@@ -51,6 +53,19 @@ def node_types() -> str:
     return json.dumps(manifests, indent=2, ensure_ascii=False) + "\n"
 
 
+def architect_fixtures() -> dict[str, str]:
+    """The Architect's catalog answers (9.2), by file name: the compact catalog and one kind in
+    full, which the tests of the engine and of the tools read."""
+
+    def dump(value: object) -> str:
+        return json.dumps(value, indent=2, ensure_ascii=False) + "\n"
+
+    return {
+        "primitives.json": dump(primitive_catalog()),
+        "primitive-agent.json": dump(primitive_detail("agent")),
+    }
+
+
 def main() -> None:
     SCHEMAS.mkdir(exist_ok=True)
     for name, (model, _) in OUTPUTS.items():
@@ -61,6 +76,12 @@ def main() -> None:
     out = SCHEMAS / "fixtures" / "node-types.json"
     out.write_text(node_types(), encoding="utf-8", newline="\n")
     print(f"wrote {out}")
+    architect = SCHEMAS / "fixtures" / "architect"
+    architect.mkdir(exist_ok=True)
+    for name, text in architect_fixtures().items():
+        out = architect / name
+        out.write_text(text, encoding="utf-8", newline="\n")
+        print(f"wrote {out}")
 
 
 if __name__ == "__main__":

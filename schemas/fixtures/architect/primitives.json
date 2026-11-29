@@ -1,0 +1,513 @@
+[
+  {
+    "kind": "agent",
+    "label": "Agent",
+    "description": "One agent turn: a role and instructions run on a model.",
+    "category": "step",
+    "slots": [],
+    "params": [
+      {
+        "name": "role",
+        "type": "string",
+        "required": true
+      },
+      {
+        "name": "instructions",
+        "type": "string",
+        "required": true
+      },
+      {
+        "name": "provider",
+        "type": "string",
+        "enum": [
+          "claude",
+          "copilot"
+        ],
+        "description": "Unset means the workspace default."
+      },
+      {
+        "name": "model",
+        "type": "string"
+      },
+      {
+        "name": "tools",
+        "type": "array of string",
+        "enum": [
+          "artifacts.list",
+          "artifacts.read",
+          "jira.getIssue",
+          "jira.listTransitions",
+          "jira.search",
+          "repo.commit",
+          "repo.diff",
+          "repo.list_files",
+          "repo.list_modules",
+          "repo.profile",
+          "repo.read_file",
+          "repo.search",
+          "repo.write_file",
+          "scan.dependencies",
+          "scan.lint",
+          "scan.secrets"
+        ]
+      },
+      {
+        "name": "input_schema",
+        "type": "object",
+        "description": "Its input must be JSON that matches this, or it does not start."
+      },
+      {
+        "name": "output_schema",
+        "type": "object",
+        "description": "It is asked to answer with JSON that matches this, and fails if it does not; the parsed object is its `data`."
+      },
+      {
+        "name": "reads",
+        "type": "array of string",
+        "description": "Take these run artifacts as input, instead of the previous output: one artifact's content, or an object by name for several."
+      },
+      {
+        "name": "writes",
+        "type": "string",
+        "description": "Write the node's output as this run artifact (a new version each time it runs); a `.json` artifact must be JSON."
+      },
+      {
+        "name": "start_from",
+        "type": "string",
+        "description": "Start this writer's branch on top of the earlier writer's (13.5): its files are frozen for this node, which can read but not change them."
+      },
+      {
+        "name": "review",
+        "type": "object",
+        "description": "Make this an independent reviewer (13.6): the engine builds its input from the spec and the reviewed writer's change, it has only read tools, and its answer is…"
+      },
+      {
+        "name": "paths",
+        "type": "array of string",
+        "description": "The only repo paths this writer may write (globs on repo-relative paths: `**`, `*`, `?`, 13.7)."
+      }
+    ]
+  },
+  {
+    "kind": "tool",
+    "label": "Tool",
+    "description": "Calls one platform tool with fixed arguments; no model is involved.",
+    "category": "step",
+    "slots": [],
+    "params": [
+      {
+        "name": "tool",
+        "type": "string",
+        "required": true,
+        "enum": [
+          "artifacts.list",
+          "artifacts.read",
+          "build.restore",
+          "build.smoke",
+          "build.test",
+          "github.createRepo",
+          "github.openPR",
+          "jira.comment",
+          "jira.getIssue",
+          "jira.listTransitions",
+          "jira.search",
+          "jira.transition",
+          "repo.commit",
+          "repo.commitArtifacts",
+          "repo.diff",
+          "repo.list_files",
+          "repo.list_modules",
+          "repo.profile",
+          "repo.read_file",
+          "repo.search",
+          "repo.write_file",
+          "scan.dependencies",
+          "scan.lint",
+          "scan.secrets"
+        ],
+        "description": "The platform tool to call, e.g."
+      },
+      {
+        "name": "args",
+        "type": "object",
+        "description": "The tool's arguments."
+      },
+      {
+        "name": "input_schema",
+        "type": "object",
+        "description": "Its input must be JSON that matches this, or it does not run."
+      },
+      {
+        "name": "output_schema",
+        "type": "object",
+        "description": "Its structured result (else its text as JSON) must match this, or it fails."
+      },
+      {
+        "name": "reads",
+        "type": "array of string",
+        "description": "Take these run artifacts as input, instead of the previous output: one artifact's content, or an object by name for several."
+      },
+      {
+        "name": "writes",
+        "type": "string",
+        "description": "Write the node's output as this run artifact (a new version each time it runs); a `.json` artifact must be JSON."
+      }
+    ]
+  },
+  {
+    "kind": "gate",
+    "label": "Gate",
+    "description": "Pauses the run until someone approves or rejects.",
+    "category": "step",
+    "slots": [],
+    "params": [
+      {
+        "name": "title",
+        "type": "string",
+        "required": true,
+        "description": "What the approver is asked to decide."
+      },
+      {
+        "name": "prompt",
+        "type": "string",
+        "description": "More guidance for the approver, shown with the input."
+      },
+      {
+        "name": "ttl_s",
+        "type": "integer",
+        "description": "Seconds the gate waits for a decision before the run is cancelled; at most the run's `approval_ttl_s`, which applies when this is unset."
+      },
+      {
+        "name": "select",
+        "type": "object",
+        "description": "Ask the approver to choose items of a JSON run artifact; the gate's output is that artifact with only the chosen items."
+      },
+      {
+        "name": "on_reject",
+        "type": "string",
+        "enum": [
+          "cancel",
+          "end"
+        ],
+        "description": "What a rejection does: cancel the run (unset), or end it here as completed, skipping the steps after the gate (a step of the root sequence only)."
+      },
+      {
+        "name": "on_changes",
+        "type": "integer",
+        "description": "Let the approver send the work back with comments (7.8) at most this many times: the gate completes with `data.decision` `changes` and the comments, and the lo…"
+      },
+      {
+        "name": "evidence",
+        "type": "object",
+        "description": "Check the writer's work before the gate shows it (13.3): build, tests and analyzers."
+      },
+      {
+        "name": "review",
+        "type": "object",
+        "description": "Act on an independent review's findings (13.6): those at `block_at` or above send the work back like a request for changes, never on the loop's last pass; the…"
+      },
+      {
+        "name": "writes",
+        "type": "string",
+        "description": "With `select`, store the chosen items as this run artifact."
+      }
+    ]
+  },
+  {
+    "kind": "wait_for",
+    "label": "Wait for answer",
+    "description": "Holds the run until someone answers a question posted on the Jira issue.",
+    "category": "step",
+    "slots": [],
+    "params": [
+      {
+        "name": "title",
+        "type": "string",
+        "required": true,
+        "description": "What the approver is asked to decide."
+      },
+      {
+        "name": "prompt",
+        "type": "string",
+        "description": "More guidance for the approver, shown with the input."
+      },
+      {
+        "name": "ttl_s",
+        "type": "integer",
+        "description": "Seconds to wait for an answer before the run ends as `waiting for answers expired`; 7 days when unset."
+      },
+      {
+        "name": "select",
+        "type": "object",
+        "description": "Ask the approver to choose items of a JSON run artifact; the gate's output is that artifact with only the chosen items."
+      },
+      {
+        "name": "on_reject",
+        "type": "string",
+        "enum": [
+          "cancel",
+          "end"
+        ],
+        "description": "What a rejection does: cancel the run (unset), or end it here as completed, skipping the steps after the gate (a step of the root sequence only)."
+      },
+      {
+        "name": "on_changes",
+        "type": "integer",
+        "description": "Let the approver send the work back with comments (7.8) at most this many times: the gate completes with `data.decision` `changes` and the comments, and the lo…"
+      },
+      {
+        "name": "evidence",
+        "type": "object",
+        "description": "Check the writer's work before the gate shows it (13.3): build, tests and analyzers."
+      },
+      {
+        "name": "review",
+        "type": "object",
+        "description": "Act on an independent review's findings (13.6): those at `block_at` or above send the work back like a request for changes, never on the loop's last pass; the…"
+      },
+      {
+        "name": "writes",
+        "type": "string",
+        "description": "With `select`, store the chosen items as this run artifact."
+      },
+      {
+        "name": "wait_for",
+        "type": "string",
+        "enum": [
+          "jira_comment"
+        ]
+      },
+      {
+        "name": "after_from",
+        "type": "string",
+        "required": true,
+        "description": "The `jira.comment` tool node whose comment is the question: only newer comments answer it."
+      }
+    ]
+  },
+  {
+    "kind": "sequence",
+    "label": "Sequence",
+    "description": "Runs its steps in order.",
+    "category": "flow",
+    "slots": [
+      "steps"
+    ],
+    "params": []
+  },
+  {
+    "kind": "parallel",
+    "label": "Parallel",
+    "description": "Runs its branches at the same time and joins them.",
+    "category": "flow",
+    "slots": [
+      "branches"
+    ],
+    "params": [
+      {
+        "name": "join",
+        "type": "string",
+        "required": true,
+        "enum": [
+          "all",
+          "any",
+          "quorum",
+          "settled"
+        ]
+      },
+      {
+        "name": "quorum",
+        "type": "integer",
+        "description": "`quorum` only, and required: how many branches must complete."
+      }
+    ]
+  },
+  {
+    "kind": "router",
+    "label": "Router",
+    "description": "Runs one of its routes, chosen by a rule or a classifier agent.",
+    "category": "flow",
+    "slots": [
+      "routes[].then",
+      "default"
+    ],
+    "params": [
+      {
+        "name": "routes",
+        "type": "array of object",
+        "required": true
+      },
+      {
+        "name": "otherwise",
+        "type": "string",
+        "enum": [
+          "fail",
+          "skip"
+        ],
+        "description": "Rule mode with no `default`: what happens when no route matches."
+      },
+      {
+        "name": "classifier",
+        "type": "object",
+        "description": "Classifier mode: the agent that chooses the route."
+      }
+    ]
+  },
+  {
+    "kind": "loop",
+    "label": "Loop",
+    "description": "Runs its body again until a condition holds, a set number of times at most.",
+    "category": "flow",
+    "slots": [
+      "body"
+    ],
+    "params": [
+      {
+        "name": "until",
+        "type": "string",
+        "description": "CEL condition checked after each iteration; true stops the loop."
+      },
+      {
+        "name": "max_iterations",
+        "type": "integer",
+        "required": true
+      },
+      {
+        "name": "features",
+        "type": "object",
+        "description": "Grade a writer's work feature by feature after every pass (13.10)."
+      }
+    ]
+  },
+  {
+    "kind": "map",
+    "label": "Map",
+    "description": "Runs its body once per item of a list.",
+    "category": "flow",
+    "slots": [
+      "body"
+    ],
+    "params": [
+      {
+        "name": "over",
+        "type": "string",
+        "required": true,
+        "description": "CEL expression that evaluates to the list of items."
+      },
+      {
+        "name": "max_concurrency",
+        "type": "integer",
+        "required": true
+      }
+    ]
+  },
+  {
+    "kind": "orchestrator",
+    "label": "Orchestrator",
+    "description": "A hub agent plans tasks at run time; its body runs once per task.",
+    "category": "flow",
+    "slots": [
+      "body"
+    ],
+    "params": [
+      {
+        "name": "hub",
+        "type": "object",
+        "required": true,
+        "description": "The agent that plans an orchestrator's tasks, as for an `agent` node."
+      },
+      {
+        "name": "max_workers",
+        "type": "integer",
+        "required": true,
+        "description": "The most tasks the hub may plan."
+      },
+      {
+        "name": "max_concurrency",
+        "type": "integer",
+        "required": true
+      },
+      {
+        "name": "replan",
+        "type": "object",
+        "description": "Unset: a failed task fails the orchestrator."
+      },
+      {
+        "name": "writes",
+        "type": "string",
+        "description": "Write the node's output as this run artifact (a new version each time it runs); a `.json` artifact must be JSON."
+      },
+      {
+        "name": "start_from",
+        "type": "string",
+        "description": "Start this writer's branch on top of the earlier writer's (13.5): its files are frozen for this node, which can read but not change them."
+      }
+    ]
+  },
+  {
+    "kind": "subflow",
+    "label": "Subflow",
+    "description": "Runs another workflow of the workspace, at a version you pick.",
+    "category": "flow",
+    "slots": [],
+    "params": [
+      {
+        "name": "workflow",
+        "type": "object",
+        "required": true,
+        "description": "The workflow to run, and which version."
+      },
+      {
+        "name": "input",
+        "type": "string",
+        "description": "A CEL expression over `last`, `results` and `artifacts` whose value is the called workflow's input (a string as it is, any other value as JSON); unset, it gets…"
+      }
+    ]
+  },
+  {
+    "kind": "reduce",
+    "label": "Reduce",
+    "description": "Combines the outputs of the map or parallel before it.",
+    "category": "combine",
+    "slots": [],
+    "params": [
+      {
+        "name": "from",
+        "type": "string",
+        "required": true,
+        "description": "The map or parallel whose outputs are combined."
+      },
+      {
+        "name": "strategy",
+        "type": "string",
+        "required": true,
+        "enum": [
+          "concat",
+          "agent",
+          "dedupe",
+          "vote"
+        ]
+      },
+      {
+        "name": "separator",
+        "type": "string",
+        "description": "`concat` only: what goes between outputs (default two newlines)."
+      },
+      {
+        "name": "agent",
+        "type": "object",
+        "description": "`agent` only, and required."
+      },
+      {
+        "name": "min_votes",
+        "type": "integer",
+        "description": "`vote` only: how many sources must report an issue to keep it (default a majority of the sources that completed)."
+      },
+      {
+        "name": "writes",
+        "type": "string",
+        "description": "Write the node's output as this run artifact (a new version each time it runs); a `.json` artifact must be JSON."
+      }
+    ]
+  }
+]
