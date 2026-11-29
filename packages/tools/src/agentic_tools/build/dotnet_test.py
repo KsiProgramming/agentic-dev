@@ -22,6 +22,7 @@ from uuid import uuid4
 
 from agentic_sandbox import Sandbox, SandboxError
 from agentic_tools.build.changed import changed_coverage, parse_cobertura
+from agentic_tools.build.smoke import SMOKE_SCRIPT, SmokeResult, could_not_run, smoke_result
 from agentic_tools.build.tests import (
     BASE_DID_NOT_BUILD,
     COVERAGE_FAILED,
@@ -249,3 +250,61 @@ def _extras(options: TestOptions, output: str, outcome: Outcome | None) -> dict[
                     have[1].update(ran)
             extra["coverage"] = changed_coverage(options.changes, merged)
     return extra
+
+
+async def smoke_dotnet(
+    sandbox: Sandbox,
+    script: str,
+    target: str,
+    limits: DotnetLimits,
+    smoke_timeout_s: float,
+) -> SmokeResult | None:
+    """The smoke result (13.10) for a tree of C# projects, or None when there are none: the repo is
+    copied and its projects restored on the NuGet network as for the tests, then `script` runs in
+    the copy with no network, so a script that builds with `--no-restore` finds its packages."""
+    if "nuget" not in sandbox.job_networks:
+        return could_not_run(script, RESTORE_NOT_CONFIGURED)
+    work = posixpath.join(sandbox.staging_dir, f"dotnet-smoke-{uuid4().hex}")
+    try:
+        prep = await sandbox.exec(
+            ["sh", "-c", PREP_SCRIPT, "prep", work, "" if target == "." else target],
+            timeout_s=limits.prep_timeout_s,
+        )
+        if prep.exit_code == _NO_PROJECTS:
+            return None
+        if prep.exit_code != 0:
+            return could_not_run(script, "could not copy the repo for the build")
+        home = f"{work}/home"
+        env = {
+            "HOME": home,
+            "DOTNET_CLI_HOME": home,
+            "NUGET_PACKAGES": f"{work}/nuget",
+            "DOTNET_NOLOGO": "1",
+            "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
+            "DOTNET_ROLL_FORWARD": "LatestMajor",
+        }
+        restore = await sandbox.run_job(
+            ["sh", "-c", RESTORE_SCRIPT, "restore"],
+            network="nuget",
+            cwd=work,
+            timeout_s=limits.restore_timeout_s,
+            env=env,
+        )
+        if restore.exit_code == _JOB_TIMED_OUT:
+            return could_not_run(script, "restore timed out")
+        if restore.exit_code == _SLN_FAILED:
+            return could_not_run(script, "could not load the projects")
+        if restore.exit_code != 0:
+            errors = msbuild_errors(restore.stdout, "restore")
+            return could_not_run(script, errors[0][1] if errors else "restore failed")
+        job = await sandbox.run_job(
+            ["sh", "-c", SMOKE_SCRIPT, "smoke", script],
+            network="none",
+            cwd=f"{work}/repo",
+            timeout_s=smoke_timeout_s,
+            env=env,
+        )
+        return smoke_result(script, job.exit_code, job.stdout, job.stderr, timed_out=_JOB_TIMED_OUT)
+    finally:
+        with suppress(SandboxError, ValueError):
+            await sandbox.exec(["rm", "-rf", "--", work])

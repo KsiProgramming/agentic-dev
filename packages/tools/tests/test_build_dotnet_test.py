@@ -191,3 +191,49 @@ async def test_a_test_host_that_cannot_start_is_a_failed_run_not_no_tests() -> N
     box = DotnetSandbox(tested=ExecResult(1, TRX_MARKER + chr(10) + empty, ""))
 
     assert await dotnet(box) == [("error", "test run failed", None)]
+
+
+class SmokeDotnetSandbox(DotnetSandbox):
+    """A `DotnetSandbox` whose script job (network `none`, in the copy's `repo`) answers `smoked`."""
+
+    def __init__(self, smoked: ExecResult, **kw: object) -> None:
+        super().__init__(**kw)  # type: ignore[arg-type]
+        self.smoked = smoked
+        self.cwds: list[str] = []
+
+    async def run_job(
+        self,
+        argv: Sequence[str],
+        *,
+        network: JobNetwork,
+        cwd: str,
+        timeout_s: float,
+        env: Mapping[str, str] | None = None,
+    ) -> ExecResult:
+        self.jobs.append((network, argv[2]))
+        self.cwds.append(cwd)
+        return self.restore if network == "nuget" else self.smoked
+
+
+async def test_a_smoke_script_runs_in_the_restored_copy_with_no_network() -> None:
+    from agentic_tools.build import smoke_modules
+
+    box = SmokeDotnetSandbox(ExecResult(0, "Build succeeded\n", ""))
+
+    result = await smoke_modules(box, "init.sh", ".")  # type: ignore[arg-type]
+
+    assert (result.status, result.exit_code) == ("passed", 0)
+    assert [network for network, _ in box.jobs] == ["nuget", "none"]  # restored first, then offline
+    assert box.cwds[-1].endswith("/repo") and "/dotnet-smoke-" in box.cwds[-1]
+    assert box.removed and "/dotnet-smoke-" in box.removed[-1]
+
+
+async def test_a_dotnet_smoke_whose_restore_fails_never_runs_the_script() -> None:
+    from agentic_tools.build import smoke_modules
+
+    box = SmokeDotnetSandbox(ExecResult(0, "", ""), restore=ExecResult(1, "", ""))
+
+    result = await smoke_modules(box, "init.sh", ".")  # type: ignore[arg-type]
+
+    assert (result.status, result.reason) == ("could_not_run", "restore failed")
+    assert [network for network, _ in box.jobs] == ["nuget"]

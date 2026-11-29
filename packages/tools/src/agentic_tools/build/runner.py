@@ -26,7 +26,7 @@ from uuid import uuid4
 from agentic_sandbox import Sandbox, SandboxError
 from agentic_tools.build import commands
 from agentic_tools.build.changed import changed_coverage, parse_coverage_json
-from agentic_tools.build.dotnet_test import test_dotnet
+from agentic_tools.build.dotnet_test import smoke_dotnet, test_dotnet
 from agentic_tools.build.report import MAX_MODULES, BuildCheck, BuildReport, Ecosystem, build_report
 from agentic_tools.build.smoke import (
     SMOKE_SCRIPT,
@@ -496,6 +496,10 @@ async def smoke_modules(
     for check in report.checks:
         if check.status != "ran":
             return could_not_run(script, check.reason or "restore failed")
+    if not report.checks:
+        found = await smoke_dotnet(sandbox, script, target, limits.dotnet, limits.smoke_s)
+        if found is not None:
+            return found
     job = await sandbox.run_job(
         ["sh", "-c", SMOKE_SCRIPT, "smoke", script],
         network="none",
