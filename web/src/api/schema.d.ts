@@ -2511,7 +2511,7 @@ export interface components {
             description: string;
         };
         /** @enum {string} */
-        IssueCode: "schema" | "id_mismatch" | "duplicate_node_id" | "invalid_expression" | "not_allowed_in_loop" | "not_allowed_in_map" | "not_allowed_in_parallel" | "reference" | "publish_not_tool_node" | "publish_without_gate" | "create_not_tool_node" | "create_without_gate" | "create_not_first" | "unknown_tool" | "policy_limit" | "budget_unpriced_model" | "invalid_schema" | "port_mismatch" | "artifact_unknown" | "artifact_conflict" | "invalid_vote" | "invalid_router" | "not_allowed_in_orchestrator" | "subflow_unknown" | "subflow_cycle" | "subflow_unpublished" | "invalid_gate" | "jira_write_not_tool_node" | "jira_write_without_gate" | "jira_write_not_shown" | "on_review_invalid" | "copilot_connection_required" | "no_writer_before" | "tool_node_only" | "evidence_not_in_loop" | "evidence_unknown_writer" | "invalid_evidence" | "invalid_protect" | "allow_unknown_writer" | "protected_change_without_gate" | "start_from_unknown_writer" | "start_from_without_gate" | "start_from_not_allowed" | "invalid_review" | "review_unknown_writer" | "review_not_in_loop" | "invalid_gate_review" | "breakers_out_of_range" | "paths_without_writes" | "invalid_paths";
+        IssueCode: "schema" | "id_mismatch" | "duplicate_node_id" | "invalid_expression" | "not_allowed_in_loop" | "not_allowed_in_map" | "not_allowed_in_parallel" | "reference" | "publish_not_tool_node" | "publish_without_gate" | "create_not_tool_node" | "create_without_gate" | "create_not_first" | "unknown_tool" | "policy_limit" | "budget_unpriced_model" | "invalid_schema" | "port_mismatch" | "artifact_unknown" | "artifact_conflict" | "invalid_vote" | "invalid_router" | "not_allowed_in_orchestrator" | "subflow_unknown" | "subflow_cycle" | "subflow_unpublished" | "invalid_gate" | "jira_write_not_tool_node" | "jira_write_without_gate" | "jira_write_not_shown" | "on_review_invalid" | "copilot_connection_required" | "no_writer_before" | "tool_node_only" | "evidence_not_in_loop" | "evidence_unknown_writer" | "invalid_evidence" | "invalid_protect" | "allow_unknown_writer" | "protected_change_without_gate" | "start_from_unknown_writer" | "start_from_without_gate" | "start_from_not_allowed" | "invalid_review" | "review_unknown_writer" | "review_not_in_loop" | "invalid_gate_review" | "breakers_out_of_range" | "paths_without_writes" | "invalid_paths" | "lethal_trifecta";
         /**
          * JiraConnectionOut
          * @description The workspace's Jira connection. Its tokens are never returned.
@@ -3007,6 +3007,11 @@ export interface components {
             fill?: {
                 [key: string]: components["schemas"]["Fill"];
             };
+            /**
+             * Tools
+             * @description The tools this kind may be granted, each with its legs of the lethal trifecta (13.9): `agent` and `tool` and an orchestrator's hub. Empty for other kinds.
+             */
+            tools?: components["schemas"]["ToolManifest"][];
             /**
              * Ui
              * @description How the side panel lays out `parameters`: an rjsf `uiSchema` keyed by field, with `ui:order`, `ui:widget` (`textarea`, `checkboxes`), `ui:field` (`json`, `workflow_ref`), `ui:placeholder`, `ui:readonly` and `ui:options` (`advanced`, `addable`, `removable`, `orderable`).
@@ -4842,6 +4847,42 @@ export interface components {
             parameters?: {
                 [key: string]: components["schemas"]["JsonValue"];
             };
+        };
+        /**
+         * ToolManifest
+         * @description One platform tool and its legs of the lethal trifecta.
+         */
+        ToolManifest: {
+            /**
+             * Name
+             * @description The tool's name, e.g. `jira.getIssue`.
+             */
+            name: string;
+            /**
+             * Description
+             * @description One sentence on what the tool does.
+             */
+            description: string;
+            /**
+             * Reads Private
+             * @description It reads data the workspace does not publish.
+             */
+            reads_private: boolean;
+            /**
+             * Reads Untrusted
+             * @description It reads content other people wrote, which may carry instructions.
+             */
+            reads_untrusted: boolean;
+            /**
+             * Sends Out
+             * @description It can send data out of the run.
+             */
+            sends_out: boolean;
+            /**
+             * Exempt
+             * @description Why its outward route does not count for the check; only with `sends_out`.
+             */
+            exempt?: string | null;
         };
         /**
          * ToolNode

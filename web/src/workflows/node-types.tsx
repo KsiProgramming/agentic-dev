@@ -29,6 +29,9 @@ import type { components } from "@/api/schema";
 
 export type NodeManifest = components["schemas"]["NodeManifest"];
 
+/** A tool a kind may be granted, with its legs of the lethal trifecta (13.9). */
+export type ToolManifest = components["schemas"]["ToolManifest"];
+
 export function nodeTypesKey(workspaceId?: string) {
   return workspaceId ? (["node-types", workspaceId] as const) : (["node-types"] as const);
 }

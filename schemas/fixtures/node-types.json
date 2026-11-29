@@ -189,6 +189,128 @@
       "reads": []
     },
     "fill": {},
+    "tools": [
+      {
+        "name": "artifacts.list",
+        "description": "Lists the run's artifacts.",
+        "reads_private": false,
+        "reads_untrusted": false,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "artifacts.read",
+        "description": "Reads a run artifact.",
+        "reads_private": false,
+        "reads_untrusted": false,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "jira.getIssue",
+        "description": "Reads a Jira issue.",
+        "reads_private": true,
+        "reads_untrusted": true,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "jira.listTransitions",
+        "description": "Lists the transitions an issue may take.",
+        "reads_private": true,
+        "reads_untrusted": false,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "jira.search",
+        "description": "Searches Jira issues.",
+        "reads_private": true,
+        "reads_untrusted": true,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "repo.commit",
+        "description": "Commits the node's own branch in the sandbox.",
+        "reads_private": false,
+        "reads_untrusted": false,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "repo.diff",
+        "description": "Shows a branch's change against its base.",
+        "reads_private": true,
+        "reads_untrusted": true,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "repo.list_files",
+        "description": "Lists the files of the run's repo.",
+        "reads_private": true,
+        "reads_untrusted": true,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "repo.list_modules",
+        "description": "Lists the modules of the run's repo.",
+        "reads_private": true,
+        "reads_untrusted": true,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "repo.read_file",
+        "description": "Reads a file of the run's repo.",
+        "reads_private": true,
+        "reads_untrusted": true,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "repo.search",
+        "description": "Searches the run's repo.",
+        "reads_private": true,
+        "reads_untrusted": true,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "repo.write_file",
+        "description": "Writes a file on the node's own branch in the sandbox.",
+        "reads_private": false,
+        "reads_untrusted": false,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "scan.dependencies",
+        "description": "Scans the run's repo's dependencies.",
+        "reads_private": true,
+        "reads_untrusted": true,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "scan.lint",
+        "description": "Lints the run's repo.",
+        "reads_private": true,
+        "reads_untrusted": true,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "scan.secrets",
+        "description": "Scans the run's repo for secrets.",
+        "reads_private": true,
+        "reads_untrusted": true,
+        "sends_out": false,
+        "exempt": null
+      }
+    ],
     "ui": {
       "ui:order": [
         "role",
@@ -375,6 +497,184 @@
       "reads": []
     },
     "fill": {},
+    "tools": [
+      {
+        "name": "artifacts.list",
+        "description": "Lists the run's artifacts.",
+        "reads_private": false,
+        "reads_untrusted": false,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "artifacts.read",
+        "description": "Reads a run artifact.",
+        "reads_private": false,
+        "reads_untrusted": false,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "build.restore",
+        "description": "Restores the repo's packages through a registry proxy.",
+        "reads_private": true,
+        "reads_untrusted": true,
+        "sends_out": true,
+        "exempt": "package registries on an allowlist, through the egress proxy; arguments fixed by the workflow"
+      },
+      {
+        "name": "build.test",
+        "description": "Runs the repo's tests with no network.",
+        "reads_private": true,
+        "reads_untrusted": true,
+        "sends_out": true,
+        "exempt": "package registries on an allowlist, through the egress proxy; arguments fixed by the workflow"
+      },
+      {
+        "name": "github.createRepo",
+        "description": "Creates the run's repo on GitHub.",
+        "reads_private": false,
+        "reads_untrusted": false,
+        "sends_out": true,
+        "exempt": null
+      },
+      {
+        "name": "github.openPR",
+        "description": "Pushes a branch and opens a pull request.",
+        "reads_private": false,
+        "reads_untrusted": false,
+        "sends_out": true,
+        "exempt": null
+      },
+      {
+        "name": "jira.comment",
+        "description": "Posts a comment on a Jira issue.",
+        "reads_private": false,
+        "reads_untrusted": false,
+        "sends_out": true,
+        "exempt": null
+      },
+      {
+        "name": "jira.getIssue",
+        "description": "Reads a Jira issue.",
+        "reads_private": true,
+        "reads_untrusted": true,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "jira.listTransitions",
+        "description": "Lists the transitions an issue may take.",
+        "reads_private": true,
+        "reads_untrusted": false,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "jira.search",
+        "description": "Searches Jira issues.",
+        "reads_private": true,
+        "reads_untrusted": true,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "jira.transition",
+        "description": "Moves a Jira issue to another status.",
+        "reads_private": false,
+        "reads_untrusted": false,
+        "sends_out": true,
+        "exempt": null
+      },
+      {
+        "name": "repo.commit",
+        "description": "Commits the node's own branch in the sandbox.",
+        "reads_private": false,
+        "reads_untrusted": false,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "repo.commitArtifacts",
+        "description": "Commits run artifacts onto an earlier writer's branch.",
+        "reads_private": false,
+        "reads_untrusted": false,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "repo.diff",
+        "description": "Shows a branch's change against its base.",
+        "reads_private": true,
+        "reads_untrusted": true,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "repo.list_files",
+        "description": "Lists the files of the run's repo.",
+        "reads_private": true,
+        "reads_untrusted": true,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "repo.list_modules",
+        "description": "Lists the modules of the run's repo.",
+        "reads_private": true,
+        "reads_untrusted": true,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "repo.read_file",
+        "description": "Reads a file of the run's repo.",
+        "reads_private": true,
+        "reads_untrusted": true,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "repo.search",
+        "description": "Searches the run's repo.",
+        "reads_private": true,
+        "reads_untrusted": true,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "repo.write_file",
+        "description": "Writes a file on the node's own branch in the sandbox.",
+        "reads_private": false,
+        "reads_untrusted": false,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "scan.dependencies",
+        "description": "Scans the run's repo's dependencies.",
+        "reads_private": true,
+        "reads_untrusted": true,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "scan.lint",
+        "description": "Lints the run's repo.",
+        "reads_private": true,
+        "reads_untrusted": true,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "scan.secrets",
+        "description": "Scans the run's repo for secrets.",
+        "reads_private": true,
+        "reads_untrusted": true,
+        "sends_out": false,
+        "exempt": null
+      }
+    ],
     "ui": {
       "args": {
         "ui:field": "json"
@@ -709,6 +1009,7 @@
       "title": "Approve"
     },
     "fill": {},
+    "tools": [],
     "ui": {
       "prompt": {
         "ui:widget": "textarea"
@@ -1069,6 +1370,7 @@
       "after_from": "ask"
     },
     "fill": {},
+    "tools": [],
     "ui": {
       "prompt": {
         "ui:widget": "textarea"
@@ -1113,6 +1415,7 @@
       ]
     },
     "fill": {},
+    "tools": [],
     "ui": {},
     "composite": null
   },
@@ -1175,6 +1478,7 @@
       "join": "all"
     },
     "fill": {},
+    "tools": [],
     "ui": {
       "quorum": {
         "ui:placeholder": "With the quorum join only"
@@ -1319,6 +1623,7 @@
       "otherwise": "fail"
     },
     "fill": {},
+    "tools": [],
     "ui": {
       "routes": {
         "ui:options": {
@@ -1400,6 +1705,7 @@
       "max_iterations": 3
     },
     "fill": {},
+    "tools": [],
     "ui": {
       "until": {
         "ui:placeholder": "A CEL condition, e.g. iteration >= 3"
@@ -1458,6 +1764,7 @@
       "max_concurrency": 4
     },
     "fill": {},
+    "tools": [],
     "ui": {
       "over": {
         "ui:placeholder": "A CEL list, e.g. results.modules.data.modules"
@@ -1625,6 +1932,48 @@
       "max_concurrency": 4
     },
     "fill": {},
+    "tools": [
+      {
+        "name": "repo.diff",
+        "description": "Shows a branch's change against its base.",
+        "reads_private": true,
+        "reads_untrusted": true,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "repo.list_files",
+        "description": "Lists the files of the run's repo.",
+        "reads_private": true,
+        "reads_untrusted": true,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "repo.list_modules",
+        "description": "Lists the modules of the run's repo.",
+        "reads_private": true,
+        "reads_untrusted": true,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "repo.read_file",
+        "description": "Reads a file of the run's repo.",
+        "reads_private": true,
+        "reads_untrusted": true,
+        "sends_out": false,
+        "exempt": null
+      },
+      {
+        "name": "repo.search",
+        "description": "Searches the run's repo.",
+        "reads_private": true,
+        "reads_untrusted": true,
+        "sends_out": false,
+        "exempt": null
+      }
+    ],
     "ui": {
       "ui:order": [
         "hub",
@@ -1725,6 +2074,7 @@
       }
     },
     "fill": {},
+    "tools": [],
     "ui": {
       "ui:order": [
         "workflow",
@@ -1849,6 +2199,7 @@
     "fill": {
       "from": "previous_step"
     },
+    "tools": [],
     "ui": {
       "ui:order": [
         "from",

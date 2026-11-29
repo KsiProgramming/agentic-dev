@@ -130,7 +130,11 @@ def test_a_jira_write_needs_a_gate_before_it() -> None:
         "args": {"issue": "API-1", "to": "Done"},
     }
 
-    assert codes(document(ANALYST, transition)) == [("jira_write_without_gate", "move")]
+    # The trifecta rule (13.9) says it too: the analyst read Jira and nothing gates the write.
+    assert codes(document(ANALYST, transition)) == [
+        ("jira_write_without_gate", "move"),
+        ("lethal_trifecta", "move"),
+    ]
     assert codes(document(ANALYST, GATE, transition)) == []
 
 
@@ -156,7 +160,11 @@ def test_the_comment_must_be_shown_at_its_gate() -> None:
     rewrite = {**other, "writes": "comment.md", "reads": ["comment.md"]}
     assert ("jira_write_not_shown", "post") in codes(document(ANALYST, GATE, rewrite, POST))
     # The comment is written after the gate, which showed the run's input.
-    assert codes(document(GATE, ANALYST, POST)) == [("jira_write_not_shown", "post")]
+    # (A gate before the reads is no gate for the trifecta either.)
+    assert codes(document(GATE, ANALYST, POST)) == [
+        ("jira_write_not_shown", "post"),
+        ("lethal_trifecta", "post"),
+    ]
 
 
 def test_a_static_comment_needs_only_a_gate() -> None:

@@ -32,6 +32,7 @@ from agentic_engine.spec import (
     WaitForNode,
     WorkflowSpec,
 )
+from agentic_engine.tool_manifests import TOOL_MANIFESTS, ToolManifest
 from agentic_runtime.request import Provider
 
 type Category = Literal["step", "flow", "combine", "workspace"]
@@ -55,7 +56,8 @@ AGENT_TOOLS: tuple[str, ...] = tuple(
         - BUILD_TOOLS
     )
 )
-"""The tools an agent may be granted: publishing, creating a repo and writing to Jira are
+"""The tools an agent may be granted (a new platform tool needs a manifest in
+`agentic_engine.tool_manifests`, 13.9): publishing, creating a repo and writing to Jira are
 irreversible, so only a tool node may call those (`publish_not_tool_node`,
 `create_not_tool_node`, `jira_write_not_tool_node`), and so are `build.restore` and
 `build.test`, which open a route out (`tool_node_only`); committing run artifacts onto a branch
@@ -111,6 +113,11 @@ class NodeManifest(BaseModel):
         default_factory=dict[str, Fill],
         description="Parameters the palette sets when it adds the node, e.g. `from` to the "
         "previous step's id.",
+    )
+    tools: list[ToolManifest] = Field(
+        default_factory=list[ToolManifest],
+        description="The tools this kind may be granted, each with its legs of the lethal "
+        "trifecta (13.9): `agent` and `tool` and an orchestrator's hub. Empty for other kinds.",
     )
     ui: dict[str, Any] = Field(
         default_factory=dict[str, Any],
@@ -256,6 +263,7 @@ def _manifest(
     slots: list[str] | None = None,
     fill: dict[str, Fill] | None = None,
     choices: dict[str, tuple[str, ...]] | None = None,
+    tools: tuple[str, ...] = (),
     ui: dict[str, Any] | None = None,
 ) -> NodeManifest:
     slots = slots or []
@@ -271,6 +279,7 @@ def _manifest(
         slots=slots,
         default=_NODE.validate_python(default),
         fill=fill or {},
+        tools=[TOOL_MANIFESTS[name] for name in tools],
         ui=ui or {},
     )
 
@@ -296,6 +305,7 @@ NODE_MANIFESTS: tuple[NodeManifest, ...] = (
         icon="bot",
         default=_agent(),
         choices={"tools": AGENT_TOOLS},
+        tools=AGENT_TOOLS,
         ui={
             "ui:order": ["role", "instructions", "provider", "model", "tools", "*"],
             "instructions": _TEXTAREA,
@@ -315,6 +325,7 @@ NODE_MANIFESTS: tuple[NodeManifest, ...] = (
         icon="wrench",
         default={"type": "tool", "id": "tool", "tool": "repo.list_files"},
         choices={"tool": tuple(sorted(PLATFORM_TOOLS))},
+        tools=tuple(sorted(PLATFORM_TOOLS)),
         ui={"args": {"ui:field": "json"}, **_PORTS_AND_ARTIFACTS},
     ),
     _manifest(
@@ -448,6 +459,7 @@ NODE_MANIFESTS: tuple[NodeManifest, ...] = (
             "max_concurrency": 4,
         },
         choices={"hub.tools": tuple(sorted(READ_TOOLS))},
+        tools=tuple(sorted(READ_TOOLS)),
         ui={
             "ui:order": ["hub", "max_workers", "max_concurrency", "*"],
             "hub": {

@@ -85,7 +85,9 @@ def validate_workflow(
     issues += document_protect_issues(document, root)
     issues += document_breakers_issues(document)
     issues += paths_issues(root)
-    issues += structure_issues(root, document_input_artifacts(document))
+    issues += structure_issues(
+        root, document_input_artifacts(document), document_input_kind(document)
+    )
     issues += tool_issues(root, known_tools)
     issues += writer_before_issues(root)
     issues += policy_issues(root, policy)
@@ -132,6 +134,14 @@ def document_input_artifacts(document: Mapping[str, object]) -> tuple[str, ...]:
         return input_artifacts(WorkflowInput.model_validate(document.get("input")))
     except ValidationError:
         return ()
+
+
+def document_input_kind(document: Mapping[str, object]) -> str:
+    """The `kind` of the document's `input` (`text` when it has none or a bad one)."""
+    try:
+        return WorkflowInput.model_validate(document.get("input")).kind
+    except ValidationError:
+        return "text"
 
 
 def document_on_review_issues(document: Mapping[str, object], root: Node) -> list[ValidationIssue]:
