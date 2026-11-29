@@ -134,6 +134,7 @@ function RerunFromStepForm({
         schema={schema}
         ui={(manifest.ui ?? {}) as UiSchema}
         values={before}
+        tools={manifest.tools}
         onChange={setAfter}
       />
     );

@@ -35,6 +35,7 @@ from agentic_engine.policy import (
     PolicyLimit,
 )
 from agentic_engine.ports import schema_problem
+from agentic_engine.tool_manifests import legs
 from agentic_runtime.findings import FindingsReport, Severity
 from agentic_runtime.paths import glob_problem
 from agentic_runtime.plans import ENGINE_ONLY_ARGS
@@ -1133,7 +1134,8 @@ PLATFORM_TOOLS = (
     | JIRA_READ_TOOLS
     | JIRA_WRITE_TOOLS
 )
-"""Every tool a node may name. The tool servers register exactly these (checked in tests)."""
+"""Every tool a node may name. The tool servers register exactly these (checked in tests), and each
+has a manifest of its legs of the lethal trifecta (`agentic_engine.tool_manifests`, 13.9)."""
 
 type IssueCode = Literal[
     "schema",
@@ -1186,6 +1188,7 @@ type IssueCode = Literal[
     "breakers_out_of_range",
     "paths_without_writes",
     "invalid_paths",
+    "lethal_trifecta",
 ]
 
 
@@ -1440,6 +1443,113 @@ def _jira_write_issue(
             "approver reads the comment that is posted",
         )
     return None
+
+
+def _model_driven(node: Node) -> bool:
+    """Whether a model decides something at `node`: an agent, an orchestrator (its hub), a
+    reduce that runs an agent, or a router that has a classifier."""
+    match node:
+        case AgentNode() | OrchestratorNode():
+            return True
+        case ReduceNode():
+            return node.strategy == "agent"
+        case RouterNode():
+            return node.classifier is not None
+        case _:
+            return False
+
+
+def _pick(found: list[tuple[str, str]], avoid: str | None = None) -> tuple[str, str]:
+    """The first of `found`, preferring a tool other than `avoid` so a message names as many
+    tools as the flow has."""
+    return next((f for f in found if f[0] != avoid), found[0])
+
+
+def trifecta_issues(root: Node, input_kind: str = "text") -> list[ValidationIssue]:
+    """`lethal_trifecta` (13.9) on each node that can send data out where the flow has given a
+    model private data and untrusted input it could send, in run order.
+
+    The legs are the tools' (`agentic_engine.tool_manifests`). A node that calls a tool that sends
+    out (and is not exempt) is flagged when the legs of every node that ran before it, the run's
+    context (`input_kind`: a Jira issue or a spec file from the repo) and the node itself hold
+    private data and untrusted input, a model-driven node is among them, and no gate in its scope
+    came after the last node that added a leg: a gate before the reads shows nobody what goes
+    out. A flow with no model has nothing to steer, so it is never flagged."""
+    issues: list[ValidationIssue] = []
+    seen: list[tuple[str, Node]] = []
+    loops: set[str] = set()
+    loop_until: dict[str, str] = {}
+    private: list[tuple[str, str]] = []
+    untrusted: list[tuple[str, str]] = []
+    last_leg = -1  # the position in `seen` of the last node that added a private/untrusted leg
+    last_leg_id: str | None = None
+    model = False
+    if input_kind == "jira_issue":
+        private.append(("jira.getIssue", "the run's input"))
+        untrusted.append(("jira.getIssue", "the run's input"))
+    elif input_kind == "spec_file":
+        private.append(("repo.read_file", "the run's input"))
+        untrusted.append(("repo.read_file", "the run's input"))
+    for path, node in iter_nodes(root):
+        if isinstance(node, LoopNode):
+            loops.add(path)
+            loop_until[path] = node.until
+        own = legs(node_tools(node), f"{node.id!r}")
+        gives = bool(own.private or own.untrusted)
+        if own.sends_out:
+            now_private = [*private, *own.private]
+            now_untrusted = [*untrusted, *own.untrusted]
+            here = len(seen) if gives else last_leg
+            gated = any(
+                isinstance(n, GateNode) and i > here and within(path, scope_of(at))
+                for i, (at, n) in enumerate(seen)
+            )
+            if now_private and now_untrusted and (model or _model_driven(node)) and not gated:
+                tool = own.sends_out[0][0]
+                untrusted_tool, untrusted_at = _pick(now_untrusted)
+                private_tool, private_at = _pick(now_private, untrusted_tool)
+                after = node.id if gives else last_leg_id
+                fix = (
+                    f"{node.id!r} holds all three itself: call {tool} from a tool node after a gate"
+                    if after == node.id
+                    else (
+                        f"put a gate after {after!r} and before {node.id!r}"
+                        if after is not None
+                        else f"put a gate before {node.id!r}"
+                    )
+                )
+                issues.append(
+                    ValidationIssue(
+                        code="lethal_trifecta",
+                        path=path,
+                        node_id=node.id,
+                        message=f"node {node.id!r}: {tool} sends data out after {untrusted_tool} "
+                        f"({untrusted_at}) read untrusted input and {private_tool} "
+                        f"({private_at}) read private data; {fix}, so a human sees what goes "
+                        "out",
+                    )
+                )
+        if gives:
+            private += own.private
+            untrusted += own.untrusted
+            last_leg, last_leg_id = len(seen), node.id
+        model = model or _model_driven(node)
+        at = _exit_gate_at(path, node, loop_until) if isinstance(node, GateNode) else path
+        seen.append((_runs_in(at, loops), node))
+    return issues
+
+
+def _exit_gate_at(path: str, gate: GateNode, loop_until: Mapping[str, str]) -> str:
+    """Where a gate counts for the nodes after its loop: the loop's own place when the loop's
+    `until` reads the gate's decision (`results.<gate>.`), as the loop cannot end before the gate
+    answered, even if the gate is on a router's route in the body; else `path`."""
+    needle = f"results.{gate.id}."
+    inside = [
+        loop
+        for loop, until in loop_until.items()
+        if path.startswith(f"{loop}.body") and needle in until
+    ]
+    return min(inside, key=len) if inside else path
 
 
 LINKS_FROM_KEYS = frozenset({"pr", "files"})
@@ -2866,16 +2976,19 @@ def _types(schema: JsonValue) -> set[str]:
             return set()
 
 
-def structure_issues(root: Node, inputs: Collection[str] = ()) -> list[ValidationIssue]:
+def structure_issues(
+    root: Node, inputs: Collection[str] = (), input_kind: str = "text"
+) -> list[ValidationIssue]:
     """Why the spec under `root` cannot run anywhere, in run order: duplicate node ids, the loop,
     map, parallel and router rules, references to other nodes, a gate before every publisher, the
     rules for creating the repo, typed ports and run artifacts (with `inputs`, the artifacts the
-    run is given from its input: `input_artifacts`)."""
+    run is given from its input: `input_artifacts`), and no flow that gives a model private data,
+    untrusted input and a way out without a gate (`trifecta_issues`, with the `input_kind`)."""
     issues = duplicate_id_issues(root) + loop_issues(root) + map_issues(root)
     issues += parallel_issues(root) + router_issues(root) + orchestrator_issues(root)
     issues += publish_gate_issues(root) + create_repo_issues(root) + jira_write_issues(root)
     issues += commit_artifacts_issues(root) + build_tool_issues(root)
-    issues += engine_only_args_issues(root)
+    issues += engine_only_args_issues(root) + trifecta_issues(root, input_kind)
     issues += port_issues(root) + artifact_issues(root, inputs) + subflow_issues(root)
     issues += gate_issues(root) + start_from_issues(root) + review_issues(root)
     return in_run_order(root, issues)
@@ -3506,7 +3619,7 @@ class WorkflowSpec(_Base):
             return self
         inputs = input_artifacts(self.input)
         if issues := (
-            structure_issues(self.root, inputs)
+            structure_issues(self.root, inputs, self.input.kind if self.input else "text")
             + on_review_issues(self.root, self.on_review)
             + protect_issues(self.root, self.protect)
             + breakers_issues(self.breakers)

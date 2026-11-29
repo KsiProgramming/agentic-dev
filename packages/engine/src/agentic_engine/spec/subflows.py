@@ -113,7 +113,9 @@ def expand_workflow(
     root, called, issues = expand_root(spec.root, resolve, spec.id, drafts)
     if root is spec.root:
         return ExpandedWorkflow(spec)
-    issues += structure_issues(root, input_artifacts(spec.input)) + tool_issues(root, known_tools)
+    kind = spec.input.kind if spec.input else "text"
+    issues += structure_issues(root, input_artifacts(spec.input), kind)
+    issues += tool_issues(root, known_tools)
     expanded = spec.model_copy(update={"root": root})
     return ExpandedWorkflow(expanded, called, on_subflows(root, in_run_order(root, issues)))
 

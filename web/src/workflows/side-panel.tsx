@@ -16,7 +16,7 @@ import type { ValueChange } from "./diff";
 import type { Edit } from "./edits";
 import { formDefaults } from "./form/theme";
 import type { BuilderFormContext } from "./form/workflow-ref-field";
-import { ManifestIcon, type NodeManifest } from "./node-types";
+import { ManifestIcon, type NodeManifest, type ToolManifest } from "./node-types";
 import { ValueChanges } from "./history";
 import { documentParams, nodeParams, paramEdit, sameParams, type Schema } from "./params";
 
@@ -44,6 +44,7 @@ export function ParamForm({
   values,
   readOnly = false,
   context,
+  tools,
   onChange,
 }: {
   idPrefix: string;
@@ -54,6 +55,8 @@ export function ParamForm({
   readOnly?: boolean;
   /** Where the form is, for fields that look things up (a subflow's workflow, 6.5). */
   context?: BuilderFormContext;
+  /** The tools the node may be granted, with their legs (13.9): the manifest's `tools`. */
+  tools?: ToolManifest[];
   onChange: (next: Json) => void;
 }) {
   const [draft, setDraft] = useState(values);
@@ -76,7 +79,7 @@ export function ParamForm({
       uiSchema={{ ...GLOBAL_UI, ...ui }}
       formData={draft}
       readonly={readOnly}
-      formContext={context}
+      formContext={{ ...context, tools }}
       validator={validator}
       className="flex flex-col gap-4"
       onChange={(event: IChangeEvent<Json>) => {
@@ -204,6 +207,7 @@ export function NodePanel({
         values={values}
         readOnly={readOnly}
         context={context}
+        tools={manifest.tools}
         onChange={(next) => {
           const edit = paramEdit(node.id, values, next, schema);
           if (edit) onEdit(edit);

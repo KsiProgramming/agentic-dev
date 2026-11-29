@@ -6922,7 +6922,8 @@
           "invalid_gate_review",
           "breakers_out_of_range",
           "paths_without_writes",
-          "invalid_paths"
+          "invalid_paths",
+          "lethal_trifecta"
         ]
       },
       "JiraConnectionOut": {
@@ -8188,6 +8189,14 @@
             "type": "object",
             "title": "Fill",
             "description": "Parameters the palette sets when it adds the node, e.g. `from` to the previous step's id."
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/ToolManifest"
+            },
+            "type": "array",
+            "title": "Tools",
+            "description": "The tools this kind may be granted, each with its legs of the lethal trifecta (13.9): `agent` and `tool` and an orchestrator's hub. Empty for other kinds."
           },
           "ui": {
             "additionalProperties": true,
@@ -12242,6 +12251,58 @@
         ],
         "title": "TemplateRun",
         "description": "A run of a template (`GET /templates`) with its options."
+      },
+      "ToolManifest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The tool's name, e.g. `jira.getIssue`."
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "description": "One sentence on what the tool does."
+          },
+          "reads_private": {
+            "type": "boolean",
+            "title": "Reads Private",
+            "description": "It reads data the workspace does not publish."
+          },
+          "reads_untrusted": {
+            "type": "boolean",
+            "title": "Reads Untrusted",
+            "description": "It reads content other people wrote, which may carry instructions."
+          },
+          "sends_out": {
+            "type": "boolean",
+            "title": "Sends Out",
+            "description": "It can send data out of the run."
+          },
+          "exempt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exempt",
+            "description": "Why its outward route does not count for the check; only with `sends_out`."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "reads_private",
+          "reads_untrusted",
+          "sends_out"
+        ],
+        "title": "ToolManifest",
+        "description": "One platform tool and its legs of the lethal trifecta."
       },
       "ToolNode": {
         "properties": {

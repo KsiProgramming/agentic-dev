@@ -42,6 +42,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
+import { ToolLegs, toolFromRegistry } from "./tool-legs";
 import { WorkflowRefField } from "./workflow-ref-field";
 
 /**
@@ -311,12 +312,15 @@ function SelectWidget(props: WidgetProps) {
     options,
     placeholder,
     rawErrors,
+    registry,
   } = props;
   const enumOptions = options.enumOptions ?? [];
   const selected = enumOptionsIndexForValue(value, enumOptions, false);
+  const tool = toolFromRegistry(registry, value);
+  const legsId = `${id}-legs`;
   const toValue = (index: string) =>
     index === "" ? options.emptyValue : enumOptionsValueForIndex(index, enumOptions);
-  return (
+  const select = (
     <NativeSelect
       id={id}
       name={id}
@@ -325,7 +329,7 @@ function SelectWidget(props: WidgetProps) {
       required={required}
       disabled={disabled || readonly}
       aria-invalid={rawErrors?.length ? true : undefined}
-      aria-describedby={ariaDescribedByIds(id)}
+      aria-describedby={[ariaDescribedByIds(id), tool ? legsId : ""].filter(Boolean).join(" ")}
       onChange={(e) => onChange(toValue(e.target.value))}
       onBlur={(e) => onBlur(id, toValue(e.target.value))}
       onFocus={(e) => onFocus(id, toValue(e.target.value))}
@@ -339,6 +343,13 @@ function SelectWidget(props: WidgetProps) {
         </NativeSelectOption>
       ))}
     </NativeSelect>
+  );
+  if (!tool) return select;
+  return (
+    <div className="flex flex-col gap-1.5">
+      {select}
+      <ToolLegs tool={tool} id={legsId} />
+    </div>
   );
 }
 
@@ -362,7 +373,7 @@ function CheckboxWidget(props: WidgetProps) {
 
 /** A list of choices (an agent's tools), one checkbox each; ids and tool names in mono. */
 function CheckboxesWidget(props: WidgetProps) {
-  const { id, value, disabled, readonly, onChange, options } = props;
+  const { id, value, disabled, readonly, onChange, options, registry } = props;
   const enumOptions = options.enumOptions ?? [];
   const chosen = Array.isArray(value) ? value : [];
   return (
@@ -374,26 +385,36 @@ function CheckboxesWidget(props: WidgetProps) {
       {enumOptions.map((option, i) => {
         const optionId = `${id}-${i}`;
         const checked = enumOptionsIsSelected(option.value, chosen);
+        const tool = toolFromRegistry(registry, option.value);
+        const legsId = `${optionId}-legs`;
         return (
-          <div key={optionId} className="flex min-w-0 items-center gap-2">
-            <Checkbox
-              id={optionId}
-              checked={checked}
-              disabled={disabled || readonly}
-              onCheckedChange={(next) =>
-                onChange(
-                  next === true
-                    ? enumOptionsSelectValue(i, chosen, enumOptions)
-                    : enumOptionsDeselectValue(i, chosen, enumOptions),
-                )
-              }
-            />
-            <Label
-              htmlFor={optionId}
-              className="min-w-0 truncate font-mono text-caption font-normal"
-            >
-              {String(option.label)}
-            </Label>
+          <div key={optionId} className="flex min-w-0 flex-col gap-1">
+            <div className="flex min-w-0 items-center gap-2">
+              <Checkbox
+                id={optionId}
+                checked={checked}
+                aria-describedby={tool ? legsId : undefined}
+                disabled={disabled || readonly}
+                onCheckedChange={(next) =>
+                  onChange(
+                    next === true
+                      ? enumOptionsSelectValue(i, chosen, enumOptions)
+                      : enumOptionsDeselectValue(i, chosen, enumOptions),
+                  )
+                }
+              />
+              <Label
+                htmlFor={optionId}
+                className="min-w-0 truncate font-mono text-caption font-normal"
+              >
+                {String(option.label)}
+              </Label>
+            </div>
+            {tool ? (
+              <div className="pl-6">
+                <ToolLegs tool={tool} id={legsId} />
+              </div>
+            ) : null}
           </div>
         );
       })}

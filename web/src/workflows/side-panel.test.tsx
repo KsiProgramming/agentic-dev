@@ -136,6 +136,29 @@ describe("an agent's parameters", () => {
     ]);
   });
 
+  test("each tool shows its legs of the lethal trifecta, from the manifest", () => {
+    panel(AGENT);
+    const legs = (tool: string) =>
+      document.getElementById(screen.getByLabelText(tool).getAttribute("aria-describedby")!)!;
+    expect(legs("jira.getIssue").textContent).toContain("Private data");
+    expect(legs("jira.getIssue").textContent).toContain("Untrusted input");
+    expect(legs("jira.getIssue").textContent).not.toContain("Sends out");
+    expect(legs("jira.listTransitions").textContent).toContain("Private data");
+    expect(legs("jira.listTransitions").textContent).not.toContain("Untrusted input");
+    // A tool with no leg shows nothing and has nothing to describe.
+    expect(screen.getByLabelText("artifacts.read").getAttribute("aria-describedby")).toBeNull();
+  });
+
+  test("a tool step shows the legs of its tool, and why an outward route is exempt", () => {
+    panel({ type: "tool", id: "restore", tool: "build.restore" } as unknown as SpecNode);
+    const select = screen.getByLabelText(/^Tool/);
+    const legs = document.getElementById(
+      select.getAttribute("aria-describedby")!.split(" ").pop()!,
+    )!;
+    expect(legs.textContent).toContain("Sends out");
+    expect(legs.textContent).toContain("Exempt: package registries on an allowlist");
+  });
+
   test("a value the schema refuses is shown and not kept", () => {
     const { onEdit } = panel(AGENT);
     fireEvent.change(screen.getByLabelText("Role"), { target: { value: "" } });

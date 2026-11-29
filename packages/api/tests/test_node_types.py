@@ -41,3 +41,31 @@ async def test_parameters_are_ready_for_the_side_panel() -> None:
     assert "anyOf" not in provider and provider["enum"] == ["claude", "copilot"]
     assert "github.openPR" not in agent["parameters"]["properties"]["tools"]["items"]["enum"]
     assert agent["ui"]["instructions"] == {"ui:widget": "textarea"}
+
+
+async def test_the_tools_a_kind_may_be_granted_carry_their_legs() -> None:
+    app = create_app()
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        body = (await client.get("/node-types")).json()
+
+    by_kind = {m["kind"]: m for m in body}
+    agent = {t["name"]: t for t in by_kind["agent"]["tools"]}
+    assert [t["name"] for t in by_kind["agent"]["tools"]] == sorted(agent)
+    assert (agent["jira.getIssue"]["reads_private"], agent["jira.getIssue"]["reads_untrusted"]) == (
+        True,
+        True,
+    )
+    assert agent["jira.listTransitions"]["reads_untrusted"] is False
+    assert "jira.comment" not in agent  # only a tool node may send out
+    tool = {t["name"]: t for t in by_kind["tool"]["tools"]}
+    assert tool["jira.comment"]["sends_out"] is True
+    assert tool["build.restore"]["exempt"]
+    assert {t["name"] for t in by_kind["orchestrator"]["tools"]} == {
+        "repo.list_files",
+        "repo.read_file",
+        "repo.search",
+        "repo.list_modules",
+        "repo.diff",
+    }
+    assert by_kind["gate"]["tools"] == []
+    assert by_kind["sequence"]["tools"] == []

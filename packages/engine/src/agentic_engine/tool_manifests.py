@@ -1,0 +1,130 @@
+"""Tool manifests (13.9): what each platform tool may expose, the "legs" of the lethal trifecta.
+
+An agent is an exfiltration risk when one flow gives it three things: it reads **private data**,
+it reads **untrusted input** that can carry instructions (repo, Jira and web content are data,
+principle 5), and its output can be **sent out** of the run. Every tool declares which legs it
+has, here, and `trifecta_issues` (`agentic_engine.spec`) reads them. A new platform tool needs a
+manifest: a test fails when one is missing.
+"""
+
+from collections.abc import Collection, Mapping
+from dataclasses import dataclass, field
+
+from pydantic import BaseModel, ConfigDict, Field
+
+_EGRESS_EXEMPT = (
+    "package registries on an allowlist, through the egress proxy; arguments fixed by the workflow"
+)
+
+
+class ToolManifest(BaseModel):
+    """One platform tool and its legs of the lethal trifecta."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    name: str = Field(description="The tool's name, e.g. `jira.getIssue`.")
+    description: str = Field(description="One sentence on what the tool does.")
+    reads_private: bool = Field(description="It reads data the workspace does not publish.")
+    reads_untrusted: bool = Field(
+        description="It reads content other people wrote, which may carry instructions."
+    )
+    sends_out: bool = Field(description="It can send data out of the run.")
+    exempt: str | None = Field(
+        default=None,
+        description="Why its outward route does not count for the check; only with `sends_out`.",
+    )
+
+
+def _read(name: str, description: str, *, untrusted: bool = True) -> ToolManifest:
+    return ToolManifest(
+        name=name,
+        description=description,
+        reads_private=True,
+        reads_untrusted=untrusted,
+        sends_out=False,
+    )
+
+
+def _inert(name: str, description: str) -> ToolManifest:
+    return ToolManifest(
+        name=name,
+        description=description,
+        reads_private=False,
+        reads_untrusted=False,
+        sends_out=False,
+    )
+
+
+def _out(name: str, description: str, exempt: str | None = None) -> ToolManifest:
+    return ToolManifest(
+        name=name,
+        description=description,
+        reads_private=exempt is not None,
+        reads_untrusted=exempt is not None,
+        sends_out=True,
+        exempt=exempt,
+    )
+
+
+_MANIFESTS: tuple[ToolManifest, ...] = (
+    _read("repo.list_files", "Lists the files of the run's repo."),
+    _read("repo.read_file", "Reads a file of the run's repo."),
+    _read("repo.search", "Searches the run's repo."),
+    _read("repo.list_modules", "Lists the modules of the run's repo."),
+    _read("repo.diff", "Shows a branch's change against its base."),
+    _read("scan.lint", "Lints the run's repo."),
+    _read("scan.secrets", "Scans the run's repo for secrets."),
+    _read("scan.dependencies", "Scans the run's repo's dependencies."),
+    _read("jira.getIssue", "Reads a Jira issue."),
+    _read("jira.search", "Searches Jira issues."),
+    _read(
+        "jira.listTransitions",
+        "Lists the transitions an issue may take.",
+        untrusted=False,
+    ),
+    _inert("artifacts.list", "Lists the run's artifacts."),
+    _inert("artifacts.read", "Reads a run artifact."),
+    _inert("repo.write_file", "Writes a file on the node's own branch in the sandbox."),
+    _inert("repo.commit", "Commits the node's own branch in the sandbox."),
+    _inert("repo.commitArtifacts", "Commits run artifacts onto an earlier writer's branch."),
+    _out("github.openPR", "Pushes a branch and opens a pull request."),
+    _out("github.createRepo", "Creates the run's repo on GitHub."),
+    _out("jira.comment", "Posts a comment on a Jira issue."),
+    _out("jira.transition", "Moves a Jira issue to another status."),
+    _out("build.restore", "Restores the repo's packages through a registry proxy.", _EGRESS_EXEMPT),
+    _out("build.test", "Runs the repo's tests with no network.", _EGRESS_EXEMPT),
+)
+
+TOOL_MANIFESTS: Mapping[str, ToolManifest] = {m.name: m for m in _MANIFESTS}
+"""One manifest per `PLATFORM_TOOL` (checked in tests)."""
+
+
+def tool_manifest(name: str) -> ToolManifest | None:
+    """The manifest of tool `name`, or `None` for a tool that has none."""
+    return TOOL_MANIFESTS.get(name)
+
+
+@dataclass(frozen=True)
+class Legs:
+    """The tools behind each leg, as `(tool, where)`: the union over a set of tools."""
+
+    private: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])
+    untrusted: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])
+    sends_out: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])
+
+
+def legs(tools: Collection[str], where: str = "") -> Legs:
+    """The legs `tools` hold, each tool listed with `where` it is called. An exempt outward tool
+    adds no `sends_out` leg."""
+    found = Legs()
+    for name in sorted(tools):
+        manifest = TOOL_MANIFESTS.get(name)
+        if manifest is None:
+            continue
+        if manifest.reads_private:
+            found.private.append((name, where))
+        if manifest.reads_untrusted:
+            found.untrusted.append((name, where))
+        if manifest.sends_out and manifest.exempt is None:
+            found.sends_out.append((name, where))
+    return found

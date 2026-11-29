@@ -631,6 +631,34 @@ test("a Copilot step with no connection shows its issue on its card, like any ot
   expect(within(card).getByTestId("node-issue").textContent).toContain("runs on Copilot");
 });
 
+test("a lethal trifecta issue shows on its card and in the list, naming the three tools", async () => {
+  const message =
+    "node 'c': jira.comment sends data out after jira.getIssue ('a') read untrusted input and " +
+    "repo.read_file ('a') read private data; put a gate after 'a' and before 'c'";
+  show({
+    [VALIDATE]: () =>
+      json(200, {
+        valid: false,
+        issues: [{ code: "lethal_trifecta", path: "root.steps[1]", node_id: "c", message }],
+        policy: {},
+      }),
+  });
+  await screen.findByRole("heading", { name: "Flow" });
+
+  menu("c");
+  fireEvent.click(screen.getByRole("menuitem", { name: "Move up" }));
+
+  const status = screen.getByTestId("builder-status");
+  await waitFor(() => expect(status.textContent).toContain("1 issue"));
+  const card = screen.getAllByTestId("builder-node").find((c) => c.dataset.node === "c")!;
+  const onCard = within(card).getByTestId("node-issue").textContent ?? "";
+  for (const tool of ["jira.getIssue", "repo.read_file", "jira.comment"]) {
+    expect(onCard).toContain(tool);
+  }
+  fireEvent.click(within(status).getByRole("button", { name: /1 issue/ }));
+  expect(within(screen.getByTestId("issue-list")).getByText(message)).toBeDefined();
+});
+
 test("live issues show on their node's card, in the count and in the list", async () => {
   const fetch = show({
     [VALIDATE]: () =>

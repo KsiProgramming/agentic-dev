@@ -85,4 +85,8 @@ What drives the design:
 
 ## Open questions
 
-- A Jira trigger (7.3) can start a workflow whose `input.kind` is not `jira_issue`. Its agents still receive the issue brief, but validation does not count it. Proposal: 13.9 records this gap. Since repo reads already carry the untrusted leg, such a flow with an ungated outward step is flagged anyway. Confirm during the build, before deciding whether the trigger configuration should check it.
+- None. **Settled during the build:** a Jira trigger (7.3) can start a workflow whose `input.kind` is not `jira_issue`. Its agents still receive the issue brief, but validation does not count it. 13.9 records this as a known gap in tech-stack (Tool layer, "Lethal trifecta"): such a flow is still flagged when its agents read the repo, since a repo read carries both legs. Whether the trigger's configuration should check it is left to 7.3's owner.
+
+## Found while building
+
+- SDD with `checks` (13.4) puts its last gate, `approve_pr`, on a router's route inside `review_loop`, and `publish` is after the loop. The first version of the check flagged it, because that gate is not in `publish`'s scope. The loop's `until` reads `results.approve_pr.data.decision`, so the loop cannot end before the gate answered: a gate inside a loop body now counts for what follows the loop when the `until` reads its decision (`_exit_gate_at`, with a test). Every built-in template is tested to have no `lethal_trifecta` issue.
