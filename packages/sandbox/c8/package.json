@@ -1,0 +1,9 @@
+{
+  "name": "agentic-c8",
+  "version": "0.0.0",
+  "private": true,
+  "description": "c8 for build.test (13.11), installed into the sandbox image from this lock.",
+  "dependencies": {
+    "c8": "10.1.3"
+  }
+}

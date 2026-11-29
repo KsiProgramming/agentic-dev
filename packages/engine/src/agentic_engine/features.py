@@ -11,7 +11,8 @@ A feature **passes** when one of its tests (its id is in the test's name) passes
 branch and did not pass at the baseline (13.4's fail-to-pass rule, lessons 15), and none of its
 tests fails. One that passed and then fails is **regressed**. After `max_attempts` passes on it, a
 feature that does not pass is **stuck** and the engine names the next one. A module that reads no
-per-test results (Node, until 13.11) leaves its features **not_checked**, with the reason.
+per-test results (a Node script that is no plain call of jest, vitest or `node --test`) leaves
+its features **not_checked**, with the reason.
 """
 
 import json

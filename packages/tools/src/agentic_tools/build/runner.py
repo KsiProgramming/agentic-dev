@@ -25,7 +25,7 @@ from uuid import uuid4
 
 from agentic_sandbox import Sandbox, SandboxError
 from agentic_tools.build import commands
-from agentic_tools.build.changed import changed_coverage, parse_coverage_json
+from agentic_tools.build.changed import changed_coverage, parse_coverage_json, parse_istanbul
 from agentic_tools.build.dotnet_test import smoke_dotnet, test_dotnet
 from agentic_tools.build.report import MAX_MODULES, BuildCheck, BuildReport, Ecosystem, build_report
 from agentic_tools.build.smoke import (
@@ -45,26 +45,31 @@ from agentic_tools.build.stack import (
     plan,
 )
 from agentic_tools.build.tests import (
+    CASES_FAILED,
     COVERAGE_FAILED,
     DOES_NOT_BUILD,
     MAX_CASES,
-    NO_NODE_CASES,
-    NO_NODE_COVERAGE,
+    NO_PLAIN_SCRIPT,
     NO_TESTS,
     Outcome,
     TestCheck,
     TestEcosystem,
     TestOptions,
     TestReport,
+    coverage_source,
     job_script,
     make_report,
     no_runner,
     node_runner,
+    node_script,
+    parse_jest_json,
     parse_junit,
     parse_node_output,
+    plain_call,
     python_has_pytest,
     split_coverage,
     split_junit,
+    split_report,
     tests_failed_reason,
 )
 from agentic_tools.build.tests import (
@@ -294,30 +299,42 @@ class _Restorer:
         """Run the module's tests in the work copy, in a job with no network."""
         options = self._options
         base = TestCheck(path=module, ecosystem=item.ecosystem, status="skipped", build=built)
-        if item.ecosystem == "node":
-            asked = {
-                "coverage_reason": NO_NODE_COVERAGE if options.coverage else None,
-                "cases_reason": NO_NODE_CASES if options.select else None,
-            }
-            base = base.model_copy(update=asked)
         runner: str | None
+        script_text: str | None = None
+        plain = False
+        manifest = described.files.get("package.json", "")
         if item.ecosystem == "node":
-            _, runner = node_runner(described.files.get("package.json", ""))
-            if runner is None:
+            script_text, runner = node_runner(manifest)
+            if runner is None or script_text is None:
                 return base.model_copy(update={"reason": NO_TESTS})
+            plain = plain_call(script_text, runner)
         else:
             if not python_has_pytest(dict(described.files)):
                 return base.model_copy(update={"reason": no_runner("python")})
             runner = "pytest"
         base = base.model_copy(update={"runner": runner})
+        source = coverage_source(runner, plain, manifest) if item.ecosystem == "node" else None
+        asked = options.select or options.coverage or options.base
+        if item.ecosystem == "node" and script_text is not None and asked:
+            script = node_script(
+                item,
+                runner,
+                script_text,
+                options,
+                plain=plain,
+                source=source,
+                prefix="" if module == "." else module,
+            )
+        else:
+            script = job_script(item, options)
         started = time.monotonic()
         job = await self._sandbox.run_job(
             [
                 "sh",
                 "-c",
-                job_script(item, options),
+                script,
                 "test",
-                *(options.select if options.base else ()),
+                *(options.select if options.base and item.ecosystem == "python" else ()),
             ],
             network="none",
             cwd=f"{work}/src",
@@ -338,9 +355,15 @@ class _Restorer:
                 return base.model_copy(update={"status": "error", "reason": "test run failed"})
             extra = self._python_extras(module, head, outcome)
         else:
-            outcome = parse_node_output(runner, job.stdout + "\n" + job.stderr)
+            head, report_text = split_report(job.stdout) if asked else (job.stdout, "")
+            outcome = parse_node_output(runner, head + "\n" + job.stderr)
             crashed = False
             empty = job.exit_code == 0 and outcome is not None and outcome.total == 0
+            extra = self._node_extras(
+                module, runner, plain, source, head, report_text, work=f"{work}/src"
+            )
+            if options.base and options.select and extra.get("cases") is None and plain:
+                return base.model_copy(update={"status": "error", "reason": "test run failed"})
         counts: dict[str, Any] = dict(extra)
         if outcome is not None:
             counts = {
@@ -374,6 +397,47 @@ class _Restorer:
             else:
                 prefix = "" if module == "." else module
                 extra["coverage"] = changed_coverage(options.changes, report, prefix=prefix)
+        return extra
+
+    def _node_extras(
+        self,
+        module: str,
+        runner: str,
+        plain: bool,
+        source: str | None,
+        head: str,
+        report_text: str,
+        *,
+        work: str,
+    ) -> dict[str, Any]:
+        """The `cases` and `coverage` a Node job was asked for."""
+        options = self._options
+        extra: dict[str, Any] = {}
+        if options.select:
+            if not plain:
+                extra["cases_reason"] = NO_PLAIN_SCRIPT
+            else:
+                if runner == "node:test":
+                    outcome = parse_junit(report_text, node=True)
+                    found = outcome.cases if outcome is not None else None
+                else:
+                    found = parse_jest_json(report_text)
+                if found is None:
+                    extra["cases_reason"] = CASES_FAILED
+                else:
+                    wanted = set(options.select)
+                    extra["cases"] = [c for c in found if wanted & set(c.ids)][:MAX_CASES]
+        if options.coverage and not options.base:
+            if source is None:
+                extra["coverage_reason"] = COVERAGE_FAILED
+            else:
+                _, coverage_text = split_coverage(head)
+                report = parse_istanbul(coverage_text, work)
+                if not report:
+                    extra["coverage_reason"] = COVERAGE_FAILED
+                else:
+                    prefix = "" if module == "." else module
+                    extra["coverage"] = changed_coverage(options.changes, report, prefix=prefix)
         return extra
 
     async def _place_files(self, work: str, described: Described, item: Plan) -> None:

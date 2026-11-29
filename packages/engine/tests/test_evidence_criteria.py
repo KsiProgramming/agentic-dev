@@ -301,10 +301,10 @@ async def test_a_change_with_no_executable_lines_passes_coverage() -> None:
     assert (cov["status"], cov["summary"]) == ("passed", "no changed lines to cover")
 
 
-async def test_a_module_that_cannot_report_reaches_a_person_not_the_writer() -> None:
+async def test_a_compound_node_script_that_cannot_report_reaches_a_person_not_the_writer() -> None:
     node = report(
-        module(coverage=None, cases_reason="per-test results are not read for node yet",
-               coverage_reason="coverage is not measured for node yet",
+        module(coverage=None, cases_reason="per-test results need a test script that runs jest, vitest or node --test",
+               coverage_reason="coverage could not be measured",
                ecosystem="node", runner="jest")
     )  # fmt: skip
     run = run_of(spec(), Judged([node]))
@@ -315,7 +315,7 @@ async def test_a_module_that_cannot_report_reaches_a_person_not_the_writer() -> 
     assert run.events("gate_decided") == []  # not the writer's failure
     checks = by_kind(pack_of(run))
     assert checks["coverage"]["status"] == "error"
-    assert checks["coverage"]["summary"] == "coverage is not measured for node yet"
+    assert checks["coverage"]["summary"] == "coverage could not be measured"
     assert checks["criteria"]["status"] == "error"
     assert {c["state"] for c in criteria_of(run).values()} == {"unchecked"}
 

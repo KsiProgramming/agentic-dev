@@ -357,13 +357,152 @@ async def test_a_base_run_that_leaves_no_junit_file_is_an_error_not_a_pass() -> 
     assert (check.status, check.reason) == ("error", "test run failed")
 
 
-async def test_node_gives_fixed_reasons_for_coverage_and_per_test_results() -> None:
-    box = TestSandbox({".": node_module()}, ExecResult(0, "Tests:       3 passed, 3 total\n", ""))
-    options = TestOptions(select=("AC-001",), coverage=True)
+JEST_REPORT = json.dumps(
+    {
+        "testResults": [
+            {
+                "name": "/w/src/m.test.js",
+                "assertionResults": [
+                    {"fullName": "calc AC-001 adds", "status": "passed"},
+                    {"fullName": "calc AC-002 later", "status": "pending"},
+                    {"fullName": "calc AC-003 todo", "status": "todo"},
+                    {"fullName": "calc AC-004 breaks", "status": "failed"},
+                    {"fullName": "calc other", "status": "passed"},
+                ],
+            }
+        ]
+    }
+)
+ISTANBUL = json.dumps(
+    {
+        "/w/src/m.js": {
+            "statementMap": {
+                "0": {"start": {"line": 1}, "end": {"line": 1}},
+                "1": {"start": {"line": 2}, "end": {"line": 3}},
+            },
+            "s": {"0": 1, "1": 0},
+        }
+    }
+)
+NODE_JUNIT = """<testsuites><testsuite name="calc">
+<testcase name="AC-001 adds" classname="test" file="/w/src/m.test.js"/>
+<testcase name="AC-002 later" classname="test" file="/w/src/m.test.js"><skipped type="todo"/></testcase>
+</testsuite></testsuites>"""
+ASKED = TestOptions(select=("AC-001", "AC-002", "AC-003", "AC-004"), coverage=True)
+
+
+async def test_jest_reports_cases_and_coverage_through_the_script() -> None:
+    out = f"Tests:       3 passed, 3 total\n::coverage::\n{ISTANBUL}\n{JUNIT_MARKER}\n{JEST_REPORT}"
+    box = TestSandbox({".": node_module()}, ExecResult(0, out, ""))
+    options = TestOptions(select=ASKED.select, coverage=True, changes={"m.js": {1, 2, 3}})
 
     [check] = (await run_tests(box, ".", ("node",), options=options)).checks  # type: ignore[arg-type]
 
-    assert check.status == "passed"
-    assert check.coverage is None and check.cases == []
-    assert check.coverage_reason == "coverage is not measured for node yet"
-    assert check.cases_reason == "per-test results are not read for node yet"
+    assert [(c.name, c.status) for c in check.cases] == [
+        ("calc AC-001 adds", "passed"),
+        ("calc AC-002 later", "skipped"),
+        ("calc AC-003 todo", "skipped"),
+        ("calc AC-004 breaks", "failed"),
+    ]
+    assert check.coverage is not None
+    assert (check.coverage.changed, check.coverage.covered) == (3, 1)
+    assert check.coverage.files[0].uncovered == [(2, 3)]
+    assert check.cases_reason is None and check.coverage_reason is None
+    script = box.test_jobs[0][1]
+    assert "npm test -- --json --outputFile=.agentic-report.json --coverage" in script
+    assert "--collectCoverageFrom=m.js" in script and box.test_jobs[0][0] == "none"
+
+
+async def test_node_test_reads_junit_and_runs_under_c8() -> None:
+    summary = "ℹ tests 2\nℹ pass 1\nℹ fail 0\nℹ skipped 1\n"
+    out = f"{summary}::coverage::\n{ISTANBUL}\n{JUNIT_MARKER}\n{NODE_JUNIT}"
+    box = TestSandbox({".": node_module("node --test")}, ExecResult(0, out, ""))
+    options = TestOptions(select=("AC-001", "AC-002"), coverage=True, changes={"m.js": {1}})
+
+    [check] = (await run_tests(box, ".", ("node",), options=options)).checks  # type: ignore[arg-type]
+
+    assert [(c.name, c.status, c.file) for c in check.cases] == [
+        ("test::AC-001 adds", "passed", "/w/src/m.test.js"),
+        ("test::AC-002 later", "skipped", "/w/src/m.test.js"),
+    ]
+    assert check.coverage is not None and check.coverage.covered == 1
+    script = box.test_jobs[0][1]
+    assert "c8 --reporter=json --all --include=m.js" in script
+    assert "--test-reporter=junit" in script
+
+
+async def test_a_compound_script_gets_the_fixed_reason_and_runs_unchanged_under_c8() -> None:
+    box = TestSandbox(
+        {".": node_module("tsc && node --test")}, ExecResult(0, "ℹ tests 1\nℹ pass 1\n", "")
+    )
+    options = TestOptions(select=("AC-001",), coverage=True, changes={"m.js": {1}})
+
+    [check] = (await run_tests(box, ".", ("node",), options=options)).checks  # type: ignore[arg-type]
+
+    assert check.status == "passed" and check.cases == []
+    assert (
+        check.cases_reason
+        == "per-test results need a test script that runs jest, vitest or node --test"
+    )
+    assert check.coverage_reason == "coverage could not be measured"  # c8 printed nothing
+    assert "npm test" in box.test_jobs[0][1] and "--test-reporter" not in box.test_jobs[0][1]
+
+
+async def test_vitest_without_a_provider_is_not_measured() -> None:
+    box = TestSandbox(
+        {".": node_module("vitest run")}, ExecResult(0, f"{JUNIT_MARKER}\n{JEST_REPORT}", "")
+    )
+    options = TestOptions(select=("AC-001",), coverage=True, changes={"m.js": {1}})
+
+    [check] = (await run_tests(box, ".", ("node",), options=options)).checks  # type: ignore[arg-type]
+
+    assert [c.ids for c in check.cases] == [["AC-001"]]
+    assert check.coverage is None and check.coverage_reason == "coverage could not be measured"
+    assert "--coverage" not in box.test_jobs[0][1]
+
+
+async def test_a_base_run_filters_by_name_and_a_missing_report_is_an_error() -> None:
+    box = TestSandbox({".": node_module()}, ExecResult(1, "Tests: 1 failed, 1 total\n", ""))
+    options = TestOptions(select=("AC-001",), base=True)
+
+    [check] = (await run_tests(box, ".", ("node",), options=options)).checks  # type: ignore[arg-type]
+
+    assert (check.status, check.reason) == ("error", "test run failed")
+    script = box.test_jobs[0][1]
+    assert "-t '[Aa][Cc][-_ ]?001'" in script and "--coverage" not in script
+
+
+def test_plain_calls_and_coverage_sources() -> None:
+    from agentic_tools.build.tests import coverage_source, plain_call
+
+    assert plain_call("jest --ci", "jest")
+    assert plain_call("cross-env NODE_ENV=test jest", "jest")
+    assert plain_call("NODE_OPTIONS=--x vitest run", "vitest")
+    assert plain_call("node --test", "node:test")
+    assert not plain_call("tsc && jest", "jest")
+    assert not plain_call("jest | tee out", "jest")
+    assert not plain_call("mocha", "npm")
+    assert coverage_source("jest", True, "{}") == "native"
+    assert (
+        coverage_source("vitest", True, '{"devDependencies":{"@vitest/coverage-v8":"3"}}')
+        == "native"
+    )
+    assert coverage_source("vitest", True, "{}") is None
+    assert coverage_source("node:test", False, "{}") == "c8"
+    assert coverage_source("npm", False, "{}") == "c8"
+
+
+def test_script_for_each_package_manager() -> None:
+    from agentic_tools.build.stack import Plan
+    from agentic_tools.build.tests import node_script
+
+    for manager, head in (
+        ("npm", "npm test -- --json"),
+        ("pnpm", "pnpm run test --json"),
+        ("yarn1", "yarn run test --json"),
+        ("yarn4", "yarn4 run test --json"),
+    ):
+        item = Plan(ecosystem="node", manager=manager, lockfile="x")  # type: ignore[arg-type,call-arg]
+        assert head in node_script(
+            item, "jest", "jest", TestOptions(select=("AC-001",)), plain=True, source=None
+        )

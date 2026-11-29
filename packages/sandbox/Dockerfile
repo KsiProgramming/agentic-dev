@@ -96,6 +96,13 @@ ARG COVERAGE_VERSION=7.17.1
 ARG COVERAGE_SHA256=fda1023828e4a9f4a40ef06783e005f3630f805f839edc679c87f597f33e041f
 RUN set -eu; apk add --no-cache curl; mkdir /wheels;     curl -fsSL --retry 3 -o "/wheels/coverage-${COVERAGE_VERSION}-py3-none-any.whl"       "https://files.pythonhosted.org/packages/18/61/7ad3e5f92557c73044d3dfaf88cc65fb7b1ad589c744e8629af8e6370224/coverage-${COVERAGE_VERSION}-py3-none-any.whl";     echo "${COVERAGE_SHA256}  /wheels/coverage-${COVERAGE_VERSION}-py3-none-any.whl" | sha256sum -c -
 
+# c8 (13.11): V8 coverage for `build.test` on Node (around `node --test` and other scripts), pinned
+# by the committed lock: `npm ci` checks every package against its `integrity` hash. Scripts are
+# not run. About 9 MB with its dependencies. Never installed into a repo's node_modules.
+FROM node AS c8
+COPY c8/package.json c8/package-lock.json /opt/build/c8/
+RUN cd /opt/build/c8 && npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
 FROM alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
 
 # git for the repo tools; the rest is what the .NET SDK needs on alpine, and python3 (3.12 on this
@@ -122,6 +129,8 @@ COPY --from=osv-db /osv/ /opt/osv/
 COPY scan/ /opt/scan/
 COPY buildcfg/ /opt/build/
 COPY --from=coverage /wheels/ /opt/build/wheels/
+COPY --from=c8 /opt/build/c8/ /opt/build/c8/
+RUN ln -s /opt/build/c8/node_modules/c8/bin/c8.js /usr/local/bin/c8
 
 # No system or user git config is read: every git call sets what it needs on its command line.
 # Scanners keep no cache (the root is read-only; /tmp is small) and read the baked OSV database.
