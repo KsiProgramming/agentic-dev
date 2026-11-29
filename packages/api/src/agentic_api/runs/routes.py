@@ -1212,8 +1212,8 @@ async def check_answers(run_id: UUID, request: Request) -> AnswerCheckResponse:
         },
         422: {
             "description": "The edits do not fit the files the gate showed, the selection "
-            "the items it showed, the dismissals and send-back the review comments it showed, or the decision "
-            "is not Resume or Cancel run for a circuit-breaker pause (`breaker_decision_invalid`)",
+            "the items it showed, the dismissals and send-back the review comments it showed, "
+            "or the decision is not Resume or Cancel run for a circuit-breaker pause (`breaker_decision_invalid`)",
             "model": EditErrorDetail,
         },
     },

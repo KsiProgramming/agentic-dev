@@ -345,6 +345,7 @@ __all__ = [
     "JiraTriggerNotFoundError",
     "JiraWebhook",
     "JiraWebhookInfo",
+    "NoRoundsLeftError",
     "NotAGateError",
     "PendingGate",
     "PolicyViolationError",
