@@ -9,7 +9,7 @@ Use these headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Secur
 ## [Unreleased]
 
 ### Added
-- Phase 13.11 Node coverage and per-test results:
+- Phase 13.11 Node coverage and per-test results ([#264](https://github.com/KsiProgramming/agentic-dev/pull/264)):
   - **`build.test` reads Jest, Vitest and `node:test`.** Per-test results come from each runner's built-in reporter, written to a file in the job and printed after a marker; coverage of the changed lines from an Istanbul report (Jest's own, Vitest's provider, or c8 around `node --test` and other scripts). Flags are appended to the repo's `test` script through the package manager; a script that is no plain call of one runner keeps its counts and gets `per-test results need a test script that runs jest, vitest or node --test`. A Vitest module with no coverage provider gets `coverage could not be measured`. `coverage is not measured for node yet` and `per-test results are not read for node yet` are gone, so 13.4's checks and 13.10's features work on Node.
   - **c8 in the sandbox image**, pinned by a committed lock (every package checked against its `integrity` hash), 9.4 MB, offline.
   - **SDD instructions** give a Node example of a test named with its id (`it("AC-001 <what>", ...)`).
