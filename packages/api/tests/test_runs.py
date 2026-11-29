@@ -1901,6 +1901,28 @@ async def test_dismissals_are_refused_where_there_is_no_review_to_dismiss(
     assert gate.status_code == 200 and gate.json()["review"] is None
 
 
+async def test_a_send_back_is_refused_where_there_is_no_review_to_send_back(
+    sessions: async_sessionmaker[AsyncSession], postgres_url: str, redis_url: str
+) -> None:
+    """Phase 13.12: `send_back` is for a request for changes at a gate with a review; anywhere
+    else, or with another decision, it is `send_back_not_allowed`, and the run stays paused."""
+    async with worker(postgres_url, redis_url), api(postgres_url, redis_url) as client:
+        run_id = await post_selecting_run(client)
+        await until_waiting(client, run_id)
+        changes = await client.post(
+            f"/runs/{run_id}/approvals",
+            json={"node_id": "pick", "decision": "changes", "send_back": ["a"]},
+        )
+        approve = await client.post(
+            f"/runs/{run_id}/approvals",
+            json={"node_id": "pick", "decision": "approve", "selection": ["a"], "send_back": ["a"]},
+        )
+
+    assert changes.status_code == 422, changes.text
+    assert changes.json()["detail"]["code"] == "send_back_not_allowed"
+    assert approve.status_code == 422, approve.text
+
+
 # Circuit breakers (13.7)
 
 

@@ -1427,9 +1427,14 @@ export interface components {
             selection?: string[] | null;
             /**
              * Dismissed
-             * @description A review gate's approval (13.6): the `fingerprint`s of the review comments dismissed, from the gate's `review.comments`; the pull request's notes leave them out. Refused (`422`) with `dismiss_not_allowed` on a reject, a request for changes or a gate with no review, `unknown_dismissal` for a fingerprint the gate did not show and `duplicate_dismissal` for one twice.
+             * @description A review gate's approval (13.6): the `fingerprint`s of the review comments dismissed, from the gate's `review.comments`; the pull request's notes leave them out. Refused (`422`) with `dismiss_not_allowed` on a reject or a gate with no review, `unknown_dismissal` for a fingerprint the gate did not show and `duplicate_dismissal` for one twice. A request for changes may dismiss too (13.12).
              */
             dismissed?: string[] | null;
+            /**
+             * Send Back
+             * @description A review gate's request for changes (13.12): the `fingerprint`s of the review comments to send back to the writer, whatever their severity, with `decision` `changes`. They count on the gate's rounds (`review.rounds_left`): refused (`409`) when none is left. Refused (`422`) with `send_back_not_allowed` on a gate with no review or another decision, `unknown_send_back`, `duplicate_send_back` and `send_back_and_dismiss`.
+             */
+            send_back?: string[] | null;
         };
         /** ApprovalResponse */
         ApprovalResponse: {
@@ -1488,7 +1493,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published";
+            action: "run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published";
             actor: components["schemas"]["AuditActor"];
             /** Run Id */
             run_id?: string | null;
@@ -1885,7 +1890,7 @@ export interface components {
          */
         EditErrorDetail: {
             /** Code */
-            code: components["schemas"]["EditErrorCode"] | components["schemas"]["SelectionErrorCode"] | components["schemas"]["DismissalErrorCode"] | "breaker_decision_invalid";
+            code: components["schemas"]["EditErrorCode"] | components["schemas"]["SelectionErrorCode"] | components["schemas"]["DismissalErrorCode"] | components["schemas"]["SendBackErrorCode"] | "breaker_decision_invalid";
             /** Message */
             message: string;
             /** Path */
@@ -2296,9 +2301,9 @@ export interface components {
              * @description Let the approver send the work back with comments (7.8) at most this many times: the gate completes with `data.decision` `changes` and the comments, and the loop it is in goes round again. Only a gate in a loop's body.
              */
             on_changes?: number | null;
-            /** @description Check the writer's work before the gate shows it (13.3): build, tests and analyzers. A failing required check sends the work back like a request for changes, never on the loop's last pass. Only a gate in a loop's body, and not with `on_changes`: a person approves or rejects. */
+            /** @description Check the writer's work before the gate shows it (13.3): build, tests and analyzers. A failing required check sends the work back like a request for changes, never on the loop's last pass. Only a gate in a loop's body. A person's request for changes (`on_changes`) counts on the same rounds (13.12). */
             evidence?: components["schemas"]["GateEvidence"] | null;
-            /** @description Act on an independent review's findings (13.6): those at `block_at` or above send the work back like a request for changes, never on the loop's last pass; the rest reach the approver as comments. Only a gate in a loop's body, and not with `select` or `on_changes`. */
+            /** @description Act on an independent review's findings (13.6): those at `block_at` or above send the work back like a request for changes, never on the loop's last pass; the rest reach the approver as comments, who may send chosen ones back too (13.12). Only a gate in a loop's body, and not with `select`. */
             review?: components["schemas"]["GateReview"] | null;
             /**
              * Writes
@@ -3788,6 +3793,11 @@ export interface components {
             block_at: components["schemas"]["Severity"];
             /** Rounds Left */
             rounds_left: number;
+            /**
+             * Dismissed Before
+             * @description Fingerprints an approver dismissed at this gate in an earlier pass of the run (13.12): shown dismissed, and never blocking.
+             */
+            dismissed_before?: string[];
             /** Comments */
             comments: components["schemas"]["ReviewFinding"][];
             /** Failed Lenses */
@@ -4822,6 +4832,8 @@ export interface components {
             /** Min */
             min: number;
         };
+        /** @enum {string} */
+        SendBackErrorCode: "send_back_not_allowed" | "unknown_send_back" | "duplicate_send_back" | "send_back_and_dismiss";
         /**
          * SequenceNode
          * @description Runs its steps in order.
@@ -5244,9 +5256,9 @@ export interface components {
              * @description Let the approver send the work back with comments (7.8) at most this many times: the gate completes with `data.decision` `changes` and the comments, and the loop it is in goes round again. Only a gate in a loop's body.
              */
             on_changes?: number | null;
-            /** @description Check the writer's work before the gate shows it (13.3): build, tests and analyzers. A failing required check sends the work back like a request for changes, never on the loop's last pass. Only a gate in a loop's body, and not with `on_changes`: a person approves or rejects. */
+            /** @description Check the writer's work before the gate shows it (13.3): build, tests and analyzers. A failing required check sends the work back like a request for changes, never on the loop's last pass. Only a gate in a loop's body. A person's request for changes (`on_changes`) counts on the same rounds (13.12). */
             evidence?: components["schemas"]["GateEvidence"] | null;
-            /** @description Act on an independent review's findings (13.6): those at `block_at` or above send the work back like a request for changes, never on the loop's last pass; the rest reach the approver as comments. Only a gate in a loop's body, and not with `select` or `on_changes`. */
+            /** @description Act on an independent review's findings (13.6): those at `block_at` or above send the work back like a request for changes, never on the loop's last pass; the rest reach the approver as comments, who may send chosen ones back too (13.12). Only a gate in a loop's body, and not with `select`. */
             review?: components["schemas"]["GateReview"] | null;
             /**
              * Writes
@@ -6467,7 +6479,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The edits do not fit the files the gate showed, the selection the items it showed, the dismissals the review comments it showed, or the decision is not Resume or Cancel run for a circuit-breaker pause (`breaker_decision_invalid`) */
+            /** @description The edits do not fit the files the gate showed, the selection the items it showed, the dismissals and send-back the review comments it showed, or the decision is not Resume or Cancel run for a circuit-breaker pause (`breaker_decision_invalid`) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6989,7 +7001,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Only these actions; may be given several times. */
-                action?: ("run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published")[] | null;
+                action?: ("run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published")[] | null;
                 /** @description Only entries about this run. */
                 run_id?: string | null;
                 /** @description Entries at or after this time. */

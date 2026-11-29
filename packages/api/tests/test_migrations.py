@@ -40,7 +40,7 @@ async def test_upgrade_head_creates_run_tables(postgres_url: str) -> None:
         table_names = list(tables)
     await engine.dispose()
 
-    assert version == "0045_feature_passes"
+    assert version == "0046_send_back"
     assert {
         "runs",
         "run_events",

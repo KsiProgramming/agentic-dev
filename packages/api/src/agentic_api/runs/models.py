@@ -27,6 +27,7 @@ from agentic_engine.gate import (
     GateComment,
     SelectionErrorCode,
     SelectionShown,
+    SendBackErrorCode,
 )
 from agentic_engine.review_gate import ReviewShown
 from agentic_engine.spec import (
@@ -358,9 +359,18 @@ class ApprovalRequest(BaseModel):
         max_length=MAX_DISMISSED,
         description="A review gate's approval (13.6): the `fingerprint`s of the review comments "
         "dismissed, from the gate's `review.comments`; the pull request's notes leave them out. "
-        "Refused (`422`) with `dismiss_not_allowed` on a reject, a request for changes or a gate "
-        "with no review, `unknown_dismissal` for a fingerprint the gate did not show and "
-        "`duplicate_dismissal` for one twice.",
+        "Refused (`422`) with `dismiss_not_allowed` on a reject or a gate with no review, "
+        "`unknown_dismissal` for a fingerprint the gate did not show and `duplicate_dismissal` "
+        "for one twice. A request for changes may dismiss too (13.12).",
+    )
+    send_back: list[str] | None = Field(
+        default=None,
+        max_length=MAX_DISMISSED,
+        description="A review gate's request for changes (13.12): the `fingerprint`s of the "
+        "review comments to send back to the writer, whatever their severity, with `decision` "
+        "`changes`. They count on the gate's rounds (`review.rounds_left`): refused (`409`) when "
+        "none is left. Refused (`422`) with `send_back_not_allowed` on a gate with no review or "
+        "another decision, `unknown_send_back`, `duplicate_send_back` and `send_back_and_dismiss`.",
     )
 
 
@@ -393,6 +403,7 @@ class EditErrorDetail(BaseModel):
         EditErrorCode
         | SelectionErrorCode
         | DismissalErrorCode
+        | SendBackErrorCode
         | Literal["breaker_decision_invalid"]
     )
     message: str
