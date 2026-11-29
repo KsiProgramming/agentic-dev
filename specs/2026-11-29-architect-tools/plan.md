@@ -86,17 +86,17 @@ The order is contract first: the shapes are written down before any code, then t
 
 ## 5. Real run on Copilot
 
-- [ ] Run the probe on the local stack against a repo whose profile 9.1 built, for example `agentic-dev` itself or a seeded fixture repo, with a goal such as "audit the Python module and open a PR that fixes lint findings".
-- [ ] Read the JSONL call by call:
+- [x] Run the probe on the local stack against a repo whose profile 9.1 built, for example `agentic-dev` itself or a seeded fixture repo, with a goal such as "audit the Python module and open a PR that fixes lint findings".
+- [x] Read the JSONL call by call:
   - Did it call all four tools, in the order it was told to?
   - Were the arguments well formed?
   - Did the answers fit and make sense?
   - Did `validate` find a real issue that the next round fixed?
   - Does the final description name real primitives, the repo's real stack and composites only where they exist?
-- [ ] Write the findings in the PR description:
+- [x] Write the findings in the PR description:
   - the calls, the size of each answer, time and cost;
   - which model Copilot used, settling the open question on the probe's model.
-- [ ] If the run shows something the tests missed, add a lessons entry (what happened, the rule, what enforces it) and fix it in this PR.
+- [x] If the run shows something the tests missed, add a lessons entry (what happened, the rule, what enforces it) and fix it in this PR.
 
 ## 6. Close out
 
