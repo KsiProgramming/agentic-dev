@@ -7,6 +7,7 @@ import {
   LoaderCircleIcon,
   MessageSquareIcon,
   PlayIcon,
+  SendHorizontalIcon,
   XIcon,
 } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
@@ -186,6 +187,50 @@ export function RejectButton({
   );
 }
 
+/** "Send N back" (13.12): sends the findings marked "Send back" to the writer as a request for
+ * changes. Only a gate with review comments has it; it is disabled, with the reason, when no round
+ * is left or nothing is marked. */
+export function SendBackButton({ decision }: { decision: GateDecision }) {
+  const reasonId = useId();
+  const { review } = decision.gate;
+  if (!review || review.comments.length === 0 || decision.gate.breaker) return null;
+  const marked = decision.sendBack.length;
+  const reason =
+    review.roundsLeft < 1
+      ? "No round is left to send findings back."
+      : marked === 0
+        ? "Mark a comment “Send back” first."
+        : null;
+  return (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={() => void decision.decide("changes", undefined, undefined, true)}
+        disabled={decision.busy || reason !== null}
+        aria-describedby={reason ? reasonId : undefined}
+        title={reason ?? undefined}
+      >
+        {decision.pending === "changes" ? (
+          <LoaderCircleIcon
+            aria-hidden="true"
+            data-icon="inline-start"
+            className="motion-safe:animate-spin"
+          />
+        ) : (
+          <SendHorizontalIcon aria-hidden="true" data-icon="inline-start" />
+        )}
+        {`Send ${marked} back`}
+      </Button>
+      {reason ? (
+        <span id={reasonId} className="sr-only">
+          {reason}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
 /** Request changes (7.8): opens the dialog that asks what to change. Only a gate that still
  * takes requests (`changesLeft`) has it, and it says how many are left. */
 export function RequestChangesButton({ decision }: { decision: GateDecision }) {
@@ -290,8 +335,8 @@ export function GateDecisionDialogs({ decision }: { decision: GateDecision }) {
             gate.review
               ? {
                   review: gate.review,
-                  dismissed: decision.dismissed,
-                  onToggleDismiss: decision.toggleDismiss,
+                  marks: decision.marks,
+                  onMark: decision.setMark,
                 }
               : null
           }
@@ -322,6 +367,7 @@ export function GateDecisionDialogs({ decision }: { decision: GateDecision }) {
                   : "Edit a file to change it before approving."}
               </p>
               <RejectButton decision={decision} shortcut={false} />
+              <SendBackButton decision={decision} />
               <RequestChangesButton decision={decision} />
               <ApproveButton decision={decision} shortcut={false} />
             </>
@@ -350,8 +396,8 @@ export function GateDecisionDialogs({ decision }: { decision: GateDecision }) {
               <ProtectedAttempts attempts={gate.protectedAttempts} />
               <ReviewComments
                 review={gate.review}
-                dismissed={decision.dismissed}
-                onToggleDismiss={decision.toggleDismiss}
+                marks={decision.marks}
+                onMark={decision.setMark}
               />
               <div>
                 <GateArtifact gate={gate} />

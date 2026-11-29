@@ -92,7 +92,7 @@ export interface GateInfo {
   onReject: "cancel" | "end";
   /** Who sent the work back: `checks` (13.3) or `review` (13.6) when the platform did, with no
    * person. */
-  source: "checks" | "review" | null;
+  source: "checks" | "review" | "person" | null;
   /** Set when the checks sent the work back and the review would have too (`source: checks`
    * with `review: true`). */
   alsoReview: boolean;
@@ -103,6 +103,8 @@ export interface GateInfo {
   review: Review | null;
   /** The fingerprints of the comments the approval dismissed (13.6). */
   dismissed: string[];
+  /** The fingerprints of the findings the approver sent back to the writer (13.12). */
+  sendBack: string[];
   /** What approving does (13.8): the plan of each outward write the gate guards, as the tools
    * planned it before the gate paused; empty for a gate that guards none. */
   plans: WritePlan[];
@@ -969,6 +971,7 @@ class Builder {
           evidence: parseEvidence(payload.evidence) ?? this.evidence.get(nodeId) ?? null,
           review: parseReview(payload.review) ?? this.reviews.get(nodeId) ?? null,
           dismissed: [],
+          sendBack: [],
           plans:
             payload.plans === undefined
               ? (this.planned.get(nodeId) ?? [])
@@ -995,11 +998,16 @@ class Builder {
           comments: parseComments(payload.comments),
           onReject: step.gate?.onReject ?? "cancel",
           source:
-            payload.source === "checks" || payload.source === "review" ? payload.source : null,
+            payload.source === "checks" ||
+            payload.source === "review" ||
+            payload.source === "person"
+              ? payload.source
+              : null,
           alsoReview: payload.source === "checks" && payload.review === true,
           evidence: step.gate?.evidence ?? this.evidence.get(nodeId) ?? null,
           review: step.gate?.review ?? this.reviews.get(nodeId) ?? null,
           dismissed: strings(payload.dismissed),
+          sendBack: strings(payload.send_back),
           plans: step.gate?.plans ?? [],
         };
         return;

@@ -189,11 +189,18 @@ def test_a_gate_review_reads_findings_written_before_it_in_the_body() -> None:
     assert "not typed as findings" in found(untyped_from)[0][1]
 
 
-def test_a_review_cannot_share_a_gate_with_select_or_on_changes() -> None:
+def test_a_review_cannot_share_a_gate_with_select() -> None:
+    raw = raw_spec()
+    steps(raw)[-1]["select"] = {"artifact": "review.json", "items": "findings", "key": "id"}
+
+    assert "schema" in codes(raw)
+
+
+def test_a_review_may_share_a_gate_with_on_changes() -> None:
     raw = raw_spec()
     steps(raw)[-1]["on_changes"] = 1
 
-    assert "schema" in codes(raw)
+    assert codes(raw) == []
 
 
 def test_spec_from_and_notes_from_must_be_written_before() -> None:

@@ -138,6 +138,7 @@ describe("buildTimeline on a recorded docs run", () => {
       review: null,
       alsoReview: false,
       dismissed: [],
+      sendBack: [],
       plans: [],
     });
   });

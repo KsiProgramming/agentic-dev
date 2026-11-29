@@ -202,3 +202,14 @@ def test_the_lens_option_is_a_list_of_text_choices_the_form_can_show(name: str) 
     assert lenses["type"] == "array" and lenses["items"]["type"] == "string"
     assert lenses["items"]["enum"] == list(LENSES)
     assert lenses["default"] == ["correctness", "security", "performance"]
+
+
+@pytest.mark.parametrize("name", ["sdd-jira", "sdd-file"])
+def test_the_sdd_gate_lets_the_approver_send_findings_back_within_the_loops_passes(
+    name: str,
+) -> None:
+    found = nodes(BUILDERS[name](review=True))
+
+    gate, loop = found["approve_pr"], found["review_loop"]
+    assert 1 <= gate["on_changes"] < loop["max_iterations"]  # the last pass stays unused
+    assert "on_changes" not in nodes(BUILDERS[name]())["approve_pr"]  # nothing changes without it

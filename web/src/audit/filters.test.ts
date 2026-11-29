@@ -50,6 +50,7 @@ test("the API query takes the category's actions and whole local days", () => {
     "gate.changes_requested",
     "gate.sent_back_by_checks",
     "gate.sent_back_by_review",
+    "gate.findings_sent_back",
     "gate.expired",
     "breaker.tripped",
     "breaker.resumed",

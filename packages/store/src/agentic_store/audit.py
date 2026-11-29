@@ -26,6 +26,7 @@ AuditAction = Literal[
     "gate.changes_requested",
     "gate.sent_back_by_checks",
     "gate.sent_back_by_review",
+    "gate.findings_sent_back",
     "gate.expired",
     "write.not_as_planned",
     "write.plan_stale",

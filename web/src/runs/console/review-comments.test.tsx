@@ -91,32 +91,40 @@ describe("ReviewComments", () => {
     expect(container.querySelector("b")).toBeNull();
   });
 
-  it("toggles Dismiss with aria-pressed on a waiting gate", () => {
-    const toggle = vi.fn();
-    const { rerender } = render(
-      <ReviewComments review={MIXED} dismissed={new Set()} onToggleDismiss={toggle} />,
-    );
+  it("offers Send back, Leave and Dismiss as a radio group on a waiting gate", () => {
+    const mark = vi.fn();
+    render(<ReviewComments review={MIXED} marks={{ "fp-1": "leave" }} onMark={mark} />);
 
-    const button = screen.getByRole("button", { name: "Dismiss the comment on form.py:3" });
-    expect(button.getAttribute("aria-pressed")).toBe("false");
-    fireEvent.click(button);
-    expect(toggle).toHaveBeenCalledWith("fp-1");
-
-    rerender(
-      <ReviewComments review={MIXED} dismissed={new Set(["fp-1"])} onToggleDismiss={toggle} />,
-    );
-    expect(
-      screen
-        .getByRole("button", { name: "Dismiss the comment on form.py:3" })
-        .getAttribute("aria-pressed"),
-    ).toBe("true");
+    const group = screen.getByRole("radiogroup", {
+      name: "What to do with the comment on form.py:3",
+    });
+    const radios = within(group).getAllByRole("radio");
+    expect(radios.map((r) => r.textContent)).toEqual(["Send back", "Leave", "Dismiss"]);
+    expect(radios.map((r) => r.getAttribute("aria-checked"))).toEqual(["false", "true", "false"]);
+    expect(radios.map((r) => r.getAttribute("tabindex"))).toEqual(["-1", "0", "-1"]);
+    fireEvent.click(radios[0]!);
+    expect(mark).toHaveBeenCalledWith("fp-1", "send");
   });
 
-  it("has no Dismiss toggle on a decided gate, and says what was dismissed", () => {
-    render(<ReviewComments review={MIXED} dismissed={new Set(["fp-3"])} />);
+  it("moves the choice with the arrow keys", () => {
+    const mark = vi.fn();
+    render(<ReviewComments review={MIXED} marks={{ "fp-1": "leave" }} onMark={mark} />);
+    const leave = screen.getAllByRole("radio", { name: "Leave" })[0]!;
 
-    expect(screen.queryByRole("button", { name: /Dismiss/ })).toBeNull();
+    fireEvent.keyDown(leave, { key: "ArrowRight" });
+    expect(mark).toHaveBeenLastCalledWith("fp-1", "dismiss");
+    fireEvent.keyDown(leave, { key: "ArrowLeft" });
+    expect(mark).toHaveBeenLastCalledWith("fp-1", "send");
+  });
+
+  it("has no radio group on a decided gate, and says what was sent back or dismissed", () => {
+    render(
+      <ReviewComments review={MIXED} dismissed={new Set(["fp-3"])} sentBack={new Set(["fp-1"])} />,
+    );
+
+    expect(screen.queryByRole("radiogroup")).toBeNull();
     expect(screen.getByText("Dismissed")).toBeTruthy();
+    expect(screen.getByText("Sent back")).toBeTruthy();
   });
 
   it("selects a comment's file and line from the list, but not a file the change did not touch", () => {

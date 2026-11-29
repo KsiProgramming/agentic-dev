@@ -41,9 +41,12 @@ from agentic_engine.gate import (
     SelectionError,
     SelectionErrorCode,
     SelectionShown,
+    SendBackError,
+    SendBackErrorCode,
     check_dismissals,
     check_edits,
     check_selection,
+    check_send_back,
 )
 from agentic_engine.review_gate import ReviewShown
 from agentic_runtime.plans import WritePlan
@@ -110,6 +113,19 @@ class InvalidDismissalError(ApprovalError):
         self.code: DismissalErrorCode = code
 
 
+class InvalidSendBackError(ApprovalError):
+    """The decision's send-back does not fit the review comments the gate showed (13.12)."""
+
+    def __init__(self, code: SendBackErrorCode, message: str) -> None:
+        super().__init__(message)
+        self.code: SendBackErrorCode = code
+
+
+class NoRoundsLeftError(ApprovalError):
+    """The gate has no round left to send findings back (13.12): they share the gate's counter,
+    and the loop's last pass is never used."""
+
+
 class InvalidBreakerDecisionError(ApprovalError):
     """A circuit-breaker pause (13.7) takes only Resume (`approve`) and Cancel run (`reject`),
     with no edits, selection, comments or dismissals."""
@@ -152,13 +168,18 @@ async def record_approval(
             iteration = await _pass(session, run_id, node_id)
             if decision.decision == "changes":
                 allowed = payload.get("on_changes")
-                if not isinstance(allowed, int) or iteration > allowed:
-                    why = (
-                        "takes no request for changes"
-                        if not isinstance(allowed, int)
-                        else f"has no more requests for changes (at most {allowed})"
+                # A person's own words need `on_changes`; findings sent back need only the
+                # review's rounds (13.12), checked below once the send-back is known to fit.
+                own = bool(decision.comments) or not decision.send_back
+                if not isinstance(allowed, int):
+                    if own:
+                        raise ChangesNotAllowedError(
+                            f"gate {node_id!r} takes no request for changes"
+                        )
+                elif iteration > allowed:
+                    raise ChangesNotAllowedError(
+                        f"gate {node_id!r} has no more requests for changes (at most {allowed})"
                     )
-                    raise ChangesNotAllowedError(f"gate {node_id!r} {why}")
             if await _approval(session, run_id, node_id, iteration) is not None:
                 raise AlreadyDecidedError(f"gate {node_id!r} of run {run_id} was already decided")
             try:
@@ -178,6 +199,17 @@ async def record_approval(
                 )
             except DismissalError as e:
                 raise InvalidDismissalError(e.code, str(e)) from e
+            try:
+                sends = check_send_back(
+                    [c.fingerprint for c in shown_review.comments] if shown_review else None,
+                    decision.decision,
+                    decision.send_back,
+                    decision.dismissed,
+                )
+            except SendBackError as e:
+                raise InvalidSendBackError(e.code, str(e)) from e
+            if sends and (shown_review is None or shown_review.rounds_left < 1):
+                raise NoRoundsLeftError(f"gate {node_id!r} has no round left to send findings back")
             decision = decision.model_copy(update={"edits": edits})
             workspace_id = run.workspace_id
             session.add(
@@ -192,6 +224,7 @@ async def record_approval(
                     selection=decision.selection,
                     comments=[c.model_dump(mode="json") for c in decision.comments] or None,
                     dismissed=decision.dismissed or None,
+                    send_back=decision.send_back or None,
                 )
             )
             await session.execute(
@@ -216,6 +249,16 @@ async def record_approval(
                 # Paths only: the edited contents stay in the approval and the run's events.
                 details=_audit_details(decision, [e.path for e in edits]),
             )
+            if sends:
+                audit(
+                    session,
+                    workspace_id,
+                    "gate.findings_sent_back",
+                    run_id=run_id,
+                    node_id=node_id,
+                    # Fingerprints and a count, never the findings (model output).
+                    details={"findings": len(sends), "dismissed": len(decision.dismissed or [])},
+                )
     except IntegrityError as e:
         raise AlreadyDecidedError(f"gate {node_id!r} of run {run_id} was already decided") from e
     return decision
@@ -258,6 +301,8 @@ def _audit_details(decision: GateDecision, edited: list[str]) -> dict[str, JsonV
         details["comments"] = len(decision.comments)
     if decision.dismissed:
         details["dismissed"] = len(decision.dismissed)  # a count: the comments are model output
+    if decision.send_back:
+        details["sent_back"] = len(decision.send_back)
     return details
 
 
@@ -441,6 +486,7 @@ async def pending_decision(
             "selection": approval.selection,
             "comments": approval.comments or [],
             "dismissed": approval.dismissed,
+            "send_back": approval.send_back,
         }
     )
 

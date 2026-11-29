@@ -99,6 +99,7 @@ from agentic_store import (
     InvalidDismissalError,
     InvalidEditsError,
     InvalidSelectionError,
+    InvalidSendBackError,
     JiraOrigin,
     PolicyViolationError,
     ProviderGapError,
@@ -1211,8 +1212,9 @@ async def check_answers(run_id: UUID, request: Request) -> AnswerCheckResponse:
         },
         422: {
             "description": "The edits do not fit the files the gate showed, the selection "
-            "the items it showed, the dismissals the review comments it showed, or the decision "
-            "is not Resume or Cancel run for a circuit-breaker pause (`breaker_decision_invalid`)",
+            "the items it showed, the dismissals and send-back the review comments it showed, "
+            "or the decision is not Resume or Cancel run for a circuit-breaker pause "
+            "(`breaker_decision_invalid`)",
             "model": EditErrorDetail,
         },
     },
@@ -1227,7 +1229,7 @@ async def approve(run_id: UUID, body: ApprovalRequest, request: Request) -> Appr
     (13.7: `waiting_gate.breaker`) takes `approve` (Resume: the paused step runs again from its
     start, told why) or `reject` (Cancel run) and nothing else (`422 breaker_decision_invalid`);
     its `node_id` is the paused step's."""
-    if body.dismissed and body.decision != "approve":
+    if body.dismissed and body.decision == "reject":
         refused = EditErrorDetail(
             code="dismiss_not_allowed",
             message=f"a {body.decision} decision cannot dismiss comments",
@@ -1241,6 +1243,7 @@ async def approve(run_id: UUID, body: ApprovalRequest, request: Request) -> Appr
             edits=body.edits,
             selection=body.selection,
             dismissed=body.dismissed,
+            send_back=body.send_back,
         )
     except ValueError as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
@@ -1251,7 +1254,7 @@ async def approve(run_id: UUID, body: ApprovalRequest, request: Request) -> Appr
     except InvalidEditsError as e:
         detail = EditErrorDetail(code=e.code, message=str(e), path=e.path)
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail.model_dump()) from e
-    except (InvalidSelectionError, InvalidDismissalError) as e:
+    except (InvalidSelectionError, InvalidDismissalError, InvalidSendBackError) as e:
         detail = EditErrorDetail(code=e.code, message=str(e))
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail.model_dump()) from e
     except InvalidBreakerDecisionError as e:

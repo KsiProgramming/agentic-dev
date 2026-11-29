@@ -891,6 +891,10 @@ def _build(
             "max_rounds": min(params.max_passes - 1, 10),
             "notes": REVIEW_NOTES_ARTIFACT,
         }
+        # The approver may send chosen findings back, or add words of their own (13.12); the
+        # loop's last pass stays unused, so at most `max_passes - 1` requests.
+        if (asks := min(params.max_revisions, params.max_passes - 1)) >= 1:
+            approve_pr["on_changes"] = asks
         review_nodes = list[JsonValue](
             review_flow(
                 of="implement",

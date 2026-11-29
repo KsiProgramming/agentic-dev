@@ -445,6 +445,20 @@ def evidence_node_id(gate: GateNode) -> str:
     return f"{gate.id}.evidence"
 
 
+def _dismissed_key(gate: GateNode) -> str:
+    """Where the state keeps the fingerprints approvers dismissed at `gate` in earlier passes
+    (13.12): beside the review's own entry, never read as an evidence pack."""
+    return f"{gate.id}.dismissed"
+
+
+def _carried(gate: GateNode, state: RunState, now: JsonValue = None) -> list[str]:
+    """The fingerprints dismissed at `gate` in earlier passes of the run, then those of `now`."""
+    held = state.get("evidence", {}).get(_dismissed_key(gate), {}).get("fingerprints")
+    earlier = [f for f in held if isinstance(f, str)] if isinstance(held, list) else []
+    added = [f for f in now if isinstance(f, str)] if isinstance(now, list) else []
+    return list(dict.fromkeys([*earlier, *added]))
+
+
 def review_node_id(gate: GateNode) -> str:
     """The LangGraph node that reads the review's findings before `gate` (13.6). Its send-backs are
     counted under the gate's `evidence_node_id`, with the checks'."""
@@ -977,10 +991,28 @@ def _step(
             return update
         result = await run()
         update = _update(node.id, result)
-        sent_back = (result.data or {}).get("source") in ("checks", "review")
-        if isinstance(node, GateNode) and sent_back:
+        data = result.data or {}
+        sent_back = data.get("source") in ("checks", "review")
+        # A person's request for changes at a gate that checks or reviews counts on the same
+        # rounds (13.12), so every send-back shares one counter and the last pass stays unused.
+        asked = (
+            result.status == "completed"
+            and data.get("decision") == "changes"
+            and not sent_back
+            and isinstance(node, GateNode)
+            and (node.evidence is not None or node.review is not None)
+        )
+        if isinstance(node, GateNode) and (sent_back or asked):
             key = evidence_node_id(node)
             update["rounds"] = {key: state.get("rounds", {}).get(key, 0) + 1}
+        dismissed = (
+            _carried(node, state, data.get("dismissed"))
+            if isinstance(node, GateNode) and node.review is not None
+            else []
+        )
+        if isinstance(node, GateNode) and dismissed and result.status == "completed":
+            fingerprints: JsonValue = list[JsonValue](dismissed)
+            update["evidence"] = {_dismissed_key(node): {"fingerprints": fingerprints}}
         if isinstance(node, GateNode) and node.review is not None and node.review.notes:
             await _write_notes(node, result, state, limits, log, update)
         if isinstance(node, GateNode) and (moved := _moved_tips(node, result, state, limits)):
@@ -1333,7 +1365,9 @@ def _review(
                 truncated=False,
             )
         version = ref.version if ref is not None else 0
-        shown_review = shown_of(spec.from_, version, report, spec.block_at, rounds_left, diffs)
+        shown_review = shown_of(
+            spec.from_, version, report, spec.block_at, rounds_left, diffs, _carried(gate, state)
+        )
         sends = bool(shown_review.failed_lenses) is False and rounds_left > 0
         comments = review_send_back(shown_review) if sends else []
         await log.emit(

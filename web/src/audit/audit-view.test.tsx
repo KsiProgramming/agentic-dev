@@ -138,6 +138,7 @@ test("filters from the URL narrow the query, and Load more fetches the next page
     "gate.changes_requested",
     "gate.sent_back_by_checks",
     "gate.sent_back_by_review",
+    "gate.findings_sent_back",
     "gate.expired",
     "breaker.tripped",
     "breaker.resumed",

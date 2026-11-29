@@ -31,6 +31,7 @@ import {
   WebhookIcon,
   ZapIcon,
   type LucideIcon,
+  SendHorizontalIcon,
 } from "lucide-react";
 
 import { shortId } from "@/components/display/short-id";
@@ -80,6 +81,11 @@ const ACTIONS: Record<AuditAction, ActionInfo> = {
   "gate.sent_back_by_review": {
     label: "Sent back by review",
     icon: FileSearchIcon,
+    category: "approvals",
+  },
+  "gate.findings_sent_back": {
+    label: "Findings sent back",
+    icon: SendHorizontalIcon,
     category: "approvals",
   },
   "gate.expired": { label: "Gate expired", icon: TimerOffIcon, category: "approvals" },
@@ -328,6 +334,15 @@ export function describe(event: AuditEvent): string {
       return join(
         `The independent review sent the writer back at ${event.node_id ?? "a gate"}`,
         findings > 0 && `${plural(findings, "blocking finding")}`,
+      );
+    }
+    case "gate.findings_sent_back": {
+      const findings = count(d, "findings");
+      const dismissed = count(d, "dismissed");
+      return join(
+        `Findings sent back at ${event.node_id ?? "a gate"}`,
+        findings > 0 && plural(findings, "finding"),
+        dismissed > 0 && `${dismissed} dismissed`,
       );
     }
     case "gate.approved":

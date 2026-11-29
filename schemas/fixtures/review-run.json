@@ -2287,6 +2287,7 @@
           "version": 2,
           "block_at": "high",
           "rounds_left": 1,
+          "dismissed_before": [],
           "comments": [
             {
               "fingerprint": "ccac4b9867afed9df6cf52472575f5543dd38e6ba10be342e36c68cd0cfed6f3",

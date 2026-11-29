@@ -708,6 +708,9 @@ class Approval(Base):
     comments: Mapped[list[JsonValue] | None] = mapped_column(JSONB)
     # A review gate's approval: the fingerprints of the review comments dismissed (13.6).
     dismissed: Mapped[list[str] | None] = mapped_column(JSONB)
+    # A review gate's request for changes: the fingerprints of the findings the approver
+    # sent back to the writer (13.12).
+    send_back: Mapped[list[str] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

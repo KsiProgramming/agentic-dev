@@ -47,6 +47,9 @@ type EditErrorCode = Literal[
     "edit_not_allowed", "edits_with_reject", "edit_too_large", "duplicate_edit"
 ]
 type DismissalErrorCode = Literal["dismiss_not_allowed", "unknown_dismissal", "duplicate_dismissal"]
+type SendBackErrorCode = Literal[
+    "send_back_not_allowed", "unknown_send_back", "duplicate_send_back", "send_back_and_dismiss"
+]
 type SelectionErrorCode = Literal[
     "selection_required",
     "selection_not_allowed",
@@ -111,7 +114,7 @@ MAX_CHANGE_COMMENTS = 20
 class GateDecision(BaseModel):
     """What a human decided at a gate; the value a paused run continues with. Only an approval
     has `edits`, only a selection gate's approval a `selection`, and only a request for changes
-    (7.8) has `comments`, at least one."""
+    (7.8) has `comments` or, at a gate with a review, `send_back` (13.12): one at least."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -130,15 +133,24 @@ class GateDecision(BaseModel):
     dismissed: list[str] | None = Field(
         default=None,
         max_length=MAX_DISMISSED,
-        description="A review gate's approval (13.6): the fingerprints of the review comments "
-        "the approver dismissed, which the pull request's notes leave out.",
+        description="A review gate's approval or send-back (13.6, 13.12): the fingerprints of the "
+        "review comments the approver dismissed, which the pull request's notes leave out and "
+        "later passes of the run show as dismissed.",
+    )
+    send_back: list[str] | None = Field(
+        default=None,
+        max_length=MAX_DISMISSED,
+        description="A review gate's request for changes (13.12): the fingerprints of the review "
+        "comments the approver sends back to the writer, whatever their severity.",
     )
 
     @model_validator(mode="after")
     def _comments_with_changes(self) -> Self:
-        if self.dismissed is not None and self.decision != "approve":
-            raise ValueError("only an approval dismisses review comments")
-        if self.decision == "changes" and not self.comments:
+        if self.dismissed is not None and self.decision == "reject":
+            raise ValueError("a rejection does not dismiss review comments")
+        if self.send_back is not None and self.decision != "changes":
+            raise ValueError("only a request for changes sends review comments back")
+        if self.decision == "changes" and not self.comments and not self.send_back:
             raise ValueError("a request for changes needs at least one comment")
         if self.decision != "changes" and self.comments:
             raise ValueError("only a request for changes carries comments")
@@ -410,7 +422,7 @@ def check_dismissals(
     twice."""
     if not dismissed:
         return []
-    if shown is None or decision != "approve":
+    if shown is None or decision == "reject":
         why = "a gate with no review" if shown is None else f"a {decision} decision"
         raise DismissalError("dismiss_not_allowed", f"{why} cannot dismiss comments")
     known = set(shown)
@@ -424,6 +436,46 @@ def check_dismissals(
                 "unknown_dismissal", f"{fingerprint!r} is not a comment this gate showed"
             )
     return list(dismissed)
+
+
+class SendBackError(ValueError):
+    """A person's send-back does not fit what the gate showed (13.12)."""
+
+    def __init__(self, code: SendBackErrorCode, message: str) -> None:
+        super().__init__(message)
+        self.code: SendBackErrorCode = code
+
+
+def check_send_back(
+    shown: Sequence[str] | None,
+    decision: Literal["approve", "reject", "changes"],
+    send_back: Sequence[str] | None,
+    dismissed: Sequence[str] | None = None,
+) -> list[str]:
+    """The findings a decision at a gate whose review comments have the fingerprints `shown`
+    (`None` for a gate with no review) sends back. Raises `SendBackError` for a send-back on a
+    gate with no review or with a decision other than a request for changes, a fingerprint the
+    gate did not show, one twice, or one that is also dismissed."""
+    if not send_back:
+        return []
+    if shown is None or decision != "changes":
+        why = "a gate with no review" if shown is None else f"a {decision} decision"
+        raise SendBackError("send_back_not_allowed", f"{why} cannot send comments back")
+    known = set(shown)
+    seen: set[str] = set()
+    for fingerprint in send_back:
+        if fingerprint in seen:
+            raise SendBackError("duplicate_send_back", f"{fingerprint!r} is sent back twice")
+        seen.add(fingerprint)
+        if fingerprint not in known:
+            raise SendBackError(
+                "unknown_send_back", f"{fingerprint!r} is not a comment this gate showed"
+            )
+        if fingerprint in (dismissed or ()):
+            raise SendBackError(
+                "send_back_and_dismiss", f"{fingerprint!r} is both sent back and dismissed"
+            )
+    return list(send_back)
 
 
 def gate_request(
@@ -474,8 +526,11 @@ def decided_payload(decision: GateDecision, commits: dict[str, str]) -> dict[str
     """The `gate_decided` payload: the decision, plus its selection if it has one, and its edits
     and the commits they made if it has edits."""
     payload: dict[str, JsonValue] = decision.model_dump(
-        mode="json", exclude={"edits", "selection", "comments", "dismissed"}
+        mode="json", exclude={"edits", "selection", "comments", "dismissed", "send_back"}
     )
+    if decision.send_back:
+        payload["source"] = "person"
+        payload["send_back"] = list[JsonValue](decision.send_back)
     if decision.comments:
         payload["comments"] = [c.model_dump(mode="json") for c in decision.comments]
     if decision.selection is not None:
@@ -550,6 +605,18 @@ async def run_gate_node(
         error = f"the gate's dismissals do not fit what it showed: {e}"
         return AgentNodeResult(status="failed", text=input, usage=None, error=error)
     try:
+        sent_back = check_send_back(
+            [c.fingerprint for c in reviewing.shown.comments] if reviewing else None,
+            decision.decision,
+            decision.send_back,
+            dismissed,
+        )
+        if sent_back and reviewing is not None and reviewing.shown.rounds_left < 1:
+            raise SendBackError("send_back_not_allowed", "this gate has no round left")
+    except SendBackError as e:
+        error = f"the gate's send-back does not fit what it showed: {e}"
+        return AgentNodeResult(status="failed", text=input, usage=None, error=error)
+    try:
         chosen = check_selection(shown, decision.decision, decision.selection)
     except SelectionError as e:
         error = f"the gate's selection does not fit what it showed: {e}"
@@ -563,8 +630,11 @@ async def run_gate_node(
         except GateReviewError as e:
             error = f"the gate's edits could not be applied: {e}"
             return AgentNodeResult(status="failed", text=input, usage=None, error=error)
-    if decision.decision == "changes" and node.on_changes is None:
+    if decision.decision == "changes" and node.on_changes is None and not sent_back:
         error = f"gate {node.id!r} does not take requests for changes"
+        return AgentNodeResult(status="failed", text=input, usage=None, error=error)
+    if decision.comments and node.on_changes is None:
+        error = f"gate {node.id!r} takes findings sent back, not comments of a person's own"
         return AgentNodeResult(status="failed", text=input, usage=None, error=error)
     await log.emit(GATE_DECIDED, node_id=node.id, payload=decided_payload(decision, commits))
     if decision.decision == "changes":
@@ -572,9 +642,17 @@ async def run_gate_node(
             "decision": "changes",
             "comments": [c.model_dump(mode="json") for c in decision.comments],
         }
-        return AgentNodeResult(
-            status="completed", text=changes_text(decision.comments), usage=None, data=data
-        )
+        text = changes_text(decision.comments)
+        if sent_back and reviewing is not None:
+            from agentic_engine.review_gate import send_back_comments
+
+            chosen_lines = send_back_comments(reviewing.shown, set(sent_back))
+            text = changes_text([*chosen_lines, *decision.comments])
+            data["source"] = "person"
+            data["send_back"] = list[JsonValue](sent_back)
+        if dismissed:
+            data["dismissed"] = list[JsonValue](dismissed)
+        return AgentNodeResult(status="completed", text=text, usage=None, data=data)
     if decision.decision == "approve":
         if node.select is None:
             # A gate that can send the work back says which way it went (`until` reads it).

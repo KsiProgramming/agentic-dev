@@ -6,7 +6,9 @@ import { pendingGate } from "../gates";
 import { buildTimeline, type Step } from "../timeline";
 import { GateDecision } from "./gate-decision";
 import { zoneComments, zoneElement } from "./review-zone";
-import { sentBackBy, stepEntries, stepOutline, stepRows } from "./step-entries";
+import { sentBackBy, sentBackCount, stepEntries, stepOutline, stepRows } from "./step-entries";
+import { initialMarks } from "./use-gate-decision";
+import { parseReview } from "../review";
 import { StepInput } from "./step-input";
 
 const { spec, events } = reviewRun;
@@ -38,6 +40,42 @@ describe("the recorded review run", () => {
     );
     expect(sentBackBy({ source: "checks", alsoReview: false })).toBe("Sent back by checks");
     expect(sentBackBy({ source: "review", alsoReview: false })).toBe("Sent back by review");
+  });
+
+  it("reads a person's send-back as Sent back by you, counting the chosen findings", () => {
+    const person = {
+      source: "person" as const,
+      alsoReview: false,
+      comments: [{ item: "spec", text: "x" }],
+      sendBack: ["a", "b"],
+    };
+    expect(sentBackBy(person)).toBe("Sent back by you");
+    expect(sentBackCount(person)).toBe(3);
+  });
+
+  it("opens a gate with blocking comments marked Send back while a round is left", () => {
+    const base = {
+      from: "review.json",
+      version: 1,
+      block_at: "high",
+      comments: ["a", "b", "c"].map((fingerprint, i) => ({
+        fingerprint,
+        severity: i === 0 ? "high" : "medium",
+        category: "correctness",
+        lenses: ["security"],
+        path: "a.py",
+        line: i + 1,
+        message: "m",
+        node_id: "writer",
+        in_diff: true,
+        blocking: i === 0,
+      })),
+    };
+    const open = parseReview({ ...base, rounds_left: 1, dismissed_before: ["c"] });
+    expect(initialMarks(open)).toEqual({ a: "send", b: "leave", c: "dismiss" });
+    const spent = parseReview({ ...base, rounds_left: 0 });
+    expect(initialMarks(spent)).toEqual({ a: "leave", b: "leave", c: "leave" });
+    expect(initialMarks(null)).toEqual({});
   });
 
   it("keeps the second pass's comments and what the approval dismissed", () => {
