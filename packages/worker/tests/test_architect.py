@@ -230,7 +230,7 @@ async def test_an_edit_base_is_the_stored_workflow_and_an_unknown_one_is_refused
 ) -> None:
     workspace_id = await workspace(sessions)
     step = {"type": "agent", "id": "plan", "role": "Planner", "instructions": "Plan."}
-    stored = {
+    stored: dict[str, Any] = {
         "spec_version": "0",
         "id": "docs",
         "name": "Docs",
