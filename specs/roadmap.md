@@ -196,7 +196,7 @@ A gate today shows a diff and asks a person to judge it. Whether the build and t
 
 | # | Phase | Done when | Status |
 |---|---|---|---|
-| 9.1 | RepoProfile builder (cheap profiler pass), cached per commit SHA. Plan: [`specs/2026-11-29-repo-profile-builder/`](2026-11-29-repo-profile-builder/) | Profile reused across runs at the same SHA | — |
+| 9.1 | RepoProfile builder (cheap profiler pass), cached per commit SHA. Plan: [`specs/2026-11-29-repo-profile-builder/`](2026-11-29-repo-profile-builder/) | Profile reused across runs at the same SHA | ✅ Done ([#277](https://github.com/KsiProgramming/agentic-dev/pull/277)) |
 | 9.2 | Architect tools: `list_primitives`, `list_custom_nodes`, `get_repo_profile`, `validate` | Architect can introspect building blocks | — |
 | 9.3 | `propose_ops` with structured output (graph-ops schema) + repair loop (max 3) | Draft validates or returns errors after 3 rounds | — |
 | 9.4 | `POST /architect/drafts`: Assisted mode, rationale per node | AC-4 (first half): goal → validating draft | — |
