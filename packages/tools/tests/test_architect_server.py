@@ -30,6 +30,8 @@ from agentic_tools.architect import (
     ARCHITECT_TOOL_NAMES,
     MAX_ANSWER_CHARS,
     NO_PROFILE,
+    DraftBase,
+    DraftSession,
     build_architect_server,
     open_architect_tools,
 )
@@ -94,7 +96,8 @@ async def test_the_server_has_exactly_the_architect_tools(
     async with Client(build_architect_server(sessions, uuid4())) as client:
         listed = {t.name: t for t in (await client.list_tools()).tools}
 
-    assert {f"architect.{name}" for name in listed} == ARCHITECT_TOOLS == ARCHITECT_TOOL_NAMES
+    assert {f"architect.{name}" for name in listed} == ARCHITECT_TOOLS - {"architect.propose_ops"}
+    assert ARCHITECT_TOOLS == ARCHITECT_TOOL_NAMES
     assert all(f"architect.{name}" in ARCHITECT_MANIFESTS for name in listed)
     assert not ARCHITECT_TOOLS & PLATFORM_TOOLS
     for tool in listed.values():
@@ -109,7 +112,10 @@ async def test_the_executor_offers_the_dotted_names(
     sessions: async_sessionmaker[AsyncSession],
 ) -> None:
     async with open_architect_tools(sessions, uuid4()) as tools:
-        assert {d.name for d in tools.definitions()} == ARCHITECT_TOOLS
+        assert {d.name for d in tools.definitions()} == ARCHITECT_TOOLS - {"architect.propose_ops"}
+    draft = await DraftSession.open(sessions, uuid4(), DraftBase(name="Docs"))
+    async with open_architect_tools(sessions, uuid4(), draft) as tools:
+        assert {d.name for d in tools.definitions()} == ARCHITECT_TOOLS - {"architect.validate"}
 
 
 async def test_unknown_arguments_are_refused(

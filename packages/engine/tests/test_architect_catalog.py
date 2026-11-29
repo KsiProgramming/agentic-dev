@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
+from pydantic import TypeAdapter
 
 from agentic_engine.architect_catalog import (
     first_sentence,
@@ -12,9 +13,15 @@ from agentic_engine.architect_catalog import (
     primitive_catalog,
     primitive_detail,
 )
-from agentic_engine.nodes import AGENT_TOOLS, NODE_MANIFESTS
+from agentic_engine.nodes import AGENT_TOOLS, NODE_MANIFESTS, blank_spec
 from agentic_engine.policy import PLATFORM_POLICY
-from agentic_engine.spec import PLATFORM_TOOLS, READ_TOOLS, validate_workflow
+from agentic_engine.spec import (
+    PLATFORM_TOOLS,
+    READ_TOOLS,
+    GraphOp,
+    apply_graph_ops,
+    validate_workflow,
+)
 from agentic_engine.tool_manifests import (
     ARCHITECT_MANIFESTS,
     ARCHITECT_TOOLS,
@@ -117,6 +124,7 @@ def test_the_architect_tools_are_four_and_have_manifests() -> None:
         "architect.list_custom_nodes",
         "architect.get_repo_profile",
         "architect.validate",
+        "architect.propose_ops",
     } == ARCHITECT_TOOLS
     assert all(name == m.name for name, m in ARCHITECT_MANIFESTS.items())
 
@@ -130,6 +138,7 @@ def test_the_architect_tools_have_the_planned_legs() -> None:
     assert of("architect.list_custom_nodes") == (True, False, False)
     assert of("architect.list_primitives") == (False, False, False)
     assert of("architect.validate") == (False, False, False)
+    assert of("architect.propose_ops") == (False, False, False)
 
 
 def test_the_architect_tools_are_not_workflow_tools() -> None:
@@ -153,3 +162,19 @@ def test_a_spec_that_grants_an_architect_tool_has_an_unknown_tool_issue() -> Non
     )
 
     assert [i.code for i in issues] == ["unknown_tool"]
+
+
+def test_the_starter_agent_of_a_blank_spec_is_replaced_in_one_batch() -> None:
+    """9.3: a draft on a blank base adds its steps after `agent_1`, then removes it."""
+    blank = blank_spec("Docs").model_dump(mode="json", exclude_defaults=True)
+    step = {"type": "agent", "id": "write", "role": "Writer", "instructions": "Write."}
+    ops = TypeAdapter(list[GraphOp]).validate_python(
+        [
+            {"op": "addNode", "node": step, "at": {"after": "agent_1"}},
+            {"op": "removeNode", "node_id": "agent_1"},
+        ]
+    )
+
+    spec = apply_graph_ops(blank, ops).spec
+
+    assert [s["id"] for s in spec["root"]["steps"]] == ["write"]  # pyright: ignore[reportIndexIssue]

@@ -1,0 +1,13 @@
+{
+  "valid": false,
+  "op_error": {
+    "code": "unknown_node",
+    "message": "there is no node 'ghost'",
+    "op_index": 1,
+    "node_id": "ghost"
+  },
+  "round": 1,
+  "rounds_left": 2,
+  "next": "Fix every issue named above and call propose_ops again with the whole corrected batch of ops (it is applied to the base workflow, not to your last proposal).",
+  "truncated": false
+}

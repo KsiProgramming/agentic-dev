@@ -1,0 +1,18 @@
+{
+  "valid": false,
+  "issues": [
+    {
+      "code": "unknown_tool",
+      "path": "root.steps[0]",
+      "node_id": "agent_1",
+      "message": "agent 'agent_1' at root.steps[0]: unknown tool 'no.such_tool'; use one of"
+    }
+  ],
+  "node_count": 2,
+  "added": [],
+  "removed": [],
+  "round": 1,
+  "rounds_left": 2,
+  "next": "Fix every issue named above and call propose_ops again with the whole corrected batch of ops (it is applied to the base workflow, not to your last proposal).",
+  "truncated": false
+}
