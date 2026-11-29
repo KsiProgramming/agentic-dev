@@ -18,6 +18,7 @@ from agentic_engine.templates.jira_issue_answer import (
     JiraIssueAnswerParams,
     build_jira_issue_answer_spec,
 )
+from agentic_engine.templates.long_build import LongBuildParams, build_long_build_spec
 from agentic_engine.templates.new_repo import (
     APPROVE_NODE_ID,
     CREATE_NODE_ID,
@@ -114,6 +115,18 @@ TEMPLATES: tuple[Template[Any], ...] = (
         requires=("claude", "github"),
     ),
     Template(
+        id="long-build",
+        name="Long-running build",
+        description="Builds something too big for one agent context, feature by feature: an "
+        "initializer writes the feature list, an init.sh and a failing test per feature, which "
+        "you approve; then a fresh coder builds one feature per pass while the platform runs "
+        "the tests after every pass and keeps the progress, so the console shows what passes. "
+        "Opens one pull request after you approve.",
+        params=LongBuildParams,
+        build=build_long_build_spec,
+        requires=("claude", "github"),
+    ),
+    Template(
         id="jira-issue-answer",
         name="Answer a Jira issue",
         description="Reads a Jira issue and the code it is about, then posts a comment on the "
@@ -138,6 +151,7 @@ __all__ = [
     "Gitignore",
     "JiraIssueAnswerParams",
     "License",
+    "LongBuildParams",
     "NewRepo",
     "PlanBuildReviewParams",
     "Requirement",
@@ -147,6 +161,7 @@ __all__ = [
     "build_audit_spec",
     "build_docs_spec",
     "build_jira_issue_answer_spec",
+    "build_long_build_spec",
     "build_plan_build_review_spec",
     "build_sdd_file_spec",
     "build_sdd_spec",

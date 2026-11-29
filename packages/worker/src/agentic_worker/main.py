@@ -141,6 +141,7 @@ from agentic_engine.spec import (
     BUILD_TOOLS,
     SPEC_INPUT_ARTIFACT,
     GateNode,
+    LoopNode,
     WorkflowSpec,
     creates_repo,
     iter_nodes,
@@ -1238,12 +1239,13 @@ async def _log_restored(
 
 
 def uses_build(spec: WorkflowSpec) -> bool:
-    """Whether a node of the spec calls `build.restore` or `build.test` (13.2), or is a gate that
-    checks a writer's work (13.3), which opens a route out of the sandbox: the `build` tools are
-    connected only for runs that need them."""
+    """Whether a node of the spec calls `build.restore` or `build.test` (13.2), is a gate that
+    checks a writer's work (13.3) or is a loop that grades one (13.10), which opens a route out of
+    the sandbox: the `build` tools are connected only for runs that need them."""
     return any(
         BUILD_TOOLS.intersection(node_tools(node))
         or (isinstance(node, GateNode) and node.evidence is not None)
+        or (isinstance(node, LoopNode) and node.features is not None)
         for _, node in iter_nodes(spec.root)
     )
 

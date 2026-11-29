@@ -43,6 +43,19 @@ const FAILING = pack([
 ]);
 
 describe("EvidenceStrip", () => {
+  it("shows the features baseline of a features loop (13.10) as one tile", () => {
+    const baseline = pack([
+      check("features", "failed", "1 of 3 features have a failing test", {}, true),
+    ]);
+
+    render(<EvidenceStrip evidence={baseline} />);
+
+    const strip = screen.getByTestId("evidence");
+    expect(within(strip).getByText("Features baseline")).toBeTruthy();
+    expect(within(strip).getByText("Failed")).toBeTruthy();
+    expect(within(strip).getByText(/1 of 3 features have a failing test/)).toBeTruthy();
+  });
+
   it("shows each check with its outcome as a status badge", () => {
     render(<EvidenceStrip evidence={PASSING} />);
 

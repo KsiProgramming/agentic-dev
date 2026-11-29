@@ -5301,7 +5301,8 @@
           "tests",
           "analyzers",
           "coverage",
-          "criteria"
+          "criteria",
+          "features"
         ]
       },
       "CheckStatus": {
@@ -5844,6 +5845,11 @@
             "$ref": "#/components/schemas/EvidenceMode",
             "description": "Whether each acceptance criterion of the spec has a test that fails on the base and passes on the change (13.4), found by the criterion's id in the test's name.",
             "default": "off"
+          },
+          "features": {
+            "$ref": "#/components/schemas/EvidenceMode",
+            "description": "Whether each feature of the features artifact has a test, found by the feature's id in the test's name, that runs and fails on the writer's work as it is (13.10): the baseline of a features loop. A feature with no such test, or whose test already passes, sends the initializer back.",
+            "default": "off"
           }
         },
         "additionalProperties": false,
@@ -5997,6 +6003,49 @@
         ],
         "title": "ExtractedWorkflowRef",
         "description": "The workflow an `extract` stored (6.6), as version 1."
+      },
+      "FeaturesLoop": {
+        "properties": {
+          "artifact": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,58}\\.(json|md|txt)$",
+            "title": "Artifact",
+            "description": "The features run artifact (JSON): the initializer wrote its first version.",
+            "default": "features.json",
+            "examples": [
+              "findings.json"
+            ]
+          },
+          "node": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_-]{0,62}$",
+            "title": "Node",
+            "description": "The writer in the loop's body that is graded and told which feature to build."
+          },
+          "smoke": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Smoke",
+            "description": "A plain relative path of a shell script the engine runs, in a job with no network, in the writer's tree after every pass.",
+            "default": "init.sh"
+          },
+          "max_attempts": {
+            "type": "integer",
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Max Attempts",
+            "description": "Passes on one feature before it is marked stuck and the next is named.",
+            "default": 3
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "node"
+        ],
+        "title": "FeaturesLoop",
+        "description": "Makes a loop a features loop (13.10): the engine grades a writer's work feature by feature\nafter every pass, so a build too big for one agent keeps its progress outside the model.\n\n`artifact` is the run artifact (`features.json`, `schemas/features.v1.json`) an initializer\nwrote before the loop as its typed output; after that only the engine's verify step writes new\nversions of it (the coder has no tool that does). `node` is the writer in the loop's body that\nis graded: after each pass the engine runs `smoke` (a script of the writer's tree) and the\ntests that name each feature's id, and a feature passes when one of its tests passes on the\nwriter's branch and did not pass at the baseline."
       },
       "FileChange": {
         "properties": {
@@ -6293,6 +6342,16 @@
             "title": "Criteria From",
             "description": "The Markdown run artifact whose `## Acceptance criteria` section lists the criteria (`AC-001`, \u2026) that `criteria` checks: written before the gate.",
             "default": "spec.md",
+            "examples": [
+              "findings.json"
+            ]
+          },
+          "features_from": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,58}\\.(json|md|txt)$",
+            "title": "Features From",
+            "description": "The features (`.json`) run artifact, written before the gate, whose ids (`F-001`, \u2026) `features` checks.",
+            "default": "features.json",
             "examples": [
               "findings.json"
             ]
@@ -6923,7 +6982,10 @@
           "breakers_out_of_range",
           "paths_without_writes",
           "invalid_paths",
-          "lethal_trifecta"
+          "lethal_trifecta",
+          "features_invalid",
+          "features_without_frozen_tests",
+          "features_cap_exceeded"
         ]
       },
       "JiraConnectionOut": {
@@ -7790,19 +7852,37 @@
             }
           },
           "until": {
-            "type": "string",
-            "minLength": 1,
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Until",
-            "description": "CEL condition checked after each iteration; true stops the loop.",
+            "description": "CEL condition checked after each iteration; true stops the loop. Required unless the loop has `features`.",
             "examples": [
               "last.contains(\"APPROVED\")"
             ]
           },
           "max_iterations": {
             "type": "integer",
-            "maximum": 5.0,
+            "maximum": 1000.0,
             "minimum": 1.0,
             "title": "Max Iterations"
+          },
+          "features": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeaturesLoop"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Grade a writer's work feature by feature after every pass (13.10)."
           }
         },
         "additionalProperties": false,
@@ -7811,11 +7891,10 @@
           "type",
           "id",
           "body",
-          "until",
           "max_iterations"
         ],
         "title": "LoopNode",
-        "description": "Runs its body again and again until `until` is true, at most `max_iterations` times.\n\nIteration 1 gets the loop's input; each later one gets the previous iteration's output, and\nthe loop's output is its last iteration's. `until` is a CEL condition over `last` (the body's\noutput), `iteration` (iterations completed, from 1) and `results` (node id \u2192 `{status, text,\ndata}`, the latest result of each node run so far). Reaching `max_iterations` ends the loop\nnormally. The body cannot contain publishers, Jira writes or loops: each is keyed by node\nid, which repeats in every iteration. A gate (7.8: one approval per pass) and a writer (one\nbranch, committed to on every pass) may be in it. It may hold an orchestrator (6.9), whose\nplans are kept per iteration and whose writers all land on its one integration branch."
+        "description": "Runs its body again and again until `until` is true, at most `max_iterations` times.\n\nIteration 1 gets the loop's input; each later one gets the previous iteration's output, and\nthe loop's output is its last iteration's. `until` is a CEL condition over `last` (the body's\noutput), `iteration` (iterations completed, from 1) and `results` (node id \u2192 `{status, text,\ndata}`, the latest result of each node run so far). Reaching `max_iterations` ends the loop\nnormally. The body cannot contain publishers, Jira writes or loops: each is keyed by node\nid, which repeats in every iteration. A gate (7.8: one approval per pass) and a writer (one\nbranch, committed to on every pass) may be in it. It may hold an orchestrator (6.9), whose\nplans are kept per iteration and whose writers all land on its one integration branch.\n\nWith `features` (13.10) the loop is a features loop: its `max_iterations` is held to the\n`feature_passes` limit instead of `loop_iterations`, and `until` is optional: it also ends\nwhen every feature passes, or the run's budget is spent."
       },
       "MapNode": {
         "properties": {
@@ -8760,6 +8839,7 @@
           "agents_spawned",
           "max_depth",
           "loop_iterations",
+          "feature_passes",
           "wall_time_s",
           "approval_ttl_s",
           "budget_usd"
@@ -10647,6 +10727,17 @@
             ],
             "description": "The spec file the run was given (7.7), without its text (the run artifact `spec-input.md` holds it); `null` for a run given none."
           },
+          "features": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunFeatures"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest grading of the run's features loop (13.10): the features, how many pass, and the passes used against the cap. `null` for a run with no features loop, or before its baseline ran."
+          },
           "duration_ms": {
             "anyOf": [
               {
@@ -10695,6 +10786,149 @@
           "duration_ms"
         ],
         "title": "RunDetail"
+      },
+      "RunFeature": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id",
+            "description": "`F-001`, `F-002`, \u2026",
+            "examples": [
+              "F-001"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "passing",
+              "failing",
+              "regressed",
+              "stuck",
+              "not_checked"
+            ],
+            "title": "State",
+            "description": "From the tests' results, never from what an agent said."
+          },
+          "tests": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tests",
+            "description": "The tests found by the feature's id, capped."
+          },
+          "first_passed_at_pass": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Passed At Pass",
+            "description": "The pass the feature first passed at; `null` if it has not."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "state",
+          "tests",
+          "first_passed_at_pass"
+        ],
+        "title": "RunFeature",
+        "description": "One feature of a features loop (13.10), as the engine last graded it."
+      },
+      "RunFeatures": {
+        "properties": {
+          "loop": {
+            "type": "string",
+            "title": "Loop",
+            "description": "The features loop's node id."
+          },
+          "passes_used": {
+            "type": "integer",
+            "title": "Passes Used",
+            "description": "The last graded pass; 0 is the baseline."
+          },
+          "passes_cap": {
+            "type": "integer",
+            "title": "Passes Cap",
+            "description": "The most passes: the loop's `max_iterations`."
+          },
+          "policy_cap": {
+            "type": "integer",
+            "title": "Policy Cap",
+            "description": "The workspace's `feature_passes` limit."
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "passing": {
+            "type": "integer",
+            "title": "Passing"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Counts",
+            "description": "Features by state."
+          },
+          "named": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Named",
+            "description": "The feature the next pass builds."
+          },
+          "smoke": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunSmoke"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last `init.sh` result; `null` at baseline."
+          },
+          "features": {
+            "items": {
+              "$ref": "#/components/schemas/RunFeature"
+            },
+            "type": "array",
+            "title": "Features"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loop",
+          "passes_used",
+          "passes_cap",
+          "policy_cap",
+          "total",
+          "passing",
+          "counts",
+          "named",
+          "smoke",
+          "features"
+        ],
+        "title": "RunFeatures",
+        "description": "The latest grading of a run's features loop (13.10): `GET /runs/{id}` returns it for a run\nwhose workflow has one, once the baseline has run."
       },
       "RunGate": {
         "properties": {
@@ -10959,6 +11193,20 @@
             "title": "Loop Iterations",
             "description": "The highest `max_iterations` a loop may have. At most 5, the platform's limit; unset keeps it."
           },
+          "feature_passes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feature Passes",
+            "description": "The highest `max_iterations` a loop with `features` may have (13.10). At most 100, the platform's limit; unset keeps it."
+          },
           "wall_time_s": {
             "anyOf": [
               {
@@ -11082,6 +11330,11 @@
             "title": "Loop Iterations",
             "description": "The highest `max_iterations` a loop may have."
           },
+          "feature_passes": {
+            "type": "integer",
+            "title": "Feature Passes",
+            "description": "The highest `max_iterations` a loop with `features` may have (13.10)."
+          },
           "wall_time_s": {
             "type": "integer",
             "title": "Wall Time S",
@@ -11126,6 +11379,7 @@
           "agents_spawned",
           "max_depth",
           "loop_iterations",
+          "feature_passes",
           "wall_time_s",
           "approval_ttl_s",
           "sandbox_ttl_s",
@@ -11181,6 +11435,54 @@
         ],
         "title": "RunSandbox",
         "description": "What became of the run's sandbox (12.3). A failed or cancelled run keeps it for its\npolicy's `sandbox_ttl_s`, then a worker removes it; a run that completed loses it when it\nends. What its writers changed is kept either way (`GET /runs/{id}/changes`)."
+      },
+      "RunSmoke": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "passed",
+              "failed",
+              "could_not_run"
+            ],
+            "title": "Status"
+          },
+          "exit_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exit Code"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "A fixed phrase when it did not pass."
+          },
+          "output_tail": {
+            "type": "string",
+            "title": "Output Tail",
+            "description": "The end of its output, at most 4 KB.",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "RunSmoke",
+        "description": "What running `init.sh` found after a pass (13.10); the tail is data, capped and redacted."
       },
       "RunSpecFile": {
         "properties": {

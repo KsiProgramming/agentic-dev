@@ -74,7 +74,9 @@ def tail_of(stdout: str, stderr: str) -> str:
     return cleaned.decode("utf-8", "ignore")
 
 
-def smoke_result(script: str, exit_code: int, stdout: str, stderr: str, *, timed_out: int) -> SmokeResult:
+def smoke_result(
+    script: str, exit_code: int, stdout: str, stderr: str, *, timed_out: int
+) -> SmokeResult:
     """The result of a finished smoke job from its exit code and output."""
     tail = tail_of(stdout, stderr)
     if exit_code == 0:

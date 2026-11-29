@@ -19,6 +19,7 @@ DEFAULTS = {
     "agents_spawned": 40,
     "max_depth": 2,
     "loop_iterations": 5,
+    "feature_passes": 100,
     "wall_time_s": 7200,
     "approval_ttl_s": 259_200,
     "budget_usd": None,

@@ -18,8 +18,10 @@ from uuid import UUID
 from sqlalchemy import ColumnElement, Select, String, cast, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from agentic_engine.events import FEATURES_CHECKED
+from agentic_engine.policy import FEATURE_PASSES
 from agentic_sandbox import RepoSource
-from agentic_store.models import Run
+from agentic_store.models import Run, RunEventRow
 from agentic_store.sandboxes import SandboxInfo, sandbox_info
 
 
@@ -388,6 +390,28 @@ async def list_changed_run_summaries(
     )
     async with sessions() as session:
         return [(row.updated_at, _summary(row)) for row in await session.execute(query)]
+
+
+async def get_features_summary(
+    sessions: async_sessionmaker[AsyncSession], run_id: UUID
+) -> tuple[dict[str, Any], int] | None:
+    """The latest `features_checked` payload of the run (13.10) and the pass cap of its policy
+    (`feature_passes`), or `None` when its workflow has no features loop (or none has been
+    graded yet)."""
+    async with sessions() as session:
+        payload = (
+            await session.execute(
+                select(RunEventRow.payload)
+                .where(RunEventRow.run_id == run_id, RunEventRow.type == FEATURES_CHECKED)
+                .order_by(RunEventRow.seq.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if payload is None:
+            return None
+        policy = (await session.execute(select(Run.policy).where(Run.id == run_id))).scalar_one()
+    cap = policy.get("feature_passes") if isinstance(policy, dict) else None
+    return dict(payload), cap if isinstance(cap, int) else FEATURE_PASSES
 
 
 async def get_run_summary(

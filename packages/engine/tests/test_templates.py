@@ -30,6 +30,7 @@ def test_the_docs_template_is_registered() -> None:
         "plan-build-review",
         "sdd",
         "sdd-spec-file",
+        "long-build",
         "jira-issue-answer",
     ]
     assert set(template.parameters_schema()["properties"]) == {

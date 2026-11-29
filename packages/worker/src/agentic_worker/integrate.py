@@ -78,9 +78,7 @@ class SandboxIntegrator:
 
     async def log(self, node_id: str, limit: int) -> list[str]:
         try:
-            return await branch_log(
-                self._sandbox, branch_name(self._run_id, node_id), limit=limit
-            )
+            return await branch_log(self._sandbox, branch_name(self._run_id, node_id), limit=limit)
         except BranchNotFoundError:
             return []
         except SandboxError as e:

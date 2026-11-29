@@ -9,7 +9,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 import { kindLabel } from "../graph/node-kinds";
-import type { NodeKind, WorkflowSpec } from "../graph/spec-graph";
+import { allSpecNodes, type NodeKind, type WorkflowSpec } from "../graph/spec-graph";
 import { stepUsage } from "../timeline";
 import type { ReceivedRunEvent } from "../types";
 import { RawEvents } from "./raw-events";
@@ -20,6 +20,12 @@ import { elapsedMs } from "./step-list";
 import { childRows, StepOutput } from "./step-output";
 import { StepUsage } from "./step-usage";
 import { TurnsRail } from "./step-view";
+
+/** The `max_iterations` of the features loop `id` in `spec` (13.10); null for any other node. */
+export function featuresCap(spec: WorkflowSpec | null, id: string): number | null {
+  const node = spec ? allSpecNodes(spec).find((n) => n.id === id) : undefined;
+  return node?.type === "loop" && node.features ? node.max_iterations : null;
+}
 
 export type StepTab = "output" | "activity" | "input" | "usage" | "events";
 
@@ -76,6 +82,7 @@ export function StepPanel({
   const ms = elapsedMs(step.startedAt, step.endedAt, now);
   const badge = stepBadge(step.status, step.pausedNow);
   const children = childRows(entries, row);
+  const passCap = featuresCap(spec, step.id);
   return (
     <section
       aria-labelledby="step-panel-title"
@@ -125,6 +132,7 @@ export function StepPanel({
             entries={entries}
             extra={extra}
             now={now}
+            passCap={passCap}
             onSelect={onSelect}
           />
         </TabsContent>

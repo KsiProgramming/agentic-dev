@@ -27,9 +27,10 @@ import { ArtifactBody, ArtifactCards } from "../artifacts/artifact-cards";
 import { isFindingsReport } from "../findings/findings";
 import { FindingsView } from "../findings/findings-view";
 import type { NodeKind } from "../graph/spec-graph";
-import type { RouterInfo, Step, SubflowInfo } from "../timeline";
+import { stepUsage, type RouterInfo, type Step, type SubflowInfo } from "../timeline";
 import { AgentMessage } from "./agent-message";
 import { BreakerDetails } from "./breaker-details";
+import { FeaturesView } from "./features-view";
 import { GateDecision } from "./gate-decision";
 import { OrchestratorPlan } from "./orchestrator-plan";
 import { isLongOutput } from "./long-output";
@@ -295,6 +296,7 @@ export function StepOutput({
   entries,
   extra,
   now = 0,
+  passCap = null,
   onSelect,
 }: {
   runId: string;
@@ -308,6 +310,8 @@ export function StepOutput({
   /** The time running tasks' durations count up to. */
   /** The time running tasks' durations count up to (the console's clock). */
   now?: number;
+  /** A features loop's `max_iterations`, from the spec (13.10). */
+  passCap?: number | null;
   onSelect: (key: string) => void;
 }) {
   const message = lastMessage(step);
@@ -385,6 +389,12 @@ export function StepOutput({
           findings here.
         </p>
       ),
+    );
+  }
+  // A features loop (13.10): progress by feature, with each pass one click away.
+  if (step.features) {
+    parts.push(
+      <FeaturesView key="features" checks={step.features} cap={passCap} usage={stepUsage(step)} />,
     );
   }
   if (step.items) parts.push(<MapTotals key="totals" step={step} />);

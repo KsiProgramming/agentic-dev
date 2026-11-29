@@ -800,6 +800,45 @@ class SavedBranchChanges(BaseModel):
     )
 
 
+class RunFeature(BaseModel):
+    """One feature of a features loop (13.10), as the engine last graded it."""
+
+    id: str = Field(description="`F-001`, `F-002`, …", examples=["F-001"])
+    title: str
+    state: Literal["passing", "failing", "regressed", "stuck", "not_checked"] = Field(
+        description="From the tests' results, never from what an agent said."
+    )
+    tests: list[str] = Field(description="The tests found by the feature's id, capped.")
+    first_passed_at_pass: int | None = Field(
+        description="The pass the feature first passed at; `null` if it has not."
+    )
+
+
+class RunSmoke(BaseModel):
+    """What running `init.sh` found after a pass (13.10); the tail is data, capped and redacted."""
+
+    status: Literal["passed", "failed", "could_not_run"]
+    exit_code: int | None = None
+    reason: str | None = Field(default=None, description="A fixed phrase when it did not pass.")
+    output_tail: str = Field(default="", description="The end of its output, at most 4 KB.")
+
+
+class RunFeatures(BaseModel):
+    """The latest grading of a run's features loop (13.10): `GET /runs/{id}` returns it for a run
+    whose workflow has one, once the baseline has run."""
+
+    loop: str = Field(description="The features loop's node id.")
+    passes_used: int = Field(description="The last graded pass; 0 is the baseline.")
+    passes_cap: int = Field(description="The most passes: the loop's `max_iterations`.")
+    policy_cap: int = Field(description="The workspace's `feature_passes` limit.")
+    total: int
+    passing: int
+    counts: dict[str, int] = Field(description="Features by state.")
+    named: str | None = Field(description="The feature the next pass builds.")
+    smoke: RunSmoke | None = Field(description="The last `init.sh` result; `null` at baseline.")
+    features: list[RunFeature]
+
+
 class RunDetail(RunSummary):
     input: str
     failure_reason: str | None = Field(description="Why the run failed, if it did.")
@@ -827,6 +866,12 @@ class RunDetail(RunSummary):
         default=None,
         description="The spec file the run was given (7.7), without its text (the run artifact "
         "`spec-input.md` holds it); `null` for a run given none.",
+    )
+    features: RunFeatures | None = Field(
+        default=None,
+        description="The latest grading of the run's features loop (13.10): the features, how "
+        "many pass, and the passes used against the cap. `null` for a run with no features loop, "
+        "or before its baseline ran.",
     )
 
 

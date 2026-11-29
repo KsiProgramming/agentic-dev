@@ -51,9 +51,7 @@ def criterion_ids(name: str) -> list[str]:
     order and once each. An id is its own token, with or without its hyphen and in any case
     (`test_ac_001_x`, `AC001_X`, `t[AC-001]`, `test_f_001_x`); `TRACK001` is no id, and `AC-0011`
     is `AC-0011`, never `AC-001`."""
-    return list(
-        dict.fromkeys(f"{prefix.upper()}-{digits}" for prefix, digits in _ID.findall(name))
-    )
+    return list(dict.fromkeys(f"{prefix.upper()}-{digits}" for prefix, digits in _ID.findall(name)))
 
 
 def is_criterion_id(text: str) -> bool:

@@ -69,9 +69,11 @@ COBERTURA_MARKER = "::cobertura::"
 _DOTNET_FILTER = """
 filter=""
 for id in "$@"; do
-  case "$id" in F-*) p=F ;; *) p=AC ;; esac
+  case "$id" in F-*) p=F; q=f ;; *) p=AC; q=ac ;; esac
   n=${id#*-}
-  for v in "$p$n" "${p}_$n" "$(echo "$p" | tr A-Z a-z)$n" "$(echo "$p" | tr A-Z a-z)_$n"; do filter="${filter:+$filter|}FullyQualifiedName~$v"; done
+  for v in "$p$n" "${p}_$n" "$q$n" "${q}_$n"; do
+    filter="${filter:+$filter|}FullyQualifiedName~$v"
+  done
 done
 if [ -n "$filter" ]; then set -- --filter "$filter"; else set --; fi
 """

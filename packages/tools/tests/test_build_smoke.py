@@ -79,7 +79,7 @@ async def test_a_passing_script_reports_passed_and_ran_with_no_network() -> None
     [(network, argv, timeout)] = [j for j in box.jobs if j[1][3] == "smoke"]
     assert (network, argv[4], timeout) == ("none", "init.sh", 42)
     # The restore is the only job that had a network, and it came first.
-    assert [j[0] for j in box.jobs][0] == "npm"
+    assert box.jobs[0][0] == "npm"
 
 
 async def test_a_failing_exit_is_a_fixed_reason_with_the_exit_code() -> None:
