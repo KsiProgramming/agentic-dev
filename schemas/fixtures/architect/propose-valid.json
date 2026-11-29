@@ -1,0 +1,10 @@
+{
+  "valid": true,
+  "issues": [],
+  "node_count": 2,
+  "added": ["review"],
+  "removed": ["agent_1"],
+  "round": 1,
+  "rounds_left": 2,
+  "truncated": false
+}

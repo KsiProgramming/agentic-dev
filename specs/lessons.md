@@ -82,6 +82,12 @@ Mistakes that reached a real run, and the rule each one left. Read this before y
 - A new tool for agents also changes their instructions: say when to use it, and read the first real run's Activity tab for the order of calls.
 - A model that is given a structured record describes the record. Tell it to describe the thing, and say what a false or empty field means.
 
+### 17. A tool argument is described by its fields, not by its name
+*From 9.3 (2026-11-29), first real run on Copilot.* `propose_ops` declared `ops` as a list of objects with an `op` enum, and the instructions named the six op kinds, so the agent had to guess every other field. On the three goals the first run ended `invalid` twice and valid only in round 3 once: the agent wrote `parent`, `parent_id`, `after` and `slot` beside `node` (the real shape is `at: {after | parent, index, route}`), and every round failed with `schema`, so the repair loop spent its 3 rounds on field names instead of on the design. The fake-runtime tests scripted correct ops, so they could not see it. Enforced by `OPS_REFERENCE`, the shape of each op, in the tool description and at the end of every schema error (`test_a_malformed_op_is_a_schema_error`, `test_a_draft_session_has_no_validate_and_a_plain_one_has_no_propose_ops`), and by the instructions pointing at it. After the fix the same goals ended valid in 1 or 2 rounds, with only real validator issues left to repair.
+
+- A tool that takes a nested structure says the fields of that structure where the agent reads it (the description and each refusal), not only the names of its kinds.
+- A repair loop is measured by what its failed rounds were about: a loop that fails on syntax is a tool contract bug, not a model limit.
+
 ## Rules for writing workflows and templates
 
 - **Name the input.** Declare `input` (label, example) when the first step works on a request; mark it `required` when the workflow cannot do anything without it (rule 3).

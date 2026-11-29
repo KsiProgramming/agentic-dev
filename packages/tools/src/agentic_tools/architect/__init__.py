@@ -9,11 +9,19 @@ from mcp import Client
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_tools.architect.server import (
+    DRAFT_SPENT,
+    DRAFT_VALID,
     MAX_ANSWER_CHARS,
+    MAX_ROUNDS,
+    NO_EXTRACT,
     NO_PROFILE,
+    OPS_REFERENCE,
     SERVER_NAME,
     TOOLS,
+    DraftBase,
+    DraftSession,
     build_architect_server,
+    check_ops,
 )
 from agentic_tools.mcp_bridge import McpToolExecutor
 
@@ -23,19 +31,30 @@ ARCHITECT_TOOL_NAMES = frozenset(f"{SERVER_NAME}.{tool}" for tool in TOOLS)
 
 @contextlib.asynccontextmanager
 async def open_architect_tools(
-    sessions: async_sessionmaker[AsyncSession], workspace_id: UUID
+    sessions: async_sessionmaker[AsyncSession],
+    workspace_id: UUID,
+    draft: DraftSession | None = None,
 ) -> AsyncGenerator[McpToolExecutor]:
-    """The `architect.*` tools for one workspace, connected in memory. The client closes on exit."""
-    async with Client(build_architect_server(sessions, workspace_id)) as client:
+    """The `architect.*` tools for one workspace, connected in memory (the draft's four, with a
+    `draft`; see `build_architect_server`). The client closes on exit."""
+    async with Client(build_architect_server(sessions, workspace_id, draft)) as client:
         yield await McpToolExecutor.connect(client, SERVER_NAME)
 
 
 __all__ = [
     "ARCHITECT_TOOL_NAMES",
+    "DRAFT_SPENT",
+    "DRAFT_VALID",
     "MAX_ANSWER_CHARS",
+    "MAX_ROUNDS",
+    "NO_EXTRACT",
     "NO_PROFILE",
+    "OPS_REFERENCE",
     "SERVER_NAME",
     "TOOLS",
+    "DraftBase",
+    "DraftSession",
     "build_architect_server",
+    "check_ops",
     "open_architect_tools",
 ]

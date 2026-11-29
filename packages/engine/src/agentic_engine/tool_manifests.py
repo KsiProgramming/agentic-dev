@@ -113,6 +113,10 @@ _ARCHITECT_MANIFESTS: tuple[ToolManifest, ...] = (
         "Reads the stored profile of a repo of the workspace.",
     ),
     _inert("architect.validate", "Checks a workflow, or graph ops on one, without storing it."),
+    _inert(
+        "architect.propose_ops",
+        "Hands in the draft as graph ops, checked by the platform's validator (9.3).",
+    ),
 )
 
 ARCHITECT_MANIFESTS: Mapping[str, ToolManifest] = {m.name: m for m in _ARCHITECT_MANIFESTS}

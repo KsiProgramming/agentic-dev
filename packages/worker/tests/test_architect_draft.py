@@ -1,0 +1,60 @@
+"""The Architect command line (9.3): its arguments, the connection it picks and what it prints."""
+
+from uuid import uuid4
+
+import pytest
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from agentic_store import create_workspace
+from agentic_worker.architect import ArchitectBase, ArchitectDraft, ArchitectRound
+from agentic_worker.architect_draft import parse_args, pick_connection, summary_lines
+
+BASE = ["--workspace", str(uuid4()), "--repo", "a/b", "--out", "x.jsonl"]
+
+
+def test_the_cli_takes_the_goal_inline_or_from_a_file_and_a_base() -> None:
+    args = parse_args([*BASE, "--goal", "G", "--name", "Docs"])
+
+    assert (args.provider, args.goal, args.goal_file, args.name) == ("copilot", "G", None, "Docs")
+    args = parse_args([*BASE, "--goal-file", "g.md", "--workflow", "w", "--base-version", "2"])
+    assert (args.workflow, args.base_version) == ("w", 2)
+
+
+def test_the_cli_needs_a_goal_and_exactly_one_base() -> None:
+    for argv in (
+        [*BASE, "--name", "Docs"],  # no goal
+        [*BASE, "--goal", "G"],  # no base
+        [*BASE, "--goal", "G", "--name", "A", "--workflow", "w"],  # two bases
+        [*BASE, "--goal", "G", "--name", "A", "--base-version", "1"],  # version without workflow
+    ):
+        with pytest.raises(SystemExit):
+            parse_args(argv)
+
+
+def test_the_summary_prints_each_round_then_the_status() -> None:
+    draft = ArchitectDraft(
+        status="invalid",
+        base=ArchitectBase(name="Docs"),
+        rounds=[
+            ArchitectRound(round=1, op_count=4, valid=False, issue_codes=["unknown_tool"]),
+            ArchitectRound(
+                round=2, op_count=4, valid=False, issue_codes=[], op_error_code="unknown_node"
+            ),
+        ],
+    )
+
+    lines = summary_lines(draft)
+
+    assert lines[0] == "round 1: 4 ops, not valid, issues: unknown_tool"
+    assert lines[1] == "round 2: 4 ops, not valid, op error: unknown_node"
+    assert "status: invalid" in lines
+
+
+@pytest.mark.integration
+async def test_the_connection_is_the_only_usable_one_or_a_fixed_exit(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    workspace_id = (await create_workspace(sessions, f"cli-{uuid4().hex[:8]}")).id
+
+    with pytest.raises(SystemExit, match="personal GitHub connection"):
+        await pick_connection(sessions, workspace_id, None)
