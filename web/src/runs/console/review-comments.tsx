@@ -1,15 +1,15 @@
 "use client";
 
-import { CircleXIcon, MessageSquareTextIcon, ShieldAlertIcon, UndoIcon, XIcon } from "lucide-react";
-import { useId } from "react";
+import { CircleXIcon, MessageSquareTextIcon, ShieldAlertIcon } from "lucide-react";
+import { useId, useRef, type KeyboardEvent } from "react";
 
 import { TruncatedPath } from "@/components/display";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 import { SeverityBadge } from "../findings/findings-view";
+import type { Mark } from "./use-gate-decision";
 import {
   commentLocation,
   lensList,
@@ -28,10 +28,14 @@ function byFile(comments: ReviewComment[]): [string, ReviewComment[]][] {
 }
 
 interface RowProps {
-  /** The fingerprints dismissed so far. */
+  /** A decided gate: the fingerprints that were dismissed. */
   dismissed?: ReadonlySet<string>;
-  /** Present while the gate waits: makes each comment dismissable. */
-  onToggleDismiss?: (fingerprint: string) => void;
+  /** A decided gate: the fingerprints that were sent back to the writer (13.12). */
+  sentBack?: ReadonlySet<string>;
+  /** A waiting gate: what the approver chose for each comment so far. */
+  marks?: Readonly<Record<string, Mark>>;
+  /** Present while the gate waits: makes each comment send back, leave or dismiss. */
+  onMark?: (fingerprint: string, mark: Mark) => void;
   /** Opens the comment's file at its line in the diff. */
   onSelect?: (comment: ReviewComment) => void;
 }
@@ -39,13 +43,77 @@ interface RowProps {
 /**
  * The independent review's comments (13.6, tech-stack → Gate evidence → Review comments),
  * grouped by file: each row has the severity, where it is (`path:line`), the lenses that made it
- * (mono), the message and "Blocking" when it blocks. On a waiting gate (`onToggleDismiss`) every
- * row has a Dismiss toggle (`aria-pressed`); a decided gate shows what was dismissed. Selecting a
+ * (mono), the message and "Blocking" when it blocks. On a waiting gate (`onMark`) every
+ * row has a three-way radio group, Send back, Leave or Dismiss (13.12); a decided gate shows what
+ * was sent back or dismissed. Selecting a
  * row's location (`onSelect`) opens that file at that line in the diff: the list is the keyboard
  * and screen-reader path, the diff's comments a convenience. Comments on files the change did
  * not touch are listed apart. Messages are the reviewers' words: text, never markup. It has the
  * three states of a data view.
  */
+const MARKS: { value: Mark; label: string }[] = [
+  { value: "send", label: "Send back" },
+  { value: "leave", label: "Leave" },
+  { value: "dismiss", label: "Dismiss" },
+];
+
+/** What to do with one comment (13.12): a radio group of real buttons. Arrow keys move the choice
+ * (and the focus) like any radio group; only the chosen one is a tab stop. */
+function MarkControl({
+  label,
+  mark,
+  onChange,
+}: {
+  label: string;
+  mark: Mark;
+  onChange: (mark: Mark) => void;
+}) {
+  const group = useRef<HTMLDivElement>(null);
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const step =
+      event.key === "ArrowRight" || event.key === "ArrowDown"
+        ? 1
+        : event.key === "ArrowLeft" || event.key === "ArrowUp"
+          ? -1
+          : 0;
+    if (step === 0) return;
+    event.preventDefault();
+    const at = MARKS.findIndex((m) => m.value === mark);
+    const next = MARKS[(at + step + MARKS.length) % MARKS.length]!;
+    onChange(next.value);
+    group.current?.querySelector<HTMLButtonElement>(`[data-mark="${next.value}"]`)?.focus();
+  }
+  return (
+    <div
+      ref={group}
+      role="radiogroup"
+      aria-label={label}
+      onKeyDown={onKeyDown}
+      className="inline-flex shrink-0 overflow-hidden rounded-md border"
+    >
+      {MARKS.map((m) => (
+        <button
+          key={m.value}
+          type="button"
+          role="radio"
+          aria-checked={mark === m.value}
+          tabIndex={mark === m.value ? 0 : -1}
+          data-mark={m.value}
+          onClick={() => onChange(m.value)}
+          className={cn(
+            "cursor-pointer px-2 py-1 text-caption outline-none not-first:border-l focus-visible:ring-3 focus-visible:ring-ring/50",
+            mark === m.value
+              ? "bg-primary text-primary-foreground"
+              : "bg-background text-foreground-secondary hover:bg-surface-subtle",
+          )}
+        >
+          {m.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function ReviewComments({
   review,
   loading = false,
@@ -122,7 +190,9 @@ function FileGroup({
   path,
   comments,
   dismissed,
-  onToggleDismiss,
+  sentBack,
+  marks,
+  onMark,
   onSelect,
 }: { path: string; comments: ReviewComment[] } & RowProps) {
   return (
@@ -133,8 +203,16 @@ function FileGroup({
           <CommentRow
             key={comment.fingerprint}
             comment={comment}
-            dismissed={dismissed?.has(comment.fingerprint) ?? false}
-            onToggleDismiss={onToggleDismiss}
+            mark={
+              marks?.[comment.fingerprint] ??
+              (dismissed?.has(comment.fingerprint)
+                ? "dismiss"
+                : sentBack?.has(comment.fingerprint)
+                  ? "send"
+                  : "leave")
+            }
+            onMark={onMark}
+            decided={onMark === undefined}
             onSelect={onSelect}
           />
         ))}
@@ -145,14 +223,17 @@ function FileGroup({
 
 function CommentRow({
   comment,
-  dismissed,
-  onToggleDismiss,
+  mark,
+  onMark,
+  decided,
   onSelect,
 }: {
   comment: ReviewComment;
-  dismissed: boolean;
-} & Pick<RowProps, "onToggleDismiss" | "onSelect">) {
+  mark: Mark;
+  decided: boolean;
+} & Pick<RowProps, "onMark" | "onSelect">) {
   const where = commentLocation(comment);
+  const dismissed = mark === "dismiss";
   return (
     <li
       data-testid="review-comment"
@@ -179,24 +260,14 @@ function CommentRow({
         ) : (
           <TruncatedPath path={where} focusable={false} className="min-w-0 flex-1 basis-32" />
         )}
-        {onToggleDismiss ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            aria-pressed={dismissed}
-            aria-label={`Dismiss the comment on ${where}`}
-            onClick={() => onToggleDismiss(comment.fingerprint)}
-          >
-            {dismissed ? (
-              <UndoIcon aria-hidden="true" data-icon="inline-start" />
-            ) : (
-              <XIcon aria-hidden="true" data-icon="inline-start" />
-            )}
-            {dismissed ? "Dismissed" : "Dismiss"}
-          </Button>
-        ) : dismissed ? (
-          <span className="text-caption text-muted-foreground">Dismissed</span>
+        {onMark ? (
+          <MarkControl
+            label={`What to do with the comment on ${where}`}
+            mark={mark}
+            onChange={(next) => onMark(comment.fingerprint, next)}
+          />
+        ) : decided && mark !== "leave" ? (
+          <Badge variant="outline">{mark === "send" ? "Sent back" : "Dismissed"}</Badge>
         ) : null}
       </div>
       {comment.lenses.length > 0 ? (

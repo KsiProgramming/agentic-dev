@@ -26,6 +26,8 @@ export interface Review {
   /** The severity from which a finding sends the work back; null when the event does not say. */
   blockAt: Severity | null;
   roundsLeft: number;
+  /** Fingerprints dismissed at this gate in an earlier pass of the run (13.12). */
+  dismissedBefore: string[];
   comments: ReviewComment[];
   /** The lenses that could not run (a lens that fails is never taken as "nothing found"). */
   failedLenses: string[];
@@ -91,6 +93,7 @@ export function parseReview(value: unknown): Review | null {
     version: num(body.version) ?? 0,
     blockAt: severity(body.block_at),
     roundsLeft: num(body.rounds_left) ?? 0,
+    dismissedBefore: strings(body.dismissed_before),
     comments: Array.isArray(body.comments) ? body.comments.flatMap(parseComment) : [],
     failedLenses: strings(body.failed_lenses),
     counts,

@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils";
 import type { Review, ReviewComment } from "../review";
 import { ReviewComments } from "./review-comments";
 import { zoneComments } from "./review-zone";
-import type { ReviewFocus } from "./use-gate-decision";
+import type { Mark, ReviewFocus } from "./use-gate-decision";
 import {
   fileKey,
   PROTECTED_RULE_LABEL,
@@ -146,11 +146,12 @@ export function GateFilesView({
   onEdit?: (change: FileChange, text: string) => void;
   onDiscard?: (change: FileChange) => void;
   /** The independent review (13.6): its comments are listed above the files, and the diff shows
-   * them under their lines. `onToggleDismiss` (a waiting gate) adds a Dismiss toggle to each. */
+   * them under their lines. `onMark` (a waiting gate) adds the send back, leave or dismiss
+   * choice to each (13.12). */
   review?: {
     review: Review;
-    dismissed?: ReadonlySet<string>;
-    onToggleDismiss?: (fingerprint: string) => void;
+    marks?: Readonly<Record<string, Mark>>;
+    onMark?: (fingerprint: string, mark: Mark) => void;
   } | null;
   /** The comment the review's list chose before the files opened: its file and line. */
   focus?: ReviewFocus | null;
@@ -197,8 +198,8 @@ export function GateFilesView({
         <div className="max-h-[35svh] shrink-0 overflow-y-auto border-b px-4 py-3">
           <ReviewComments
             review={review.review}
-            dismissed={review.dismissed}
-            onToggleDismiss={review.onToggleDismiss}
+            marks={review.marks}
+            onMark={review.onMark}
             onSelect={selectComment}
           />
         </div>

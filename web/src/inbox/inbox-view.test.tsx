@@ -364,7 +364,11 @@ test("a gate with a review lists its comments, and approving sends the dismissed
   expect(within(apart).getByText("Mention the validation.")).toBeTruthy();
 
   fireEvent.click(
-    within(review).getByRole("button", { name: "Dismiss the comment on README.md:1" }),
+    within(
+      within(review).getByRole("radiogroup", {
+        name: "What to do with the comment on README.md:1",
+      }),
+    ).getByRole("radio", { name: "Dismiss" }),
   );
   fireEvent.click(within(review).getByRole("button", { name: /^Approve, 1 dismissed/ }));
 
@@ -375,6 +379,70 @@ test("a gate with a review lists its comments, and approving sends the dismissed
       dismissed: ["fp-readme"],
     }),
   );
+});
+
+test("Send N back sends the findings marked Send back, with the dismissed ones", async () => {
+  wide();
+  api([older], { [older.id]: gateOf(older.id, { review: REVIEW }) });
+  show();
+
+  const review = await screen.findByTestId("inbox-review");
+  await within(review).findByText("Name this.");
+  const pick = (where: string, mark: string) =>
+    fireEvent.click(
+      within(
+        within(review).getByRole("radiogroup", { name: `What to do with the comment on ${where}` }),
+      ).getByRole("radio", { name: mark }),
+    );
+  expect(within(review).getByRole("button", { name: "Send 0 back" })).toHaveProperty(
+    "disabled",
+    true,
+  );
+  pick("form.py:3", "Send back");
+  pick("README.md:1", "Dismiss");
+  fireEvent.click(within(review).getByRole("button", { name: "Send 1 back" }));
+
+  await waitFor(() =>
+    expect(decisions.get(older.id)).toEqual({
+      node_id: "gate",
+      decision: "changes",
+      send_back: ["fp-form"],
+      dismissed: ["fp-readme"],
+    }),
+  );
+});
+
+test("a blocking comment starts as Send back, and with no round left nothing can be sent", async () => {
+  wide();
+  const blocking = {
+    ...REVIEW,
+    comments: [{ ...REVIEW.comments[0]!, blocking: true }],
+  };
+  api([older], { [older.id]: gateOf(older.id, { review: blocking }) });
+  show();
+  const review = await screen.findByTestId("inbox-review");
+  await within(review).findByText("Name this.");
+
+  const radio = within(review).getByRole("radio", { name: "Send back" });
+  expect(radio.getAttribute("aria-checked")).toBe("true");
+  expect(within(review).getByRole("button", { name: "Send 1 back" })).toHaveProperty(
+    "disabled",
+    false,
+  );
+});
+
+test("with no round left Send N back is disabled, with the reason", async () => {
+  wide();
+  api([older], {
+    [older.id]: gateOf(older.id, { review: { ...REVIEW, rounds_left: 0 } }),
+  });
+  show();
+  const review = await screen.findByTestId("inbox-review");
+  await within(review).findByText("Name this.");
+
+  const button = within(review).getByRole("button", { name: "Send 0 back" });
+  expect(button).toHaveProperty("disabled", true);
+  expect(button.getAttribute("title")).toBe("No round is left to send findings back.");
 });
 
 test("a gate with a review but no dismissals approves without a dismissed field", async () => {
@@ -400,7 +468,11 @@ test("a refused dismissal says why in words, not the code", async () => {
   const review = await screen.findByTestId("inbox-review");
   await within(review).findByText("Name this.");
   fireEvent.click(
-    within(review).getByRole("button", { name: "Dismiss the comment on README.md:1" }),
+    within(
+      within(review).getByRole("radiogroup", {
+        name: "What to do with the comment on README.md:1",
+      }),
+    ).getByRole("radio", { name: "Dismiss" }),
   );
   fireEvent.click(within(review).getByRole("button", { name: /^Approve/ }));
 

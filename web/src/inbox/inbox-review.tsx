@@ -33,6 +33,7 @@ import {
   plural,
   RejectButton,
   RequestChangesButton,
+  SendBackButton,
 } from "@/runs/console/decision-controls";
 import { BreakerDetails } from "@/runs/console/breaker-details";
 import { EvidenceStrip } from "@/runs/console/evidence-strip";
@@ -178,8 +179,8 @@ function GateReview({
       <EvidenceStrip evidence={gate.evidence} review={gate.review} />
       <ReviewComments
         review={gate.review}
-        dismissed={decision.dismissed}
-        onToggleDismiss={decision.toggleDismiss}
+        marks={decision.marks}
+        onMark={decision.setMark}
         onSelect={decision.openAt}
       />
       <ProtectedAttempts attempts={gate.protectedAttempts} />
@@ -220,6 +221,7 @@ function GateReview({
         <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center">
           <ApproveButton decision={decision} shortcut={shortcuts} />
           <RejectButton decision={decision} shortcut={shortcuts} />
+          <SendBackButton decision={decision} />
           <RequestChangesButton decision={decision} />
           <Button asChild variant="ghost" className="sm:ml-auto">
             <Link href={`/runs/${run.id}`}>

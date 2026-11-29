@@ -395,8 +395,17 @@ export function selectedLine(gate: GateInfo): string | null {
 /** Who sent the work back without a person (13.3, 13.6): "Sent back by checks", "Sent back by
  * review", or both when the checks did and the review would have too. */
 export function sentBackBy(gate: Pick<GateInfo, "source" | "alsoReview">): string {
+  if (gate.source === "person") return "Sent back by you";
   if (gate.source === "review") return "Sent back by review";
   return gate.alsoReview ? "Sent back by checks and review" : "Sent back by checks";
+}
+
+/** How many comments a send-back carried: the findings the approver chose and their own
+ * words (13.12), or the comments of the checks' and the review's send-backs. */
+export function sentBackCount(gate: Pick<GateInfo, "source" | "comments" | "sendBack">): number {
+  return gate.source === "person"
+    ? gate.sendBack.length + gate.comments.length
+    : gate.comments.length;
 }
 
 /** One line on what a step did, for its row: the agent's answer, the tool's call, the gate's
@@ -411,7 +420,7 @@ export function stepOutline(step: Step): string | null {
       return edits > 0 ? `Approved with edits to ${count(edits, "file")}` : "Approved";
     }
     if (step.gate.decision === "changes" && step.gate.source) {
-      return `${sentBackBy(step.gate)} (${count(step.gate.comments.length, "comment")})`;
+      return `${sentBackBy(step.gate)} (${count(sentBackCount(step.gate), "comment")})`;
     }
     if (step.gate.decision === "changes") {
       return `Asked for changes (${count(step.gate.comments.length, "comment")})`;

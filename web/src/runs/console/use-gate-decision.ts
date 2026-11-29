@@ -7,7 +7,7 @@ import { createApiClient } from "@/api/client";
 import { ApiError, failure } from "@/api/errors";
 
 import type { GateSelection, PendingGate } from "../gates";
-import type { ReviewComment } from "../review";
+import type { Review, ReviewComment } from "../review";
 import { useGateEdits, type GateEdits } from "./use-gate-edits";
 import { useGateShortcuts } from "./use-gate-shortcuts";
 
@@ -60,9 +60,33 @@ function useGateChoice(select: GateSelection | null): GateChoice | null {
   };
 }
 
-/** What the API says when it refuses the dismissals of an approval (13.6), for people. */
+/** What the approver chose for a review comment (13.12). */
+export type Mark = "send" | "dismiss" | "leave";
+
+/** The marks a gate opens with: blocking comments are "send" while a round is left, comments
+ * dismissed in an earlier pass are "dismiss", all others "leave". */
+export function initialMarks(review: Review | null): Record<string, Mark> {
+  const marks: Record<string, Mark> = {};
+  for (const c of review?.comments ?? []) {
+    marks[c.fingerprint] = review?.dismissedBefore.includes(c.fingerprint)
+      ? "dismiss"
+      : c.blocking && (review?.roundsLeft ?? 0) > 0
+        ? "send"
+        : "leave";
+  }
+  return marks;
+}
+
+/** What the API says when it refuses the dismissals or send-back of a decision (13.6, 13.12),
+ * for people. */
 const DISMISSAL_REFUSED: Record<string, string> = {
-  dismiss_not_allowed: "Comments can only be dismissed when approving.",
+  dismiss_not_allowed: "Comments cannot be dismissed on this decision.",
+  send_back_not_allowed: "Findings cannot be sent back on this gate. Reload the review.",
+  unknown_send_back:
+    "A comment you sent back is not on this gate. Reload the review and mark it again.",
+  duplicate_send_back: "A comment was sent back twice. Reload the review and mark it again.",
+  send_back_and_dismiss:
+    "A comment was both sent back and dismissed. Reload the review and mark it again.",
   unknown_dismissal:
     "A comment you dismissed is not on this gate. Reload the review and dismiss again.",
   duplicate_dismissal: "A comment was dismissed twice. Reload the review and dismiss again.",
@@ -85,9 +109,13 @@ export interface GateDecision {
   edits: GateEdits;
   /** A selection gate's chosen items (6.7); null for a gate that does not select. */
   choice: GateChoice | null;
-  /** The review comments dismissed so far (13.6); an approval sends them. */
+  /** What the approver chose for each review comment (13.12), by fingerprint. */
+  marks: Readonly<Record<string, Mark>>;
+  setMark: (fingerprint: string, mark: Mark) => void;
+  /** The comments marked "dismiss"; an approval or a send-back carries them. */
   dismissed: ReadonlySet<string>;
-  toggleDismiss: (fingerprint: string) => void;
+  /** The comments marked "send back", in the review's order. */
+  sendBack: string[];
   /** The comment chosen in the review's list; the review sheet opens at its file and line. */
   focus: ReviewFocus | null;
   /** Opens the review sheet at the comment's file and line. */
@@ -109,7 +137,13 @@ export interface GateDecision {
   /** The Request changes dialog is open (7.8). */
   requesting: boolean;
   setRequesting: (open: boolean) => void;
-  decide: (decision: Decision, comment?: string, comments?: ChangeComment[]) => Promise<void>;
+  /** `findings` sends the comments marked "send back" as a request for changes (13.12). */
+  decide: (
+    decision: Decision,
+    comment?: string,
+    comments?: ChangeComment[],
+    findings?: boolean,
+  ) => Promise<void>;
 }
 
 /**
@@ -139,17 +173,17 @@ export function useGateDecision({
   const [rejecting, setRejecting] = useState(false);
   const [requesting, setRequesting] = useState(false);
   const busy = pending !== null || sent !== null;
-  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
+  const [marks, setMarks] = useState<Record<string, Mark>>(() => initialMarks(gate.review));
   const [focus, setFocus] = useState<ReviewFocus | null>(null);
   const edits = useGateEdits(gate.changes);
   const choice = useGateChoice(gate.select);
 
-  function toggleDismiss(fingerprint: string) {
-    setDismissed((previous) => {
-      const next = new Set(previous);
-      if (!next.delete(fingerprint)) next.add(fingerprint);
-      return next;
-    });
+  const ordered = (gate.review?.comments ?? []).map((c) => c.fingerprint);
+  const dismissed: ReadonlySet<string> = new Set(ordered.filter((f) => marks[f] === "dismiss"));
+  const sendBack = ordered.filter((f) => marks[f] === "send");
+
+  function setMark(fingerprint: string, mark: Mark) {
+    setMarks((previous) => ({ ...previous, [fingerprint]: mark }));
   }
 
   function openAt(comment: ReviewComment) {
@@ -163,18 +197,22 @@ export function useGateDecision({
     setDetails(true);
   }
 
-  async function decide(decision: Decision, comment?: string, comments?: ChangeComment[]) {
+  async function decide(
+    decision: Decision,
+    comment?: string,
+    comments?: ChangeComment[],
+    findings = false,
+  ) {
     if (busy) return;
     if (decision === "approve" && choice?.blocked) {
       setError(choice.blocked);
       return;
     }
-    // The dismissals go in the review's own order, whatever order they were chosen in.
+    // The dismissals go in the review's own order, whatever order they were chosen in. An
+    // approval and a send-back carry them; a person's own comments alone do not.
     const dismissals =
-      decision === "approve"
-        ? (gate.review?.comments ?? [])
-            .map((c) => c.fingerprint)
-            .filter((fingerprint) => dismissed.has(fingerprint))
+      decision === "approve" || (decision === "changes" && findings)
+        ? ordered.filter((fingerprint) => dismissed.has(fingerprint))
         : [];
     setPending(decision);
     setError(null);
@@ -190,6 +228,7 @@ export function useGateDecision({
           decision,
           ...(comment ? { comment } : {}),
           ...(decision === "changes" && comments ? { comments } : {}),
+          ...(decision === "changes" && findings ? { send_back: sendBack } : {}),
           ...(decision === "approve" && edits.count > 0
             ? {
                 edits: edits.edits.map((e) => ({
@@ -216,7 +255,9 @@ export function useGateDecision({
         : decision === "approve"
           ? "Approved"
           : decision === "changes"
-            ? "Changes requested"
+            ? findings
+              ? "Sent back"
+              : "Changes requested"
             : gate.onReject === "end"
               ? "Ended"
               : "Rejected";
@@ -224,7 +265,11 @@ export function useGateDecision({
       onDecided?.(decision);
     } catch (err) {
       const refused =
-        err instanceof ApiError && err.status === 422 ? DISMISSAL_REFUSED[err.code ?? ""] : null;
+        err instanceof ApiError && err.status === 422
+          ? DISMISSAL_REFUSED[err.code ?? ""]
+          : err instanceof ApiError && err.status === 409 && /no round left/.test(err.message)
+            ? "No round is left to send findings back. Reload the review."
+            : null;
       setError(refused ?? failure(err));
     } finally {
       setPending(null);
@@ -243,8 +288,10 @@ export function useGateDecision({
     gate,
     edits,
     choice,
+    marks,
+    setMark,
     dismissed,
-    toggleDismiss,
+    sendBack,
     focus,
     openAt,
     pending,

@@ -13,6 +13,7 @@ import {
   GateDecisionDialogs,
   RejectButton,
   RequestChangesButton,
+  SendBackButton,
 } from "./decision-controls";
 import { useGateDecision } from "./use-gate-decision";
 
@@ -133,6 +134,7 @@ export function ApprovalDock({
                 Review details
               </Button>
               <RejectButton decision={decision} shortcut />
+              <SendBackButton decision={decision} />
               <RequestChangesButton decision={decision} />
               <ApproveButton decision={decision} shortcut review />
             </div>
