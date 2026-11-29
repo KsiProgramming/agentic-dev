@@ -9,7 +9,7 @@ Use these headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Secur
 ## [Unreleased]
 
 ### Added
-- Phase 9.3 `propose_ops` with a repair loop (PR pending):
+- Phase 9.3 `propose_ops` with a repair loop ([#279](https://github.com/KsiProgramming/agentic-dev/pull/279)):
   - **`architect.propose_ops {ops}`**, the Architect way to hand in a draft as graph ops, on a draft session fixed by the caller (a blank workflow, or a stored one at a version). Each call is one round, applied to the base and checked by the same function as `validate` (`check_ops`); a valid draft or the third failed round closes it, a fourth batch is never applied, and `extract` is refused. A draft session offers no `validate`.
   - **`agentic_worker.architect.propose_ops`** runs one Architect agent (Opus on Claude, the default model on Copilot) with the goal and the base workflow as data, and returns an `ArchitectDraft` (`valid`, `invalid`, `no_proposal` or `failed`, the last ops, issues, rounds, usage). The outcome is read from the session, not from the text of the model. It stores nothing.
   - **`agentic_worker.architect_draft`** replaces the 9.2 probe (`architect_probe` removed): `--name` or `--workflow` with `--base-version`, `--goal`, `--out`, `--draft-out`.
