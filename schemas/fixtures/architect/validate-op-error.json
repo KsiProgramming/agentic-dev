@@ -1,0 +1,10 @@
+{
+  "valid": false,
+  "op_error": {
+    "code": "unknown_node",
+    "message": "there is no node 'ghost'",
+    "op_index": 2,
+    "node_id": "ghost"
+  },
+  "truncated": false
+}

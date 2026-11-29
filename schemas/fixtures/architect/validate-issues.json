@@ -1,0 +1,15 @@
+{
+  "valid": false,
+  "issues": [
+    {
+      "code": "unknown_tool",
+      "path": "root",
+      "node_id": "t",
+      "message": "tool 't' at root: unknown tool 'architect.validate'; use one of"
+    }
+  ],
+  "node_count": 1,
+  "added": [],
+  "removed": [],
+  "truncated": false
+}
