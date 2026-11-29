@@ -410,7 +410,7 @@ async def get_features_summary(
         if payload is None:
             return None
         policy = (await session.execute(select(Run.policy).where(Run.id == run_id))).scalar_one()
-    cap = policy.get("feature_passes") if isinstance(policy, dict) else None
+    cap = policy.get("feature_passes")
     return dict(payload), cap if isinstance(cap, int) else FEATURE_PASSES
 
 

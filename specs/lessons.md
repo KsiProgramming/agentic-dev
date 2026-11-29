@@ -9,7 +9,7 @@ Mistakes that reached a real run, and the rule each one left. Read this before y
 
 - For a feature that changes what flows between nodes, write down, for each agent of a real workflow (a template or `team-review-pr`): its instructions, its input, its tools, and which code those tools read (checkout, its own branch, an integration branch). Check it against what the agent is asked to do.
 - Add an engine test that asserts what an agent *receives* (its request's input, tools, context, the node id its tool calls go out as), not only the run's outcome.
-- A phase that changes agents' inputs or tools is not done until a real run with Claude on a real repo (`AGENTIC_RUNTIME=claude`) has been read step by step in the console's Activity tab.
+- A phase that changes agents' inputs or tools is not done until a real run with a real provider (Claude with `AGENTIC_RUNTIME=claude`, or Copilot, a real provider since Milestone 8) on a real repo has been read step by step in the console's Activity tab.
 
 ### 2. The repo is context, not input
 *From 6.9.* Agents saw only their instructions and their input; runs started with an empty input, or with the repo's name typed in, and the first agent did not know where it worked or what to do. Enforced by `RunContext` (every agent is told the repository) and the empty-input wording (`agentic_runtime.claude.user_turn`).

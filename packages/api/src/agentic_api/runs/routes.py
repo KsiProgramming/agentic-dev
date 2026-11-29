@@ -419,7 +419,7 @@ async def get(run_id: UUID, request: Request) -> RunDetail:
     )
 
 
-async def _features(request: Request, run_id: UUID, raw_spec: dict[str, Any]) -> RunFeatures | None:
+async def _features(request: Request, run_id: UUID, raw_spec: Any) -> RunFeatures | None:
     """The run's latest features grading (13.10), for a workflow that has a features loop."""
     spec = WorkflowSpec.model_validate(raw_spec)
     loops = [
@@ -433,7 +433,9 @@ async def _features(request: Request, run_id: UUID, raw_spec: dict[str, Any]) ->
     payload, cap = found
     loop = next((n for n in loops if n.id == payload.get("loop")), loops[0])
     listed = [RunFeature.model_validate(f) for f in payload.get("features", [])]
-    counts = dict.fromkeys(("passing", "failing", "regressed", "stuck", "not_checked"), 0)
+    counts: dict[str, int] = dict.fromkeys(
+        ("passing", "failing", "regressed", "stuck", "not_checked"), 0
+    )
     for f in listed:
         counts[f.state] += 1
     smoke = payload.get("smoke")
