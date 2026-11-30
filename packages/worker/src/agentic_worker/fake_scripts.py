@@ -140,9 +140,33 @@ def _message(request: AgentRequest) -> str | None:
     return request.input[start + len(_MESSAGE_OPEN) : end].strip()
 
 
+def _free_id(taken: set[str], wanted: str) -> str:
+    """`wanted`, or `wanted_2`, `wanted_3`... when the base already has a node of that id."""
+    found, n = wanted, 1
+    while found in taken:
+        n += 1
+        found = f"{wanted}_{n}"
+    return found
+
+
+def _ids(value: Any) -> set[str]:
+    """The ids of the nodes (objects with a `type` and an `id`) in a decoded spec."""
+    if isinstance(value, list):
+        return set().union(*(_ids(v) for v in cast(list[Any], value))) if value else set()
+    if isinstance(value, dict):
+        node = cast(dict[str, Any], value)
+        own = {node["id"]} if "type" in node and isinstance(node.get("id"), str) else set()
+        return own.union(*(_ids(v) for v in node.values())) if node else own
+    return set()
+
+
 def canned_chat_ops(request: AgentRequest) -> list[JsonValue]:
-    """The fake Architect's proposal for a chat turn: three changes on the base in `request`."""
+    """The fake Architect's proposal for a chat turn: three changes on the base in `request`.
+    The new nodes take free ids, so asking again on a workflow that has them stays valid."""
     root = _base_root(request) or {}
+    taken = _ids(root)
+    reviewer = _free_id(taken, "reviewer")
+    report = _free_id(taken | {reviewer}, "report")
     found = root.get("steps")
     steps = cast(list[Any], found) if isinstance(found, list) else []
     head = steps[0] if steps else None
@@ -151,7 +175,7 @@ def canned_chat_ops(request: AgentRequest) -> list[JsonValue]:
         {
             "op": "addNode",
             "node": _step(
-                "reviewer",
+                reviewer,
                 "Reviewer",
                 "Review the change before it goes on.",
                 "Checks the change before the pull request, as the message asks.",
@@ -167,12 +191,12 @@ def canned_chat_ops(request: AgentRequest) -> list[JsonValue]:
         {
             "op": "addNode",
             "node": _step(
-                "report",
+                report,
                 "Reporter",
                 "Summarise the review for the person.",
                 "Tells the person what the reviewer found, in one place.",
             ),
-            "at": {"after": "reviewer"},
+            "at": {"after": reviewer},
         },
     ]
 

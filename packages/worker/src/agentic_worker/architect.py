@@ -91,8 +91,15 @@ CHAT_INSTRUCTIONS: Final = (
     "the message is the goal.\n\n"
     "In a conversation:\n"
     "- Change only what the message asks for. Keep the person's nodes and edits as they are.\n"
-    "- Respect what the person decided before: do not propose again a change they rejected "
-    "unless the message asks for it.\n"
+    "- Respect what the person decided before: do not propose again a change they refused "
+    "from a valid proposal unless the message asks for it. A proposal that was not valid could "
+    "not be accepted, so the person closing it says nothing about whether they want its "
+    "changes: when the message asks for something that needs a change from such a proposal, "
+    "propose that change again, fixed.\n"
+    "- If the platform says a draft needs something more to be valid (a gate before a publish, "
+    "a tool a node must have), that is part of the request: add it, even if an earlier turn "
+    "left it out or had it refused. After an invalid round, fix every issue and call "
+    "architect.propose_ops again while rounds are left; do not stop early.\n"
     "- Give every node you add a `rationale`, as above.\n"
     "- If the message is a question or asks for an explanation, answer it in a short plain-text "
     "reply and do not call architect.propose_ops. Call it only when the message asks for a "
@@ -166,6 +173,12 @@ def _decision_text(turn: StoredDraft, op_count: int) -> str:
     decision = turn.decision
     if decision is None:
         return "not decided"
+    if turn.status == "invalid":
+        # Nothing in it could be accepted: closing it is not a preference about its changes.
+        return (
+            "the proposal was not valid, so it could not be accepted; the person closed it, "
+            "which says nothing about whether they want its changes"
+        )
     raw = decision.get("changes")
     changes = [c for c in raw if isinstance(c, dict)] if isinstance(raw, list) else []
     taken = [_change_text(str(c.get("id"))) for c in changes if c.get("accepted") is True]

@@ -88,6 +88,12 @@ Mistakes that reached a real run, and the rule each one left. Read this before y
 - A tool that takes a nested structure says the fields of that structure where the agent reads it (the description and each refusal), not only the names of its kinds.
 - A repair loop is measured by what its failed rounds were about: a loop that fails on syntax is a tool contract bug, not a model limit.
 
+### 18. A rejected proposal that was never valid is not a preference
+*From 9.5 (2026-11-30), first real run of the chat on Copilot.* A person asked to publish to a PR. The Architect spent its 3 rounds and ended `invalid` (the PR tool needed a writer with `repo.write_file`, then a gate). The person closed it, which recorded "rejected all 2 changes: change `write`, add `open_pr`". Their next message, "yes add both the gate and the pr opener", got a proposal with the gate and the PR tool but not the `write` change, and the agent stopped after round 2 of 3 saying it "left that configuration unchanged because it was previously rejected". The proposal could never be valid. The tests scripted decisions on valid proposals, so they could not see that the history turns a closed invalid proposal into a refusal. Enforced by `conversation_text` (a closed invalid proposal reads "not valid, so it could not be accepted ... says nothing about whether they want its changes"), by the chat instructions (re-propose what a request needs, add what the platform says a draft needs, keep repairing while rounds are left), and by `test_closing_a_proposal_that_was_not_valid_is_not_a_refusal_of_its_changes`.
+
+- A decision is told to the Architect with what it meant: a refusal of a valid proposal is a preference, the closing of an invalid one is not.
+- A rule that stops the model from repeating itself must say what it does not cover, or it will stop a repair too.
+
 ## Rules for writing workflows and templates
 
 - **Name the input.** Declare `input` (label, example) when the first step works on a request; mark it `required` when the workflow cannot do anything without it (rule 3).

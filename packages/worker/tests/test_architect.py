@@ -5,6 +5,7 @@ text, and the request is asserted on what the agent receives (lessons 1)."""
 import json
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
@@ -724,3 +725,57 @@ async def test_the_stack_fake_architect_answers_a_question_and_proposes_three_ch
     assert question.status == "answered" and question.ops == [] and question.final_text
     assert change.status == "valid" and change.ops == fixture["ops"]
     assert [r.valid for r in change.rounds] == [True]
+
+
+async def test_the_stack_fake_architect_proposes_free_ids_when_asked_again(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    workspace_id = await workspace(sessions)
+    spec = docs_spec()
+    spec["root"]["steps"].insert(
+        1, {"type": "agent", "id": "reviewer", "role": "R", "instructions": "x"}
+    )
+    await create_workflow(sessions, workspace_id, spec)
+
+    draft = await propose_ops(
+        sessions,
+        workspace_id,
+        FakeStackOpener(),
+        repo="acme/api",
+        goal="add a reviewer again",
+        base=DraftBase(workflow_id="docs"),
+        provider="claude",
+        conversation="(this is the first turn)",
+    )
+
+    assert draft.status == "valid"
+    ids = [s["id"] for s in cast(list[dict[str, Any]], draft.spec["root"]["steps"])]  # pyright: ignore
+    assert ids == ["plan", "reviewer_2", "report", "reviewer", "ship"]
+
+
+def test_closing_a_proposal_that_was_not_valid_is_not_a_refusal_of_its_changes() -> None:
+    """From the first real run (lessons 18): a rejected invalid proposal made the next turn leave
+    out a change it needed, because the history said the change was refused."""
+    invalid = replace(
+        earlier_turn(
+            "we need to publish this to pr",
+            "It is still invalid.",
+            ops=2,
+            decision={
+                "outcome": "rejected",
+                "changes": [
+                    {"id": "change:write", "accepted": False},
+                    {"id": "add:open_pr", "accepted": False},
+                ],
+            },
+        ),
+        status="invalid",
+    )
+
+    text = conversation_text([invalid])
+
+    assert "not valid, so it could not be accepted" in text
+    assert "says nothing about whether they want its changes" in text
+    assert "rejected all" not in text and "change `write`" not in text
+    assert "refused from a valid proposal" in CHAT_INSTRUCTIONS
+    assert "do not stop early" in CHAT_INSTRUCTIONS
