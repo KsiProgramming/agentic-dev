@@ -1,0 +1,60 @@
+{
+  "message": "add a reviewer before the PR",
+  "base": {
+    "spec_version": "0",
+    "id": "docs",
+    "name": "Docs",
+    "root": {
+      "type": "sequence",
+      "id": "main",
+      "steps": [
+        {
+          "type": "agent",
+          "id": "plan",
+          "role": "Planner",
+          "instructions": "Plan."
+        },
+        {
+          "type": "agent",
+          "id": "ship",
+          "role": "Shipper",
+          "instructions": "Ship."
+        }
+      ]
+    }
+  },
+  "ops": [
+    {
+      "op": "addNode",
+      "node": {
+        "type": "agent",
+        "id": "reviewer",
+        "role": "Reviewer",
+        "instructions": "Review the change before it goes on.",
+        "rationale": "Checks the change before the pull request, as the message asks."
+      },
+      "at": {
+        "after": "plan"
+      }
+    },
+    {
+      "op": "setParam",
+      "node_id": "plan",
+      "path": "instructions",
+      "value": "Do this step carefully, and say what the reviewer should look at."
+    },
+    {
+      "op": "addNode",
+      "node": {
+        "type": "agent",
+        "id": "report",
+        "role": "Reporter",
+        "instructions": "Summarise the review for the person.",
+        "rationale": "Tells the person what the reviewer found, in one place."
+      },
+      "at": {
+        "after": "reviewer"
+      }
+    }
+  ]
+}

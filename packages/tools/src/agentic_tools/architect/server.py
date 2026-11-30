@@ -98,17 +98,30 @@ DRAFT_TOOLS = frozenset({"list_primitives", "list_custom_nodes", "get_repo_profi
 @dataclass(frozen=True)
 class DraftBase:
     """Where a draft starts, fixed by the caller: a blank workflow (`name`), or a stored one
-    (`workflow_id`, at `base_version`, the latest when unset)."""
+    (`workflow_id`, at `base_version`, the latest when unset), with the person's unsaved edits
+    (`pending_ops`, 9.5) applied on top."""
 
     name: str | None = None
     workflow_id: str | None = None
     base_version: int | None = None
+    pending_ops: tuple[GraphOp, ...] | None = None
 
     def __post_init__(self) -> None:
         if (self.name is None) == (self.workflow_id is None):
             raise ValueError("a draft base is either a blank `name` or a `workflow_id`")
         if self.base_version is not None and self.workflow_id is None:
             raise ValueError("`base_version` goes with `workflow_id`")
+        if self.pending_ops is not None and self.workflow_id is None:
+            raise ValueError("`pending_ops` go with `workflow_id`")
+
+
+class PendingOpsError(Exception):
+    """The unsaved edits of a turn's base do not apply to the stored version; `error` says which
+    op failed and why."""
+
+    def __init__(self, error: OpError) -> None:
+        super().__init__(str(error))
+        self.error = error
 
 
 @dataclass
@@ -135,12 +148,19 @@ class DraftSession:
         base: DraftBase,
     ) -> "DraftSession":
         """Resolves the base; raises `WorkflowNotFoundError` for a workflow (or version) the
-        workspace does not have."""
+        workspace does not have, and `PendingOpsError` when the base's unsaved edits do not
+        apply to it."""
         if base.workflow_id is not None:
             stored = await get_workflow_version(
                 sessions, workspace_id, base.workflow_id, base.base_version
             )
-            return cls(base, dict(stored.spec), stored.version)
+            spec: dict[str, object] = dict(stored.spec)
+            if base.pending_ops:
+                try:
+                    spec = dict(apply_graph_ops(spec, list(base.pending_ops)).spec)
+                except OpError as e:
+                    raise PendingOpsError(e) from e
+            return cls(base, spec, stored.version)
         assert base.name is not None
         spec = blank_spec(base.name).model_dump(mode="json", exclude_defaults=True)
         return cls(base, cast(dict[str, object], spec))

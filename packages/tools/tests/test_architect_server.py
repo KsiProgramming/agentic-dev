@@ -32,6 +32,7 @@ from agentic_tools.architect import (
     NO_PROFILE,
     DraftBase,
     DraftSession,
+    PendingOpsError,
     build_architect_server,
     open_architect_tools,
 )
@@ -503,3 +504,46 @@ async def test_an_answer_over_the_cap_is_cut_and_says_so(
 
 def test_the_cap_is_the_artifacts_read_cap() -> None:
     assert MAX_ANSWER_CHARS == 256 * 1024
+
+
+# --- pending ops: the unsaved edits of a chat turn's base (9.5) ---------------------------------
+
+
+def _ops(*raw: dict[str, Any]) -> tuple[GraphOp, ...]:
+    return tuple(_GRAPH_OPS.validate_python(list(raw)))
+
+
+async def test_pending_ops_are_applied_to_the_stored_version(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    workspace_id = await new_workspace(sessions)
+    await create_workflow(sessions, workspace_id, workflow("pend"))
+    pending = _ops({"op": "removeNode", "node_id": "write"})
+
+    draft = await DraftSession.open(
+        sessions, workspace_id, DraftBase(workflow_id="pend", pending_ops=pending)
+    )
+
+    root = cast(dict[str, Any], draft.base_spec["root"])
+    assert [step["id"] for step in root["steps"]] == ["plan"]
+    assert draft.base_version == 1
+
+
+async def test_pending_ops_that_do_not_apply_are_refused(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    workspace_id = await new_workspace(sessions)
+    await create_workflow(sessions, workspace_id, workflow("pend-bad"))
+    pending = _ops({"op": "removeNode", "node_id": "ghost"})
+
+    with pytest.raises(PendingOpsError) as e:
+        await DraftSession.open(
+            sessions, workspace_id, DraftBase(workflow_id="pend-bad", pending_ops=pending)
+        )
+
+    assert e.value.error.op_index == 0
+
+
+def test_pending_ops_go_with_a_workflow() -> None:
+    with pytest.raises(ValueError, match="pending_ops"):
+        DraftBase(name="Docs", pending_ops=_ops({"op": "removeNode", "node_id": "x"}))

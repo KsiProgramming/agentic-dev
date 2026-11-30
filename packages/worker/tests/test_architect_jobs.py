@@ -33,9 +33,12 @@ from agentic_store import (
     claim_draft,
     create_draft,
     create_run,
+    create_turn,
+    create_workflow,
     create_workspace,
     enqueue_draft,
     enqueue_run,
+    finish_draft,
     get_draft,
     get_run,
     list_draft_events,
@@ -460,3 +463,183 @@ async def test_a_second_claim_of_a_claimed_draft_is_skipped(
             .where(ArchitectDraftRow.id == draft.id)
             .values(status="failed", failure="worker_lost", worker_id=None, lease_expires_at=None)
         )
+
+
+# --- chat turns (9.5) ----------------------------------------------------------------------------
+
+
+async def stored_workflow(sessions: async_sessionmaker[AsyncSession], workspace_id: UUID) -> str:
+    spec: dict[str, Any] = json.loads((SPECS / "two-step-sequence.json").read_text("utf-8"))
+    spec["id"] = f"chat-{uuid4().hex[:8]}"
+    await create_workflow(sessions, workspace_id, spec)
+    return str(spec["id"])
+
+
+async def first_answer(
+    sessions: async_sessionmaker[AsyncSession], workspace_id: UUID, workflow_id: str
+) -> StoredDraft:
+    """A finished goal draft on `workflow_id`, whose thread the turns below join."""
+    draft = await create_draft(
+        sessions,
+        workspace_id,
+        goal="Make it review",
+        repo="acme/api",
+        base_name=None,
+        base_workflow_id=workflow_id,
+        base_version=1,
+        provider="claude",
+    )
+    claimed = await claim_draft(sessions, draft.id, "setup", 300)
+    assert claimed is not None
+    await finish_draft(
+        sessions,
+        workspace_id,
+        draft.id,
+        "setup",
+        status="valid",
+        failure=None,
+        result={"ops": [{"op": "removeNode", "node_id": "x"}], "final_text": "Review added."},
+    )
+    return draft
+
+
+async def queue_turn(
+    sessions: async_sessionmaker[AsyncSession],
+    redis_url: str,
+    workspace_id: UUID,
+    thread_id: UUID,
+    workflow_id: str,
+    message: str,
+    pending_ops: list[Any] | None = None,
+) -> StoredDraft:
+    turn = await create_turn(
+        sessions,
+        workspace_id,
+        thread_id,
+        message=message,
+        base_workflow_id=workflow_id,
+        base_version=1,
+        pending_ops=pending_ops,
+    )
+    redis = Redis.from_url(redis_url)  # pyright: ignore[reportUnknownMemberType]
+    try:
+        await enqueue_draft(redis, turn.id)
+    finally:
+        await redis.aclose()
+    return turn
+
+
+async def test_a_question_ends_answered_and_the_turn_is_told_the_thread_so_far(
+    sessions: async_sessionmaker[AsyncSession], postgres_url: str, redis_url: str
+) -> None:
+    workspace_id = await workspace(sessions)
+    workflow_id = await stored_workflow(sessions, workspace_id)
+    first = await first_answer(sessions, workspace_id, workflow_id)
+    script: list[Step] = [AssistantMessage("Because it has two steps."), SessionIdle()]
+    async with draft_worker(postgres_url, redis_url, script) as connector:
+        turn = await queue_turn(
+            sessions, redis_url, workspace_id, first.thread_id, workflow_id, "why two steps?"
+        )
+        done = await finished(sessions, workspace_id, turn.id)
+
+    assert (done.status, done.failure, done.kind) == ("answered", None, "message")
+    assert result_of(done)["final_text"] == "Because it has two steps."
+    assert result_of(done)["ops"] == []
+    sent = connector.sessions[0].prompts[0]
+    assert "Person: Make it review" in sent and "You answered: Review added." in sent
+    assert "decision: not decided" in sent
+    assert "why two steps?" in sent
+
+
+async def test_a_turn_with_unsaved_edits_runs_on_them(
+    sessions: async_sessionmaker[AsyncSession], postgres_url: str, redis_url: str
+) -> None:
+    workspace_id = await workspace(sessions)
+    workflow_id = await stored_workflow(sessions, workspace_id)
+    first = await first_answer(sessions, workspace_id, workflow_id)
+    pending = [{"op": "removeNode", "node_id": "reviewer"}]
+    script: list[Step] = [AssistantMessage("One step now."), SessionIdle()]
+    async with draft_worker(postgres_url, redis_url, script) as connector:
+        turn = await queue_turn(
+            sessions,
+            redis_url,
+            workspace_id,
+            first.thread_id,
+            workflow_id,
+            "what is left?",
+            pending,
+        )
+        done = await finished(sessions, workspace_id, turn.id)
+
+    assert done.status == "answered" and done.pending_ops == pending
+    sent = connector.sessions[0].prompts[0]
+    base = sent[sent.index("<base-workflow>") :]
+    assert '"id": "writer"' in base and '"id": "reviewer"' not in base
+
+
+async def test_a_turn_whose_unsaved_edits_no_longer_apply_fails_before_the_provider(
+    sessions: async_sessionmaker[AsyncSession], postgres_url: str, redis_url: str
+) -> None:
+    workspace_id = await workspace(sessions)
+    workflow_id = await stored_workflow(sessions, workspace_id)
+    first = await first_answer(sessions, workspace_id, workflow_id)
+    stale = [{"op": "removeNode", "node_id": "ghost"}]
+    async with draft_worker(postgres_url, redis_url, [propose(GOOD, "c1"), *TAIL]) as connector:
+        turn = await queue_turn(
+            sessions, redis_url, workspace_id, first.thread_id, workflow_id, "go on", stale
+        )
+        done = await finished(sessions, workspace_id, turn.id)
+        junk = await queue_turn(
+            sessions,
+            redis_url,
+            workspace_id,
+            first.thread_id,
+            workflow_id,
+            "and again",
+            [{"op": "nonsense"}],
+        )
+        junk_done = await finished(sessions, workspace_id, junk.id)
+
+    assert (done.status, done.failure) == ("failed", "base_not_found")
+    assert (junk_done.status, junk_done.failure) == ("failed", "base_not_found")
+    assert connector.sessions == []
+
+
+async def test_a_turn_can_be_cancelled_like_a_draft(
+    sessions: async_sessionmaker[AsyncSession], postgres_url: str, redis_url: str
+) -> None:
+    workspace_id = await workspace(sessions)
+    workflow_id = await stored_workflow(sessions, workspace_id)
+    first = await first_answer(sessions, workspace_id, workflow_id)
+    async with draft_worker(postgres_url, redis_url, [Hang()]):
+        turn = await queue_turn(
+            sessions, redis_url, workspace_id, first.thread_id, workflow_id, "slow one"
+        )
+        await running(sessions, workspace_id, turn.id)
+        assert await request_draft_cancel(sessions, workspace_id, turn.id) == "running"
+        done = await finished(sessions, workspace_id, turn.id)
+
+    assert (done.status, done.failure) == ("failed", "cancelled")
+
+
+async def test_a_turn_whose_lease_lapses_starts_again_once_then_fails_worker_lost(
+    sessions: async_sessionmaker[AsyncSession], postgres_url: str, redis_url: str
+) -> None:
+    workspace_id = await workspace(sessions)
+    workflow_id = await stored_workflow(sessions, workspace_id)
+    first = await first_answer(sessions, workspace_id, workflow_id)
+    quiet: dict[str, Any] = {"queue_sweep_s": 0.2, "lease_heartbeat_s": 60, "lease_ttl_s": 30}
+    async with (
+        draft_worker(postgres_url, redis_url, [Hang()], worker_id="first", **quiet),
+        draft_worker(postgres_url, redis_url, [Hang()], worker_id="second", **quiet),
+    ):
+        turn = await queue_turn(
+            sessions, redis_url, workspace_id, first.thread_id, workflow_id, "slow"
+        )
+        await running_attempt(sessions, workspace_id, turn.id, 1)
+        await lapse(sessions, turn.id)
+        await running_attempt(sessions, workspace_id, turn.id, 2)
+        await lapse(sessions, turn.id)
+        done = await finished(sessions, workspace_id, turn.id)
+
+    assert (done.status, done.failure, done.attempt) == ("failed", "worker_lost", 2)

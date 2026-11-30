@@ -10,6 +10,12 @@ The Architect (9.4) on the fake stack hands in a canned draft through `architect
 a blank base gets two explained steps in place of the starter agent, a stored workflow one
 explained review step after its first step. A goal that contains `[fake:repair]` first hands in a
 step with no `rationale`, so the draft shows the platform sending it back.
+
+A chat turn (9.5, a request with a `<message>`) is answered by message: one that ends with `?` gets
+a plain answer and no ops, any other gets a canned proposal of three changes on the base it was
+given: a reviewer after the first step, a new instruction for that first step, and a report step
+after the reviewer (which depends on it). `schemas/fixtures/architect/chat-proposal.json` holds
+that proposal, and a test keeps it equal to what this module makes.
 """
 
 import json
@@ -27,6 +33,8 @@ REPAIR_GOAL: Final = "[fake:repair]"
 PROPOSE_OPS: Final = "architect.propose_ops"
 _BASE_OPEN: Final = "<base-workflow>"
 _BASE_CLOSE: Final = "</base-workflow>"
+_MESSAGE_OPEN: Final = "<message>"
+_MESSAGE_CLOSE: Final = "</message>"
 
 
 class RepeatingFakeRuntime:
@@ -123,6 +131,52 @@ def canned_ops(request: AgentRequest, *, explained: bool) -> list[JsonValue]:
     return [{"op": "addNode", "node": review, "at": {"after": first or "main"}}]
 
 
+def _message(request: AgentRequest) -> str | None:
+    """The person's message of a chat turn, from the `<message>` block of the request."""
+    start = request.input.find(_MESSAGE_OPEN)
+    end = request.input.find(_MESSAGE_CLOSE)
+    if start < 0 or end < 0:
+        return None
+    return request.input[start + len(_MESSAGE_OPEN) : end].strip()
+
+
+def canned_chat_ops(request: AgentRequest) -> list[JsonValue]:
+    """The fake Architect's proposal for a chat turn: three changes on the base in `request`."""
+    root = _base_root(request) or {}
+    found = root.get("steps")
+    steps = cast(list[Any], found) if isinstance(found, list) else []
+    head = steps[0] if steps else None
+    first = cast(dict[str, Any], head).get("id") if isinstance(head, dict) else None
+    return [
+        {
+            "op": "addNode",
+            "node": _step(
+                "reviewer",
+                "Reviewer",
+                "Review the change before it goes on.",
+                "Checks the change before the pull request, as the message asks.",
+            ),
+            "at": {"after": first or "main"},
+        },
+        {
+            "op": "setParam",
+            "node_id": first or "main",
+            "path": "instructions",
+            "value": "Do this step carefully, and say what the reviewer should look at.",
+        },
+        {
+            "op": "addNode",
+            "node": _step(
+                "report",
+                "Reporter",
+                "Summarise the review for the person.",
+                "Tells the person what the reviewer found, in one place.",
+            ),
+            "at": {"after": "reviewer"},
+        },
+    ]
+
+
 class ArchitectFakeRuntime:
     """`inner`, except for the Flow Architect (9.4): it calls `architect.propose_ops` with a
     canned draft, then says so."""
@@ -135,6 +189,19 @@ class ArchitectFakeRuntime:
         if PROPOSE_OPS not in request.tools:
             return self._inner.start(request)
         steps: list[Step] = []
+        message = _message(request)
+        if message is not None:
+            if message.endswith("?"):
+                text = "Because the goal needed those steps. I changed nothing."
+                steps = [Message(text=text), ECHO_USAGE, Completed()]
+            else:
+                steps = [
+                    CallTool(PROPOSE_OPS, {"ops": canned_chat_ops(request)}),
+                    Message(text="I added a reviewer and a report step, and reworded the first."),
+                    ECHO_USAGE,
+                    Completed(),
+                ]
+            return FakeRun(steps, self._tools, node_id=request.node_id)
         if REPAIR_GOAL in request.input:
             steps.append(CallTool(PROPOSE_OPS, {"ops": canned_ops(request, explained=False)}))
         steps.append(CallTool(PROPOSE_OPS, {"ops": canned_ops(request, explained=True)}))
