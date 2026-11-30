@@ -59,3 +59,17 @@ test("only a draft that did not end valid has an outcome sentence", () => {
   expect(outcomeText({ status: "no_proposal", failure: null })).toMatch(/without handing in/);
   expect(outcomeText({ status: "failed", failure: "worker_lost" })).toMatch(/worker stopped/);
 });
+
+test("a chat turn that only answered is a success, and its failures speak to a conversation", () => {
+  expect(badgeOfDraft({ status: "answered", failure: null })).toEqual({
+    status: "succeeded",
+    label: "Answered",
+  });
+  expect(failureText("base_not_found", "message")).toBe(
+    "The workflow changed since you asked; ask again.",
+  );
+  expect(failureText("base_not_found")).toBe("The workflow the draft started from was deleted.");
+  expect(outcomeText({ status: "failed", failure: "cancelled", kind: "message" })).toBe(
+    "The turn was stopped.",
+  );
+});

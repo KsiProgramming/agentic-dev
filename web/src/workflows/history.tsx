@@ -208,6 +208,9 @@ function ChangeList({ diff, onShow }: { diff: SpecDiff; onShow: (nodeId: string)
         <ul aria-label="Removed steps" className="flex flex-col gap-2">
           {diff.removed.map(({ id, type }) => (
             <li key={id} className="flex items-center gap-2 text-meta">
+              <span aria-hidden="true" className="font-mono text-diff-removed">
+                −
+              </span>
               <span className="min-w-0 truncate font-mono text-caption font-medium">{id}</span>
               <span className="text-foreground-secondary">
                 Removed · {isKnownKind(type) ? kindLabel(type) : type}
@@ -237,7 +240,8 @@ export function ChangesStatus({
   onShow,
 }: {
   diff: SpecDiff;
-  compared: number;
+  /** The version compared with, or `proposal`: the Architect's proposal (9.5). */
+  compared: number | "proposal";
   onShow: (nodeId: string) => void;
 }) {
   const md = useMediaQuery(MD_UP);
@@ -261,7 +265,9 @@ export function ChangesStatus({
     >
       <DiffIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
       {summary}
-      <span className="sr-only"> since version {compared}</span>
+      <span className="sr-only">
+        {compared === "proposal" ? " by the proposal" : ` since version ${compared}`}
+      </span>
     </button>
   );
   if (md) {

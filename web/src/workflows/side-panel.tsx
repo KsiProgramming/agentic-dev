@@ -124,25 +124,32 @@ function PanelHeader({
 }
 
 /** What changed in a node or the workflow since the version compared with (5.7). */
-function ChangedSince({ changes, compared }: { changes: ValueChange[]; compared: number }) {
+function ChangedSince({
+  changes,
+  compared,
+}: {
+  changes: ValueChange[];
+  compared: number | "proposal";
+}) {
+  const title =
+    compared === "proposal" ? "Changed by the proposal" : `Changed since version ${compared}`;
   return (
     <section
-      aria-label={`Changed since version ${compared}`}
+      aria-label={title}
       data-testid="panel-changes"
       className="flex flex-col gap-2 rounded-md border bg-surface-subtle p-3"
     >
-      <h3 className="text-caption font-medium text-muted-foreground">
-        Changed since version {compared}
-      </h3>
+      <h3 className="text-caption font-medium text-muted-foreground">{title}</h3>
       <ValueChanges changes={changes} />
     </section>
   );
 }
 
-/** The values that changed since the version compared with, and its number. */
+/** The values that changed since the version compared with, and its number (`proposal`: what
+ * the Architect's proposal would change, 9.5). */
 export interface PanelChanges {
   changes: ValueChange[];
-  compared: number;
+  compared: number | "proposal";
 }
 
 /** The selected node's parameters. */

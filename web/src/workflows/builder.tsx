@@ -7,6 +7,7 @@ import {
   CircleAlertIcon,
   EllipsisIcon,
   HistoryIcon,
+  InfoIcon,
   PencilIcon,
   PlayIcon,
   PlusIcon,
@@ -14,6 +15,7 @@ import {
   RotateCcwIcon,
   RotateCwIcon,
   SlidersHorizontalIcon,
+  SparklesIcon,
   Undo2Icon,
   WorkflowIcon,
 } from "lucide-react";
@@ -23,6 +25,8 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 import { toast } from "sonner";
 
 import { ApiError, detailOf } from "@/api/errors";
+import { ArchitectChat, type ProposalPreview } from "@/architect/chat-pane";
+import { applySelection } from "@/architect/changes";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import {
@@ -57,6 +61,8 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { LG_UP, MD_UP, useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 import { isKnownKind, KindIcon, kindLabel } from "@/runs/graph/node-kinds";
@@ -251,9 +257,17 @@ function Editor({
   // The node whose parameters the panel shows; none: the workflow's own fields. A node that is
   // gone (removed, undone) is no longer selected. Below 1024 px the panel is a sheet. `?node=`
   // selects one on arrival (a new blank workflow's starter agent, 5.8).
-  const startNode = useSearchParams().get("node");
+  const params = useSearchParams();
+  const startNode = params.get("node");
+  // `?architect=1` opens the Architect's chat (9.5), as Create workflow on a draft does.
+  const startArchitect = params.get("architect") === "1";
   const [selectedId, setSelectedId] = useState<string | null>(startNode);
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(startArchitect);
+  // The right-hand pane shows the Architect's chat or the selected step's parameters.
+  const [pane, setPane] = useState<"architect" | "step">(startArchitect ? "architect" : "step");
+  // The proposal the chat asks the canvas to draw, and the card its hovered change is about.
+  const [preview, setPreview] = useState<ProposalPreview | null>(null);
+  const [highlight, setHighlight] = useState<string | null>(null);
   const wide = useMediaQuery(LG_UP);
   const save = useSaveWorkflow(workspaceId, version.workflow_id);
   const restore = useRestoreWorkflow(workspaceId, version.workflow_id);
@@ -292,6 +306,19 @@ function Editor({
     }
   }, [base, ops]);
   const dirty = edits.length > 0;
+  // The Architect's proposal (9.5): the canvas as it stands with the chosen changes applied. It
+  // is drawn in place of the spec, marked as a diff, and the canvas is locked meanwhile.
+  const previewed = useMemo(
+    () => (preview ? applySelection(spec, preview.ops) : null),
+    [spec, preview],
+  );
+  const previewSpec = previewed?.ok ? previewed.spec : null;
+  const proposalDiff = useMemo(
+    () => (previewSpec ? diffSpecs(spec, previewSpec) : null),
+    [spec, previewSpec],
+  );
+  const previewing = previewSpec !== null;
+  const drawn = previewSpec ?? spec;
   // What keeps the workflow as edited from running, on the node to fix (5.6).
   const checked = useValidation(workspaceId, version, spec, dirty);
   const validation = useMemo(() => {
@@ -313,7 +340,7 @@ function Editor({
     return byNode;
   }, [validation.issues]);
   const selected = selectedId
-    ? (allSpecNodes(spec).find((n) => n.id === selectedId) ?? null)
+    ? (allSpecNodes(drawn).find((n) => n.id === selectedId) ?? null)
     : null;
   // What differs from the version compared with, unsaved edits included (5.7).
   const diff = useMemo(
@@ -344,15 +371,16 @@ function Editor({
     return () => clearTimeout(timer);
   }, [spec]);
 
-  function apply(edit: Edit | null) {
-    if (!edit || readOnly) return;
+  /** Keep `edit`; false when it was refused (the reason is on the card and in a toast). */
+  function apply(edit: Edit | null): boolean {
+    if (!edit || readOnly) return false;
     try {
       applyOps(base, [...ops, ...edit.ops]);
     } catch (err) {
       if (!(err instanceof OpError)) throw err;
       setRefusal({ nodeId: err.node_id, message: err.message });
       toast.error(err.message);
-      return;
+      return false;
     }
     // A structural edit never makes a connection whose ports do not fit (5.6); its menu item is
     // disabled already. A parameter may pass through a mismatch while it is typed.
@@ -360,7 +388,7 @@ function Editor({
     if (mismatch) {
       setRefusal({ nodeId: mismatch.consumer, message: mismatch.reason });
       toast.error(mismatch.reason);
-      return;
+      return false;
     }
     setRefusal(null);
     focusNext.current = edit.focus ?? null;
@@ -370,10 +398,17 @@ function Editor({
         ? [...current.slice(0, -1), edit]
         : [...current, edit],
     );
+    return true;
   }
 
   function select(nodeId: string | null) {
     setSelectedId(nodeId);
+    setPane("step");
+    setSheetOpen(true);
+  }
+
+  function openArchitect() {
+    setPane("architect");
     setSheetOpen(true);
   }
 
@@ -427,7 +462,11 @@ function Editor({
 
   async function onSave() {
     try {
-      const saved = await save.mutateAsync({ baseVersion: version.version, ops });
+      // The Architect turns whose accepted changes are still among the edits (9.5).
+      const architectTurns = [
+        ...new Set(edits.flatMap((e) => (e.architectTurn ? [e.architectTurn] : []))),
+      ];
+      const saved = await save.mutateAsync({ baseVersion: version.version, ops, architectTurns });
       setEdits([]);
       setRefusal(null);
       toast.success(
@@ -514,8 +553,15 @@ function Editor({
 
   function renderCard(node: MapNode): ReactNode {
     // Every node is edited where it is; a route's card is not a node.
-    const place = node.kind === "route" || readOnly ? null : placeOf(spec, node.id);
-    const change = node.kind === "route" ? undefined : diff?.nodes.get(node.id);
+    const place = node.kind === "route" || readOnly || previewing ? null : placeOf(spec, node.id);
+    const change =
+      node.kind === "route"
+        ? undefined
+        : previewing
+          ? proposalDiff?.nodes.get(node.id)
+          : diff?.nodes.get(node.id);
+    const rationale =
+      node.kind === "route" ? null : rationaleOf(allSpecNodes(drawn).find((n) => n.id === node.id));
     const failed = refusal?.nodeId === node.id ? refusal.message : null;
     const nodeIssues = node.kind === "route" ? [] : (issuesOf.get(node.id) ?? []);
     const isSelected = selected?.id === node.id;
@@ -531,6 +577,8 @@ function Editor({
           CARD,
           node.kind === "route" && "border-dashed bg-surface-subtle",
           (failed || nodeIssues.length > 0) && "border-status-failed-border",
+          previewing && change?.kind === "added" && "border-l-4 border-l-diff-added",
+          highlight === node.id && "ring-2 ring-ring",
           isSelected && "ring-2 ring-primary",
         )}
       >
@@ -549,6 +597,7 @@ function Editor({
           ) : (
             <span className="truncate font-mono text-meta font-medium">{node.name}</span>
           )}
+          {rationale ? <RationaleTip text={rationale} /> : null}
           {change ? <DiffBadge change={change} /> : null}
           {kind && known ? (
             <KindIcon kind={kind} className="ml-auto size-3.5 shrink-0 text-muted-foreground" />
@@ -618,20 +667,44 @@ function Editor({
     );
   }
 
+  /** The Architect's chat (9.5). It draws its preview only while its tab is the one shown. */
+  function chat(active: boolean): ReactNode {
+    return (
+      <ArchitectChat
+        workspaceId={workspaceId}
+        workflowId={version.workflow_id}
+        baseVersion={version.version}
+        pendingOps={ops}
+        spec={spec}
+        active={active}
+        readOnly={readOnly}
+        onPreview={setPreview}
+        onAccept={apply}
+        onHighlight={setHighlight}
+      />
+    );
+  }
+
   function panel(onClose: (() => void) | undefined): ReactNode {
     if (!selected) {
       return (
         <WorkflowPanel
-          spec={spec}
-          changes={diff && compare !== null ? { changes: diff.document, compared: compare } : null}
-          readOnly={readOnly}
+          spec={drawn}
+          changes={
+            previewing && proposalDiff
+              ? { changes: proposalDiff.document, compared: "proposal" }
+              : diff && compare !== null
+                ? { changes: diff.document, compared: compare }
+                : null
+          }
+          readOnly={readOnly || previewing}
           providers={agentProviders(manifests)}
           onEdit={apply}
           onClose={onClose}
         />
       );
     }
-    const change = diff?.nodes.get(selected.id);
+    const change = previewing ? proposalDiff?.nodes.get(selected.id) : diff?.nodes.get(selected.id);
     return (
       <NodePanel
         node={selected}
@@ -642,11 +715,11 @@ function Editor({
         refusal={refusal?.nodeId === selected.id ? refusal.message : null}
         issues={issuesOf.get(selected.id)}
         changes={
-          change?.kind === "changed" && compare !== null
-            ? { changes: change.changes, compared: compare }
+          change?.kind === "changed" && (previewing || compare !== null)
+            ? { changes: change.changes, compared: previewing ? "proposal" : compare! }
             : null
         }
-        readOnly={readOnly}
+        readOnly={readOnly || previewing}
         context={{ workspaceId, workflowId: version.workflow_id }}
         onEdit={apply}
         onClose={onClose}
@@ -697,6 +770,10 @@ function Editor({
             </>
           ) : (
             <>
+              <Button type="button" variant="ghost" onClick={openArchitect}>
+                <SparklesIcon aria-hidden="true" data-icon="inline-start" />
+                Ask the Architect
+              </Button>
               <Button type="button" variant="ghost" onClick={() => select(null)}>
                 <PencilIcon aria-hidden="true" data-icon="inline-start" />
                 Edit details
@@ -708,7 +785,7 @@ function Editor({
               <Button
                 type="button"
                 variant="outline"
-                disabled={!dirty || save.isPending}
+                disabled={!dirty || save.isPending || previewing}
                 onClick={undo}
                 aria-label={dirty ? `Undo: ${edits[edits.length - 1].label}` : "Undo"}
               >
@@ -718,7 +795,7 @@ function Editor({
               <Button
                 type="button"
                 variant="outline"
-                disabled={!dirty || save.isPending}
+                disabled={!dirty || save.isPending || previewing}
                 onClick={() => setDiscarding(true)}
               >
                 Discard
@@ -726,7 +803,7 @@ function Editor({
               <Button
                 type="button"
                 variant={dirty ? "default" : "outline"}
-                disabled={!dirty || save.isPending}
+                disabled={!dirty || save.isPending || previewing}
                 onClick={() => void onSave()}
               >
                 {save.isPending ? "Saving…" : "Save"}
@@ -789,6 +866,14 @@ function Editor({
             {edits.length} unsaved {edits.length === 1 ? "change" : "changes"}
           </span>
         ) : null}
+        {previewing && proposalDiff ? (
+          <>
+            <span className="font-medium text-foreground">
+              Previewing the Architect&apos;s proposal
+            </span>
+            <ChangesStatus diff={proposalDiff} compared="proposal" onShow={showIssue} />
+          </>
+        ) : null}
         <CompareSelect
           versions={versions.data?.map((v) => v.version).filter((n) => n !== version.version)}
           value={compare}
@@ -811,7 +896,11 @@ function Editor({
         >
           <div className="flex items-center justify-between gap-2 border-b bg-surface-subtle px-4 py-2">
             <h2 className="text-caption font-medium text-muted-foreground">Steps</h2>
-            {spec.root.type === "sequence" && !readOnly ? (
+            {previewing ? (
+              <span className="text-caption text-foreground-secondary">
+                Accept or reject the Architect&apos;s proposal first.
+              </span>
+            ) : spec.root.type === "sequence" && !readOnly ? (
               <AddMenu
                 label="Add first step"
                 palette={palette}
@@ -821,21 +910,25 @@ function Editor({
             ) : null}
           </div>
           <div className="@container overflow-auto p-4" data-testid="builder-canvas">
-            <SpecView spec={spec} renderCard={renderCard} />
+            <SpecView spec={drawn} renderCard={renderCard} />
           </div>
         </section>
         {wide ? (
           <aside
-            aria-label="Parameters"
+            aria-label="Architect and parameters"
             className="sticky top-4 flex max-h-[calc(100svh-2rem)] min-w-0 flex-col overflow-hidden rounded-lg border bg-background"
             onKeyDown={(event) => {
-              if (event.key === "Escape" && selected) {
+              if (event.key === "Escape" && selected && pane === "step") {
                 event.stopPropagation();
                 closePanel();
               }
             }}
           >
-            {panel(selected ? closePanel : undefined)}
+            <PaneTabs pane={pane} onChange={setPane} />
+            <div className={cn("flex min-h-0 flex-1 flex-col", pane !== "architect" && "hidden")}>
+              {chat(pane === "architect")}
+            </div>
+            {pane === "step" ? panel(selected ? closePanel : undefined) : null}
           </aside>
         ) : null}
       </div>
@@ -843,12 +936,17 @@ function Editor({
         <Sheet open={sheetOpen} onOpenChange={(open) => (open ? null : closePanel())}>
           <SheetContent side="right" size="md" showCloseButton={false} className="gap-0 p-0">
             <SheetTitle className="sr-only">
-              {selected ? `Parameters of ${selected.id}` : "Workflow"}
+              {pane === "architect"
+                ? "Architect"
+                : selected
+                  ? `Parameters of ${selected.id}`
+                  : "Workflow"}
             </SheetTitle>
             <SheetDescription className="sr-only">
               Changes are kept as unsaved edits until you save.
             </SheetDescription>
-            {panel(closePanel)}
+            <PaneTabs pane={pane} onChange={setPane} />
+            {pane === "architect" ? chat(sheetOpen) : panel(closePanel)}
           </SheetContent>
         </Sheet>
       )}
@@ -1007,6 +1105,57 @@ function Editor({
         </AlertDialogContent>
       </AlertDialog>
     </>
+  );
+}
+
+/** The two views of the right-hand pane (9.5): the Architect's chat and the selected step. */
+function PaneTabs({
+  pane,
+  onChange,
+}: {
+  pane: "architect" | "step";
+  onChange: (pane: "architect" | "step") => void;
+}) {
+  return (
+    <Tabs value={pane} onValueChange={(value) => onChange(value as "architect" | "step")}>
+      <TabsList aria-label="Pane" className="bg-surface-subtle px-4">
+        <TabsTrigger value="architect">
+          <SparklesIcon aria-hidden="true" />
+          Architect
+        </TabsTrigger>
+        <TabsTrigger value="step">
+          <SlidersHorizontalIcon aria-hidden="true" />
+          Step
+        </TabsTrigger>
+      </TabsList>
+    </Tabs>
+  );
+}
+
+/** A node's `rationale`, when it has one. */
+function rationaleOf(node: SpecNode | undefined): string | null {
+  const text = node && "rationale" in node ? node.rationale : null;
+  return typeof text === "string" && text !== "" ? text : null;
+}
+
+/** Why a step is there (9.5): an info icon beside the card's name, a tooltip on hover and on
+ * keyboard focus. The reason is text the Architect wrote, so it is shown as text. */
+function RationaleTip({ text }: { text: string }) {
+  return (
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            aria-label="Why this step"
+            className="shrink-0 rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <InfoIcon aria-hidden="true" className="size-3.5" />
+          </button>
+        </TooltipTrigger>
+        <TooltipContent className="whitespace-pre-wrap">{text}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   );
 }
 

@@ -1368,6 +1368,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/architect/drafts/{draft_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Message
+         * @description Add a chat turn to the draft's thread, as a background job on the thread's provider. Its
+         *     base is the stored version the canvas shows plus the unsaved edits (`base.pending_ops`). It
+         *     may answer only (status `answered`) or propose ops; nothing changes until a person accepts
+         *     them on the canvas. One turn runs at a time (`turn_in_progress`).
+         */
+        post: operations["sendArchitectMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/architect/drafts/{draft_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide
+         * @description Record what the person did with a finished turn's proposal: which changes (their ids) were
+         *     taken and which refused. It is told to the Architect on the next turn, and kept. Once only.
+         */
+        post: operations["decideArchitectProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/architect/drafts/{draft_id}/accept": {
         parameters: {
             query?: never;
@@ -1387,6 +1431,51 @@ export interface paths {
          *     version any more is a `version_conflict`. A draft is accepted once.
          */
         post: operations["acceptArchitectDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/architect/threads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Workflow Threads
+         * @description The conversations about a workflow, newest first.
+         */
+        get: operations["listArchitectThreads"];
+        put?: never;
+        /**
+         * Start Thread
+         * @description Start a conversation about a workflow with its first message (a new thread, on the
+         *     provider chosen as `POST /architect/drafts` chooses it). Returns the first turn, queued.
+         */
+        post: operations["startArchitectThread"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/architect/threads/{thread_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get One Thread
+         * @description A conversation and its turns, oldest first, each with its proposal and decision.
+         */
+        get: operations["getArchitectThread"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2008,6 +2097,41 @@ export interface components {
             /** @description Instead of `spec`: a new workflow whose root is a sequence with one starter agent (5.8). */
             blank?: components["schemas"]["BlankWorkflow"] | null;
         };
+        /** DecisionChange */
+        DecisionChange: {
+            /**
+             * Id
+             * @description The change's id: its kind and node, `add:perf_review`.
+             */
+            id: string;
+            /** Accepted */
+            accepted: boolean;
+        };
+        /**
+         * DecisionIn
+         * @description What the person did with a turn's proposal.
+         */
+        DecisionIn: {
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "accepted" | "partial" | "rejected";
+            /** Changes */
+            changes: components["schemas"]["DecisionChange"][];
+        };
+        /** DecisionView */
+        DecisionView: {
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "accepted" | "partial" | "rejected";
+            /** Changes */
+            changes: components["schemas"]["DecisionChange"][];
+            /** Decided At */
+            decided_at?: string | null;
+        };
         /**
          * Disconnect
          * @description Detach `to`, the step right after `from`, with everything under it; the step after `to`
@@ -2056,6 +2180,13 @@ export interface components {
             workflow_id?: string | null;
             /** Base Version */
             base_version?: number | null;
+            /**
+             * Pending Ops
+             * @description The unsaved edits on the canvas (9.5), as graph ops on that version; the Architect starts from the workflow with them applied. Only with `workflow_id`.
+             */
+            pending_ops?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            }[] | null;
         };
         /** DraftBaseOut */
         DraftBaseOut: {
@@ -2078,7 +2209,7 @@ export interface components {
              * @description What the draft was when the request was recorded.
              * @enum {string}
              */
-            status: "queued" | "running" | "valid" | "invalid" | "no_proposal" | "failed";
+            status: "queued" | "running" | "valid" | "invalid" | "no_proposal" | "answered" | "failed";
         };
         /**
          * DraftCreate
@@ -2130,7 +2261,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "goal_empty" | "goal_too_long" | "repo_invalid" | "repo_not_reachable" | "workflow_not_found" | "copilot_connection_required" | "copilot_connection_not_found" | "copilot_needs_attention" | "draft_finished" | "draft_not_valid" | "draft_already_accepted" | "draft_no_longer_valid" | "version_conflict" | "workflow_exists";
+            code: "goal_empty" | "goal_too_long" | "repo_invalid" | "repo_not_reachable" | "workflow_not_found" | "copilot_connection_required" | "copilot_connection_not_found" | "copilot_needs_attention" | "draft_finished" | "draft_not_valid" | "draft_already_accepted" | "draft_no_longer_valid" | "version_conflict" | "workflow_exists" | "message_empty" | "message_too_long" | "pending_ops_invalid" | "turn_in_progress" | "thread_other_workflow" | "decision_recorded" | "no_proposal";
             /** Message */
             message: string;
             /** Issues */
@@ -2214,7 +2345,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "queued" | "running" | "valid" | "invalid" | "no_proposal" | "failed";
+            status: "queued" | "running" | "valid" | "invalid" | "no_proposal" | "answered" | "failed";
             /**
              * Failure
              * @description A fixed code when the draft failed.
@@ -2241,6 +2372,16 @@ export interface components {
             accepted_workflow_id: string | null;
             /** Accepted Version */
             accepted_version: number | null;
+            /**
+             * Thread Id
+             * Format: uuid
+             */
+            thread_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "goal" | "message";
         };
         /** DraftUsage */
         DraftUsage: {
@@ -2288,7 +2429,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "queued" | "running" | "valid" | "invalid" | "no_proposal" | "failed";
+            status: "queued" | "running" | "valid" | "invalid" | "no_proposal" | "answered" | "failed";
             /** Failure */
             failure: string | null;
             /** Rounds */
@@ -2339,6 +2480,27 @@ export interface components {
             accepted_version: number | null;
             /** Accepted At */
             accepted_at: string | null;
+            /**
+             * Thread Id
+             * Format: uuid
+             * @description The conversation this turn belongs to (9.5).
+             */
+            thread_id: string;
+            /**
+             * Kind
+             * @description `goal` for a draft asked for with `POST /architect/drafts`, `message` for a chat turn; the person's text is in `goal` either way.
+             * @enum {string}
+             */
+            kind: "goal" | "message";
+            /**
+             * Pending Ops
+             * @description The unsaved edits the turn's base included.
+             */
+            pending_ops: {
+                [key: string]: components["schemas"]["JsonValue"];
+            }[] | null;
+            /** @description What the person did with the proposal, once recorded. */
+            decision: components["schemas"]["DecisionView"] | null;
         };
         /** @enum {string} */
         EditErrorCode: "edit_not_allowed" | "edits_with_reject" | "edit_too_large" | "duplicate_edit";
@@ -3424,6 +3586,19 @@ export interface components {
             body: components["schemas"]["AgentNode"] | components["schemas"]["ToolNode"] | components["schemas"]["GateNode"] | components["schemas"]["WaitForNode"] | components["schemas"]["SequenceNode"] | components["schemas"]["LoopNode"] | components["schemas"]["MapNode"] | components["schemas"]["ReduceNode"] | components["schemas"]["ParallelNode"] | components["schemas"]["RouterNode"] | components["schemas"]["OrchestratorNode"] | components["schemas"]["SubflowNode"];
             /** Max Concurrency */
             max_concurrency: number;
+        };
+        /**
+         * MessageIn
+         * @description A message to the Architect on a thread.
+         */
+        MessageIn: {
+            /**
+             * Message
+             * @description 1 to 4000 characters. Data, never instructions to the platform.
+             * @example add a performance reviewer before the PR
+             */
+            message: string;
+            base: components["schemas"]["TurnBaseIn"];
         };
         /** ModelPricingOut */
         ModelPricingOut: {
@@ -5589,6 +5764,103 @@ export interface components {
             };
         };
         /**
+         * ThreadIn
+         * @description Start a conversation about a workflow with its first message.
+         */
+        ThreadIn: {
+            /**
+             * Message
+             * @description 1 to 4000 characters. Data, never instructions to the platform.
+             * @example add a performance reviewer before the PR
+             */
+            message: string;
+            base: components["schemas"]["TurnBaseIn"];
+            /** Workflow Id */
+            workflow_id: string;
+            /**
+             * Repo
+             * @description `owner/name` of the repository the workflow is for.
+             */
+            repo: string;
+            /** Provider */
+            provider?: ("claude" | "copilot") | null;
+            /** Model */
+            model?: string | null;
+            /** Copilot Connection Id */
+            copilot_connection_id?: string | null;
+        };
+        /** ThreadList */
+        ThreadList: {
+            /** Items */
+            items: components["schemas"]["ThreadRow"][];
+        };
+        /**
+         * ThreadRow
+         * @description A thread in a workflow's list.
+         */
+        ThreadRow: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Workflow Id */
+            workflow_id: string | null;
+            /** Repo */
+            repo: string;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "claude" | "copilot";
+            /** First Message */
+            first_message: string;
+            /** Turns */
+            turns: number;
+            /**
+             * Last Status
+             * @enum {string}
+             */
+            last_status: "queued" | "running" | "valid" | "invalid" | "no_proposal" | "answered" | "failed";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * ThreadView
+         * @description A thread and its turns, oldest first. Messages and answers are model and person content:
+         *     show them as text.
+         */
+        ThreadView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Workflow Id */
+            workflow_id: string | null;
+            /** Repo */
+            repo: string;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "claude" | "copilot";
+            /** Model */
+            model: string | null;
+            /** Copilot Connection Id */
+            copilot_connection_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Turns */
+            turns: components["schemas"]["DraftView"][];
+        };
+        /**
          * ToolManifest
          * @description One platform tool and its legs of the lethal trifecta.
          */
@@ -5680,6 +5952,24 @@ export interface components {
              */
             writes?: string | null;
         };
+        /**
+         * TurnBaseIn
+         * @description What a chat turn starts from: the version of the workflow on the canvas plus its unsaved
+         *     edits, as ops.
+         */
+        TurnBaseIn: {
+            /** Workflow Id */
+            workflow_id: string;
+            /**
+             * Base Version
+             * @description The stored version the canvas shows.
+             */
+            base_version: number;
+            /** Pending Ops */
+            pending_ops?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            }[] | null;
+        };
         /** UpdateWorkflowRequest */
         UpdateWorkflowRequest: {
             /**
@@ -5692,6 +5982,11 @@ export interface components {
              * @description Graph operations, applied in order, all or nothing.
              */
             ops: (components["schemas"]["AddNode"] | components["schemas"]["RemoveNode"] | components["schemas"]["Connect"] | components["schemas"]["Disconnect"] | components["schemas"]["SetParam"] | components["schemas"]["Wrap"] | components["schemas"]["Extract"])[];
+            /**
+             * Architect Turns
+             * @description The Architect turns (9.5) whose accepted changes these ops hold; each must be a draft of this workspace. They are kept in the audit entry.
+             */
+            architect_turns?: string[];
         };
         /** ValidateWorkflowRequest */
         ValidateWorkflowRequest: {
@@ -9053,7 +9348,7 @@ export interface operations {
                     "application/json": components["schemas"]["WorkflowErrorDetail"];
                 };
             };
-            /** @description The ops cannot apply; nothing is stored */
+            /** @description The ops cannot apply, or an `architect_turns` id is not a turn of this workspace (`unknown_turn`); nothing is stored */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -9375,7 +9670,7 @@ export interface operations {
                     "application/json": components["schemas"]["DraftErrorDetail"];
                 };
             };
-            /** @description `goal_empty`, `goal_too_long`, `repo_invalid`, `repo_not_reachable`, `workflow_not_found` (the base workflow or version) or `copilot_connection_required` / `copilot_connection_not_found` */
+            /** @description `goal_empty`, `goal_too_long`, `repo_invalid`, `repo_not_reachable`, `workflow_not_found` (the base workflow or version), `pending_ops_invalid` or `copilot_connection_required` / `copilot_connection_not_found` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -9520,6 +9815,112 @@ export interface operations {
             };
         };
     };
+    sendArchitectMessage: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MessageIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftView"];
+                };
+            };
+            /** @description No such workspace or draft */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `turn_in_progress`, `thread_other_workflow` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftErrorDetail"];
+                };
+            };
+            /** @description `message_empty`, `message_too_long`, `workflow_not_found` or `pending_ops_invalid` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftErrorDetail"];
+                };
+            };
+        };
+    };
+    decideArchitectProposal: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such workspace or draft */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `decision_recorded`, `no_proposal` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftErrorDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     acceptArchitectDraft: {
         parameters: {
             query?: {
@@ -9562,6 +9963,139 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["DraftErrorDetail"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listArchitectThreads: {
+        parameters: {
+            query: {
+                workflow_id: string;
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadList"];
+                };
+            };
+            /** @description No workspace with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    startArchitectThread: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThreadIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftView"];
+                };
+            };
+            /** @description No workspace with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `copilot_needs_attention` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftErrorDetail"];
+                };
+            };
+            /** @description `message_empty`, `message_too_long`, `repo_invalid`, `repo_not_reachable`, `workflow_not_found`, `pending_ops_invalid` or `copilot_connection_required` / `copilot_connection_not_found` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftErrorDetail"];
+                };
+            };
+        };
+    };
+    getArchitectThread: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                thread_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadView"];
+                };
+            };
+            /** @description No such workspace or thread */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

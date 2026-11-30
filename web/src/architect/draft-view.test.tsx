@@ -59,6 +59,10 @@ const VALID: Draft = {
   accepted_workflow_id: null,
   accepted_version: null,
   accepted_at: null,
+  thread_id: "5c1f0e2a-7b3d-4c8e-9a41-6d2b8f7e3c10",
+  kind: "goal",
+  pending_ops: null,
+  decision: null,
 };
 
 const EVENT_LIST: DraftEvent[] = [
