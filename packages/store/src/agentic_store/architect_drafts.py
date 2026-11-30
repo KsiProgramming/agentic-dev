@@ -26,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_engine.nodes import blank_spec
 from agentic_engine.spec import GraphOp
-from agentic_store.models import ArchitectDraftEventRow, ArchitectDraftRow
+from agentic_store.models import ArchitectDraftEventRow, ArchitectDraftRow, ArchitectThreadRow
 from agentic_store.workflows import (
     StoredWorkflowVersion,
     create_workflow_in,
@@ -34,7 +34,7 @@ from agentic_store.workflows import (
 )
 
 LIVE_DRAFT_STATUSES: Final = ("queued", "running")
-FINISHED_DRAFT_STATUSES: Final = ("valid", "invalid", "no_proposal", "failed")
+FINISHED_DRAFT_STATUSES: Final = ("valid", "invalid", "no_proposal", "answered", "failed")
 MAX_DRAFT_ATTEMPTS: Final = 2
 """A draft is claimed at most this many times: one start and one more after a lost worker."""
 
@@ -68,6 +68,30 @@ class InvalidDraftCursorError(ValueError):
     """A page cursor that `list_drafts` did not hand out."""
 
 
+class ThreadNotFoundError(LookupError):
+    """No thread with that id in the workspace."""
+
+
+class TurnInProgressError(Exception):
+    """The thread's last turn is still `queued` or `running`; one turn runs at a time."""
+
+
+class ThreadOtherWorkflowError(Exception):
+    """The thread is bound to another workflow than the turn's base."""
+
+    def __init__(self, workflow_id: str) -> None:
+        super().__init__(f"the thread is bound to {workflow_id}")
+        self.workflow_id = workflow_id
+
+
+class DecisionRecordedError(Exception):
+    """The turn's proposal already has a decision."""
+
+
+class NoProposalError(Exception):
+    """The turn has no ops to decide on (or has not finished)."""
+
+
 @dataclass(frozen=True)
 class StoredDraft:
     id: UUID
@@ -92,6 +116,33 @@ class StoredDraft:
     accepted_workflow_id: str | None
     accepted_version: int | None
     accepted_at: datetime | None
+    thread_id: UUID
+    kind: str
+    pending_ops: list[JsonValue] | None
+    decision: dict[str, JsonValue] | None
+    decided_at: datetime | None
+
+
+@dataclass(frozen=True)
+class StoredThread:
+    id: UUID
+    workspace_id: UUID
+    workflow_id: str | None
+    repo: str
+    provider: str
+    model: str | None
+    copilot_connection_id: UUID | None
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class ThreadSummary:
+    """A thread with what a list needs: its first text and how many turns it has."""
+
+    thread: StoredThread
+    first_message: str
+    turns: int
+    last_status: str
 
 
 @dataclass(frozen=True)
@@ -126,6 +177,24 @@ def _stored(row: ArchitectDraftRow) -> StoredDraft:
         accepted_workflow_id=row.accepted_workflow_id,
         accepted_version=row.accepted_version,
         accepted_at=row.accepted_at,
+        thread_id=row.thread_id,
+        kind=row.kind,
+        pending_ops=row.pending_ops,
+        decision=row.decision,
+        decided_at=row.decided_at,
+    )
+
+
+def _stored_thread(row: ArchitectThreadRow) -> StoredThread:
+    return StoredThread(
+        id=row.id,
+        workspace_id=row.workspace_id,
+        workflow_id=row.workflow_id,
+        repo=row.repo,
+        provider=row.provider,
+        model=row.model,
+        copilot_connection_id=row.copilot_connection_id,
+        created_at=row.created_at,
     )
 
 
@@ -142,8 +211,12 @@ async def create_draft(
     model: str | None = None,
     copilot_connection_id: UUID | None = None,
     mode: str = "assisted",
+    thread_id: UUID | None = None,
+    kind: str = "goal",
+    pending_ops: Sequence[JsonValue] | None = None,
 ) -> StoredDraft:
-    """Store a `queued` draft; the caller announces its id (`enqueue_draft`)."""
+    """Store a `queued` draft; the caller announces its id (`enqueue_draft`). Without a
+    `thread_id` the draft starts a thread of its own (bound to the workflow it edits, if any)."""
     row = ArchitectDraftRow(
         id=uuid4(),
         workspace_id=workspace_id,
@@ -157,12 +230,235 @@ async def create_draft(
         model=model,
         copilot_connection_id=copilot_connection_id,
         status="queued",
+        kind=kind,
+        pending_ops=list(pending_ops) if pending_ops is not None else None,
+    )
+    async with sessions.begin() as session:
+        if thread_id is None:
+            thread_id = uuid4()
+            session.add(
+                ArchitectThreadRow(
+                    id=thread_id,
+                    workspace_id=workspace_id,
+                    workflow_id=base_workflow_id,
+                    repo=repo,
+                    provider=provider,
+                    model=model,
+                    copilot_connection_id=copilot_connection_id,
+                )
+            )
+            await session.flush()
+        row.thread_id = thread_id
+        session.add(row)
+        await session.flush()
+        await session.refresh(row)
+        return _stored(row)
+
+
+# --- threads and chat turns (9.5) --------------------------------------------------------------
+
+
+def _thread(workspace_id: UUID, thread_id: UUID):
+    return select(ArchitectThreadRow).where(
+        ArchitectThreadRow.id == thread_id, ArchitectThreadRow.workspace_id == workspace_id
+    )
+
+
+async def create_thread(
+    sessions: async_sessionmaker[AsyncSession],
+    workspace_id: UUID,
+    *,
+    repo: str,
+    provider: str,
+    model: str | None = None,
+    copilot_connection_id: UUID | None = None,
+    workflow_id: str | None = None,
+) -> StoredThread:
+    row = ArchitectThreadRow(
+        id=uuid4(),
+        workspace_id=workspace_id,
+        workflow_id=workflow_id,
+        repo=repo,
+        provider=provider,
+        model=model,
+        copilot_connection_id=copilot_connection_id,
     )
     async with sessions.begin() as session:
         session.add(row)
         await session.flush()
         await session.refresh(row)
+        return _stored_thread(row)
+
+
+async def get_thread(
+    sessions: async_sessionmaker[AsyncSession], workspace_id: UUID, thread_id: UUID
+) -> tuple[StoredThread, list[StoredDraft]] | None:
+    """The thread and its turns, oldest first; `None` for another workspace's thread."""
+    async with sessions() as session:
+        thread = await session.scalar(_thread(workspace_id, thread_id))
+        if thread is None:
+            return None
+        turns = await session.scalars(
+            select(ArchitectDraftRow)
+            .where(
+                ArchitectDraftRow.thread_id == thread_id,
+                ArchitectDraftRow.workspace_id == workspace_id,
+            )
+            .order_by(ArchitectDraftRow.created_at, ArchitectDraftRow.id)
+        )
+        return _stored_thread(thread), [_stored(t) for t in turns]
+
+
+async def list_threads(
+    sessions: async_sessionmaker[AsyncSession],
+    workspace_id: UUID,
+    *,
+    workflow_id: str,
+    limit: int = 25,
+) -> list[ThreadSummary]:
+    """The workflow's threads, newest first."""
+    async with sessions() as session:
+        threads = list(
+            await session.scalars(
+                select(ArchitectThreadRow)
+                .where(
+                    ArchitectThreadRow.workspace_id == workspace_id,
+                    ArchitectThreadRow.workflow_id == workflow_id,
+                )
+                .order_by(ArchitectThreadRow.created_at.desc(), ArchitectThreadRow.id.desc())
+                .limit(limit)
+            )
+        )
+        summaries: list[ThreadSummary] = []
+        for thread in threads:
+            turns = list(
+                await session.scalars(
+                    select(ArchitectDraftRow)
+                    .where(ArchitectDraftRow.thread_id == thread.id)
+                    .order_by(ArchitectDraftRow.created_at, ArchitectDraftRow.id)
+                )
+            )
+            summaries.append(
+                ThreadSummary(
+                    thread=_stored_thread(thread),
+                    first_message=turns[0].goal if turns else "",
+                    turns=len(turns),
+                    last_status=turns[-1].status if turns else "queued",
+                )
+            )
+        return summaries
+
+
+def _bind(thread: ArchitectThreadRow, workflow_id: str) -> None:
+    if thread.workflow_id is None:
+        thread.workflow_id = workflow_id
+    elif thread.workflow_id != workflow_id:
+        raise ThreadOtherWorkflowError(thread.workflow_id)
+
+
+async def bind_thread(
+    sessions: async_sessionmaker[AsyncSession],
+    workspace_id: UUID,
+    thread_id: UUID,
+    workflow_id: str,
+) -> None:
+    """Bind an unbound thread to a workflow. Raises `ThreadNotFoundError`, or
+    `ThreadOtherWorkflowError` when it is bound to another one."""
+    async with sessions.begin() as session:
+        thread = await session.scalar(_thread(workspace_id, thread_id).with_for_update())
+        if thread is None:
+            raise ThreadNotFoundError(f"thread {thread_id} not found")
+        _bind(thread, workflow_id)
+
+
+async def create_turn(
+    sessions: async_sessionmaker[AsyncSession],
+    workspace_id: UUID,
+    thread_id: UUID,
+    *,
+    message: str,
+    base_workflow_id: str,
+    base_version: int,
+    pending_ops: Sequence[JsonValue] | None = None,
+) -> StoredDraft:
+    """Add a queued chat turn (`kind` `message`, its text in `goal`) to the thread, which gives it
+    its provider, model, connection and repo. The thread's row is locked, so two callers cannot
+    both start a turn. Raises `ThreadNotFoundError`, `TurnInProgressError` while the last turn is
+    `queued` or `running`, and `ThreadOtherWorkflowError`."""
+    async with sessions.begin() as session:
+        thread = await session.scalar(_thread(workspace_id, thread_id).with_for_update())
+        if thread is None:
+            raise ThreadNotFoundError(f"thread {thread_id} not found")
+        last = await session.scalar(
+            select(ArchitectDraftRow.status)
+            .where(ArchitectDraftRow.thread_id == thread_id)
+            .order_by(ArchitectDraftRow.created_at.desc(), ArchitectDraftRow.id.desc())
+            .limit(1)
+        )
+        if last in LIVE_DRAFT_STATUSES:
+            raise TurnInProgressError(f"thread {thread_id} has a turn in progress")
+        _bind(thread, base_workflow_id)
+        row = ArchitectDraftRow(
+            id=uuid4(),
+            workspace_id=workspace_id,
+            goal=message,
+            repo=thread.repo,
+            base_name=None,
+            base_workflow_id=base_workflow_id,
+            base_version=base_version,
+            mode="assisted",
+            provider=thread.provider,
+            model=thread.model,
+            copilot_connection_id=thread.copilot_connection_id,
+            status="queued",
+            kind="message",
+            pending_ops=list(pending_ops) if pending_ops is not None else None,
+            thread_id=thread_id,
+        )
+        session.add(row)
+        await session.flush()
+        await session.refresh(row)
         return _stored(row)
+
+
+async def earlier_turns(
+    sessions: async_sessionmaker[AsyncSession], draft: StoredDraft
+) -> list[StoredDraft]:
+    """The turns of the draft's thread before it, oldest first (what a chat turn is told)."""
+    async with sessions() as session:
+        rows = await session.scalars(
+            select(ArchitectDraftRow)
+            .where(
+                ArchitectDraftRow.thread_id == draft.thread_id,
+                ArchitectDraftRow.workspace_id == draft.workspace_id,
+                tuple_(ArchitectDraftRow.created_at, ArchitectDraftRow.id)
+                < tuple_(draft.created_at, draft.id),
+            )
+            .order_by(ArchitectDraftRow.created_at, ArchitectDraftRow.id)
+        )
+        return [_stored(r) for r in rows]
+
+
+async def record_decision(
+    sessions: async_sessionmaker[AsyncSession],
+    workspace_id: UUID,
+    draft_id: UUID,
+    decision: dict[str, JsonValue],
+) -> None:
+    """Record what the person did with a finished turn's proposal, once. Raises
+    `DraftNotFoundError`, `NoProposalError` (not finished, or no ops) and
+    `DecisionRecordedError`."""
+    async with sessions.begin() as session:
+        row = await session.scalar(_one(workspace_id, draft_id).with_for_update())
+        if row is None:
+            raise DraftNotFoundError(f"draft {draft_id} not found")
+        ops = (row.result or {}).get("ops")
+        if row.status not in ("valid", "invalid") or not ops:
+            raise NoProposalError(f"draft {draft_id} has no proposal")
+        if row.decision is not None:
+            raise DecisionRecordedError(f"draft {draft_id} already has a decision")
+        row.decision = decision
+        row.decided_at = func.now()
 
 
 async def get_draft(
@@ -504,4 +800,7 @@ async def accept_draft(
             session, workspace_id, draft_id, workflow_id, stored.version
         )
         assert accepted, "the row is locked and was checked above"
+        thread = await session.scalar(_thread(workspace_id, draft.thread_id).with_for_update())
+        if thread is not None and thread.workflow_id is None:
+            thread.workflow_id = workflow_id
         return stored
