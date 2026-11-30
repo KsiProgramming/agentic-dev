@@ -1,6 +1,10 @@
 """The Flow Architect's drafts (9.4): a goal is drafted as a queued worker job, read back while it
 runs, and accepted by a person as a workflow. Nothing here runs a draft or saves a workflow on its
-own: `POST` stores and queues, `accept` is the only route that creates a workflow."""
+own: `POST` stores and queues, `accept` is the only route that creates a workflow.
+
+Threads (9.5): a conversation about a workflow is a thread, and each chat turn is a draft in it
+(`POST /architect/drafts/{id}/messages`, `POST /architect/threads`). A turn's proposal is accepted
+on the canvas, never here: the person's decision is only recorded (`.../decision`)."""
 
 import logging
 import re
@@ -15,6 +19,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_api.architect.models import (
     MAX_GOAL_CHARS,
+    MAX_MESSAGE_CHARS,
+    DecisionIn,
+    DecisionView,
     DraftAccept,
     DraftAccepted,
     DraftBaseOut,
@@ -29,32 +36,47 @@ from agentic_api.architect.models import (
     DraftRow,
     DraftUsage,
     DraftView,
+    MessageIn,
+    ThreadIn,
+    ThreadList,
+    ThreadRow,
+    ThreadView,
 )
 from agentic_api.runs.routes import existing_workspace
 from agentic_engine.nodes import blank_spec
-from agentic_engine.spec import GraphOp, OpError, ValidationIssue
+from agentic_engine.spec import GraphOp, OpError, ValidationIssue, apply_graph_ops
 from agentic_github import GithubApiError, InstallationNotFoundError
 from agentic_runtime import Provider
 from agentic_store import (
+    DecisionRecordedError,
     DraftAlreadyAcceptedError,
     DraftEndedError,
     DraftNotFoundError,
     DraftNotValidError,
     InvalidDraftCursorError,
+    NoProposalError,
     StoredDraft,
+    ThreadNotFoundError,
+    ThreadOtherWorkflowError,
+    TurnInProgressError,
     VersionConflictError,
     WorkflowExistsError,
     WorkflowNotFoundError,
     accept_draft,
     create_draft,
+    create_thread,
+    create_turn,
     enqueue_draft,
     get_draft,
     get_github_installation,
     get_github_user_connection,
     get_provider_settings,
+    get_thread,
     get_workflow_version,
     list_draft_events,
     list_drafts,
+    list_threads,
+    record_decision,
     request_draft_cancel,
 )
 from agentic_tools.architect import check_ops
@@ -62,6 +84,7 @@ from agentic_tools.architect import check_ops
 log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/architect/drafts", tags=["architect"])
+threads_router = APIRouter(prefix="/architect/threads", tags=["architect"])
 
 Workspace = Annotated[UUID, Depends(existing_workspace)]
 
@@ -124,7 +147,15 @@ def _row(draft: StoredDraft) -> DraftRow:
         finished_at=draft.finished_at,
         accepted_workflow_id=draft.accepted_workflow_id,
         accepted_version=draft.accepted_version,
+        thread_id=draft.thread_id,
+        kind=cast(Any, draft.kind),
     )
+
+
+def _decision(draft: StoredDraft) -> DecisionView | None:
+    if draft.decision is None:
+        return None
+    return DecisionView.model_validate({**draft.decision, "decided_at": draft.decided_at})
 
 
 def _view(draft: StoredDraft) -> DraftView:
@@ -160,6 +191,10 @@ def _view(draft: StoredDraft) -> DraftView:
         accepted_workflow_id=draft.accepted_workflow_id,
         accepted_version=draft.accepted_version,
         accepted_at=draft.accepted_at,
+        thread_id=draft.thread_id,
+        kind=cast(Any, draft.kind),
+        pending_ops=cast(list[dict[str, JsonValue]] | None, draft.pending_ops),
+        decision=_decision(draft),
     )
 
 
@@ -199,8 +234,24 @@ async def _check_repo(request: Request, workspace_id: UUID, repo: str) -> None:
         )
 
 
+def _check_pending(spec: dict[str, object], pending: list[dict[str, JsonValue]] | None) -> None:
+    """The unsaved edits apply to the stored version, or the request is refused."""
+    if not pending:
+        return
+    try:
+        apply_graph_ops(spec, _OPS.validate_python(pending))
+    except ValidationError:
+        raise _unprocessable(
+            "pending_ops_invalid", "the unsaved edits are not graph operations"
+        ) from None
+    except OpError as e:
+        raise _unprocessable(
+            "pending_ops_invalid", f"the unsaved edits do not apply: {e.message}"
+        ) from e
+
+
 async def _provider(
-    request: Request, workspace_id: UUID, body: DraftCreate
+    request: Request, workspace_id: UUID, body: DraftCreate | ThreadIn
 ) -> tuple[Provider, UUID | None]:
     """The provider the draft runs on (the request's, else the workspace's default, else Claude)
     and, for Copilot, the personal connection whose subscription it uses. Checked as `POST
@@ -243,7 +294,7 @@ async def _provider(
         422: {
             "model": DraftErrorDetail,
             "description": "`goal_empty`, `goal_too_long`, `repo_invalid`, `repo_not_reachable`, "
-            "`workflow_not_found` (the base workflow or version) or "
+            "`workflow_not_found` (the base workflow or version), `pending_ops_invalid` or "
             "`copilot_connection_required` / `copilot_connection_not_found`",
         },
     },
@@ -278,6 +329,7 @@ async def create(body: DraftCreate, request: Request, workspace_id: Workspace) -
             )
             raise _unprocessable("workflow_not_found", f"no {which} in this workspace") from None
         base_version = stored.version
+        _check_pending(dict(stored.spec), body.base.pending_ops)
     provider, connection_id = await _provider(request, workspace_id, body)
     draft = await create_draft(
         sessions,
@@ -291,6 +343,7 @@ async def create(body: DraftCreate, request: Request, workspace_id: Workspace) -
         model=body.model,
         copilot_connection_id=connection_id,
         mode=body.mode,
+        pending_ops=body.base.pending_ops,
     )
     redis: Redis = request.app.state.redis
     await enqueue_draft(redis, draft.id)
@@ -387,6 +440,205 @@ async def cancel(draft_id: UUID, request: Request, workspace_id: Workspace) -> D
     return DraftCancelled(draft_id=draft_id, status=cast(Any, before))
 
 
+# --- chat turns (9.5) --------------------------------------------------------------------------
+
+
+async def _start_turn(
+    request: Request, workspace_id: UUID, thread_id: UUID, body: MessageIn
+) -> DraftView:
+    """Validate the message and its base, add the turn to the thread and queue it."""
+    message = body.message.strip()
+    if not message:
+        raise _unprocessable("message_empty", "write what you want the Architect to do or explain")
+    if len(message) > MAX_MESSAGE_CHARS:
+        raise _unprocessable(
+            "message_too_long",
+            f"the message is {len(message)} characters; at most {MAX_MESSAGE_CHARS}",
+        )
+    sessions = _sessions(request)
+    try:
+        stored = await get_workflow_version(
+            sessions, workspace_id, body.base.workflow_id, body.base.base_version
+        )
+    except WorkflowNotFoundError:
+        raise _unprocessable(
+            "workflow_not_found",
+            f"no workflow {body.base.workflow_id!r} at version {body.base.base_version} in this "
+            "workspace",
+        ) from None
+    _check_pending(dict(stored.spec), body.base.pending_ops)
+    try:
+        turn = await create_turn(
+            sessions,
+            workspace_id,
+            thread_id,
+            message=message,
+            base_workflow_id=body.base.workflow_id,
+            base_version=stored.version,
+            pending_ops=body.base.pending_ops,
+        )
+    except ThreadNotFoundError as e:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"thread {thread_id} not found") from e
+    except TurnInProgressError:
+        raise _conflict(
+            "turn_in_progress", "the Architect is still working on the last message"
+        ) from None
+    except ThreadOtherWorkflowError as e:
+        raise _conflict(
+            "thread_other_workflow",
+            f"the conversation is about workflow {e.workflow_id!r}; start a new one",
+        ) from e
+    redis: Redis = request.app.state.redis
+    await enqueue_draft(redis, turn.id)
+    return _view(turn)
+
+
+@router.post(
+    "/{draft_id}/messages",
+    status_code=status.HTTP_202_ACCEPTED,
+    operation_id="sendArchitectMessage",
+    responses={
+        404: {"description": "No such workspace or draft"},
+        409: {
+            "model": DraftErrorDetail,
+            "description": "`turn_in_progress`, `thread_other_workflow`",
+        },
+        422: {
+            "model": DraftErrorDetail,
+            "description": "`message_empty`, `message_too_long`, `workflow_not_found` or "
+            "`pending_ops_invalid`",
+        },
+    },
+)
+async def send_message(
+    draft_id: UUID, body: MessageIn, request: Request, workspace_id: Workspace
+) -> DraftView:
+    """Add a chat turn to the draft's thread, as a background job on the thread's provider. Its
+    base is the stored version the canvas shows plus the unsaved edits (`base.pending_ops`). It
+    may answer only (status `answered`) or propose ops; nothing changes until a person accepts
+    them on the canvas. One turn runs at a time (`turn_in_progress`)."""
+    draft = await _draft(request, workspace_id, draft_id)
+    return await _start_turn(request, workspace_id, draft.thread_id, body)
+
+
+@router.post(
+    "/{draft_id}/decision",
+    status_code=status.HTTP_204_NO_CONTENT,
+    operation_id="decideArchitectProposal",
+    responses={
+        404: {"description": "No such workspace or draft"},
+        409: {"model": DraftErrorDetail, "description": "`decision_recorded`, `no_proposal`"},
+    },
+)
+async def decide(
+    draft_id: UUID, body: DecisionIn, request: Request, workspace_id: Workspace
+) -> None:
+    """Record what the person did with a finished turn's proposal: which changes (their ids) were
+    taken and which refused. It is told to the Architect on the next turn, and kept. Once only."""
+    try:
+        await record_decision(
+            _sessions(request),
+            workspace_id,
+            draft_id,
+            {
+                "outcome": body.outcome,
+                "changes": [c.model_dump() for c in body.changes],
+            },
+        )
+    except DraftNotFoundError as e:
+        raise _not_found(draft_id) from e
+    except NoProposalError:
+        raise _conflict("no_proposal", "the turn has no proposal to decide on") from None
+    except DecisionRecordedError:
+        raise _conflict("decision_recorded", "this proposal already has a decision") from None
+
+
+# --- threads -----------------------------------------------------------------------------------
+
+
+@threads_router.post(
+    "",
+    status_code=status.HTTP_202_ACCEPTED,
+    operation_id="startArchitectThread",
+    responses={
+        404: {"description": "No workspace with this id"},
+        409: {"model": DraftErrorDetail, "description": "`copilot_needs_attention`"},
+        422: {
+            "model": DraftErrorDetail,
+            "description": "`message_empty`, `message_too_long`, `repo_invalid`, "
+            "`repo_not_reachable`, `workflow_not_found`, `pending_ops_invalid` or "
+            "`copilot_connection_required` / `copilot_connection_not_found`",
+        },
+    },
+)
+async def start_thread(body: ThreadIn, request: Request, workspace_id: Workspace) -> DraftView:
+    """Start a conversation about a workflow with its first message (a new thread, on the
+    provider chosen as `POST /architect/drafts` chooses it). Returns the first turn, queued."""
+    await _check_repo(request, workspace_id, body.repo)
+    provider, connection_id = await _provider(request, workspace_id, body)
+    thread = await create_thread(
+        _sessions(request),
+        workspace_id,
+        repo=body.repo,
+        provider=provider,
+        model=body.model,
+        copilot_connection_id=connection_id,
+    )
+    return await _start_turn(request, workspace_id, thread.id, body)
+
+
+@threads_router.get(
+    "",
+    operation_id="listArchitectThreads",
+    responses={404: {"description": "No workspace with this id"}},
+)
+async def list_workflow_threads(
+    request: Request,
+    workspace_id: Workspace,
+    workflow_id: Annotated[str, Query(min_length=1, max_length=64)],
+) -> ThreadList:
+    """The conversations about a workflow, newest first."""
+    rows = await list_threads(_sessions(request), workspace_id, workflow_id=workflow_id)
+    return ThreadList(
+        items=[
+            ThreadRow(
+                id=r.thread.id,
+                workflow_id=r.thread.workflow_id,
+                repo=r.thread.repo,
+                provider=cast(Provider, r.thread.provider),
+                first_message=r.first_message,
+                turns=r.turns,
+                last_status=cast(Any, r.last_status),
+                created_at=r.thread.created_at,
+            )
+            for r in rows
+        ]
+    )
+
+
+@threads_router.get(
+    "/{thread_id}",
+    operation_id="getArchitectThread",
+    responses={404: {"description": "No such workspace or thread"}},
+)
+async def get_one_thread(thread_id: UUID, request: Request, workspace_id: Workspace) -> ThreadView:
+    """A conversation and its turns, oldest first, each with its proposal and decision."""
+    found = await get_thread(_sessions(request), workspace_id, thread_id)
+    if found is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"thread {thread_id} not found")
+    thread, turns = found
+    return ThreadView(
+        id=thread.id,
+        workflow_id=thread.workflow_id,
+        repo=thread.repo,
+        provider=cast(Provider, thread.provider),
+        model=thread.model,
+        copilot_connection_id=thread.copilot_connection_id,
+        created_at=thread.created_at,
+        turns=[_view(t) for t in turns],
+    )
+
+
 def _no_longer_valid(check: dict[str, Any], what: str) -> HTTPException:
     found = cast(list[Any], check.get("issues") or [])
     issues = [ValidationIssue.model_validate(i) for i in found]
@@ -424,6 +676,11 @@ async def accept(
     version any more is a `version_conflict`. A draft is accepted once."""
     sessions = _sessions(request)
     draft = await _draft(request, workspace_id, draft_id)
+    if draft.kind == "message":
+        raise _conflict(
+            "draft_not_valid",
+            "a chat turn is accepted on the canvas, which saves it as a version with Save",
+        )
     if draft.accepted_workflow_id is not None:
         raise _conflict(
             "draft_already_accepted",
@@ -433,7 +690,12 @@ async def accept(
         )
     if draft.status != "valid":
         raise _conflict("draft_not_valid", f"the draft is {draft.status}, not valid")
-    raw_ops = cast(list[dict[str, JsonValue]], _result(draft).get("ops") or [])
+    # The draft's ops were made on its base with the person's unsaved edits applied, so those
+    # edits go first when it is accepted.
+    raw_ops = [
+        *cast(list[dict[str, JsonValue]], draft.pending_ops or []),
+        *cast(list[dict[str, JsonValue]], _result(draft).get("ops") or []),
+    ]
     try:
         ops = _OPS.validate_python(raw_ops)
     except ValidationError:
@@ -515,4 +777,4 @@ async def _base_spec(
     return dict(stored.spec)
 
 
-__all__ = ["router"]
+__all__ = ["router", "threads_router"]

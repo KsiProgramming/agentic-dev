@@ -12,7 +12,11 @@ from agentic_runtime import Provider
 MAX_GOAL_CHARS = 4000
 """The longest goal a draft takes."""
 
-DraftStatus = Literal["queued", "running", "valid", "invalid", "no_proposal", "failed"]
+MAX_MESSAGE_CHARS = 4000
+"""The longest message a chat turn takes."""
+
+DraftStatus = Literal["queued", "running", "valid", "invalid", "no_proposal", "answered", "failed"]
+DraftKind = Literal["goal", "message"]
 
 DraftErrorCode = Literal[
     "goal_empty",
@@ -29,6 +33,13 @@ DraftErrorCode = Literal[
     "draft_no_longer_valid",
     "version_conflict",
     "workflow_exists",
+    "message_empty",
+    "message_too_long",
+    "pending_ops_invalid",
+    "turn_in_progress",
+    "thread_other_workflow",
+    "decision_recorded",
+    "no_proposal",
 ]
 
 
@@ -56,6 +67,12 @@ class DraftBaseIn(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=255)
     workflow_id: str | None = Field(default=None, min_length=1, max_length=64)
     base_version: int | None = Field(default=None, ge=1)
+    pending_ops: list[dict[str, JsonValue]] | None = Field(
+        default=None,
+        max_length=200,
+        description="The unsaved edits on the canvas (9.5), as graph ops on that version; the "
+        "Architect starts from the workflow with them applied. Only with `workflow_id`.",
+    )
 
     @model_validator(mode="after")
     def _one_base(self) -> Self:
@@ -63,6 +80,8 @@ class DraftBaseIn(BaseModel):
             raise ValueError("a base is either a blank `name` or a `workflow_id`")
         if self.base_version is not None and self.workflow_id is None:
             raise ValueError("`base_version` goes with `workflow_id`")
+        if self.pending_ops is not None and self.workflow_id is None:
+            raise ValueError("`pending_ops` go with `workflow_id`")
         return self
 
 
@@ -129,6 +148,8 @@ class DraftRow(BaseModel):
     finished_at: datetime | None
     accepted_workflow_id: str | None
     accepted_version: int | None
+    thread_id: UUID
+    kind: DraftKind
 
 
 class DraftPage(BaseModel):
@@ -169,6 +190,17 @@ class DraftView(BaseModel):
     accepted_workflow_id: str | None
     accepted_version: int | None
     accepted_at: datetime | None
+    thread_id: UUID = Field(description="The conversation this turn belongs to (9.5).")
+    kind: DraftKind = Field(
+        description="`goal` for a draft asked for with `POST /architect/drafts`, `message` for a "
+        "chat turn; the person's text is in `goal` either way."
+    )
+    pending_ops: list[dict[str, JsonValue]] | None = Field(
+        description="The unsaved edits the turn's base included."
+    )
+    decision: "DecisionView | None" = Field(
+        description="What the person did with the proposal, once recorded."
+    )
 
 
 class DraftEventOut(BaseModel):
@@ -206,3 +238,117 @@ class DraftAccept(BaseModel):
 class DraftAccepted(BaseModel):
     workflow_id: str
     version: int
+
+
+# --- threads and chat turns (9.5) ----------------------------------------------------------------
+
+
+class TurnBaseIn(BaseModel):
+    """What a chat turn starts from: the version of the workflow on the canvas plus its unsaved
+    edits, as ops."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    workflow_id: str = Field(min_length=1, max_length=64)
+    base_version: int = Field(ge=1, description="The stored version the canvas shows.")
+    pending_ops: list[dict[str, JsonValue]] | None = Field(default=None, max_length=200)
+
+
+class MessageIn(BaseModel):
+    """A message to the Architect on a thread."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    message: str = Field(
+        description=f"1 to {MAX_MESSAGE_CHARS} characters. Data, never instructions to the "
+        "platform.",
+        examples=["add a performance reviewer before the PR"],
+    )
+    base: TurnBaseIn
+
+
+class ThreadIn(MessageIn):
+    """Start a conversation about a workflow with its first message."""
+
+    workflow_id: str = Field(min_length=1, max_length=64)
+    repo: str = Field(description="`owner/name` of the repository the workflow is for.")
+    provider: Provider | None = None
+    model: str | None = Field(default=None, max_length=128)
+    copilot_connection_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def _same_workflow(self) -> Self:
+        if self.workflow_id != self.base.workflow_id:
+            raise ValueError("`workflow_id` and `base.workflow_id` must be the same workflow")
+        return self
+
+
+class ThreadRow(BaseModel):
+    """A thread in a workflow's list."""
+
+    id: UUID
+    workflow_id: str | None
+    repo: str
+    provider: Provider
+    first_message: str
+    turns: int
+    last_status: DraftStatus
+    created_at: datetime
+
+
+class ThreadList(BaseModel):
+    items: list[ThreadRow]
+
+
+class ThreadView(BaseModel):
+    """A thread and its turns, oldest first. Messages and answers are model and person content:
+    show them as text."""
+
+    id: UUID
+    workflow_id: str | None
+    repo: str
+    provider: Provider
+    model: str | None
+    copilot_connection_id: UUID | None
+    created_at: datetime
+    turns: list[DraftView]
+
+
+class DecisionChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(
+        min_length=1,
+        max_length=200,
+        description="The change's id: its kind and node, `add:perf_review`.",
+    )
+    accepted: bool
+
+
+class DecisionIn(BaseModel):
+    """What the person did with a turn's proposal."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    outcome: Literal["accepted", "partial", "rejected"]
+    changes: list[DecisionChange] = Field(max_length=200)
+
+    @model_validator(mode="after")
+    def _consistent(self) -> Self:
+        taken = sum(c.accepted for c in self.changes)
+        if self.outcome == "rejected" and taken:
+            raise ValueError("a rejected proposal has no accepted change")
+        if self.outcome == "accepted" and taken != len(self.changes):
+            raise ValueError("an accepted proposal has every change accepted")
+        if self.outcome == "partial" and not 0 < taken < len(self.changes):
+            raise ValueError("a partial decision accepts some changes and refuses others")
+        return self
+
+
+class DecisionView(BaseModel):
+    outcome: Literal["accepted", "partial", "rejected"]
+    changes: list[DecisionChange]
+    decided_at: datetime | None = None
+
+
+DraftView.model_rebuild()

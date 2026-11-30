@@ -37,6 +37,7 @@ from agentic_store import (
     WorkspaceNotFoundError,
     check_workflow,
     create_workflow,
+    get_draft,
     get_workflow_version,
     list_callers,
     list_github_user_connections,
@@ -220,7 +221,11 @@ async def publish(
             "model": WorkflowErrorDetail,
             "description": "`version_conflict`, or `workflow_exists` for an `extract`",
         },
-        422: {"model": OpErrorDetail, "description": "The ops cannot apply; nothing is stored"},
+        422: {
+            "model": OpErrorDetail,
+            "description": "The ops cannot apply, or an `architect_turns` id is not a turn of "
+            "this workspace (`unknown_turn`); nothing is stored",
+        },
     },
 )
 async def update(
@@ -232,9 +237,23 @@ async def update(
     stores nothing. The result's other issues (structure, run limits) are returned with it. An
     `extract` (6.6) also stores the workflow it makes as version 1, in the same transaction, and
     names it in `extracted`; its id must be new in the workspace (`workflow_exists`)."""
+    audit_extra: dict[str, JsonValue] | None = None
+    if body.architect_turns:
+        for turn in body.architect_turns:
+            if await get_draft(_sessions(request), workspace_id, turn) is None:
+                raise HTTPException(
+                    status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    {"code": "unknown_turn", "message": f"{turn} is not an Architect turn"},
+                )
+        audit_extra = {"architect_turns": [str(t) for t in body.architect_turns]}
     try:
         stored = await update_workflow(
-            _sessions(request), workspace_id, workflow_id, body.base_version, body.ops
+            _sessions(request),
+            workspace_id,
+            workflow_id,
+            body.base_version,
+            body.ops,
+            audit_extra=audit_extra,
         )
     except WorkflowNotFoundError as e:
         raise HTTPException(status.HTTP_404_NOT_FOUND, _not_found(workflow_id, None)) from e

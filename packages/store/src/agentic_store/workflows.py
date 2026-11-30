@@ -136,14 +136,19 @@ async def update_workflow(
     workflow_id: str,
     base_version: int,
     ops: Sequence[GraphOp],
+    *,
+    audit_extra: Mapping[str, JsonValue] | None = None,
 ) -> StoredWorkflowVersion:
     """Apply `ops` to version `base_version` and store the result as the next version, with the
     ops. An `extract` among them also stores the workflow it makes as its version 1, in the same
-    transaction. Raises `WorkflowNotFoundError`, `VersionConflictError` when `base_version` is not
-    the latest, `WorkflowExistsError` when the extracted workflow's id is taken, and the engine's
-    `OpError` when the ops cannot apply (nothing is stored then)."""
+    transaction. `audit_extra` is added to the audit entry's details (9.5: the Architect turns
+    the version holds). Raises `WorkflowNotFoundError`, `VersionConflictError` when
+    `base_version` is not the latest, `WorkflowExistsError` when the extracted workflow's id is
+    taken, and the engine's `OpError` when the ops cannot apply (nothing is stored then)."""
     async with sessions.begin() as session:
-        return await update_workflow_in(session, workspace_id, workflow_id, base_version, ops)
+        return await update_workflow_in(
+            session, workspace_id, workflow_id, base_version, ops, audit_extra=audit_extra
+        )
 
 
 async def update_workflow_in(

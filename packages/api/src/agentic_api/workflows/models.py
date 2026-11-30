@@ -104,6 +104,12 @@ class UpdateWorkflowRequest(BaseModel):
         max_length=MAX_OPS,
         description="Graph operations, applied in order, all or nothing.",
     )
+    architect_turns: list[UUID] = Field(
+        default_factory=list[UUID],
+        max_length=50,
+        description="The Architect turns (9.5) whose accepted changes these ops hold; each must "
+        "be a draft of this workspace. They are kept in the audit entry.",
+    )
 
 
 class PublishWorkflowRequest(BaseModel):
