@@ -51,7 +51,8 @@ test("a goal becomes a valid draft, then a workflow whose steps say why they are
   await dialog.getByRole("button", { name: "Create workflow" }).click();
 
   // The canvas opens on the version the draft made, and the side panel shows the reason.
-  await expect(page).toHaveURL(new RegExp(`/workflows/${id}$`));
+  // The conversation goes on on the canvas, with the draft's thread open (9.5).
+  await expect(page).toHaveURL(new RegExp(`/workflows/${id}\\?architect=1$`));
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
   const stored = await getWorkflow(request, id);
   expect(stored.version).toBe(2);

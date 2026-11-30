@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 import { askDraft, finishedDraft } from "./architect";
+import { workflowWithProposal } from "./chat";
 import { DOCS_DEMO, ensureJiraTrigger, pretendConnections } from "./connections";
 import {
   apiURL,
@@ -127,6 +128,17 @@ for (const colorScheme of ["light", "dark"] as const) {
       const id = await workflowFromTemplate(request, "audit-codebase");
       await open(page, `/workflows/${id}`);
       await expect(page.getByTestId("builder-node").first()).toBeVisible();
+      await expectNoSeriousIssues(page);
+    });
+
+    test("the builder with the Architect's chat open and a proposal previewed has no serious a11y issues", async ({
+      page,
+      request,
+    }) => {
+      const id = await workflowWithProposal(request);
+      await open(page, `/workflows/${id}?architect=1`);
+      await expect(page.getByTestId("proposal-block").filter({ visible: true })).toBeVisible();
+      await expect(page.getByTestId("diff-badge").first()).toBeVisible();
       await expectNoSeriousIssues(page);
     });
 

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { askDraft, finishedDraft } from "./architect";
+import { workflowWithProposal } from "./chat";
 import { DOCS_DEMO, ensureJiraTrigger, pretendConnections } from "./connections";
 import {
   apiURL,
@@ -195,6 +196,19 @@ test("workflow builder", async ({ page, request }) => {
   await expect(page.getByTestId("builder-node").first()).toBeVisible();
   // The canvas scrolls inside its box, never the page.
   await checkPage(page, "workflow-builder");
+});
+
+test("workflow builder with the Architect's chat open and a proposal previewed", async ({
+  page,
+  request,
+}) => {
+  const id = await workflowWithProposal(request);
+  await page.goto(`/workflows/${id}?architect=1`);
+  await expect(page.getByTestId("proposal-block").filter({ visible: true })).toBeVisible();
+  await expect(page.getByTestId("diff-badge").first()).toBeVisible();
+  // From 1024 px the chat is the right-hand pane; below it a sheet that fits the viewport.
+  await expectNoHorizontalScroll(page);
+  await screenshot(page, "workflow-builder-architect");
 });
 
 /** The sheet is a dialog over the page: it must fit the viewport too, and scroll inside. */
