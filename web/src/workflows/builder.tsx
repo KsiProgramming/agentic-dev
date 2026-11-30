@@ -770,10 +770,6 @@ function Editor({
             </>
           ) : (
             <>
-              <Button type="button" variant="ghost" onClick={openArchitect}>
-                <SparklesIcon aria-hidden="true" data-icon="inline-start" />
-                Ask the Architect
-              </Button>
               <Button type="button" variant="ghost" onClick={() => select(null)}>
                 <PencilIcon aria-hidden="true" data-icon="inline-start" />
                 Edit details
@@ -888,6 +884,18 @@ function Editor({
         ) : diff && compare !== null ? (
           <ChangesStatus diff={diff} compared={compare} onShow={showIssue} />
         ) : null}
+        {readOnly ? null : (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="ml-auto"
+            onClick={openArchitect}
+          >
+            <SparklesIcon aria-hidden="true" data-icon="inline-start" />
+            Ask the Architect
+          </Button>
+        )}
       </div>
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
         <section
@@ -1117,13 +1125,14 @@ function PaneTabs({
   onChange: (pane: "architect" | "step") => void;
 }) {
   return (
+    // The panels are drawn by the caller, not as tab content: no trigger points at one.
     <Tabs value={pane} onValueChange={(value) => onChange(value as "architect" | "step")}>
       <TabsList aria-label="Pane" className="bg-surface-subtle px-4">
-        <TabsTrigger value="architect">
+        <TabsTrigger value="architect" aria-controls={undefined}>
           <SparklesIcon aria-hidden="true" />
           Architect
         </TabsTrigger>
-        <TabsTrigger value="step">
+        <TabsTrigger value="step" aria-controls={undefined}>
           <SlidersHorizontalIcon aria-hidden="true" />
           Step
         </TabsTrigger>

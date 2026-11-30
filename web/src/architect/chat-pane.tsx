@@ -9,7 +9,15 @@ import {
   SquareIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useId, useMemo, useState, type FormEvent, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 
 import { useGithubUser } from "@/api/queries";
 import { ApiError } from "@/api/errors";
@@ -196,6 +204,13 @@ export function ArchitectChat({
   }, [active, proposal, previewable, chosen, onPreview]);
   useEffect(() => () => onPreview(null), [onPreview]);
 
+  // The thread opens on its latest turn: that is where the proposal and its buttons are.
+  const end = useRef<HTMLDivElement>(null);
+  const lastStatus = turns.at(-1)?.status;
+  useEffect(() => {
+    end.current?.scrollIntoView?.({ block: "end" });
+  }, [turns.length, lastStatus, threadId]);
+
   const ask = useAsk(workspaceId, workflowId, baseUrl);
   const decide = useDecide(workspaceId, baseUrl);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -316,6 +331,7 @@ export function ArchitectChat({
             <AlertDescription>{decide.error.message}</AlertDescription>
           </Alert>
         ) : null}
+        <div ref={end} aria-hidden="true" />
       </div>
       {readOnly ? (
         <p className="border-t px-4 py-3 text-meta text-foreground-secondary">
@@ -489,7 +505,12 @@ function ProposalBlock({ turn, proposal }: { turn: Draft; proposal: ProposalProp
         </p>
         <ChangeList
           changes={all}
-          marks={new Map(turn.decision.changes.map((c) => [c.id, c.accepted]))}
+          // Which were taken matters only when some were not: all or none says it already.
+          marks={
+            turn.decision.outcome === "partial"
+              ? new Map(turn.decision.changes.map((c) => [c.id, c.accepted]))
+              : undefined
+          }
         />
       </section>
     );
@@ -812,7 +833,7 @@ function Composer({
         </FieldLabel>
         <Textarea
           id={ids.message}
-          rows={3}
+          rows={2}
           value={message}
           disabled={busy}
           placeholder={

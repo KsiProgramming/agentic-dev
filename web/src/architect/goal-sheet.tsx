@@ -280,10 +280,10 @@ function SheetBody({
           className="gap-3"
         >
           <TabsList variant="segmented" aria-label="What to draft" className="w-full">
-            <TabsTrigger value="new" disabled={pending}>
+            <TabsTrigger value="new" disabled={pending} aria-controls={undefined}>
               New workflow
             </TabsTrigger>
-            <TabsTrigger value="edit" disabled={pending}>
+            <TabsTrigger value="edit" disabled={pending} aria-controls={undefined}>
               Change a workflow
             </TabsTrigger>
           </TabsList>
