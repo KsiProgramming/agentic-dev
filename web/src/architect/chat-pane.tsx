@@ -383,9 +383,11 @@ function TurnItem({
         {turn.active_ms !== null ? <Duration ms={turn.active_ms} /> : null}
         {!running && usage ? (
           <>
-            <span>
-              {turn.rounds.length} {turn.rounds.length === 1 ? "round" : "rounds"}
-            </span>
+            {turn.rounds.length > 0 ? (
+              <span>
+                {turn.rounds.length} {turn.rounds.length === 1 ? "round" : "rounds"}
+              </span>
+            ) : null}
             <Money
               focusable={false}
               usage={{
