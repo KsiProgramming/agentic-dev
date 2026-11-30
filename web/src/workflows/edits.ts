@@ -27,6 +27,8 @@ export interface Edit {
   key?: string;
   /** The node the edit added, moved or put in, for the focus to go to. */
   focus?: string;
+  /** The Architect turn (9.5) whose accepted changes this edit holds; Save names it. */
+  architectTurn?: string;
 }
 
 type AddNode = components["schemas"]["AddNode"];

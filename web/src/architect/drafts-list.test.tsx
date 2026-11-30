@@ -20,6 +20,8 @@ const ROW: DraftRow = {
   finished_at: "2026-11-29T10:00:40Z",
   accepted_workflow_id: null,
   accepted_version: null,
+  thread_id: "5c1f0e2a-7b3d-4c8e-9a41-6d2b8f7e3c10",
+  kind: "goal",
 };
 
 afterEach(() => vi.unstubAllGlobals());

@@ -161,11 +161,24 @@ export function useValidation(
 export function useSaveWorkflow(workspaceId: string, workflowId: string, baseUrl = apiBaseUrl()) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ baseVersion, ops }: { baseVersion: number; ops: GraphOp[] }) => {
+    mutationFn: async ({
+      baseVersion,
+      ops,
+      architectTurns,
+    }: {
+      baseVersion: number;
+      ops: GraphOp[];
+      /** The Architect turns (9.5) the ops hold, kept in the audit entry. */
+      architectTurns?: string[];
+    }) => {
       const { data, error, response } = await call(() =>
         createApiClient(baseUrl).PATCH("/workflows/{workflow_id}", {
           params: { path: { workflow_id: workflowId }, query: { workspace_id: workspaceId } },
-          body: { base_version: baseVersion, ops },
+          body: {
+            base_version: baseVersion,
+            ops,
+            ...(architectTurns?.length ? { architect_turns: architectTurns } : {}),
+          },
         }),
       );
       if (!data) throw new ApiError(response.status, error, "Could not save the workflow");

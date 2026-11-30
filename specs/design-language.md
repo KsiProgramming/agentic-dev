@@ -66,6 +66,8 @@ Severity colours (`--severity-X`, `-muted`, `-border`): a finding's severity is 
 
 Diff colours (`--diff-added`, `--diff-added-muted`, `--diff-removed`, `--diff-removed-muted`, 13.1): a line a writer added or removed in a unified diff. A diff line is not a status and not a severity, so it has hues of its own, never the status or severity ones (a removed line must not read as a failed run). The marker (`+`, `−`) stays in the gutter, so colour is never the only cue. Text is `foreground` on the muted fill; the marker takes the strong colour. File headers sit on `surface-subtle`.
 
+The same hues mark an Architect proposal on the canvas (9.5): an added card gets a `diff-added` edge beside its `DiffBadge`, and a node the proposal removes is listed in the change summary with the `−` marker in `diff-removed` (it is not drawn in place). The badge's icon and label carry the meaning; the edge is never the only cue.
+
 | Token | Light | Dark | Use | Contrast |
 |---|---|---|---|---|
 | `--diff-added` | `oklch(0.45 0.12 150)` | `oklch(0.82 0.14 150)` | The `+` marker and the added-lines count | ≥ 4.5:1 on its fill and on the background |

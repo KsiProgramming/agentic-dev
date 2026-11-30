@@ -200,7 +200,8 @@ function AcceptDraft({
   async function submit(chosen?: string) {
     try {
       const made = await accept.mutateAsync(chosen);
-      navigate(`/workflows/${encodeURIComponent(made.workflow_id)}`);
+      // The conversation goes on on the canvas, with this draft's thread open (9.5).
+      navigate(`/workflows/${encodeURIComponent(made.workflow_id)}?architect=1`);
     } catch (err) {
       if (err instanceof ApiError && codeOf(err.body) === "workflow_exists") {
         setNameError(err.message);
@@ -388,7 +389,7 @@ export function DraftView({
     <CancelDraftButton workspaceId={workspaceId} draft={draft} baseUrl={baseUrl} />
   ) : accepted ? (
     <Button asChild size="sm">
-      <Link href={`/workflows/${encodeURIComponent(draft.accepted_workflow_id ?? "")}`}>
+      <Link href={`/workflows/${encodeURIComponent(draft.accepted_workflow_id ?? "")}?architect=1`}>
         <CircleCheckIcon aria-hidden="true" data-icon="inline-start" />
         Open workflow
       </Link>

@@ -59,6 +59,10 @@ const VALID: Draft = {
   accepted_workflow_id: null,
   accepted_version: null,
   accepted_at: null,
+  thread_id: "5c1f0e2a-7b3d-4c8e-9a41-6d2b8f7e3c10",
+  kind: "goal",
+  pending_ops: null,
+  decision: null,
 };
 
 const EVENT_LIST: DraftEvent[] = [
@@ -222,7 +226,9 @@ test("a new workflow is named in a dialog, then created, and the canvas opens", 
   fireEvent.change(dialog.getByLabelText("Name"), { target: { value: "Docs flow two" } });
   fireEvent.click(dialog.getByRole("button", { name: "Create workflow" }));
 
-  await waitFor(() => expect(navigation.push).toHaveBeenCalledWith("/workflows/docs-flow"));
+  await waitFor(() =>
+    expect(navigation.push).toHaveBeenCalledWith("/workflows/docs-flow?architect=1"),
+  );
   expect(body).toEqual({ name: "Docs flow two" });
 });
 
@@ -265,7 +271,7 @@ test("a change to a workflow is created at once, with no name asked", async () =
 
   fireEvent.click(await screen.findByRole("button", { name: "Create workflow" }));
 
-  await waitFor(() => expect(navigation.push).toHaveBeenCalledWith("/workflows/docs"));
+  await waitFor(() => expect(navigation.push).toHaveBeenCalledWith("/workflows/docs?architect=1"));
   expect(body).toEqual({});
 });
 
@@ -315,7 +321,9 @@ test("an accepted draft links to its workflow and cannot be accepted again", asy
   expect(note.getByRole("link", { name: "docs-flow" }).getAttribute("href")).toBe(
     "/workflows/docs-flow",
   );
-  expect(screen.getByRole("link", { name: "Open workflow" })).toBeDefined();
+  expect(screen.getByRole("link", { name: "Open workflow" }).getAttribute("href")).toBe(
+    "/workflows/docs-flow?architect=1",
+  );
   expect(screen.queryByRole("button", { name: "Create workflow" })).toBeNull();
 });
 

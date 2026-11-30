@@ -17,23 +17,35 @@ from agentic_store import (
     MAX_DRAFT_ATTEMPTS,
     RUN_QUEUE,
     ArchitectDraftRow,
+    DecisionRecordedError,
     DraftEndedError,
     DraftNotFoundError,
     InvalidDraftCursorError,
+    NoProposalError,
     StoredDraft,
+    ThreadNotFoundError,
+    ThreadOtherWorkflowError,
+    TurnInProgressError,
     append_draft_event,
+    bind_thread,
     claim_draft,
     create_draft,
+    create_thread,
+    create_turn,
     create_workspace,
     dequeue_job,
     draft_cancel_requested,
+    earlier_turns,
     enqueue_draft,
     enqueue_run,
     finish_draft,
     get_draft,
+    get_thread,
     list_draft_events,
     list_drafts,
+    list_threads,
     mark_draft_accepted,
+    record_decision,
     record_draft_round,
     release_draft,
     renew_draft_lease,
@@ -466,3 +478,167 @@ async def test_a_finished_draft_is_never_swept(
     assert draft.id not in swept.announced + swept.lost
     stored = await get_draft(sessions, workspace_id, draft.id)
     assert stored is not None and stored.status == "valid"
+
+
+# --- threads, turns and decisions (9.5) --------------------------------------------------------
+
+
+async def test_a_draft_starts_a_thread_of_its_own(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    workspace_id = await workspace(sessions)
+    draft = await new_draft(sessions, workspace_id, goal="Audit")
+
+    found = await get_thread(sessions, workspace_id, draft.thread_id)
+
+    assert found is not None
+    thread, turns = found
+    assert (thread.workflow_id, thread.repo, thread.provider) == (None, "o/r", "copilot")
+    assert [(t.id, t.kind) for t in turns] == [(draft.id, "goal")]
+    assert await get_thread(sessions, uuid4(), draft.thread_id) is None  # another workspace
+
+
+async def finished_turn(
+    sessions: async_sessionmaker[AsyncSession],
+    workspace_id: UUID,
+    thread_id: UUID,
+    workflow_id: str = "wf",
+) -> StoredDraft:
+    turn = await create_turn(
+        sessions,
+        workspace_id,
+        thread_id,
+        message="add a reviewer",
+        base_workflow_id=workflow_id,
+        base_version=1,
+    )
+    claimed = await claim_draft(sessions, turn.id, "w1", 300)
+    assert claimed is not None
+    await finish_draft(
+        sessions,
+        workspace_id,
+        turn.id,
+        "w1",
+        status="valid",
+        failure=None,
+        result={"ops": [{"op": "removeNode", "node_id": "x"}]},
+    )
+    return turn
+
+
+async def test_a_turn_joins_the_thread_with_its_provider_and_binds_it(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    workspace_id = await workspace(sessions)
+    first = await new_draft(sessions, workspace_id)
+    await set_draft(sessions, first.id, status="answered")
+
+    turn = await create_turn(
+        sessions,
+        workspace_id,
+        first.thread_id,
+        message="why 6 workers?",
+        base_workflow_id="wf",
+        base_version=2,
+        pending_ops=[{"op": "setParam"}],
+    )
+
+    assert (turn.kind, turn.status, turn.goal, turn.thread_id) == (
+        "message",
+        "queued",
+        "why 6 workers?",
+        first.thread_id,
+    )
+    assert (turn.provider, turn.repo, turn.base_workflow_id, turn.base_version) == (
+        "copilot",
+        "o/r",
+        "wf",
+        2,
+    )
+    assert turn.pending_ops == [{"op": "setParam"}]
+    found = await get_thread(sessions, workspace_id, first.thread_id)
+    assert found is not None and found[0].workflow_id == "wf"
+    assert [t.id for t in found[1]] == [first.id, turn.id]
+    assert [t.id for t in await earlier_turns(sessions, turn)] == [first.id]
+    with pytest.raises(ThreadOtherWorkflowError):
+        await bind_thread(sessions, workspace_id, first.thread_id, "other")
+    with pytest.raises(ThreadNotFoundError):
+        await create_turn(
+            sessions, uuid4(), first.thread_id, message="m", base_workflow_id="wf", base_version=1
+        )
+
+
+async def test_only_one_turn_runs_at_a_time(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    workspace_id = await workspace(sessions)
+    thread = await create_thread(sessions, workspace_id, repo="o/r", provider="claude")
+
+    async def ask() -> object:
+        try:
+            return await create_turn(
+                sessions,
+                workspace_id,
+                thread.id,
+                message="go",
+                base_workflow_id="wf",
+                base_version=1,
+            )
+        except TurnInProgressError as e:
+            return e
+
+    results = await asyncio.gather(ask(), ask())
+
+    assert sorted(type(r).__name__ for r in results) == ["StoredDraft", "TurnInProgressError"]
+
+
+async def test_a_decision_is_recorded_once_and_only_for_a_proposal(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    workspace_id = await workspace(sessions)
+    thread = await create_thread(sessions, workspace_id, repo="o/r", provider="claude")
+    turn = await finished_turn(sessions, workspace_id, thread.id)
+    decision: dict[str, JsonValue] = {"outcome": "rejected", "changes": []}
+
+    await record_decision(sessions, workspace_id, turn.id, decision)
+
+    stored = await get_draft(sessions, workspace_id, turn.id)
+    assert stored is not None and stored.decision == decision and stored.decided_at is not None
+    with pytest.raises(DecisionRecordedError):
+        await record_decision(sessions, workspace_id, turn.id, decision)
+    with pytest.raises(DraftNotFoundError):
+        await record_decision(sessions, uuid4(), turn.id, decision)
+    answered = await create_draft(
+        sessions,
+        workspace_id,
+        goal="why?",
+        repo="o/r",
+        base_name=None,
+        base_workflow_id="wf",
+        base_version=1,
+        provider="claude",
+        thread_id=thread.id,
+        kind="message",
+    )
+    await set_draft(sessions, answered.id, status="answered", result={"ops": []})
+    with pytest.raises(NoProposalError):
+        await record_decision(sessions, workspace_id, answered.id, decision)
+
+
+async def test_threads_of_a_workflow_are_listed_newest_first(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    workspace_id = await workspace(sessions)
+    older = await create_thread(
+        sessions, workspace_id, repo="o/r", provider="claude", workflow_id="wf-l"
+    )
+    newer = await create_thread(
+        sessions, workspace_id, repo="o/r", provider="claude", workflow_id="wf-l"
+    )
+    await create_thread(sessions, workspace_id, repo="o/r", provider="claude", workflow_id="other")
+    await finished_turn(sessions, workspace_id, newer.id, "wf-l")
+
+    rows = await list_threads(sessions, workspace_id, workflow_id="wf-l")
+    assert [r.thread.id for r in rows] == [newer.id, older.id]
+    assert rows[0].turns == 1 and rows[0].first_message == "add a reviewer"
+    assert await list_threads(sessions, uuid4(), workflow_id="wf-l") == []

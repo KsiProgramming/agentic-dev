@@ -20,6 +20,7 @@ from agentic_tools.architect.server import (
     TOOLS,
     DraftBase,
     DraftSession,
+    PendingOpsError,
     build_architect_server,
     check_ops,
 )
@@ -54,6 +55,7 @@ __all__ = [
     "TOOLS",
     "DraftBase",
     "DraftSession",
+    "PendingOpsError",
     "build_architect_server",
     "check_ops",
     "open_architect_tools",

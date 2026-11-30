@@ -588,9 +588,12 @@ class ArchitectDraftRow(Base):
             "(base_name IS NULL) <> (base_workflow_id IS NULL)", name="ck_architect_drafts_base"
         ),
         CheckConstraint(
-            "status IN ('queued', 'running', 'valid', 'invalid', 'no_proposal', 'failed')",
+            "status IN ('queued', 'running', 'valid', 'invalid', 'no_proposal', 'answered', "
+            "'failed')",
             name="ck_architect_drafts_status",
         ),
+        CheckConstraint("kind IN ('goal', 'message')", name="ck_architect_drafts_kind"),
+        Index("ix_architect_drafts_thread", "thread_id", "created_at"),
         Index("ix_architect_drafts_workspace_created", "workspace_id", text("created_at DESC")),
         Index(
             "ix_architect_drafts_live_lease",
@@ -627,6 +630,39 @@ class ArchitectDraftRow(Base):
     accepted_workflow_id: Mapped[str | None] = mapped_column(String(64))
     accepted_version: Mapped[int | None] = mapped_column(Integer)
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # 9.5: the conversation this turn belongs to, whether it is the first `goal` or a chat
+    # `message` (its text stays in `goal`), the unsaved edits its base included, and the person's
+    # decision on its proposal.
+    thread_id: Mapped[UUID] = mapped_column(ForeignKey("architect_threads.id"))
+    kind: Mapped[str] = mapped_column(String(8), server_default="goal")
+    pending_ops: Mapped[list[JsonValue] | None] = mapped_column(JSONB)
+    decision: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ArchitectThreadRow(Base):
+    """A conversation with the Architect (9.5); each turn is an `ArchitectDraftRow`. `workflow_id`
+    is unset until the thread is bound to a workflow (its goal draft was accepted, or its first
+    turn started from a stored workflow). The provider, model and connection are the thread's, so
+    every turn runs the same way."""
+
+    __tablename__ = "architect_threads"
+    __table_args__ = (
+        Index(
+            "ix_architect_threads_workflow", "workspace_id", "workflow_id", text("created_at DESC")
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    workspace_id: Mapped[UUID] = mapped_column(ForeignKey("workspaces.id"))
+    workflow_id: Mapped[str | None] = mapped_column(String(64))
+    repo: Mapped[str] = mapped_column(String(255))
+    provider: Mapped[str] = mapped_column(String(16))
+    model: Mapped[str | None] = mapped_column(String(128))
+    copilot_connection_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("github_user_connections.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class ArchitectDraftEventRow(Base):

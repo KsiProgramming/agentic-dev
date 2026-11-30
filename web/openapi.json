@@ -3942,7 +3942,7 @@
             }
           },
           "422": {
-            "description": "The ops cannot apply; nothing is stored",
+            "description": "The ops cannot apply, or an `architect_turns` id is not a turn of this workspace (`unknown_turn`); nothing is stored",
             "content": {
               "application/json": {
                 "schema": {
@@ -4367,7 +4367,7 @@
             }
           },
           "422": {
-            "description": "`goal_empty`, `goal_too_long`, `repo_invalid`, `repo_not_reachable`, `workflow_not_found` (the base workflow or version) or `copilot_connection_required` / `copilot_connection_not_found`",
+            "description": "`goal_empty`, `goal_too_long`, `repo_invalid`, `repo_not_reachable`, `workflow_not_found` (the base workflow or version), `pending_ops_invalid` or `copilot_connection_required` / `copilot_connection_not_found`",
             "content": {
               "application/json": {
                 "schema": {
@@ -4677,6 +4677,171 @@
         }
       }
     },
+    "/architect/drafts/{draft_id}/messages": {
+      "post": {
+        "tags": [
+          "architect"
+        ],
+        "summary": "Send Message",
+        "description": "Add a chat turn to the draft's thread, as a background job on the thread's provider. Its\nbase is the stored version the canvas shows plus the unsaved edits (`base.pending_ops`). It\nmay answer only (status `answered`) or propose ops; nothing changes until a person accepts\nthem on the canvas. One turn runs at a time (`turn_in_progress`).",
+        "operationId": "sendArchitectMessage",
+        "parameters": [
+          {
+            "name": "draft_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Draft Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MessageIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace or draft"
+          },
+          "409": {
+            "description": "`turn_in_progress`, `thread_other_workflow`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`message_empty`, `message_too_long`, `workflow_not_found` or `pending_ops_invalid`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/architect/drafts/{draft_id}/decision": {
+      "post": {
+        "tags": [
+          "architect"
+        ],
+        "summary": "Decide",
+        "description": "Record what the person did with a finished turn's proposal: which changes (their ids) were\ntaken and which refused. It is told to the Architect on the next turn, and kept. Once only.",
+        "operationId": "decideArchitectProposal",
+        "parameters": [
+          {
+            "name": "draft_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Draft Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such workspace or draft"
+          },
+          "409": {
+            "description": "`decision_recorded`, `no_proposal`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/architect/drafts/{draft_id}/accept": {
       "post": {
         "tags": [
@@ -4749,6 +4914,213 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/architect/threads": {
+      "post": {
+        "tags": [
+          "architect"
+        ],
+        "summary": "Start Thread",
+        "description": "Start a conversation about a workflow with its first message (a new thread, on the\nprovider chosen as `POST /architect/drafts` chooses it). Returns the first turn, queued.",
+        "operationId": "startArchitectThread",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ThreadIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace with this id"
+          },
+          "409": {
+            "description": "`copilot_needs_attention`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`message_empty`, `message_too_long`, `repo_invalid`, `repo_not_reachable`, `workflow_not_found`, `pending_ops_invalid` or `copilot_connection_required` / `copilot_connection_not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "architect"
+        ],
+        "summary": "List Workflow Threads",
+        "description": "The conversations about a workflow, newest first.",
+        "operationId": "listArchitectThreads",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "title": "Workflow Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadList"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace with this id"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/architect/threads/{thread_id}": {
+      "get": {
+        "tags": [
+          "architect"
+        ],
+        "summary": "Get One Thread",
+        "description": "A conversation and its turns, oldest first, each with its proposal and decision.",
+        "operationId": "getArchitectThread",
+        "parameters": [
+          {
+            "name": "thread_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Thread Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreadView"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace or thread"
           },
           "422": {
             "description": "Validation Error",
@@ -6265,6 +6637,95 @@
         "type": "object",
         "title": "CreateWorkflowRequest"
       },
+      "DecisionChange": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Id",
+            "description": "The change's id: its kind and node, `add:perf_review`."
+          },
+          "accepted": {
+            "type": "boolean",
+            "title": "Accepted"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "accepted"
+        ],
+        "title": "DecisionChange"
+      },
+      "DecisionIn": {
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "partial",
+              "rejected"
+            ],
+            "title": "Outcome"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionChange"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "title": "Changes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "outcome",
+          "changes"
+        ],
+        "title": "DecisionIn",
+        "description": "What the person did with a turn's proposal."
+      },
+      "DecisionView": {
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "partial",
+              "rejected"
+            ],
+            "title": "Outcome"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/DecisionChange"
+            },
+            "type": "array",
+            "title": "Changes"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "outcome",
+          "changes"
+        ],
+        "title": "DecisionView"
+      },
       "Disconnect": {
         "properties": {
           "op": {
@@ -6380,6 +6841,25 @@
               }
             ],
             "title": "Base Version"
+          },
+          "pending_ops": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": {
+                    "$ref": "#/components/schemas/JsonValue"
+                  },
+                  "type": "object"
+                },
+                "type": "array",
+                "maxItems": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending Ops",
+            "description": "The unsaved edits on the canvas (9.5), as graph ops on that version; the Architect starts from the workflow with them applied. Only with `workflow_id`."
           }
         },
         "additionalProperties": false,
@@ -6446,6 +6926,7 @@
               "valid",
               "invalid",
               "no_proposal",
+              "answered",
               "failed"
             ],
             "title": "Status",
@@ -6554,7 +7035,14 @@
               "draft_already_accepted",
               "draft_no_longer_valid",
               "version_conflict",
-              "workflow_exists"
+              "workflow_exists",
+              "message_empty",
+              "message_too_long",
+              "pending_ops_invalid",
+              "turn_in_progress",
+              "thread_other_workflow",
+              "decision_recorded",
+              "no_proposal"
             ],
             "title": "Code"
           },
@@ -6776,6 +7264,7 @@
               "valid",
               "invalid",
               "no_proposal",
+              "answered",
               "failed"
             ],
             "title": "Status"
@@ -6847,6 +7336,19 @@
               }
             ],
             "title": "Accepted Version"
+          },
+          "thread_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Thread Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "goal",
+              "message"
+            ],
+            "title": "Kind"
           }
         },
         "type": "object",
@@ -6861,7 +7363,9 @@
           "created_at",
           "finished_at",
           "accepted_workflow_id",
-          "accepted_version"
+          "accepted_version",
+          "thread_id",
+          "kind"
         ],
         "title": "DraftRow",
         "description": "A draft in the list."
@@ -6959,6 +7463,7 @@
               "valid",
               "invalid",
               "no_proposal",
+              "answered",
               "failed"
             ],
             "title": "Status"
@@ -7126,6 +7631,50 @@
               }
             ],
             "title": "Accepted At"
+          },
+          "thread_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Thread Id",
+            "description": "The conversation this turn belongs to (9.5)."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "goal",
+              "message"
+            ],
+            "title": "Kind",
+            "description": "`goal` for a draft asked for with `POST /architect/drafts`, `message` for a chat turn; the person's text is in `goal` either way."
+          },
+          "pending_ops": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": {
+                    "$ref": "#/components/schemas/JsonValue"
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending Ops",
+            "description": "The unsaved edits the turn's base included."
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DecisionView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the person did with the proposal, once recorded."
           }
         },
         "type": "object",
@@ -7155,7 +7704,11 @@
           "cancel_requested",
           "accepted_workflow_id",
           "accepted_version",
-          "accepted_at"
+          "accepted_at",
+          "thread_id",
+          "kind",
+          "pending_ops",
+          "decision"
         ],
         "title": "DraftView",
         "description": "One draft with its result. The goal, the rationale of each node and the final text are\nrepo and model content: show them as text. `spec` is the workflow the ops make from the base\n(null while it runs, or when the ops did not apply)."
@@ -9477,6 +10030,29 @@
         ],
         "title": "MapNode",
         "description": "Runs its body once per item of the list `over` evaluates to, at most `max_concurrency` at\na time, and outputs the items' outputs in item order.\n\n`over` is a CEL expression over `last` (the map's input) and `results` (as for a loop's\n`until`), e.g. `results.list_modules.data.modules`. Each item is its body's input: a string\nas is, any other value as JSON. The body can only hold agent, tool and sequence nodes: the\nothers are keyed by node id, which repeats for every item. Its items' agents count toward the\nrun's `agents_spawned` limit; one item that does not complete fails the map."
+      },
+      "MessageIn": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "1 to 4000 characters. Data, never instructions to the platform.",
+            "examples": [
+              "add a performance reviewer before the PR"
+            ]
+          },
+          "base": {
+            "$ref": "#/components/schemas/TurnBaseIn"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "message",
+          "base"
+        ],
+        "title": "MessageIn",
+        "description": "A message to the Architect on a thread."
       },
       "ModelPricingOut": {
         "properties": {
@@ -14254,6 +14830,248 @@
         "title": "TemplateRun",
         "description": "A run of a template (`GET /templates`) with its options."
       },
+      "ThreadIn": {
+        "properties": {
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "description": "1 to 4000 characters. Data, never instructions to the platform.",
+            "examples": [
+              "add a performance reviewer before the PR"
+            ]
+          },
+          "base": {
+            "$ref": "#/components/schemas/TurnBaseIn"
+          },
+          "workflow_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Workflow Id"
+          },
+          "repo": {
+            "type": "string",
+            "title": "Repo",
+            "description": "`owner/name` of the repository the workflow is for."
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "claude",
+                  "copilot"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "copilot_connection_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Copilot Connection Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "message",
+          "base",
+          "workflow_id",
+          "repo"
+        ],
+        "title": "ThreadIn",
+        "description": "Start a conversation about a workflow with its first message."
+      },
+      "ThreadList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ThreadRow"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "ThreadList"
+      },
+      "ThreadRow": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "workflow_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workflow Id"
+          },
+          "repo": {
+            "type": "string",
+            "title": "Repo"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "claude",
+              "copilot"
+            ],
+            "title": "Provider"
+          },
+          "first_message": {
+            "type": "string",
+            "title": "First Message"
+          },
+          "turns": {
+            "type": "integer",
+            "title": "Turns"
+          },
+          "last_status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "valid",
+              "invalid",
+              "no_proposal",
+              "answered",
+              "failed"
+            ],
+            "title": "Last Status"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "workflow_id",
+          "repo",
+          "provider",
+          "first_message",
+          "turns",
+          "last_status",
+          "created_at"
+        ],
+        "title": "ThreadRow",
+        "description": "A thread in a workflow's list."
+      },
+      "ThreadView": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "workflow_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workflow Id"
+          },
+          "repo": {
+            "type": "string",
+            "title": "Repo"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "claude",
+              "copilot"
+            ],
+            "title": "Provider"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "copilot_connection_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Copilot Connection Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "turns": {
+            "items": {
+              "$ref": "#/components/schemas/DraftView"
+            },
+            "type": "array",
+            "title": "Turns"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "workflow_id",
+          "repo",
+          "provider",
+          "model",
+          "copilot_connection_id",
+          "created_at",
+          "turns"
+        ],
+        "title": "ThreadView",
+        "description": "A thread and its turns, oldest first. Messages and answers are model and person content:\nshow them as text."
+      },
       "ToolManifest": {
         "properties": {
           "name": {
@@ -14444,6 +15262,48 @@
         "title": "ToolNode",
         "description": "One call of a platform tool with fixed arguments; no model is involved. Its output is the\nnext node's input, and an error result fails the node."
       },
+      "TurnBaseIn": {
+        "properties": {
+          "workflow_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Workflow Id"
+          },
+          "base_version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Base Version",
+            "description": "The stored version the canvas shows."
+          },
+          "pending_ops": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": {
+                    "$ref": "#/components/schemas/JsonValue"
+                  },
+                  "type": "object"
+                },
+                "type": "array",
+                "maxItems": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending Ops"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "workflow_id",
+          "base_version"
+        ],
+        "title": "TurnBaseIn",
+        "description": "What a chat turn starts from: the version of the workflow on the canvas plus its unsaved\nedits, as ops."
+      },
       "UpdateWorkflowRequest": {
         "properties": {
           "base_version": {
@@ -14495,6 +15355,16 @@
             "minItems": 1,
             "title": "Ops",
             "description": "Graph operations, applied in order, all or nothing."
+          },
+          "architect_turns": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Architect Turns",
+            "description": "The Architect turns (9.5) whose accepted changes these ops hold; each must be a draft of this workspace. They are kept in the audit entry."
           }
         },
         "additionalProperties": false,

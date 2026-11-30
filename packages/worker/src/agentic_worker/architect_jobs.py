@@ -16,25 +16,28 @@ import logging
 from typing import TYPE_CHECKING, Any, Final
 from uuid import UUID
 
-from pydantic import JsonValue
+from pydantic import JsonValue, TypeAdapter, ValidationError
 
+from agentic_engine.spec import GraphOp
 from agentic_runtime import AgentEvent, ReasoningDelta, TextDelta, agent_event_adapter
 from agentic_store import (
     StoredDraft,
     WorkflowNotFoundError,
     append_draft_event,
     draft_cancel_requested,
+    earlier_turns,
     finish_draft,
     list_github_user_connections,
     record_draft_round,
     release_draft,
     renew_draft_lease,
 )
-from agentic_tools.architect import DraftBase
+from agentic_tools.architect import DraftBase, PendingOpsError
 from agentic_worker.architect import (
     ArchitectBase,
     ArchitectDraft,
     DraftFailure,
+    conversation_text,
     propose_ops,
 )
 
@@ -50,11 +53,18 @@ _NOISE = (TextDelta, ReasoningDelta)
 """Streamed fragments: the `Message` after them holds the whole text."""
 
 
+_OPS = TypeAdapter[list[GraphOp]](list[GraphOp])
+
+
 def _base(draft: StoredDraft) -> DraftBase:
+    """The draft's base. Raises `ValidationError` when its stored unsaved edits are no longer
+    valid ops."""
+    pending = _OPS.validate_python(draft.pending_ops) if draft.pending_ops is not None else None
     return DraftBase(
         name=draft.base_name,
         workflow_id=draft.base_workflow_id,
         base_version=draft.base_version,
+        pending_ops=tuple(pending) if pending is not None else None,
     )
 
 
@@ -161,21 +171,28 @@ async def _draft(worker: "Worker", draft: StoredDraft, cancelled: asyncio.Event)
             {"type": ATTEMPT_EVENT, "attempt": draft.attempt},
         )
     try:
+        base = _base(draft)
+        conversation = (
+            conversation_text(await earlier_turns(worker.sessions, draft))
+            if draft.kind == "message"
+            else None
+        )
         return await propose_ops(
             worker.sessions,
             workspace_id,
             worker.open_runtime,
             repo=draft.repo,
             goal=draft.goal,
-            base=_base(draft),
+            base=base,
             provider="copilot" if draft.provider == "copilot" else "claude",
             model=draft.model,
             connection=connection,
+            conversation=conversation,
             on_event=write,
             on_round=round_,
             cancelled=cancelled,
         )
-    except WorkflowNotFoundError:
+    except (WorkflowNotFoundError, PendingOpsError, ValidationError):
         return _failed(draft, "base_not_found")
 
 
