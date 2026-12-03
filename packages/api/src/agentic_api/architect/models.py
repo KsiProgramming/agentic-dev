@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
+from agentic_api.workspaces.models import budget_field
 from agentic_engine.estimate import Estimate
 from agentic_engine.spec import ValidationIssue
 from agentic_runtime import Provider
@@ -18,6 +19,9 @@ MAX_MESSAGE_CHARS = 4000
 
 DraftStatus = Literal["queued", "running", "valid", "invalid", "no_proposal", "answered", "failed"]
 DraftKind = Literal["goal", "message"]
+DraftMode = Literal["manual", "assisted", "autonomous"]
+ThreadMode = Literal["manual", "assisted"]
+LaunchReason = Literal["not_from_template", "unpriced", "over_budget", "needs_input", "run_refused"]
 
 DraftErrorCode = Literal[
     "goal_empty",
@@ -41,6 +45,9 @@ DraftErrorCode = Literal[
     "thread_other_workflow",
     "decision_recorded",
     "no_proposal",
+    "autonomous_disabled",
+    "autonomous_needs_new_base",
+    "autonomous_needs_budget",
 ]
 
 
@@ -99,8 +106,17 @@ class DraftCreate(BaseModel):
     )
     repo: str = Field(description="`owner/name` of the repository the workflow is for.")
     base: DraftBaseIn
-    mode: Literal["assisted"] = Field(
-        default="assisted", description="Assisted: the Architect drafts, a person accepts."
+    mode: DraftMode = Field(
+        default="assisted",
+        description="`assisted`: the Architect drafts, a person accepts. `autonomous` (9.7): a "
+        "valid draft built on a template, with a priced estimate within `budget_usd`, starts its "
+        "run with no one accepting it; the workspace must allow it (`allow_autonomous`), the "
+        "base must be a new workflow, and there must be a budget. Write gates still apply. "
+        "`manual`: stored like `assisted`; it matters on a thread.",
+    )
+    budget_usd: float | None = budget_field(
+        "The budget of an Autonomous draft's run, its hard stop; unset, the workspace's budget "
+        "applies. Ignored in the other modes."
     )
     provider: Provider | None = Field(
         default=None,
@@ -168,6 +184,17 @@ class DraftBasedOn(BaseModel):
     parameters: dict[str, JsonValue]
 
 
+class DraftLaunch(BaseModel):
+    """What the Autonomous hand-off decided (9.7). `reason` says why the run did not start."""
+
+    started: bool
+    reason: LaunchReason | None = None
+
+
+class DraftRunRef(BaseModel):
+    id: UUID
+
+
 class DraftView(BaseModel):
     """One draft with its result. The goal, the rationale of each node and the final text are
     repo and model content: show them as text. `spec` is the workflow the ops make from the base
@@ -177,7 +204,15 @@ class DraftView(BaseModel):
     goal: str
     repo: str
     base: DraftBaseOut
-    mode: Literal["assisted"]
+    mode: DraftMode
+    budget_usd: float | None = Field(
+        description="The budget an Autonomous draft's run gets; null in the other modes."
+    )
+    launch: DraftLaunch | None = Field(
+        description="Autonomous mode: whether the draft started its run, and if not why. Null "
+        "before the hand-off has decided, and in the other modes."
+    )
+    run: DraftRunRef | None = Field(description="The run the draft started, once it has.")
     provider: Provider
     model: str | None
     copilot_connection_id: UUID | None
@@ -301,6 +336,12 @@ class ThreadIn(MessageIn):
     provider: Provider | None = None
     model: str | None = Field(default=None, max_length=128)
     copilot_connection_id: UUID | None = None
+    mode: DraftMode = Field(
+        default="assisted",
+        description="`assisted`: the Architect proposes changes. `manual` (9.7): it only "
+        "validates and suggests in text, with no proposal. `autonomous` is refused: a "
+        "conversation edits a workflow a person approved.",
+    )
 
     @model_validator(mode="after")
     def _same_workflow(self) -> Self:
@@ -316,6 +357,7 @@ class ThreadRow(BaseModel):
     workflow_id: str | None
     repo: str
     provider: Provider
+    mode: ThreadMode
     first_message: str
     turns: int
     last_status: DraftStatus
@@ -334,6 +376,7 @@ class ThreadView(BaseModel):
     workflow_id: str | None
     repo: str
     provider: Provider
+    mode: ThreadMode
     model: str | None
     copilot_connection_id: UUID | None
     created_at: datetime

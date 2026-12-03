@@ -2248,11 +2248,16 @@ export interface components {
             base: components["schemas"]["DraftBaseIn"];
             /**
              * Mode
-             * @description Assisted: the Architect drafts, a person accepts.
+             * @description `assisted`: the Architect drafts, a person accepts. `autonomous` (9.7): a valid draft built on a template, with a priced estimate within `budget_usd`, starts its run with no one accepting it; the workspace must allow it (`allow_autonomous`), the base must be a new workflow, and there must be a budget. Write gates still apply. `manual`: stored like `assisted`; it matters on a thread.
              * @default assisted
-             * @constant
+             * @enum {string}
              */
-            mode: "assisted";
+            mode: "manual" | "assisted" | "autonomous";
+            /**
+             * Budget Usd
+             * @description The budget of an Autonomous draft's run, its hard stop; unset, the workspace's budget applies. Ignored in the other modes. From $0.01 to $1,000,000; unset is no budget.
+             */
+            budget_usd?: number | null;
             /**
              * Provider
              * @description The provider the Architect runs on; unset, the workspace's default (8.3).
@@ -2278,7 +2283,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "goal_empty" | "goal_too_long" | "repo_invalid" | "repo_not_reachable" | "workflow_not_found" | "copilot_connection_required" | "copilot_connection_not_found" | "copilot_needs_attention" | "draft_finished" | "draft_not_valid" | "draft_already_accepted" | "draft_no_longer_valid" | "version_conflict" | "workflow_exists" | "message_empty" | "message_too_long" | "pending_ops_invalid" | "turn_in_progress" | "thread_other_workflow" | "decision_recorded" | "no_proposal";
+            code: "goal_empty" | "goal_too_long" | "repo_invalid" | "repo_not_reachable" | "workflow_not_found" | "copilot_connection_required" | "copilot_connection_not_found" | "copilot_needs_attention" | "draft_finished" | "draft_not_valid" | "draft_already_accepted" | "draft_no_longer_valid" | "version_conflict" | "workflow_exists" | "message_empty" | "message_too_long" | "pending_ops_invalid" | "turn_in_progress" | "thread_other_workflow" | "decision_recorded" | "no_proposal" | "autonomous_disabled" | "autonomous_needs_new_base" | "autonomous_needs_budget";
             /** Message */
             message: string;
             /** Issues */
@@ -2317,6 +2322,16 @@ export interface components {
         DraftEvents: {
             /** Items */
             items: components["schemas"]["DraftEventOut"][];
+        };
+        /**
+         * DraftLaunch
+         * @description What the Autonomous hand-off decided (9.7). `reason` says why the run did not start.
+         */
+        DraftLaunch: {
+            /** Started */
+            started: boolean;
+            /** Reason */
+            reason?: ("not_from_template" | "unpriced" | "over_budget" | "needs_input" | "run_refused") | null;
         };
         /** DraftPage */
         DraftPage: {
@@ -2400,6 +2415,14 @@ export interface components {
              */
             kind: "goal" | "message";
         };
+        /** DraftRunRef */
+        DraftRunRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
         /** DraftUsage */
         DraftUsage: {
             /** Input Tokens */
@@ -2430,9 +2453,18 @@ export interface components {
             base: components["schemas"]["DraftBaseOut"];
             /**
              * Mode
-             * @constant
+             * @enum {string}
              */
-            mode: "assisted";
+            mode: "manual" | "assisted" | "autonomous";
+            /**
+             * Budget Usd
+             * @description The budget an Autonomous draft's run gets; null in the other modes.
+             */
+            budget_usd: number | null;
+            /** @description Autonomous mode: whether the draft started its run, and if not why. Null before the hand-off has decided, and in the other modes. */
+            launch: components["schemas"]["DraftLaunch"] | null;
+            /** @description The run the draft started, once it has. */
+            run: components["schemas"]["DraftRunRef"] | null;
             /**
              * Provider
              * @enum {string}
@@ -4895,8 +4927,13 @@ export interface components {
             rerun_of: string | null;
             /** @description Set for a rerun from a step of `rerun_of` (12.4): the steps before it were not run again. */
             rerun_from?: components["schemas"]["RerunFromRef"] | null;
-            /** @description What started the run: a person in the web app (`manual`), another client (`api`), a rerun of `rerun_of` (`rerun`), a Jira trigger (`jira`, 7.3), or a review comment on the pull request of `rerun_of` (`github`, 7.6). */
+            /** @description What started the run: a person in the web app (`manual`), another client (`api`), a rerun of `rerun_of` (`rerun`), a Jira trigger (`jira`, 7.3), or a review comment on the pull request of `rerun_of` (`github`, 7.6), or an Autonomous Architect draft (`architect`, 9.7: `architect_draft_id`). */
             trigger: components["schemas"]["RunTrigger"];
+            /**
+             * Architect Draft Id
+             * @description For `trigger: architect` (9.7): the Architect draft that started the run; no person reviewed the workflow it made, and every write gate still applies.
+             */
+            architect_draft_id?: string | null;
             /** @description For a follow-up (`trigger: github`, 7.6): the pull request and the comment that started it. */
             pr_review?: components["schemas"]["PrReviewRef"] | null;
             /** @description The Jira issue a trigger started the run on (7.3); a rerun keeps it. */
@@ -5214,6 +5251,12 @@ export interface components {
             budget_usd?: number | null;
             /** @description The workspace's circuit-breaker thresholds (13.7); unset keeps the platform's. */
             breakers?: components["schemas"]["BreakerOverridesIn"] | null;
+            /**
+             * Allow Autonomous
+             * @description Whether the Architect may start runs on its own (9.7, Autonomous mode). Write gates still apply. Off unless set.
+             * @default false
+             */
+            allow_autonomous: boolean;
         };
         /**
          * RunLimits
@@ -5428,8 +5471,13 @@ export interface components {
             rerun_of: string | null;
             /** @description Set for a rerun from a step of `rerun_of` (12.4): the steps before it were not run again. */
             rerun_from?: components["schemas"]["RerunFromRef"] | null;
-            /** @description What started the run: a person in the web app (`manual`), another client (`api`), a rerun of `rerun_of` (`rerun`), a Jira trigger (`jira`, 7.3), or a review comment on the pull request of `rerun_of` (`github`, 7.6). */
+            /** @description What started the run: a person in the web app (`manual`), another client (`api`), a rerun of `rerun_of` (`rerun`), a Jira trigger (`jira`, 7.3), or a review comment on the pull request of `rerun_of` (`github`, 7.6), or an Autonomous Architect draft (`architect`, 9.7: `architect_draft_id`). */
             trigger: components["schemas"]["RunTrigger"];
+            /**
+             * Architect Draft Id
+             * @description For `trigger: architect` (9.7): the Architect draft that started the run; no person reviewed the workflow it made, and every write gate still applies.
+             */
+            architect_draft_id?: string | null;
             /** @description For a follow-up (`trigger: github`, 7.6): the pull request and the comment that started it. */
             pr_review?: components["schemas"]["PrReviewRef"] | null;
             /** @description The Jira issue a trigger started the run on (7.3); a rerun keeps it. */
@@ -5503,7 +5551,7 @@ export interface components {
             next_cursor: string | null;
         };
         /** @enum {string} */
-        RunTrigger: "manual" | "api" | "rerun" | "jira" | "github";
+        RunTrigger: "manual" | "api" | "rerun" | "jira" | "github" | "architect";
         /**
          * RunUsage
          * @description Totals of the run's usage events, priced when each was logged.
@@ -5860,6 +5908,13 @@ export interface components {
             model?: string | null;
             /** Copilot Connection Id */
             copilot_connection_id?: string | null;
+            /**
+             * Mode
+             * @description `assisted`: the Architect proposes changes. `manual` (9.7): it only validates and suggests in text, with no proposal. `autonomous` is refused: a conversation edits a workflow a person approved.
+             * @default assisted
+             * @enum {string}
+             */
+            mode: "manual" | "assisted" | "autonomous";
         };
         /** ThreadList */
         ThreadList: {
@@ -5885,6 +5940,11 @@ export interface components {
              * @enum {string}
              */
             provider: "claude" | "copilot";
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "manual" | "assisted";
             /** First Message */
             first_message: string;
             /** Turns */
@@ -5920,6 +5980,11 @@ export interface components {
              * @enum {string}
              */
             provider: "claude" | "copilot";
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "manual" | "assisted";
             /** Model */
             model: string | null;
             /** Copilot Connection Id */
@@ -9749,7 +9814,7 @@ export interface operations {
                     "application/json": components["schemas"]["DraftErrorDetail"];
                 };
             };
-            /** @description `goal_empty`, `goal_too_long`, `repo_invalid`, `repo_not_reachable`, `workflow_not_found` (the base workflow or version), `pending_ops_invalid` or `copilot_connection_required` / `copilot_connection_not_found` */
+            /** @description `goal_empty`, `goal_too_long`, `repo_invalid`, `repo_not_reachable`, `workflow_not_found` (the base workflow or version), `pending_ops_invalid`, `copilot_connection_required` / `copilot_connection_not_found` or, for `autonomous`, `autonomous_disabled`, `autonomous_needs_new_base` and `autonomous_needs_budget` */
             422: {
                 headers: {
                     [name: string]: unknown;
