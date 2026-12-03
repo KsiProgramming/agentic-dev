@@ -54,6 +54,33 @@ def rationale_lines(draft: ArchitectDraft) -> list[str]:
     return found
 
 
+def estimate_lines(draft: ArchitectDraft) -> list[str]:
+    """What the draft is based on and the platform estimate of it (9.6), as the page shows it."""
+    based = draft.based_on.get("template_id") if draft.based_on else None
+    out = [f"based on: {based}" if based else "based on: built from primitives"]
+    estimate = draft.estimate
+    if estimate is None:
+        return (
+            [*out, f"estimate: unavailable ({draft.estimate_error})"]
+            if draft.estimate_error
+            else out
+        )
+    agents, cost, active = estimate["agents"], estimate["cost_usd"], estimate["active_ms"]
+    assert isinstance(agents, dict) and isinstance(cost, dict) and isinstance(active, dict)
+    unpriced = estimate.get("unpriced_nodes")
+    least = "at least " if unpriced else ""
+    out.append(
+        f"estimate: {agents['min']}-{agents['max']} agents, {least}${cost['low']:.2f}-"
+        f"${cost['high']:.2f} per run, {_seconds(active['low'])}-{_seconds(active['high'])} active"
+        f" (basis: {estimate['basis']}, {estimate['runs_used']} past runs)"
+    )
+    return out
+
+
+def _seconds(ms: object) -> str:
+    return f"{int(ms) / 1000:.0f}s" if isinstance(ms, int | float) else "?"
+
+
 def summary_lines(draft: ArchitectDraft) -> list[str]:
     out = [
         f"round {r.round}: {r.op_count} ops, {'valid' if r.valid else 'not valid'}"
@@ -63,6 +90,7 @@ def summary_lines(draft: ArchitectDraft) -> list[str]:
     ]
     if reasons := rationale_lines(draft):
         out += ["why each node is there:", *reasons]
+    out += estimate_lines(draft)
     usage = draft.usage
     out.append(f"status: {draft.status}" + (f" ({draft.failure})" if draft.failure else ""))
     out.append(f"tokens: {usage.input_tokens} in, {usage.output_tokens} out")

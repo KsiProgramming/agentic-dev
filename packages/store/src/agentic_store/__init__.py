@@ -37,6 +37,7 @@ from agentic_store.architect_drafts import (
     StoredDraft,
     StoredDraftEvent,
     StoredThread,
+    TemplateGoneError,
     ThreadNotFoundError,
     ThreadOtherWorkflowError,
     ThreadSummary,
@@ -63,6 +64,7 @@ from agentic_store.architect_drafts import (
     release_draft,
     renew_draft_lease,
     request_draft_cancel,
+    template_start,
 )
 from agentic_store.artifacts import (
     PostgresArtifactStore,
@@ -474,6 +476,7 @@ __all__ = [
     "StoredThread",
     "StoredWorkflowSummary",
     "StoredWorkflowVersion",
+    "TemplateGoneError",
     "ThreadNotFoundError",
     "ThreadOtherWorkflowError",
     "ThreadSummary",
@@ -652,6 +655,7 @@ __all__ = [
     "set_run_pr_review_brief",
     "set_summary",
     "set_summary_error",
+    "template_start",
     "trigger_matches",
     "update_jira_trigger",
     "update_workflow",

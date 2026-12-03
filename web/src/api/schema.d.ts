@@ -2197,6 +2197,23 @@ export interface components {
             /** Base Version */
             base_version: number | null;
         };
+        /**
+         * DraftBasedOn
+         * @description The template a draft started from (9.6), with the options it was built with.
+         */
+        DraftBasedOn: {
+            /** Template Id */
+            template_id: string;
+            /**
+             * Template Name
+             * @description The template's name; null when it is not available any more.
+             */
+            template_name: string | null;
+            /** Parameters */
+            parameters: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+        };
         /** DraftCancelled */
         DraftCancelled: {
             /**
@@ -2501,6 +2518,17 @@ export interface components {
             }[] | null;
             /** @description What the person did with the proposal, once recorded. */
             decision: components["schemas"]["DecisionView"] | null;
+            /** @description The template the draft started from; null when it was built from primitives. */
+            based_on: components["schemas"]["DraftBasedOn"] | null;
+            /** @description The platform's estimate of the valid draft: agents, cost and active time per run, and what it rests on. Null while the draft is not valid, or when `estimate_error` is set. */
+            estimate: components["schemas"]["Estimate"] | null;
+            /** @description The estimate of the workflow the draft edits as it stands, so a proposal can say what it adds; null for a draft from a blank workflow. */
+            estimate_before: components["schemas"]["Estimate"] | null;
+            /**
+             * Estimate Error
+             * @description Set when a valid draft's estimate could not be worked out.
+             */
+            estimate_error: "estimate_failed" | null;
         };
         /** @enum {string} */
         EditErrorCode: "edit_not_allowed" | "edits_with_reject" | "edit_too_large" | "duplicate_edit";
@@ -2517,6 +2545,36 @@ export interface components {
             message: string;
             /** Path */
             path?: string | null;
+        };
+        /**
+         * Estimate
+         * @description What one run of a workflow is expected to cost and take.
+         *
+         *     `cost_usd` is a lower bound when `unpriced_nodes` is not empty. `active_ms` is active time
+         *     only. `basis` says where the figures come from: `past_runs` (every agent-like node had a
+         *     baseline), `list_prices` (none did) or `mixed`; `runs_used` is the most past runs any one
+         *     baseline rests on, and `based_on` the template or workflow they came from.
+         */
+        Estimate: {
+            agents: components["schemas"]["IntRange"];
+            cost_usd: components["schemas"]["UsdRange"];
+            active_ms: components["schemas"]["MsRange"];
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "past_runs" | "list_prices" | "mixed";
+            /** Runs Used */
+            runs_used: number;
+            /** Based On */
+            based_on?: string | null;
+            /** Unpriced Nodes */
+            unpriced_nodes?: string[];
+            /**
+             * Estimator Version
+             * @default 1
+             */
+            estimator_version: number;
         };
         /**
          * EvidenceCheck
@@ -3122,6 +3180,13 @@ export interface components {
             /** Install Url */
             install_url: string;
         };
+        /** IntRange */
+        IntRange: {
+            /** Min */
+            min: number;
+            /** Max */
+            max: number;
+        };
         /**
          * Into
          * @description Into a container: a sequence's step or a parallel's branch at `index`; a loop's, map's or
@@ -3610,6 +3675,13 @@ export interface components {
             long_context: components["schemas"]["LongContextPrice"] | null;
             /** @description The workspace's price. It replaces the list price, long prompts included. */
             override: components["schemas"]["Price"] | null;
+        };
+        /** MsRange */
+        MsRange: {
+            /** Low */
+            low: number;
+            /** High */
+            high: number;
         };
         /**
          * NewRepo
@@ -5987,6 +6059,13 @@ export interface components {
              * @description The Architect turns (9.5) whose accepted changes these ops hold; each must be a draft of this workspace. They are kept in the audit entry.
              */
             architect_turns?: string[];
+        };
+        /** UsdRange */
+        UsdRange: {
+            /** Low */
+            low: number;
+            /** High */
+            high: number;
         };
         /** ValidateWorkflowRequest */
         ValidateWorkflowRequest: {

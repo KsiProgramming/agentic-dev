@@ -134,8 +134,9 @@ async def finish(
     ops: list[Any],
     status: str = "valid",
     failure: str | None = None,
+    **extra: Any,
 ) -> None:
-    """Play the worker: claim the draft and end it with `ops` as its result."""
+    """Play the worker: claim the draft and end it with `ops` as its result (and `extra`)."""
     claimed = await claim_draft(sessions, UUID(draft_id), "test-worker", 300)
     assert claimed is not None
     result: dict[str, Any] = {
@@ -144,6 +145,7 @@ async def finish(
         "rounds": [{"round": 1, "op_count": len(ops), "valid": True, "issue_codes": []}],
         "usage": {"input_tokens": 10, "output_tokens": 5, "cost_usd": 0.02, "models": ["m"]},
         "final_text": "Done.",
+        **extra,
     }
     done = await finish_draft(
         sessions,
@@ -633,3 +635,151 @@ async def test_a_taken_workflow_id_is_a_409_and_a_new_name_works(
     assert taken.json()["detail"]["code"] == "workflow_exists"
     assert renamed.status_code == 201
     assert renamed.json()["workflow_id"] == "docs-flow-two"
+
+
+# --- from a template, with an estimate (9.6) ----------------------------------------------------
+
+ESTIMATE: dict[str, Any] = {
+    "agents": {"min": 2, "max": 5},
+    "cost_usd": {"low": 0.4, "high": 0.9},
+    "active_ms": {"low": 60000, "high": 180000},
+    "basis": "past_runs",
+    "runs_used": 7,
+    "based_on": "generate-docs",
+    "unpriced_nodes": [],
+    "estimator_version": 1,
+}
+
+
+def template_ops() -> list[Any]:
+    """The ops of a draft from Generate docs: a rationale on each of the template's nodes."""
+    from agentic_engine.templates import get_template
+    from agentic_engine.templates.search import template_outline
+
+    template = get_template("generate-docs")
+    assert template is not None
+    return [
+        {"op": "setParam", "node_id": n.id, "path": "rationale", "value": f"Why {n.id}."}
+        for n in template_outline(template)
+    ]
+
+
+async def test_the_view_of_a_draft_from_a_template_has_what_it_is_based_on_and_its_estimate(
+    client: AsyncClient, workspace: UUID, sessions: Sessions
+) -> None:
+    draft_id = await asked(client, workspace)
+    await finish(
+        sessions,
+        workspace,
+        draft_id,
+        template_ops(),
+        based_on={"template_id": "generate-docs", "parameters": {}},
+        estimate=ESTIMATE,
+    )
+
+    view = await get(client, workspace, draft_id)
+
+    assert view["based_on"] == {
+        "template_id": "generate-docs",
+        "template_name": "Generate docs",
+        "parameters": {},
+    }
+    assert view["estimate"] == ESTIMATE
+    assert view["estimate_before"] is None and view["estimate_error"] is None
+
+
+async def test_a_draft_with_no_template_or_estimate_has_nulls_and_a_failed_estimate_says_so(
+    client: AsyncClient, workspace: UUID, sessions: Sessions
+) -> None:
+    plain = await asked(client, workspace)
+    await finish(sessions, workspace, plain, BLANK_OPS, estimate_error="estimate_failed")
+
+    view = await get(client, workspace, plain)
+
+    assert view["based_on"] is None and view["estimate"] is None
+    assert view["estimate_error"] == "estimate_failed"
+
+
+async def test_an_estimate_before_is_carried_for_a_draft_on_a_stored_workflow(
+    client: AsyncClient, workspace: UUID, sessions: Sessions
+) -> None:
+    await client.post("/workflows", params=at(workspace), json={"spec": STORED})
+    draft_id = await asked(client, workspace, base={"workflow_id": "docs"})
+    before = {**ESTIMATE, "agents": {"min": 2, "max": 2}}
+    await finish(sessions, workspace, draft_id, EDIT_OPS, estimate=ESTIMATE, estimate_before=before)
+
+    view = await get(client, workspace, draft_id)
+
+    assert view["estimate_before"] == before and view["estimate"] == ESTIMATE
+
+
+async def test_accepting_a_draft_from_a_template_stores_its_spec_then_the_ops(
+    client: AsyncClient, workspace: UUID, sessions: Sessions
+) -> None:
+    draft_id = await asked(client, workspace)
+    ops = template_ops()
+    await finish(
+        sessions,
+        workspace,
+        draft_id,
+        ops,
+        based_on={"template_id": "generate-docs", "parameters": {}},
+    )
+
+    response = await accept(client, workspace, draft_id, name="Docs flow")
+
+    assert response.status_code == 201, response.text
+    assert response.json() == {"workflow_id": "docs-flow", "version": 2}
+    first = (
+        await client.get("/workflows/docs-flow", params={**at(workspace), "version": 1})
+    ).json()
+    latest = (await client.get("/workflows/docs-flow", params=at(workspace))).json()
+    from agentic_engine.templates import get_template
+
+    template = get_template("generate-docs")
+    assert template is not None
+    # Version 1 is the template's spec under the new workflow's id and name; version 2 the ops.
+    assert first["spec"]["root"]["id"] == template.build_spec({}).root.id
+    assert first["spec"]["name"] == "Docs flow" and first["spec"]["id"] == "docs-flow"
+    assert (latest["version"], latest["base_version"], latest["ops"]) == (2, 1, ops)
+    assert latest["spec"]["root"]["rationale"] == f"Why {latest['spec']['root']['id']}."
+    assert latest["issues"] == []
+    async with sessions() as session:
+        rows = list(
+            await session.scalars(
+                select(AuditEvent).where(
+                    AuditEvent.workspace_id == workspace,
+                    AuditEvent.action.in_(["workflow.created", "workflow.updated"]),
+                )
+            )
+        )
+    # The same audit entries as a blank base, each naming the draft.
+    assert sorted(r.action for r in rows) == ["workflow.created", "workflow.updated"]
+    assert all(r.details["draft_id"] == draft_id for r in rows)
+
+
+async def test_a_draft_whose_template_no_longer_builds_is_a_409(
+    client: AsyncClient, workspace: UUID, sessions: Sessions
+) -> None:
+    draft_id = await asked(client, workspace)
+    await finish(
+        sessions,
+        workspace,
+        draft_id,
+        template_ops(),
+        based_on={"template_id": "generate-docs", "parameters": {"no_such_option": 1}},
+    )
+    gone = await asked(client, workspace)
+    await finish(
+        sessions,
+        workspace,
+        gone,
+        template_ops(),
+        based_on={"template_id": "removed-template", "parameters": {}},
+    )
+
+    for id_ in (draft_id, gone):
+        response = await accept(client, workspace, id_)
+        assert response.status_code == 409
+        assert response.json()["detail"]["code"] == "draft_no_longer_valid"
+        assert (await get(client, workspace, id_))["accepted_workflow_id"] is None

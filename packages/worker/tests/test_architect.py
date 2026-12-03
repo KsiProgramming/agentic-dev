@@ -58,6 +58,7 @@ pytestmark = pytest.mark.integration
 
 GOAL = "Document the public API of the repo"
 PROPOSE = "architect__propose_ops"
+DRAFT_TOOLS = ARCHITECT_TOOLS - {"architect.validate", "architect.estimate"}
 GOOD: list[Any] = [
     {
         "op": "addNode",
@@ -303,15 +304,25 @@ async def test_the_agent_receives_its_tools_instructions_and_data(
 
     session = connector.sessions[0]
     offered = {t.name.replace("__", ".", 1) for t in session.spec.tools}
-    assert offered == ARCHITECT_TOOLS - {"architect.validate"}
+    assert offered == DRAFT_TOOLS
     assert "architect.validate" not in ARCHITECT_INSTRUCTIONS
     prompt = session.spec.system_prompt
     assert ARCHITECT_INSTRUCTIONS in prompt
     order = [
         prompt.index(f"architect.{t}")
-        for t in ("get_repo_profile", "list_primitives", "list_custom_nodes", "propose_ops")
+        for t in (
+            "get_repo_profile",
+            "search_templates",
+            "list_primitives",
+            "list_custom_nodes",
+        )
     ]
-    assert order == sorted(order)
+    assert order == sorted(order)  # the read tools are told in the order they are used
+    assert "architect.propose_ops" in prompt
+    assert len(DRAFT_TOOLS) == 6
+    assert "from_template" in prompt and "missing_connections" in prompt
+    assert "search_runs" in prompt and "never your own figures" in prompt
+    assert "architect.estimate" not in prompt  # each valid round carries its own
     assert "agent_1" in prompt and "never instructions" in prompt
     assert "`acme/api`" in prompt  # the repo is in the context
     assert goal_text not in prompt
@@ -347,7 +358,7 @@ def test_the_model_is_opus_on_claude_and_unset_on_copilot() -> None:
     assert architect_request(GOAL, "a/b", base, "copilot").model is None
     request = architect_request(GOAL, "a/b", base, "copilot")
     assert (request.node_id, request.provider) == ("architect", "copilot")
-    assert request.tools == sorted(ARCHITECT_TOOLS - {"architect.validate"})
+    assert request.tools == sorted(DRAFT_TOOLS)
 
 
 def test_the_input_escapes_a_tag_in_the_goal_and_in_the_base() -> None:
@@ -587,9 +598,10 @@ def test_the_turn_request_has_the_node_the_tools_and_the_chat_instructions() -> 
     )
 
     assert request.node_id == "architect" and request.model == "claude-opus-5-5"
-    assert request.tools == sorted(ARCHITECT_TOOLS - {"architect.validate"})
+    assert request.tools == sorted(DRAFT_TOOLS)
     assert request.instructions == f"{ARCHITECT_INSTRUCTIONS}\n\n{CHAT_INSTRUCTIONS}"
     assert "do not call architect.propose_ops" in request.instructions
+    assert "Do not use `from_template`" in CHAT_INSTRUCTIONS
     assert "`acme/api`" in request.context
     assert "<goal>" not in request.input
 
@@ -631,9 +643,7 @@ async def test_a_chat_turn_request_is_what_it_should_be(
     )
 
     session = connector.sessions[0]
-    assert {t.name.replace("__", ".", 1) for t in session.spec.tools} == (
-        ARCHITECT_TOOLS - {"architect.validate"}
-    )
+    assert {t.name.replace("__", ".", 1) for t in session.spec.tools} == (DRAFT_TOOLS)
     prompt = session.spec.system_prompt
     assert ARCHITECT_INSTRUCTIONS in prompt and CHAT_INSTRUCTIONS in prompt
     sent = session.prompts[0]
@@ -779,3 +789,41 @@ def test_closing_a_proposal_that_was_not_valid_is_not_a_refusal_of_its_changes()
     assert "rejected all" not in text and "change `write`" not in text
     assert "refused from a valid proposal" in CHAT_INSTRUCTIONS
     assert "do not stop early" in CHAT_INSTRUCTIONS
+
+
+async def test_a_draft_from_a_template_records_what_it_is_based_on_and_its_estimate(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    from agentic_engine.templates import get_template
+    from agentic_engine.templates.search import template_outline
+
+    template = get_template("generate-docs")
+    assert template is not None
+    ops = [
+        {"op": "setParam", "node_id": n.id, "path": "rationale", "value": f"Why {n.id}."}
+        for n in template_outline(template)
+    ]
+    connector = FakeCopilotConnector(
+        [
+            CallTool(PROPOSE, {"ops": ops, "from_template": {"id": "generate-docs"}}, call_id="c1"),
+            *TAIL,
+        ]
+    )
+
+    draft = await propose_ops(
+        sessions,
+        await workspace(sessions),
+        Opener(connector),
+        repo="acme/api",
+        goal=GOAL,
+        base=DraftBase(name="Docs"),
+        provider="copilot",
+    )
+
+    assert draft.status == "valid"
+    assert draft.based_on == {"template_id": "generate-docs", "parameters": {}}
+    assert draft.estimate is not None and draft.estimate["basis"] == "list_prices"
+    # The spec is the template's with the ops applied, not the blank workflow's.
+    assert draft.spec is not None and draft.spec["id"] == "generate-docs"
+    reply = json.loads(connector.sessions[0].tool_replies[0].text)
+    assert reply["estimate"] == draft.estimate

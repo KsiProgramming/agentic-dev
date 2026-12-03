@@ -6911,6 +6911,41 @@
         ],
         "title": "DraftBaseOut"
       },
+      "DraftBasedOn": {
+        "properties": {
+          "template_id": {
+            "type": "string",
+            "title": "Template Id"
+          },
+          "template_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Name",
+            "description": "The template's name; null when it is not available any more."
+          },
+          "parameters": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Parameters"
+          }
+        },
+        "type": "object",
+        "required": [
+          "template_id",
+          "template_name",
+          "parameters"
+        ],
+        "title": "DraftBasedOn",
+        "description": "The template a draft started from (9.6), with the options it was built with."
+      },
       "DraftCancelled": {
         "properties": {
           "draft_id": {
@@ -7675,6 +7710,52 @@
               }
             ],
             "description": "What the person did with the proposal, once recorded."
+          },
+          "based_on": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DraftBasedOn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The template the draft started from; null when it was built from primitives."
+          },
+          "estimate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Estimate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The platform's estimate of the valid draft: agents, cost and active time per run, and what it rests on. Null while the draft is not valid, or when `estimate_error` is set."
+          },
+          "estimate_before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Estimate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The estimate of the workflow the draft edits as it stands, so a proposal can say what it adds; null for a draft from a blank workflow."
+          },
+          "estimate_error": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "estimate_failed"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimate Error",
+            "description": "Set when a valid draft's estimate could not be worked out."
           }
         },
         "type": "object",
@@ -7708,7 +7789,11 @@
           "thread_id",
           "kind",
           "pending_ops",
-          "decision"
+          "decision",
+          "based_on",
+          "estimate",
+          "estimate_before",
+          "estimate_error"
         ],
         "title": "DraftView",
         "description": "One draft with its result. The goal, the rationale of each node and the final text are\nrepo and model content: show them as text. `spec` is the workflow the ops make from the base\n(null while it runs, or when the ops did not apply)."
@@ -7768,6 +7853,67 @@
         ],
         "title": "EditErrorDetail",
         "description": "The `detail` of an approval refused because its edits do not fit the files the gate\nshowed, or its selection the items it showed (6.7): `code` says how, `path` names the file at\nfault, if one is."
+      },
+      "Estimate": {
+        "properties": {
+          "agents": {
+            "$ref": "#/components/schemas/IntRange"
+          },
+          "cost_usd": {
+            "$ref": "#/components/schemas/UsdRange"
+          },
+          "active_ms": {
+            "$ref": "#/components/schemas/MsRange"
+          },
+          "basis": {
+            "type": "string",
+            "enum": [
+              "past_runs",
+              "list_prices",
+              "mixed"
+            ],
+            "title": "Basis"
+          },
+          "runs_used": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Runs Used"
+          },
+          "based_on": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Based On"
+          },
+          "unpriced_nodes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unpriced Nodes"
+          },
+          "estimator_version": {
+            "type": "integer",
+            "title": "Estimator Version",
+            "default": 1
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "agents",
+          "cost_usd",
+          "active_ms",
+          "basis",
+          "runs_used"
+        ],
+        "title": "Estimate",
+        "description": "What one run of a workflow is expected to cost and take.\n\n`cost_usd` is a lower bound when `unpriced_nodes` is not empty. `active_ms` is active time\nonly. `basis` says where the figures come from: `past_runs` (every agent-like node had a\nbaseline), `list_prices` (none did) or `mixed`; `runs_used` is the most past runs any one\nbaseline rests on, and `based_on` the template or workflow they came from."
       },
       "EvidenceCheck": {
         "properties": {
@@ -8807,6 +8953,27 @@
         ],
         "title": "InstallUrlOut",
         "description": "Where to send the browser to install the GitHub App. The URL is valid for 10 minutes."
+      },
+      "IntRange": {
+        "properties": {
+          "min": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Min"
+          },
+          "max": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Max"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "min",
+          "max"
+        ],
+        "title": "IntRange"
       },
       "Into": {
         "properties": {
@@ -10102,6 +10269,27 @@
           "override"
         ],
         "title": "ModelPricingOut"
+      },
+      "MsRange": {
+        "properties": {
+          "low": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Low"
+          },
+          "high": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "High"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "low",
+          "high"
+        ],
+        "title": "MsRange"
       },
       "NewRepo": {
         "properties": {
@@ -15374,6 +15562,27 @@
           "ops"
         ],
         "title": "UpdateWorkflowRequest"
+      },
+      "UsdRange": {
+        "properties": {
+          "low": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Low"
+          },
+          "high": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "High"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "low",
+          "high"
+        ],
+        "title": "UsdRange"
       },
       "ValidateWorkflowRequest": {
         "properties": {
