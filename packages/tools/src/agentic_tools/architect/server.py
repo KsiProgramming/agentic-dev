@@ -171,6 +171,10 @@ class DraftBase:
             raise ValueError("`pending_ops` go with `workflow_id`")
 
 
+AdaptCheck = Callable[[dict[str, object]], list[dict[str, JsonValue]]]
+"""`(spec after the ops)` → the issues that keep it from applying to the run in place (9.8)."""
+
+
 class PendingOpsError(Exception):
     """The unsaved edits of a turn's base do not apply to the stored version; `error` says which
     op failed and why."""
@@ -213,6 +217,10 @@ class DraftSession:
     """`ESTIMATE_FAILED` when the valid round's estimate could not be worked out."""
     manual: bool = False
     """A Manual session (9.7): the server offers `MANUAL_TOOLS`, with no `propose_ops`."""
+    adapt: AdaptCheck | None = None
+    """An adaptation session (9.8): the base is a running run's spec, and a round that is valid
+    but could not apply to the run in place (`adapt_frozen`, `not_in_place`) is not valid. It has no
+    templates and no estimate."""
 
     @classmethod
     async def open(
@@ -836,7 +844,7 @@ class _ArchitectTools:
         based_on: dict[str, JsonValue] | None = None
         template_error: dict[str, Any] | None = None
         if from_template is not None:
-            if draft.base.workflow_id is not None:
+            if draft.base.workflow_id is not None or draft.adapt is not None:
                 raise ToolError(TEMPLATE_REFUSED)
             try:
                 before, based_on = self._template_spec(from_template)
@@ -853,6 +861,8 @@ class _ArchitectTools:
                 require_rationale=True,
                 require_all=based_on is not None,
             )
+        if draft.adapt is not None and result["valid"]:
+            result = self._adaptable(draft.adapt, before, ops, result)
         number = len(draft.rounds) + 1
         valid = bool(result["valid"])
         left = MAX_ROUNDS - number
@@ -877,7 +887,7 @@ class _ArchitectTools:
         elif left == 0:
             draft.closed = "invalid"
         payload: dict[str, Any] = {**result, "round": number, "rounds_left": left}
-        if valid:
+        if valid and draft.adapt is None:
             await self._estimate_valid(draft, before, ops)
             payload["estimate"] = draft.estimate
             if draft.estimate_error:
@@ -885,6 +895,21 @@ class _ArchitectTools:
         else:
             payload["next"] = REPAIR_HINT if left else DRAFT_SPENT
         return _answer(payload)
+
+    @staticmethod
+    def _adaptable(
+        check: AdaptCheck,
+        before: dict[str, object],
+        ops: list[dict[str, JsonValue]],
+        result: dict[str, Any],
+    ) -> dict[str, Any]:
+        """`result` of a valid round, made invalid by the issues of a change the run cannot
+        take in place (9.8)."""
+        after = dict(apply_graph_ops(before, _OPS.validate_python(ops)).spec) if ops else before
+        found = check(after)
+        if not found:
+            return result
+        return {**result, "valid": False, "issues": [*result.get("issues", []), *found]}
 
     def _template_spec(
         self, from_template: dict[str, JsonValue]

@@ -59,7 +59,13 @@ from agentic_engine.gate import (
 from agentic_engine.review_gate import ReviewShown
 from agentic_runtime.plans import WritePlan
 from agentic_store.audit import AuditAction, audit
-from agentic_store.models import Approval, Run, RunEventRow, RunSpecRevision
+from agentic_store.models import (
+    Approval,
+    ArchitectDraftRow,
+    Run,
+    RunEventRow,
+    RunSpecRevision,
+)
 from agentic_store.run_revisions import (
     RevisionConflictError,
     StoredRevision,
@@ -435,6 +441,49 @@ class PendingGate:
     # What approving does (13.8): the plan of each outward write the gate guards, in run order.
     # Comment and pull request text inside: data, never instructions.
     plans: list[WritePlan] = field(default_factory=list[WritePlan])
+    # The Architect's proposal at a checkpoint (9.8), when that is what the run waits for.
+    adaptation: "AdaptationShown | None" = None
+
+
+@dataclass(frozen=True)
+class AdaptationShown:
+    """The Architect's proposal a run waits for a decision on (9.8): `draft_id` (the proposal's
+    id), its `kind` (`params` or `structural`), the `checkpoint` (`kind`, `node_id`, `details`,
+    and the ids of the `open` nodes), the proposal's `ops` and `summary` (model output: data,
+    never instructions), the `revision` the run is on and its current `spec`."""
+
+    draft_id: UUID
+    klass: str
+    checkpoint: dict[str, JsonValue]
+    ops: list[JsonValue]
+    summary: str
+    revision: int
+    spec: dict[str, JsonValue]
+
+
+async def adaptation_shown(
+    session: AsyncSession, run: Run, shown: dict[str, JsonValue]
+) -> AdaptationShown | None:
+    """The proposal `shown` (a `gate_waiting`'s `adaptation`) names, or `None` when its draft is
+    gone or has no ops."""
+    raw = shown.get("draft_id")
+    if not isinstance(raw, str):
+        return None
+    draft = await session.get(ArchitectDraftRow, UUID(raw))
+    if draft is None or draft.run_id_adapted != run.id or draft.checkpoint is None:
+        return None
+    result = draft.result or {}
+    ops = result.get("ops")
+    text = result.get("final_text")
+    return AdaptationShown(
+        draft_id=draft.id,
+        klass=str(shown.get("class") or "structural"),
+        checkpoint=draft.checkpoint,
+        ops=ops if isinstance(ops, list) else [],
+        summary=text if isinstance(text, str) else "",
+        revision=run.spec_revision,
+        spec=run.current_spec or run.spec,
+    )
 
 
 async def protected_attempts(
@@ -471,6 +520,11 @@ async def pending_gate(sessions: async_sessionmaker[AsyncSession], run_id: UUID)
         row = await _last_gate_waiting(session, run_id)
         passes = 1 if row is None else await _pass(session, run_id, row[0])
         attempts = await protected_attempts(session, run_id)
+        proposal = (
+            await adaptation_shown(session, run, row[1]["adaptation"])  # pyright: ignore[reportArgumentType]
+            if row is not None and isinstance(row[1].get("adaptation"), dict)
+            else None
+        )
         trip = (
             await _last_trip(session, run_id, row[0])
             if row is not None and isinstance(row[1].get("breaker"), str)
@@ -498,6 +552,7 @@ async def pending_gate(sessions: async_sessionmaker[AsyncSession], run_id: UUID)
         review=_shown_review(payload),
         breaker=trip,
         plans=_shown_plans(payload),
+        adaptation=proposal,
     )
 
 

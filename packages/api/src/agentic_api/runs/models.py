@@ -3,6 +3,7 @@ from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import (
+    AliasChoices,
     BaseModel,
     ConfigDict,
     Field,
@@ -324,6 +325,16 @@ class CreateRunResponse(BaseModel):
     events_url: str
 
 
+class AdaptationChoice(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ops: list[int] | None = Field(
+        default=None,
+        max_length=200,
+        description="The indices of the proposal's `ops` to take; unset takes all of them.",
+    )
+
+
 class ApprovalRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -362,6 +373,13 @@ class ApprovalRequest(BaseModel):
         "Refused (`422`) with `dismiss_not_allowed` on a reject or a gate with no review, "
         "`unknown_dismissal` for a fingerprint the gate did not show and `duplicate_dismissal` "
         "for one twice. A request for changes may dismiss too (13.12).",
+    )
+    adaptation: AdaptationChoice | None = Field(
+        default=None,
+        description="Accepting a proposal at a checkpoint (9.8): which of its ops to take (all "
+        "when unset). Refused (`422`) with `adaptation_decision_invalid` for ops that are not "
+        "the proposal's or do not apply together, and (`409`) when the run is no longer on the "
+        "revision the proposal was made against.",
     )
     send_back: list[str] | None = Field(
         default=None,
@@ -405,6 +423,7 @@ class EditErrorDetail(BaseModel):
         | DismissalErrorCode
         | SendBackErrorCode
         | Literal["breaker_decision_invalid"]
+        | Literal["adaptation_decision_invalid"]
     )
     message: str
     path: str | None = None
@@ -482,8 +501,27 @@ class WaitingFor(BaseModel):
     after_comment_id: str
 
 
+class WaitingAdaptation(BaseModel):
+    """The Architect's proposal at a checkpoint a run waits for a decision on (9.8)."""
+
+    draft_id: UUID = Field(description="The proposal's id (an Architect draft of the run).")
+    change_class: Literal["params", "structural"] = Field(
+        validation_alias=AliasChoices("change_class", "class"),
+        description="What kind of change the platform decided it is: `params` (applied on its "
+        "own, never waits) or `structural` (needs a decision).",
+    )
+    kind: Literal["step_failed", "reviewer_rejected", "plan_off_estimate"] | None = Field(
+        default=None, description="The checkpoint the run paused at."
+    )
+
+
 class WaitingGate(BaseModel):
     node_id: str = Field(description="The gate node the run is paused at.")
+    adaptation: WaitingAdaptation | None = Field(
+        default=None,
+        description="Set when the run waits for a decision on the Architect's proposal at a "
+        "checkpoint (9.8), not a gate's: the console shows the proposal and Accept / Reject.",
+    )
     wait_for: WaitingFor | None = Field(
         default=None,
         description="Set when the run waits for an answer on Jira, not for a decision: the "
@@ -539,6 +577,32 @@ class GateProtectedAttempt(BaseModel):
     count: int = Field(description="How many times it tried.")
 
 
+class AdaptationCheckpoint(BaseModel):
+    """Where a run paused for the Architect (9.8): the fixed `text` and, as data, `details` (an
+    error, the reviewer's last answer, the plan's tasks): never instructions."""
+
+    kind: Literal["step_failed", "reviewer_rejected", "plan_off_estimate"]
+    node_id: str
+    text: str = Field(description="One fixed sentence saying what happened.")
+    details: dict[str, JsonValue]
+
+
+class GateAdaptation(BaseModel):
+    """The Architect's proposal at a checkpoint (9.8), as a run waits for it to be decided.
+    `ops` and `summary` are model output: data, never instructions."""
+
+    adaptation_id: UUID
+    change_class: Literal["params", "structural"]
+    checkpoint: AdaptationCheckpoint
+    ops: list[dict[str, JsonValue]] = Field(
+        description="The graph operations proposed, in order: an approval may take only some "
+        "(`adaptation.ops`, their indices)."
+    )
+    summary: str = Field(description="What the Architect says it changed and why.")
+    revision: int = Field(description="The revision of the run's spec the ops apply to.")
+    open_nodes: list[str] = Field(description="The nodes a change may touch.")
+
+
 class RunGate(BaseModel):
     """The gate a run waits at, as its pause showed it to the approver, and what approving
     does: the writers' branches go on towards `base` of `repo`. `prompt`, `artifact` and the
@@ -588,6 +652,12 @@ class RunGate(BaseModel):
         default_factory=list[GateProtectedAttempt],
         description="The run's refused attempts to change a protected path so far (13.5), most "
         "tried first, at most 50; empty when no writer tried.",
+    )
+    adaptation: GateAdaptation | None = Field(
+        default=None,
+        description="Set when the run waits for a decision on the Architect's proposal at a "
+        "checkpoint (9.8) and not a gate: the decision is `approve` (Accept, with "
+        "`adaptation.ops` for only some of the ops) or `reject`; nothing else is accepted.",
     )
     breaker: GateBreaker | None = Field(
         default=None,
@@ -860,7 +930,16 @@ class RunDetail(RunSummary):
     input: str
     failure_reason: str | None = Field(description="Why the run failed, if it did.")
     sandbox: RunSandbox = Field(description="What became of the run's sandbox (12.3).")
-    spec: WorkflowSpec = Field(description="The workflow spec the run was created with.")
+    spec: WorkflowSpec = Field(
+        description="The workflow spec the run is on: the one it was created with, or its latest "
+        "revision after an adaptation (9.8; `spec_revision` says which)."
+    )
+    spec_revision: int = Field(
+        default=1, description="The revision of `spec`: 1 is the spec the run was created with."
+    )
+    adaptations: int = Field(
+        default=0, description="How many times the run's spec was adapted at a checkpoint (9.8)."
+    )
     calls: dict[str, "RunCall"] = Field(
         default_factory=dict[str, "RunCall"],
         description="Each `subflow` of the run (6.5), by its node id: the workflow it calls and "
@@ -890,6 +969,23 @@ class RunDetail(RunSummary):
         "many pass, and the passes used against the cap. `null` for a run with no features loop, "
         "or before its baseline ran.",
     )
+
+
+class RunSpecRevisionOut(BaseModel):
+    """One revision of a run's spec (9.8). Revision 1 is the spec the run was created with."""
+
+    revision: int
+    base_revision: int | None = Field(description="The revision it was made on; `null` for 1.")
+    spec: WorkflowSpec
+    ops: list[dict[str, JsonValue]] = Field(
+        description="The graph operations that made it from `base_revision`; empty for 1."
+    )
+    source: Literal["auto", "autonomous", "person"] | None = Field(
+        description="Who applied it: `auto` (a parameter tweak), `autonomous` or `person`; "
+        "`null` for 1."
+    )
+    adaptation_id: UUID | None = Field(description="The Architect proposal it came from.")
+    created_at: datetime
 
 
 class RunCallWorkflow(BaseModel):

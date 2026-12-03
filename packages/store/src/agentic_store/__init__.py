@@ -4,6 +4,7 @@ from agentic_store.answers import ANSWER_DECIDER, WaitingRun, answer_arrived, wa
 from agentic_store.approvals import (
     AdaptationNoLongerValidError,
     AdaptationRecord,
+    AdaptationShown,
     AlreadyDecidedError,
     ApprovalError,
     BreakerPauseRecord,
@@ -313,6 +314,7 @@ from agentic_store.run_revisions import (
     add_revision,
     add_revision_in,
     current_spec,
+    is_autonomous,
     list_revisions,
 )
 from agentic_store.run_search import MAX_RUNS, RunHit, SourceStats, run_stats_by_source, search_runs
@@ -394,6 +396,7 @@ __all__ = [
     "USER_CANCEL_REASON",
     "AdaptationNoLongerValidError",
     "AdaptationRecord",
+    "AdaptationShown",
     "AlreadyDecidedError",
     "AlreadyLatestError",
     "AlreadyPublishedError",
@@ -591,6 +594,7 @@ __all__ = [
     "github_workspaces",
     "has_uncommitted",
     "insert_facts",
+    "is_autonomous",
     "is_jira_own_move",
     "jira_project_allowed",
     "jira_site_field_mappings",

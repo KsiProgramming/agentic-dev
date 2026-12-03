@@ -15,7 +15,7 @@ from pydantic import JsonValue
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from agentic_store.models import Run, RunSpecRevision
+from agentic_store.models import ArchitectDraftRow, Run, RunSpecRevision
 
 
 class RevisionConflictError(Exception):
@@ -143,3 +143,15 @@ async def list_revisions(
         )
         first = StoredRevision(1, None, run.spec, [], None, None, run.created_at)
         return [first, *(stored_revision(r) for r in rows)]
+
+
+async def is_autonomous(sessions: async_sessionmaker[AsyncSession], run_id: UUID) -> bool:
+    """Whether the run was started by an Autonomous Architect draft (9.7): a structural change it
+    proposes at a checkpoint applies on its own while the run has budget (9.8)."""
+    async with sessions() as session:
+        mode = await session.scalar(
+            select(ArchitectDraftRow.mode)
+            .join(Run, Run.architect_draft_id == ArchitectDraftRow.id)
+            .where(Run.id == run_id)
+        )
+    return mode == "autonomous"
