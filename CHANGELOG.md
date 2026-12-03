@@ -9,6 +9,7 @@ Use these headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Secur
 ## [Unreleased]
 
 ### Fixed
+- The 9.8 migration and policy test lines that failed the Python lint job on #285.
 - Type errors pyright reported in the 9.7 tests and the fake Architect script (`cast` and `Any` where a decoded JSON value is indexed).
 
 ### Added
