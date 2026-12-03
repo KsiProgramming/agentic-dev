@@ -2,7 +2,7 @@
 transaction, once."""
 
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 import pytest
@@ -87,9 +87,10 @@ async def test_a_launch_creates_one_workflow_and_one_queued_run_linked_both_ways
             )
         )
     assert [v.version for v in versions] == [1, 2]
-    assert versions[0].spec["id"] == versions[1].spec["id"] == launched.workflow_id
-    assert versions[0].spec["root"]["id"] == "main"  # version 1 is the template's spec
-    assert versions[1].spec["description"] == "Docs for the repo"  # version 2 holds the ops
+    first, second = (cast(dict[str, Any], v.spec) for v in versions)
+    assert first["id"] == second["id"] == launched.workflow_id
+    assert first["root"]["id"] == "main"  # version 1 is the template's spec
+    assert second["description"] == "Docs for the repo"  # version 2 holds the ops
     assert (run.status, run.trigger, run.architect_draft_id) == ("queued", "architect", draft.id)
     assert (run.input, run.repo_url, run.branch) == (
         "Document this repo",
