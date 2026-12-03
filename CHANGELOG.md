@@ -12,7 +12,7 @@ Use these headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Secur
 - Type errors pyright reported in the 9.7 tests and the fake Architect script (`cast` and `Any` where a decoded JSON value is indexed).
 
 ### Added
-- Phase 9.9 Learn from runs and promote flows to templates:
+- Phase 9.9 Learn from runs and promote flows to templates ([#287](https://github.com/KsiProgramming/agentic-dev/pull/287)):
   - **A record per ended run.** Alembic `0052_run_learning`: the sink writes `run_learning` in the end event's transaction (workflow version, adaptations, the Architect draft's proposed and accepted ops, the ops people made after it, gate decisions, outcome, active time and cost).
   - **Rate a run.** `PUT` and `DELETE /runs/{id}/rating` (`0053_run_ratings`), `rating` on `GET /runs/{id}`, and a "Was this run useful?" control with a note in the console. Audit `run.rated` and `run.rating_cleared` hold the value, never the note.
   - **Workspace templates.** A stored workflow version with at least 3 counted runs, 80% completed, 2 up ratings and more up than down is offered as a template (`0054_workspace_templates`, `agentic_engine.learning.promotion`, pinned by `schemas/fixtures/promotion-cases.json`). The newest passing version is offered, a failing one is withdrawn, and Hide is per version. `GET /templates?workspace_id=` adds `source`, `workflow` and `evidence`; `POST /workspace-templates/{workflow_id}/hide`; audit `template.promoted`, `template.withdrawn`, `template.hidden`.
