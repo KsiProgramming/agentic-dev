@@ -137,3 +137,22 @@ test("a draft of a changed workflow is refused when the workflow moved on, and n
   await expect(refusal.getByRole("button", { name: "Draft again" })).toBeVisible();
   expect((await getWorkflow(request, workflowId)).version).toBe(2);
 });
+
+test("a goal a template fits is drafted from it, with the platform's estimate", async ({
+  page,
+  request,
+}) => {
+  const draftId = await askDraft(request, {
+    goal: "Document every module of the repo and open a PR after my approval",
+    base: { name: `E2E template ${Date.now()}` },
+  });
+  const draft = await finishedDraft(request, draftId);
+  expect(draft.status).toBe("valid");
+
+  await page.goto(`/workflows/drafts/${draftId}`);
+  await expect(page.getByText("Valid", { exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/Based on Generate docs/)).toBeVisible();
+  await expect(page.getByText("Estimated cost")).toBeVisible();
+  await expect(page.getByText("Estimated time")).toBeVisible();
+  await expect(page.getByTestId("estimate-basis")).toContainText(/^From /);
+});

@@ -24,6 +24,7 @@ from agentic_api.architect.models import (
     DecisionView,
     DraftAccept,
     DraftAccepted,
+    DraftBasedOn,
     DraftBaseOut,
     DraftCancelled,
     DraftCreate,
@@ -43,8 +44,10 @@ from agentic_api.architect.models import (
     ThreadView,
 )
 from agentic_api.runs.routes import existing_workspace
+from agentic_engine.estimate import Estimate
 from agentic_engine.nodes import blank_spec
 from agentic_engine.spec import GraphOp, OpError, ValidationIssue, apply_graph_ops
+from agentic_engine.templates import get_template
 from agentic_github import GithubApiError, InstallationNotFoundError
 from agentic_runtime import Provider
 from agentic_store import (
@@ -56,6 +59,7 @@ from agentic_store import (
     InvalidDraftCursorError,
     NoProposalError,
     StoredDraft,
+    TemplateGoneError,
     ThreadNotFoundError,
     ThreadOtherWorkflowError,
     TurnInProgressError,
@@ -78,6 +82,7 @@ from agentic_store import (
     list_threads,
     record_decision,
     request_draft_cancel,
+    template_start,
 )
 from agentic_tools.architect import check_ops
 
@@ -158,6 +163,29 @@ def _decision(draft: StoredDraft) -> DecisionView | None:
     return DecisionView.model_validate({**draft.decision, "decided_at": draft.decided_at})
 
 
+def _based_on(result: dict[str, Any]) -> DraftBasedOn | None:
+    raw = result.get("based_on")
+    if not isinstance(raw, dict):
+        return None
+    based = cast(dict[str, Any], raw)
+    template = get_template(str(based.get("template_id")))
+    return DraftBasedOn(
+        template_id=str(based.get("template_id")),
+        template_name=template.name if template else None,
+        parameters=based.get("parameters") or {},
+    )
+
+
+def _estimate(raw: object) -> Estimate | None:
+    """A stored estimate, or `None` when it is absent or no longer the shape `Estimate` has."""
+    if not isinstance(raw, dict):
+        return None
+    try:
+        return Estimate.model_validate(raw)
+    except ValidationError:
+        return None
+
+
 def _view(draft: StoredDraft) -> DraftView:
     result = _result(draft)
     return DraftView(
@@ -195,6 +223,10 @@ def _view(draft: StoredDraft) -> DraftView:
         kind=cast(Any, draft.kind),
         pending_ops=cast(list[dict[str, JsonValue]] | None, draft.pending_ops),
         decision=_decision(draft),
+        based_on=_based_on(result),
+        estimate=_estimate(result.get("estimate")),
+        estimate_before=_estimate(result.get("estimate_before")),
+        estimate_error=result.get("estimate_error"),
     )
 
 
@@ -702,17 +734,30 @@ async def accept(
         raise _conflict(
             "draft_no_longer_valid", "the draft's ops are not graph operations any more"
         ) from None
-    before = await _base_spec(sessions, workspace_id, draft, body.name)
+    based_on = cast(dict[str, JsonValue] | None, _result(draft).get("based_on"))
+    try:
+        before = await _base_spec(sessions, workspace_id, draft, body.name, based_on)
+    except TemplateGoneError as e:
+        raise _conflict("draft_no_longer_valid", str(e)) from e
     if before is None:
         raise _conflict(
             "draft_no_longer_valid",
             f"the workflow {draft.base_workflow_id!r} the draft edits is gone",
         )
-    check = await check_ops(sessions, workspace_id, before, raw_ops, require_rationale=True)
+    check = await check_ops(
+        sessions,
+        workspace_id,
+        before,
+        raw_ops,
+        require_rationale=True,
+        require_all=based_on is not None,
+    )
     if not check["valid"]:
         raise _no_longer_valid(check, "no longer validate")
     try:
-        stored = await accept_draft(sessions, workspace_id, draft_id, ops=ops, name=body.name)
+        stored = await accept_draft(
+            sessions, workspace_id, draft_id, ops=ops, name=body.name, based_on=based_on
+        )
     except DraftNotFoundError as e:
         raise _not_found(draft_id) from e
     except DraftAlreadyAcceptedError as e:
@@ -761,13 +806,16 @@ async def _base_spec(
     workspace_id: UUID,
     draft: StoredDraft,
     name: str | None,
+    based_on: dict[str, JsonValue] | None = None,
 ) -> dict[str, object] | None:
-    """The spec the draft's ops apply to: the blank workflow, or the stored version it edits;
-    `None` when that workflow is gone."""
+    """The spec the draft's ops apply to: the blank workflow (or the template's spec, for a draft
+    from one), or the stored version it edits; `None` when that workflow is gone. Raises
+    `TemplateGoneError`."""
     if draft.base_workflow_id is None:
         assert draft.base_name is not None
         blank = blank_spec(name or draft.base_name)
-        return cast(dict[str, object], blank.model_dump(mode="json", exclude_defaults=True))
+        start = cast(dict[str, JsonValue], blank.model_dump(mode="json", exclude_defaults=True))
+        return cast(dict[str, object], template_start(start, based_on))
     try:
         stored = await get_workflow_version(
             sessions, workspace_id, draft.base_workflow_id, draft.base_version

@@ -98,7 +98,8 @@ async def test_a_valid_first_round_closes_the_draft(
     is_error, found = await propose(sessions, workspace_id, draft, GOOD)
 
     assert not is_error
-    assert found == fixture("propose-valid.json")
+    assert {k: v for k, v in found.items() if k != "estimate"} == fixture("propose-valid.json")
+    assert found["estimate"] == draft.estimate
     assert draft.closed == "valid"
     assert draft.last_ops == GOOD
     assert [r["valid"] for r in draft.rounds] == [True]
@@ -287,7 +288,14 @@ async def test_a_draft_session_has_no_validate_and_a_plain_one_has_no_propose_op
     async with Client(build_architect_server(sessions, workspace_id)) as client:
         plain = {t.name for t in (await client.list_tools()).tools}
 
-    assert in_draft == {"list_primitives", "list_custom_nodes", "get_repo_profile", "propose_ops"}
+    assert in_draft == {
+        "list_primitives",
+        "list_custom_nodes",
+        "get_repo_profile",
+        "search_templates",
+        "search_runs",
+        "propose_ops",
+    }
     assert plain == {t.removeprefix("architect.") for t in ARCHITECT_TOOLS} - {"propose_ops"}
     assert propose_tool.input_schema["additionalProperties"] is False
     assert propose_tool.input_schema["examples"]
@@ -295,7 +303,7 @@ async def test_a_draft_session_has_no_validate_and_a_plain_one_has_no_propose_op
     schema = json.dumps(propose_tool.input_schema)
     assert '\\"at\\"' in schema or "`at`" in schema  # the field names an agent kept guessing
     # The base is fixed by the caller: no argument names a workflow or a spec.
-    assert set(propose_tool.input_schema["properties"]) == {"ops", "description"}
+    assert set(propose_tool.input_schema["properties"]) == {"ops", "from_template", "description"}
     is_error, _ = await propose(sessions, workspace_id, draft, GOOD, workflow_id="other")
     assert is_error
 

@@ -1,0 +1,3 @@
+{
+  "error": "`from_template` is allowed only when the draft starts from a blank workflow: this draft edits a stored workflow, and a template would replace it. Change the workflow with ops."
+}

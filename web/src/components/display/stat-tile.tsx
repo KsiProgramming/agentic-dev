@@ -9,11 +9,15 @@ export function StatTile({
   label,
   value,
   secondary,
+  wrap = false,
   className,
 }: {
   label: ReactNode;
   value: ReactNode;
   secondary?: ReactNode;
+  /** Let the value wrap onto a second line instead of cutting it off: for a figure that is a
+   * range ("$0.19 – $0.30"), which is useless half shown. */
+  wrap?: boolean;
   className?: string;
 }) {
   return (
@@ -22,7 +26,14 @@ export function StatTile({
       className={cn("flex min-w-0 flex-col gap-0.5 bg-card px-4 py-3", className)}
     >
       <dt className="text-caption font-medium text-muted-foreground">{label}</dt>
-      <dd className="truncate text-stat font-semibold tracking-tight tabular-nums">{value}</dd>
+      <dd
+        className={cn(
+          "text-stat font-semibold tracking-tight tabular-nums",
+          wrap ? "break-words" : "truncate",
+        )}
+      >
+        {value}
+      </dd>
       {secondary ? (
         <dd className="truncate text-caption text-foreground-secondary">{secondary}</dd>
       ) : null}

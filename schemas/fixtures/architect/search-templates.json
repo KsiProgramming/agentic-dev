@@ -1,0 +1,475 @@
+{
+  "templates": [
+    {
+      "id": "generate-docs",
+      "name": "Generate docs",
+      "description": "Documents each module of the repository in Markdown, then opens a pull request after you approve.",
+      "intents": [
+        "document"
+      ],
+      "requires": [
+        "claude",
+        "github"
+      ],
+      "missing_connections": [
+        "claude",
+        "github"
+      ],
+      "score": -10.0,
+      "matched": [
+        "document",
+        "module"
+      ],
+      "parameters": [
+        {
+          "name": "output_dir",
+          "type": "string",
+          "default": "docs",
+          "description": "Where the docs are written, relative to the repository root."
+        },
+        {
+          "name": "include",
+          "type": "array of string",
+          "default": null,
+          "description": "Glob patterns over module paths (e.g."
+        },
+        {
+          "name": "extra_instructions",
+          "type": "string",
+          "default": null,
+          "description": "Preferences for every agent of the run, e.g."
+        }
+      ],
+      "outline": [
+        {
+          "id": "main",
+          "kind": "sequence",
+          "depth": 0,
+          "role": null
+        },
+        {
+          "id": "list_modules",
+          "kind": "tool",
+          "depth": 1,
+          "role": "repo.list_modules"
+        },
+        {
+          "id": "document",
+          "kind": "map",
+          "depth": 1,
+          "role": null
+        },
+        {
+          "id": "document_module",
+          "kind": "agent",
+          "depth": 2,
+          "role": "Technical writer documenting one module of a codebase"
+        },
+        {
+          "id": "combine",
+          "kind": "reduce",
+          "depth": 1,
+          "role": null
+        },
+        {
+          "id": "writer",
+          "kind": "agent",
+          "depth": 1,
+          "role": "Technical writer publishing a documentation set"
+        },
+        {
+          "id": "approve",
+          "kind": "gate",
+          "depth": 1,
+          "role": "Open a pull request with the generated docs?"
+        },
+        {
+          "id": "publish",
+          "kind": "tool",
+          "depth": 1,
+          "role": "github.openPR"
+        }
+      ],
+      "runs": {
+        "count": 0,
+        "succeeded": 0,
+        "median_usd": null,
+        "median_active_ms": null
+      }
+    },
+    {
+      "id": "long-build",
+      "name": "Long-running build",
+      "description": "Builds something too big for one agent context, feature by feature: an initializer writes the feature list, an init.sh and a failing test per feature, which you approve; then a fresh coder builds one feature per pass while the platform runs the tests after every pass and keeps the progress, so the console shows what passes. Opens one pull request after you approve.",
+      "intents": [
+        "implement"
+      ],
+      "requires": [
+        "claude",
+        "github"
+      ],
+      "missing_connections": [
+        "claude",
+        "github"
+      ],
+      "score": -15.0,
+      "matched": [
+        "every"
+      ],
+      "parameters": [
+        {
+          "name": "from_spec_file",
+          "type": "boolean",
+          "default": false,
+          "description": "Take the build's description from a Markdown spec file (uploaded or in the repository) instead of a request typed in."
+        },
+        {
+          "name": "max_passes",
+          "type": "integer",
+          "default": 20,
+          "description": "The most coder passes: each builds one feature on a fresh agent."
+        },
+        {
+          "name": "max_attempts",
+          "type": "integer",
+          "default": 3,
+          "description": "Passes on one feature before it is marked stuck and the next is built."
+        },
+        {
+          "name": "plan_passes",
+          "type": "integer",
+          "default": 3,
+          "description": "How many times the initializer may write the tests, counting the first: the platform sends them back when a feature has no test that fails."
+        },
+        {
+          "name": "initializer_model",
+          "type": "string",
+          "enum": [
+            "claude-fable-5-1",
+            "claude-fable-5",
+            "claude-opus-5-5",
+            "claude-opus-5",
+            "claude-opus-4-8",
+            "claude-opus-4-7",
+            "claude-opus-4-6",
+            "claude-sonnet-5-5",
+            "claude-sonnet-5",
+            "claude-sonnet-4-6",
+            "claude-sonnet-4-5",
+            "claude-haiku-5-5",
+            "claude-haiku-4-5"
+          ],
+          "default": null,
+          "description": "The model of the initializer."
+        },
+        {
+          "name": "coder_model",
+          "type": "string",
+          "enum": [
+            "claude-fable-5-1",
+            "claude-fable-5",
+            "claude-opus-5-5",
+            "claude-opus-5",
+            "claude-opus-4-8",
+            "claude-opus-4-7",
+            "claude-opus-4-6",
+            "claude-sonnet-5-5",
+            "claude-sonnet-5",
+            "claude-sonnet-4-6",
+            "claude-sonnet-4-5",
+            "claude-haiku-5-5",
+            "claude-haiku-4-5"
+          ],
+          "default": null,
+          "description": "The model of the coder."
+        },
+        {
+          "name": "provider",
+          "type": "string",
+          "enum": [
+            "claude",
+            "copilot"
+          ],
+          "default": null,
+          "description": "The provider of both agents."
+        }
+      ],
+      "outline": [
+        {
+          "id": "main",
+          "kind": "sequence",
+          "depth": 0,
+          "role": null
+        },
+        {
+          "id": "plan_loop",
+          "kind": "loop",
+          "depth": 1,
+          "role": null
+        },
+        {
+          "id": "plan",
+          "kind": "sequence",
+          "depth": 2,
+          "role": null
+        },
+        {
+          "id": "initializer",
+          "kind": "agent",
+          "depth": 3,
+          "role": "Initializer"
+        },
+        {
+          "id": "approve_plan",
+          "kind": "gate",
+          "depth": 3,
+          "role": "Approve the features and their tests"
+        },
+        {
+          "id": "build",
+          "kind": "loop",
+          "depth": 1,
+          "role": null
+        },
+        {
+          "id": "coder",
+          "kind": "agent",
+          "depth": 2,
+          "role": "Coder"
+        },
+        {
+          "id": "approve_pr",
+          "kind": "gate",
+          "depth": 1,
+          "role": "Approve the pull request"
+        },
+        {
+          "id": "publish",
+          "kind": "tool",
+          "depth": 1,
+          "role": "github.openPR"
+        }
+      ],
+      "runs": {
+        "count": 0,
+        "succeeded": 0,
+        "median_usd": null,
+        "median_active_ms": null
+      }
+    },
+    {
+      "id": "audit-codebase",
+      "name": "Audit codebase",
+      "description": "Checks the repository with scanners and reviewer agents, then writes findings.json and a readable report. Read-only: it changes nothing and opens no pull request.",
+      "intents": [
+        "audit"
+      ],
+      "requires": [
+        "claude",
+        "github"
+      ],
+      "missing_connections": [
+        "claude",
+        "github"
+      ],
+      "score": -16.0,
+      "matched": [],
+      "parameters": [
+        {
+          "name": "checks",
+          "type": "array of string",
+          "enum": [
+            "lint",
+            "secrets",
+            "dependencies",
+            "security",
+            "tests",
+            "architecture"
+          ],
+          "description": "What to check: the scanners (lint, secrets, dependencies) and the agent reviews (security, tests, architecture)."
+        },
+        {
+          "name": "path",
+          "type": "string",
+          "default": ".",
+          "description": "The folder to audit, relative to the repository root (`.` for all of it)."
+        },
+        {
+          "name": "min_severity",
+          "type": "string",
+          "enum": [
+            "info",
+            "low",
+            "medium",
+            "high",
+            "critical"
+          ],
+          "default": "low",
+          "description": "The lowest severity the report lists."
+        },
+        {
+          "name": "reviewers",
+          "type": "integer",
+          "default": 1,
+          "description": "Agents per review."
+        },
+        {
+          "name": "reviewer_model",
+          "type": "string",
+          "enum": [
+            "claude-fable-5-1",
+            "claude-fable-5",
+            "claude-opus-5-5",
+            "claude-opus-5",
+            "claude-opus-4-8",
+            "claude-opus-4-7",
+            "claude-opus-4-6",
+            "claude-sonnet-5-5",
+            "claude-sonnet-5",
+            "claude-sonnet-4-6",
+            "claude-sonnet-4-5",
+            "claude-haiku-5-5",
+            "claude-haiku-4-5"
+          ],
+          "default": null,
+          "description": "The model of the reviewers."
+        },
+        {
+          "name": "report_model",
+          "type": "string",
+          "enum": [
+            "claude-fable-5-1",
+            "claude-fable-5",
+            "claude-opus-5-5",
+            "claude-opus-5",
+            "claude-opus-4-8",
+            "claude-opus-4-7",
+            "claude-opus-4-6",
+            "claude-sonnet-5-5",
+            "claude-sonnet-5",
+            "claude-sonnet-4-6",
+            "claude-sonnet-4-5",
+            "claude-haiku-5-5",
+            "claude-haiku-4-5"
+          ],
+          "default": null,
+          "description": "The model that writes the report."
+        },
+        {
+          "name": "fix",
+          "type": "boolean",
+          "default": false,
+          "description": "After the report, let me pick findings to fix: agents fix them and, once I approve the changes, open one pull request."
+        },
+        {
+          "name": "fixer_model",
+          "type": "string",
+          "enum": [
+            "claude-fable-5-1",
+            "claude-fable-5",
+            "claude-opus-5-5",
+            "claude-opus-5",
+            "claude-opus-4-8",
+            "claude-opus-4-7",
+            "claude-opus-4-6",
+            "claude-sonnet-5-5",
+            "claude-sonnet-5",
+            "claude-sonnet-4-6",
+            "claude-sonnet-4-5",
+            "claude-haiku-5-5",
+            "claude-haiku-4-5"
+          ],
+          "default": null,
+          "description": "With fix: the model of the lead and the fixers."
+        }
+      ],
+      "outline": [
+        {
+          "id": "main",
+          "kind": "sequence",
+          "depth": 0,
+          "role": null
+        },
+        {
+          "id": "checks",
+          "kind": "parallel",
+          "depth": 1,
+          "role": null
+        },
+        {
+          "id": "lint",
+          "kind": "tool",
+          "depth": 2,
+          "role": "scan.lint"
+        },
+        {
+          "id": "secrets",
+          "kind": "tool",
+          "depth": 2,
+          "role": "scan.secrets"
+        },
+        {
+          "id": "dependencies",
+          "kind": "tool",
+          "depth": 2,
+          "role": "scan.dependencies"
+        },
+        {
+          "id": "security",
+          "kind": "agent",
+          "depth": 2,
+          "role": "Security reviewer"
+        },
+        {
+          "id": "tests",
+          "kind": "agent",
+          "depth": 2,
+          "role": "Test reviewer"
+        },
+        {
+          "id": "architecture",
+          "kind": "agent",
+          "depth": 2,
+          "role": "Architecture reviewer"
+        },
+        {
+          "id": "merge",
+          "kind": "reduce",
+          "depth": 1,
+          "role": null
+        },
+        {
+          "id": "report_path",
+          "kind": "router",
+          "depth": 1,
+          "role": null
+        },
+        {
+          "id": "clean_report",
+          "kind": "agent",
+          "depth": 2,
+          "role": "Technical writer reporting a code audit"
+        },
+        {
+          "id": "fix_first_report",
+          "kind": "agent",
+          "depth": 2,
+          "role": "Technical writer reporting a code audit"
+        },
+        {
+          "id": "standard_report",
+          "kind": "agent",
+          "depth": 2,
+          "role": "Technical writer reporting a code audit"
+        }
+      ],
+      "runs": {
+        "count": 0,
+        "succeeded": 0,
+        "median_usd": null,
+        "median_active_ms": null
+      }
+    }
+  ],
+  "truncated": false
+}

@@ -114,6 +114,15 @@ _ARCHITECT_MANIFESTS: tuple[ToolManifest, ...] = (
     ),
     _inert("architect.validate", "Checks a workflow, or graph ops on one, without storing it."),
     _inert(
+        "architect.search_templates",
+        "Finds the code templates closest to a goal; they are public read-only builders (9.6).",
+    ),
+    _read(
+        "architect.search_runs",
+        "Lists the workspace's finished runs and what they cost; their inputs are people's text.",
+    ),
+    _inert("architect.estimate", "Estimates the cost and active time of a workflow (9.6)."),
+    _inert(
         "architect.propose_ops",
         "Hands in the draft as graph ops, checked by the platform's validator (9.3).",
     ),

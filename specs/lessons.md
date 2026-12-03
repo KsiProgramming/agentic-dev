@@ -94,6 +94,12 @@ Mistakes that reached a real run, and the rule each one left. Read this before y
 - A decision is told to the Architect with what it meant: a refusal of a valid proposal is a preference, the closing of an invalid one is not.
 - A rule that stops the model from repeating itself must say what it does not cover, or it will stop a repair too.
 
+### 19. A range is not a figure that fits a tile
+*From 9.6 (2026-12-03), first real run on Copilot, read on the real page.* The estimate tiles went into the draft's four-tile strip as a fifth and sixth. Unit tests passed, and the page cut every value ("$0.193 – $...", "At least $...") because a tile truncates its figure and a range is two of them.
+
+- A figure with two ends or a prefix ("at least") gets room to be read whole: its own strip, and `StatTile wrap`. Look at the real page at 375 and 1440 px before saying a display is done; no jsdom test sees a width.
+- What enforces it: `draft-view.test.tsx` pins the estimate in its own "Estimate" strip.
+
 ## Rules for writing workflows and templates
 
 - **Name the input.** Declare `input` (label, example) when the first step works on a request; mark it `required` when the workflow cannot do anything without it (rule 3).

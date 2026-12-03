@@ -11,6 +11,10 @@ a blank base gets two explained steps in place of the starter agent, a stored wo
 explained review step after its first step. A goal that contains `[fake:repair]` first hands in a
 step with no `rationale`, so the draft shows the platform sending it back.
 
+A goal that contains `every module` (9.6) is a goal a template fits: the Architect first calls
+`architect.search_templates` with it, then starts from Generate docs with `from_template`, giving
+each of the template's nodes a rationale. Every valid round carries the platform's own estimate.
+
 A chat turn (9.5, a request with a `<message>`) is answered by message: one that ends with `?` gets
 a plain answer and no ops, any other gets a canned proposal of three changes on the base it was
 given: a reviewer after the first step, a new instruction for that first step, and a report step
@@ -23,6 +27,8 @@ from typing import Any, Final, cast
 
 from pydantic import JsonValue
 
+from agentic_engine.templates import get_template
+from agentic_engine.templates.search import template_outline
 from agentic_runtime import AgentRequest, AgentRun, AgentRuntime, Completed, Message
 from agentic_runtime.fake import ECHO_USAGE, CallTool, FakeRun, Step
 from agentic_runtime.tools import ToolExecutor
@@ -31,6 +37,9 @@ REPEAT_FAILING_CALL: Final = "[fake:repeat-failing-call]"
 MISSING_PATH: Final = "docs/does-not-exist.md"
 REPAIR_GOAL: Final = "[fake:repair]"
 PROPOSE_OPS: Final = "architect.propose_ops"
+SEARCH_TEMPLATES: Final = "architect.search_templates"
+TEMPLATE_GOAL: Final = "every module"
+TEMPLATE_ID: Final = "generate-docs"
 _BASE_OPEN: Final = "<base-workflow>"
 _BASE_CLOSE: Final = "</base-workflow>"
 _MESSAGE_OPEN: Final = "<message>"
@@ -88,6 +97,14 @@ def _base_root(request: AgentRequest) -> dict[str, Any] | None:
     return cast(dict[str, Any], root) if isinstance(root, dict) else None
 
 
+def _on_blank_base(request: AgentRequest) -> bool:
+    """Whether the base is the blank workflow of a new draft (its first step is `agent_1`)."""
+    found = (_base_root(request) or {}).get("steps")
+    steps = cast(list[Any], found) if isinstance(found, list) else []
+    head = steps[0] if steps else None
+    return isinstance(head, dict) and cast(dict[str, Any], head).get("id") == "agent_1"
+
+
 def canned_ops(request: AgentRequest, *, explained: bool) -> list[JsonValue]:
     """The ops of the fake Architect's draft for the base in `request`. `explained` False leaves
     its first new step without a rationale."""
@@ -129,6 +146,27 @@ def canned_ops(request: AgentRequest, *, explained: bool) -> list[JsonValue]:
         "Checks the change before the pull request, as the goal asks." if explained else None,
     )
     return [{"op": "addNode", "node": review, "at": {"after": first or "main"}}]
+
+
+def template_ops() -> list[JsonValue]:
+    """The ops of a draft from Generate docs: a rationale on each of the template's nodes."""
+    template = get_template(TEMPLATE_ID)
+    assert template is not None
+    return [
+        {
+            "op": "setParam",
+            "node_id": node.id,
+            "path": "rationale",
+            "value": f"Part of Generate docs: {node.role or node.kind}.",
+        }
+        for node in template_outline(template)
+    ]
+
+
+def _goal(request: AgentRequest) -> str:
+    start = request.input.find("<goal>")
+    end = request.input.find("</goal>")
+    return request.input[start + 6 : end].strip() if 0 <= start < end else ""
 
 
 def _message(request: AgentRequest) -> str | None:
@@ -225,6 +263,19 @@ class ArchitectFakeRuntime:
                     ECHO_USAGE,
                     Completed(),
                 ]
+            return FakeRun(steps, self._tools, node_id=request.node_id)
+        goal = _goal(request)
+        if TEMPLATE_GOAL in goal and _on_blank_base(request):
+            steps = [
+                CallTool(SEARCH_TEMPLATES, {"query": goal, "intent": "document"}),
+                CallTool(
+                    PROPOSE_OPS,
+                    {"ops": template_ops(), "from_template": {"id": TEMPLATE_ID}},
+                ),
+                Message(text="I started from the Generate docs template."),
+                ECHO_USAGE,
+                Completed(),
+            ]
             return FakeRun(steps, self._tools, node_id=request.node_id)
         if REPAIR_GOAL in request.input:
             steps.append(CallTool(PROPOSE_OPS, {"ops": canned_ops(request, explained=False)}))

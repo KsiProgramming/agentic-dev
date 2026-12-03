@@ -17,6 +17,7 @@ from agentic_store import (
     Workspace,
     cost_baselines,
     create_run,
+    estimate_baselines,
     get_run,
 )
 
@@ -163,3 +164,127 @@ async def test_a_new_run_keeps_the_baselines_it_was_created_with(
     assert other.cost_baselines is not None
     later = other.cost_baselines["a"]
     assert isinstance(later, dict) and float(later["mean_usd"]) > 0.1
+
+
+async def timed_run(
+    sessions: async_sessionmaker[AsyncSession],
+    workspace_id: UUID,
+    key: str,
+    executions: dict[str, list[int]],
+    *,
+    gate_wait_s: int = 0,
+) -> UUID:
+    """A completed run of `key` whose node `n` executed once per entry of `executions[n]`, each
+    active that many seconds. A gate waited `gate_wait_s` seconds between the nodes."""
+    run_id = await create_run(sessions, spec(), "go", workspace_id=workspace_id, template_id=key)
+    clock = datetime.now(UTC) - timedelta(hours=1)
+    seq = 0
+
+    def event(
+        type_: str, node: str | None, at: datetime, payload: dict[str, float] | None = None
+    ) -> RunEventRow:
+        nonlocal seq
+        seq += 1
+        return RunEventRow(
+            run_id=run_id, seq=seq, type=type_, node_id=node, payload=payload or {}, created_at=at
+        )
+
+    async with sessions.begin() as session:
+        await session.execute(
+            update(Run).where(Run.id == run_id).values(status="completed", finished_at=clock)
+        )
+        for node, durations in executions.items():
+            for seconds in durations:
+                session.add(event("node_started", node, clock))
+                clock += timedelta(seconds=seconds)
+                session.add(event("usage", node, clock, {"estimated_usd": 0.5}))
+                session.add(event("node_completed", node, clock))
+            if gate_wait_s:
+                session.add(event("gate_waiting", "approve", clock))
+                clock += timedelta(seconds=gate_wait_s)
+                session.add(event("gate_decided", "approve", clock))
+    return run_id
+
+
+async def test_the_estimate_baseline_has_the_mean_active_time_per_execution(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    workspace = await new_workspace(sessions)
+    await timed_run(sessions, workspace, "t", {"a": [10], "b": [20, 40]})
+    await timed_run(sessions, workspace, "t", {"a": [30], "b": [30]})
+
+    found = await estimate_baselines(sessions, workspace, "t", ["a", "b", "c"])
+
+    assert set(found) == {"a", "b"}
+    assert found["a"].runs == 2
+    assert found["a"].mean_active_ms == 20_000  # (10 s + 30 s) / 2 executions
+    assert found["b"].mean_active_ms == 30_000  # (20 + 40 + 30) s / 3 executions
+    assert found["a"].mean_usd == pytest.approx(0.5)
+
+
+async def test_active_time_ignores_the_time_a_run_waited_at_a_gate(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    workspace = await new_workspace(sessions)
+    await timed_run(sessions, workspace, "t", {"a": [10], "b": [10]}, gate_wait_s=3600)
+
+    found = await estimate_baselines(sessions, workspace, "t", ["a", "b"])
+
+    assert found["a"].mean_active_ms == 10_000
+    assert found["b"].mean_active_ms == 10_000
+
+
+async def test_the_estimate_needs_no_five_runs_but_the_breakers_baseline_still_does(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    workspace = await new_workspace(sessions)
+    await timed_run(sessions, workspace, "t", {"a": [10]})
+
+    assert (await estimate_baselines(sessions, workspace, "t", ["a"]))["a"].runs == 1
+    assert await cost_baselines(sessions, workspace, "t", ["a"]) is None
+
+
+async def test_the_breakers_baseline_carries_active_time_beside_the_cost(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    workspace = await new_workspace(sessions)
+    for _ in range(MIN_RUNS):
+        await timed_run(sessions, workspace, "t", {"a": [12]})
+
+    found = await cost_baselines(sessions, workspace, "t", ["a"])
+
+    assert found == {
+        "a": {"mean_usd": pytest.approx(0.5), "runs": MIN_RUNS, "mean_active_ms": 12000}
+    }
+
+
+async def test_another_workspaces_runs_never_count_toward_an_estimate(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    mine, theirs = await new_workspace(sessions), await new_workspace(sessions)
+    await timed_run(sessions, theirs, "t", {"a": [99]})
+
+    assert await estimate_baselines(sessions, mine, "t", ["a"]) == {}
+    assert await estimate_baselines(sessions, mine, None, ["a"]) == {}
+
+
+async def test_a_node_whose_execution_was_cut_off_counts_only_its_finished_ones(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    workspace = await new_workspace(sessions)
+    run_id = await timed_run(sessions, workspace, "t", {"a": [10]})
+    async with sessions.begin() as session:  # a second start that never ended
+        session.add(
+            RunEventRow(
+                run_id=run_id,
+                seq=1000,
+                type="node_started",
+                node_id="a",
+                payload={},
+                created_at=datetime.now(UTC),
+            )
+        )
+
+    found = await estimate_baselines(sessions, workspace, "t", ["a"])
+
+    assert found["a"].mean_active_ms == 10_000

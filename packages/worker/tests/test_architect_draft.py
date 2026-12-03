@@ -1,5 +1,6 @@
 """The Architect command line (9.3): its arguments, the connection it picks and what it prints."""
 
+from typing import Any, cast
 from uuid import uuid4
 
 import pytest
@@ -48,6 +49,40 @@ def test_the_summary_prints_each_round_then_the_status() -> None:
     assert lines[0] == "round 1: 4 ops, not valid, issues: unknown_tool"
     assert lines[1] == "round 2: 4 ops, not valid, op error: unknown_node"
     assert "status: invalid" in lines
+
+
+def test_the_summary_prints_what_the_draft_is_based_on_and_the_estimate() -> None:
+    estimate: dict[str, object] = {
+        "agents": {"min": 2, "max": 5},
+        "cost_usd": {"low": 0.4, "high": 0.9},
+        "active_ms": {"low": 60_000, "high": 180_000},
+        "basis": "past_runs",
+        "runs_used": 7,
+        "unpriced_nodes": [],
+    }
+    draft = ArchitectDraft(
+        status="valid",
+        base=ArchitectBase(name="Docs"),
+        based_on={"template_id": "generate-docs", "parameters": {}},
+        estimate=cast(Any, estimate),
+    )
+
+    lines = summary_lines(draft)
+
+    assert "based on: generate-docs" in lines
+    assert (
+        "estimate: 2-5 agents, $0.40-$0.90 per run, 60s-180s active (basis: past_runs, 7 past runs)"
+        in lines
+    )
+    unpriced = draft.model_copy(
+        update={"estimate": {**estimate, "unpriced_nodes": ["a"]}, "based_on": None}
+    )
+    assert "based on: built from primitives" in summary_lines(unpriced)
+    assert any("at least $0.40" in line for line in summary_lines(unpriced))
+    failed = ArchitectDraft(
+        status="valid", base=ArchitectBase(name="Docs"), estimate_error="estimate_failed"
+    )
+    assert "estimate: unavailable (estimate_failed)" in summary_lines(failed)
 
 
 def test_the_summary_prints_each_nodes_rationale_under_the_rounds() -> None:

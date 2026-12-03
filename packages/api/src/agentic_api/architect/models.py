@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
+from agentic_engine.estimate import Estimate
 from agentic_engine.spec import ValidationIssue
 from agentic_runtime import Provider
 
@@ -157,6 +158,16 @@ class DraftPage(BaseModel):
     next_cursor: str | None = Field(description="Pass as `cursor` for the next page.")
 
 
+class DraftBasedOn(BaseModel):
+    """The template a draft started from (9.6), with the options it was built with."""
+
+    template_id: str
+    template_name: str | None = Field(
+        description="The template's name; null when it is not available any more."
+    )
+    parameters: dict[str, JsonValue]
+
+
 class DraftView(BaseModel):
     """One draft with its result. The goal, the rationale of each node and the final text are
     repo and model content: show them as text. `spec` is the workflow the ops make from the base
@@ -200,6 +211,21 @@ class DraftView(BaseModel):
     )
     decision: "DecisionView | None" = Field(
         description="What the person did with the proposal, once recorded."
+    )
+    based_on: DraftBasedOn | None = Field(
+        description="The template the draft started from; null when it was built from primitives."
+    )
+    estimate: Estimate | None = Field(
+        description="The platform's estimate of the valid draft: agents, cost and active time per "
+        "run, and what it rests on. Null while the draft is not valid, or when "
+        "`estimate_error` is set."
+    )
+    estimate_before: Estimate | None = Field(
+        description="The estimate of the workflow the draft edits as it stands, so a proposal "
+        "can say what it adds; null for a draft from a blank workflow."
+    )
+    estimate_error: Literal["estimate_failed"] | None = Field(
+        description="Set when a valid draft's estimate could not be worked out."
     )
 
 

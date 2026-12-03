@@ -63,6 +63,10 @@ const VALID: Draft = {
   kind: "goal",
   pending_ops: null,
   decision: null,
+  based_on: null,
+  estimate: null,
+  estimate_before: null,
+  estimate_error: null,
 };
 
 const EVENT_LIST: DraftEvent[] = [
@@ -358,4 +362,70 @@ test("an activity that cannot load says so and retries, apart from the draft", a
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
 
   expect(await screen.findAllByTestId("draft-event")).toHaveLength(2);
+});
+
+const ESTIMATE: NonNullable<Draft["estimate"]> = {
+  agents: { min: 2, max: 5 },
+  cost_usd: { low: 0.4, high: 0.9 },
+  active_ms: { low: 60_000, high: 180_000 },
+  basis: "past_runs",
+  runs_used: 7,
+  based_on: "generate-docs",
+  unpriced_nodes: [],
+  estimator_version: 1,
+};
+
+test("a draft from a template says so and shows its estimate and what it rests on", async () => {
+  stubApi(
+    routes({
+      based_on: { template_id: "generate-docs", template_name: "Generate docs", parameters: {} },
+      estimate: ESTIMATE,
+    }),
+  );
+  show();
+
+  expect((await screen.findByTestId("draft-based-on")).textContent).toBe("Based on Generate docs");
+  const strip = within(screen.getByRole("region", { name: "Estimate" }));
+  expect(strip.getByText("Estimated cost")).toBeDefined();
+  expect(strip.getByText("Estimated time")).toBeDefined();
+  expect(strip.getByText("Active time, 2–5 agents")).toBeDefined();
+  expect(screen.getByTestId("estimate-basis").textContent).toBe(
+    "From 7 past runs of Generate docs.",
+  );
+});
+
+test("a draft built from primitives says so, with a list price basis", async () => {
+  stubApi(
+    routes({
+      estimate: { ...ESTIMATE, basis: "list_prices", runs_used: 0, based_on: null },
+    }),
+  );
+  show();
+
+  expect((await screen.findByTestId("draft-based-on")).textContent).toBe("Built from primitives");
+  expect(screen.getByTestId("estimate-basis").textContent).toBe(
+    "From list prices and the repo profile: no past runs yet.",
+  );
+});
+
+test("a draft with no estimate shows no tiles, and a failed one says it is unavailable", async () => {
+  stubApi(routes({ status: "invalid", spec: null }));
+  const first = show();
+  expect(await screen.findByText("Not valid")).toBeDefined();
+  expect(screen.queryByText("Estimated cost")).toBeNull();
+  expect(screen.queryByTestId("estimate-unavailable")).toBeNull();
+  first.unmount();
+
+  stubApi(routes({ estimate_error: "estimate_failed" }));
+  show();
+  expect(await screen.findByTestId("estimate-unavailable")).toBeDefined();
+  expect(screen.queryByText("Estimated cost")).toBeNull();
+});
+
+test("an edit draft names the workflow it changes and not a template", async () => {
+  stubApi(routes({ base: { name: null, workflow_id: "docs", base_version: 1 } }));
+  show();
+
+  await screen.findByText(/Changes/);
+  expect(screen.queryByTestId("draft-based-on")).toBeNull();
 });

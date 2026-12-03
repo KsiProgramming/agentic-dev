@@ -1,0 +1,29 @@
+{
+  "valid": true,
+  "issues": [],
+  "node_count": 8,
+  "added": [],
+  "removed": [],
+  "round": 1,
+  "rounds_left": 2,
+  "estimate": {
+    "agents": {
+      "min": 2,
+      "max": 9
+    },
+    "cost_usd": {
+      "low": 0.2,
+      "high": 3.6
+    },
+    "active_ms": {
+      "low": 90000,
+      "high": 540000
+    },
+    "basis": "list_prices",
+    "runs_used": 0,
+    "based_on": null,
+    "unpriced_nodes": [],
+    "estimator_version": 1
+  },
+  "truncated": false
+}

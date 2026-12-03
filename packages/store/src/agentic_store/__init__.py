@@ -37,6 +37,7 @@ from agentic_store.architect_drafts import (
     StoredDraft,
     StoredDraftEvent,
     StoredThread,
+    TemplateGoneError,
     ThreadNotFoundError,
     ThreadOtherWorkflowError,
     ThreadSummary,
@@ -63,6 +64,7 @@ from agentic_store.architect_drafts import (
     release_draft,
     renew_draft_lease,
     request_draft_cancel,
+    template_start,
 )
 from agentic_store.artifacts import (
     PostgresArtifactStore,
@@ -73,7 +75,7 @@ from agentic_store.artifacts import (
 )
 from agentic_store.audit import AUDIT_ACTIONS, AuditAction
 from agentic_store.audit_log import AuditEventRow, AuditRunRef, list_audit_events
-from agentic_store.baselines import BASELINE_RUNS, MIN_RUNS, cost_baselines
+from agentic_store.baselines import BASELINE_RUNS, MIN_RUNS, cost_baselines, estimate_baselines
 from agentic_store.branches import (
     BranchKind,
     BundleTooLargeError,
@@ -288,6 +290,7 @@ from agentic_store.rerun import (
     StepNotRerunnableError,
     create_rerun,
 )
+from agentic_store.run_search import MAX_RUNS, RunHit, SourceStats, run_stats_by_source, search_runs
 from agentic_store.runs import RerunFrom, StoredRun, create_run, get_run, set_run_jira_brief
 from agentic_store.sandboxes import (
     SandboxInfo,
@@ -358,6 +361,7 @@ __all__ = [
     "JIRA",
     "LIVE_DRAFT_STATUSES",
     "MAX_DRAFT_ATTEMPTS",
+    "MAX_RUNS",
     "MIN_RUNS",
     "OWN_MOVE_WINDOW",
     "RUN_EVENTS_CHANNEL",
@@ -449,6 +453,7 @@ __all__ = [
     "RunCountsRow",
     "RunEndedError",
     "RunEventRow",
+    "RunHit",
     "RunNotEndedError",
     "RunNotFoundError",
     "RunNotWaitingError",
@@ -460,6 +465,7 @@ __all__ = [
     "SandboxState",
     "SavedBranch",
     "SavedChanges",
+    "SourceStats",
     "StepNotRerunnableError",
     "StoredArtifact",
     "StoredComposite",
@@ -470,6 +476,7 @@ __all__ = [
     "StoredThread",
     "StoredWorkflowSummary",
     "StoredWorkflowVersion",
+    "TemplateGoneError",
     "ThreadNotFoundError",
     "ThreadOtherWorkflowError",
     "ThreadSummary",
@@ -523,6 +530,7 @@ __all__ = [
     "earlier_turns",
     "enqueue_draft",
     "enqueue_run",
+    "estimate_baselines",
     "expire_gates",
     "finish_draft",
     "get_draft",
@@ -631,10 +639,12 @@ __all__ = [
     "restore_workflow",
     "run_ended",
     "run_spec",
+    "run_stats_by_source",
     "sandbox_info",
     "save_branch",
     "save_jira_webhook",
     "saved_changes",
+    "search_runs",
     "set_github_delivery_outcome",
     "set_jira_delivery_outcome",
     "set_jira_project_fields",
@@ -645,6 +655,7 @@ __all__ = [
     "set_run_pr_review_brief",
     "set_summary",
     "set_summary_error",
+    "template_start",
     "trigger_matches",
     "update_jira_trigger",
     "update_workflow",

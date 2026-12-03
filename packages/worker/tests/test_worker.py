@@ -2707,7 +2707,7 @@ async def test_done_when_an_issue_gets_its_spec_plan_and_pr_links(
     assert "gateway/limits.py" in files
     assert {f"{SDD_FOLDER}/{name}" for name in ("spec.md", "plan.md", "tasks.md")} <= set(files)
     [pull] = github.opened
-    assert pull["title"] == "Spec-driven change from a Jira issue"
+    assert pull["title"] == "API-1: rate limit the public endpoints."  # the writer's title (13.13)
     pr_url = "https://github.com/acme/hello/pull/1"
     asked, linked = atlassian.posted
     assert asked.key == "API-1" and asked.body.startswith(SDD_QUESTIONS)
@@ -2796,7 +2796,7 @@ async def test_a_comment_at_the_spec_gate_sends_the_spec_back_and_the_revision_i
     assert [e.payload["name"] for e in written] == ["changes.md"]
     assert "gateway/limits.py" in remote_files(tmp_path / "remote.git", f"agent/{run_id}/implement")
     [pull] = github.opened
-    assert pull["title"] == "Spec-driven change from a Jira issue"
+    assert pull["title"] == "API-1: rate limit the public endpoints."  # the writer's title (13.13)
 
 
 async def sdd_waiting_for_answers(
@@ -3051,7 +3051,7 @@ async def test_done_when_a_spec_file_run_opens_a_pr(
     folder = {f"{SPEC_FILE_FOLDER}/{name}" for name in ("spec.md", "plan.md", "tasks.md")}
     assert folder <= set(files)
     [pull] = github.opened
-    assert pull["title"] == "Spec-driven change from a spec file"
+    assert pull["title"] == "API-1: rate limit the public endpoints."  # the writer's title (13.13)
     assert atlassian.posted == [] and atlassian.moved == []
     found = await get_run_artifact(sessions, run_id, "spec-input.md")
     assert found is not None
@@ -3069,6 +3069,8 @@ async def test_done_when_a_spec_file_run_opens_a_pr(
     requests = {k: v for t in teams for k, v in t.requests.items()}
     assert requests["spec_writer"].input == SPEC_FILE_TEXT
     for request in requests.values():
+        if request.node_id == "repo_profile":  # the profiler (9.1) is not a step of the flow
+            continue
         context = request.context or ""
         assert "`rate-limits.md`, which they uploaded" in context, request.node_id
         assert "<spec-file>" in context and "<request>" not in context, request.node_id

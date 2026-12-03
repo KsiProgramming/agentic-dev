@@ -1,0 +1,129 @@
+{
+  "$defs": {
+    "IntRange": {
+      "additionalProperties": false,
+      "properties": {
+        "max": {
+          "minimum": 0,
+          "title": "Max",
+          "type": "integer"
+        },
+        "min": {
+          "minimum": 0,
+          "title": "Min",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "min",
+        "max"
+      ],
+      "title": "IntRange",
+      "type": "object"
+    },
+    "MsRange": {
+      "additionalProperties": false,
+      "properties": {
+        "high": {
+          "minimum": 0,
+          "title": "High",
+          "type": "integer"
+        },
+        "low": {
+          "minimum": 0,
+          "title": "Low",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "low",
+        "high"
+      ],
+      "title": "MsRange",
+      "type": "object"
+    },
+    "UsdRange": {
+      "additionalProperties": false,
+      "properties": {
+        "high": {
+          "minimum": 0,
+          "title": "High",
+          "type": "number"
+        },
+        "low": {
+          "minimum": 0,
+          "title": "Low",
+          "type": "number"
+        }
+      },
+      "required": [
+        "low",
+        "high"
+      ],
+      "title": "UsdRange",
+      "type": "object"
+    }
+  },
+  "$id": "https://github.com/KsiProgramming/agentic-dev/schemas/estimate.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "What one run of a workflow is expected to cost and take.\n\n`cost_usd` is a lower bound when `unpriced_nodes` is not empty. `active_ms` is active time\nonly. `basis` says where the figures come from: `past_runs` (every agent-like node had a\nbaseline), `list_prices` (none did) or `mixed`; `runs_used` is the most past runs any one\nbaseline rests on, and `based_on` the template or workflow they came from.",
+  "properties": {
+    "active_ms": {
+      "$ref": "#/$defs/MsRange"
+    },
+    "agents": {
+      "$ref": "#/$defs/IntRange"
+    },
+    "based_on": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Based On"
+    },
+    "basis": {
+      "enum": [
+        "past_runs",
+        "list_prices",
+        "mixed"
+      ],
+      "title": "Basis",
+      "type": "string"
+    },
+    "cost_usd": {
+      "$ref": "#/$defs/UsdRange"
+    },
+    "estimator_version": {
+      "default": 1,
+      "title": "Estimator Version",
+      "type": "integer"
+    },
+    "runs_used": {
+      "minimum": 0,
+      "title": "Runs Used",
+      "type": "integer"
+    },
+    "unpriced_nodes": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Unpriced Nodes",
+      "type": "array"
+    }
+  },
+  "required": [
+    "agents",
+    "cost_usd",
+    "active_ms",
+    "basis",
+    "runs_used"
+  ],
+  "title": "Estimate v1",
+  "type": "object"
+}

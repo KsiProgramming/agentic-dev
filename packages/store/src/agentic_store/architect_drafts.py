@@ -20,12 +20,13 @@ from datetime import datetime, timedelta
 from typing import Final
 from uuid import UUID, uuid4
 
-from pydantic import JsonValue
+from pydantic import JsonValue, ValidationError
 from sqlalchemy import Update, func, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_engine.nodes import blank_spec
 from agentic_engine.spec import GraphOp
+from agentic_engine.templates import get_template
 from agentic_store.models import ArchitectDraftEventRow, ArchitectDraftRow, ArchitectThreadRow
 from agentic_store.workflows import (
     StoredWorkflowVersion,
@@ -755,6 +756,33 @@ async def get_draft_for_update(
     return _stored(row) if row else None
 
 
+class TemplateGoneError(LookupError):
+    """The template a draft was based on is not there any more, or its parameters no longer
+    build a spec."""
+
+
+def template_start(
+    blank: dict[str, JsonValue], based_on: dict[str, JsonValue] | None
+) -> dict[str, JsonValue]:
+    """The spec a draft's ops apply to when it starts from a blank workflow (`blank`, 9.4) or from
+    a template (`based_on`, 9.6): the template's spec built with its parameters, under the blank
+    workflow's id and name. Raises `TemplateGoneError`."""
+    if not based_on:
+        return blank
+    template = get_template(str(based_on.get("template_id")))
+    parameters = based_on.get("parameters")
+    if template is None or not isinstance(parameters, dict):
+        raise TemplateGoneError(f"template {based_on.get('template_id')!r} is not available")
+    try:
+        spec = template.build_spec(parameters)
+    except ValidationError as e:
+        raise TemplateGoneError(
+            f"template {template.id!r} does not take the draft's parameters any more"
+        ) from e
+    start = spec.model_dump(mode="json", exclude_defaults=True)
+    return {**start, "id": blank["id"], "name": blank["name"]}
+
+
 async def accept_draft(
     sessions: async_sessionmaker[AsyncSession],
     workspace_id: UUID,
@@ -762,6 +790,7 @@ async def accept_draft(
     *,
     ops: Sequence[GraphOp],
     name: str | None = None,
+    based_on: dict[str, JsonValue] | None = None,
 ) -> StoredWorkflowVersion:
     """Make a `valid` draft a workflow version, all in one transaction with the draft's row locked:
     for a new base, the blank workflow (version 1, called `name`, else the draft's base name) and
@@ -772,8 +801,9 @@ async def accept_draft(
 
     Raises `DraftNotFoundError`, `DraftAlreadyAcceptedError`, `DraftNotValidError`,
     `WorkflowExistsError` (a new base's id is taken), `WorkflowNotFoundError`,
-    `VersionConflictError` (the workflow moved on since the draft's base) and the engine's
-    `OpError`. Nothing is stored when one is raised."""
+    `VersionConflictError` (the workflow moved on since the draft's base), `TemplateGoneError`
+    and the engine's `OpError`. Nothing is stored when one is raised. A draft from a template
+    (`based_on`, 9.6) stores the template's spec as version 1 instead of the blank workflow."""
     async with sessions.begin() as session:
         draft = await get_draft_for_update(session, workspace_id, draft_id)
         if draft is None:
@@ -788,7 +818,8 @@ async def accept_draft(
             blank = blank_spec(name or draft.base_name).model_dump(
                 mode="json", exclude_defaults=True
             )
-            created = await create_workflow_in(session, workspace_id, blank, audit_extra=extra)
+            start = template_start(blank, based_on)
+            created = await create_workflow_in(session, workspace_id, start, audit_extra=extra)
             workflow_id, base_version = created.workflow_id, created.version
         else:
             assert draft.base_version is not None, "an edit draft has its base version resolved"

@@ -81,9 +81,18 @@ def _enum_of(schema: dict[str, Any], defs: dict[str, Any]) -> list[JsonValue] | 
 
 
 def _params(manifest: NodeManifest) -> list[dict[str, JsonValue]]:
-    properties = cast(dict[str, Any], manifest.parameters.get("properties", {}))
-    required = set(cast(list[str], manifest.parameters.get("required", [])))
-    defs = cast(dict[str, Any], manifest.parameters.get("$defs", {}))
+    return schema_params(manifest.parameters)
+
+
+def schema_params(
+    parameters: dict[str, Any], *, defaults: bool = False
+) -> list[dict[str, JsonValue]]:
+    """The properties of a JSON Schema object in one line each: name, type, whether it is
+    required, its choices and the first sentence of its description. Used for a primitive's
+    parameters and for a template's (9.6)."""
+    properties = cast(dict[str, Any], parameters.get("properties", {}))
+    required = set(cast(list[str], parameters.get("required", [])))
+    defs = cast(dict[str, Any], parameters.get("$defs", {}))
     out: list[dict[str, JsonValue]] = []
     for name, raw in properties.items():
         schema = cast(dict[str, Any], raw)
@@ -94,6 +103,10 @@ def _params(manifest: NodeManifest) -> list[dict[str, JsonValue]]:
         if (choices := _enum_of(schema, defs)) is not None:
             entry["enum"] = choices
         description = first_sentence(cast("str | None", resolved.get("description")))
+        if defaults and ("default" in resolved or "default" in schema):
+            default = schema.get("default", resolved.get("default"))
+            if default is None or isinstance(default, str | int | float | bool):
+                entry["default"] = default
         if description:
             entry["description"] = description
         out.append(entry)
