@@ -316,6 +316,52 @@ test("a run a circuit breaker paused is reviewed with what tripped, Resume and C
   );
 });
 
+test("a run waiting for the Architect's proposal shows the card, and Accept all approves it", async () => {
+  wide();
+  const proposal = runSummary({
+    ...older,
+    waiting_gate: {
+      node_id: "b",
+      title: "The Architect proposes a change",
+      expires_at: LATER,
+      adaptation: { draft_id: "d1", change_class: "structural", kind: "step_failed" },
+    },
+  });
+  const adaptation = {
+    adaptation_id: "d1",
+    change_class: "structural" as const,
+    checkpoint: {
+      kind: "step_failed" as const,
+      node_id: "b",
+      text: "step 'b' failed",
+      details: { error: "boom" },
+    },
+    ops: [{ op: "setParam", node_id: "b", path: "instructions", value: "Go, carefully." }],
+    summary: "Sharpened step b.",
+    revision: 1,
+    open_nodes: ["b"],
+  };
+  api([proposal], {
+    [older.id]: gateOf(older.id, { node_id: "b", title: null, artifact: "", adaptation }),
+  });
+  show();
+
+  const review = await screen.findByTestId("inbox-review");
+  expect(within(review).getByRole("heading", { level: 2 }).textContent).toContain(
+    "The Architect proposes a change: step 'b' failed",
+  );
+  const card = within(review).getByTestId("adaptation-card");
+  expect(card.textContent).toContain("Structural change");
+  expect(card.textContent).toContain("Sharpened step b.");
+  expect(within(review).queryByText("Approving lets the run go on")).toBeNull();
+  expect(within(review).queryByRole("button", { name: /Approve/ })).toBeNull();
+
+  fireEvent.click(within(review).getByRole("button", { name: /Accept all/ }));
+  await waitFor(() =>
+    expect(decisions.get(older.id)).toEqual({ node_id: "b", decision: "approve" }),
+  );
+});
+
 const REVIEW = {
   from: "review.json",
   version: 1,

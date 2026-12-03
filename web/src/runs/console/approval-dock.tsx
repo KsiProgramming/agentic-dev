@@ -92,7 +92,13 @@ export function ApprovalDock({
       <div aria-hidden="true" data-testid="dock-spacer" style={{ height }} />
       <DockBar
         ref={setElement}
-        label={gate.breaker ? "Paused by a circuit breaker" : "Approval needed"}
+        label={
+          gate.breaker
+            ? "Paused by a circuit breaker"
+            : gate.adaptation
+              ? "The Architect's proposal needs a decision"
+              : "Approval needed"
+        }
       >
         <div className="mx-auto flex w-full max-w-content flex-col gap-3 px-4 py-3 md:flex-row md:items-center md:px-6">
           <div className="flex min-w-0 flex-1 items-start gap-3">
@@ -120,18 +126,22 @@ export function ApprovalDock({
                 ? sent === "approve"
                   ? "Resumed"
                   : "Cancelled"
-                : sent === "approve"
-                  ? "Approved"
-                  : sent === "changes"
-                    ? "Changes requested"
-                    : "Rejected"}
+                : gate.adaptation
+                  ? sent === "approve"
+                    ? "Accepted"
+                    : "Rejected"
+                  : sent === "approve"
+                    ? "Approved"
+                    : sent === "changes"
+                      ? "Changes requested"
+                      : "Rejected"}
               . The run carries on shortly.
             </p>
           ) : (
             <div className="grid grid-cols-1 gap-2 md:flex md:shrink-0 md:items-center">
               <Button type="button" variant="ghost" onClick={() => decision.setDetails(true)}>
                 <FileSearchIcon aria-hidden="true" data-icon="inline-start" />
-                Review details
+                {gate.adaptation ? "Review changes" : "Review details"}
               </Button>
               <RejectButton decision={decision} shortcut />
               <SendBackButton decision={decision} />

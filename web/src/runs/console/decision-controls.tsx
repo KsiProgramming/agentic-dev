@@ -37,6 +37,7 @@ import { MD_UP, useMediaQuery } from "@/lib/use-media-query";
 import { ArtifactCards } from "../artifacts/artifact-cards";
 import { BreakerDetails } from "./breaker-details";
 import type { PendingGate } from "../gates";
+import { AdaptationCard, acceptLabel } from "./adaptation-card";
 import { AgentMessage } from "./agent-message";
 import type { GateFile } from "./gate-files";
 import { EvidenceStrip } from "./evidence-strip";
@@ -89,6 +90,31 @@ export function ApproveButton({
       >
         <ListChecksIcon aria-hidden="true" data-icon="inline-start" />
         {choice.select.items === "findings" ? "Choose findings" : "Choose items"}
+        {shortcut ? <Kbd onPrimary>A</Kbd> : null}
+      </Button>
+    );
+  }
+  if (decision.gate.adaptation) {
+    // A proposal at a checkpoint takes Accept (all of it or the changes ticked) and Reject (9.8).
+    const blocked = decision.adaptationChoice?.blocked ?? null;
+    return (
+      <Button
+        type="button"
+        onClick={() => void decision.decide("approve")}
+        disabled={decision.busy || blocked !== null}
+        aria-keyshortcuts={shortcut ? "A" : undefined}
+        title={blocked ?? undefined}
+      >
+        {decision.pending === "approve" ? (
+          <LoaderCircleIcon
+            aria-hidden="true"
+            data-icon="inline-start"
+            className="motion-safe:animate-spin"
+          />
+        ) : (
+          <CheckIcon aria-hidden="true" data-icon="inline-start" />
+        )}
+        {acceptLabel(decision.adaptationChoice)}
         {shortcut ? <Kbd onPrimary>A</Kbd> : null}
       </Button>
     );
@@ -177,11 +203,13 @@ export function RejectButton({
       ) : (
         <XIcon aria-hidden="true" data-icon="inline-start" />
       )}
-      {decision.gate.breaker
-        ? "Cancel run"
-        : decision.gate.onReject === "end"
-          ? "End run here"
-          : "Reject"}
+      {decision.gate.adaptation
+        ? "Reject"
+        : decision.gate.breaker
+          ? "Cancel run"
+          : decision.gate.onReject === "end"
+            ? "End run here"
+            : "Reject"}
       {shortcut ? <Kbd>R</Kbd> : null}
     </Button>
   );
@@ -386,10 +414,25 @@ export function GateDecisionDialogs({ decision }: { decision: GateDecision }) {
               <SheetDescription>
                 {gate.breaker
                   ? "Resume runs the paused step again from its start, told why it was paused."
-                  : (gate.prompt ?? "Review what the run produced before it goes on.")}
+                  : gate.adaptation
+                    ? "Accepting changes the running workflow where it has not run yet, and the run goes on in place."
+                    : (gate.prompt ?? "Review what the run produced before it goes on.")}
               </SheetDescription>
             </SheetHeader>
             <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
+              {gate.adaptation ? (
+                <AdaptationCard
+                  adaptation={gate.adaptation}
+                  choice={decision.adaptationChoice}
+                  pending={decision.busy}
+                  actions={
+                    <>
+                      <ApproveButton decision={decision} shortcut={false} />
+                      <RejectButton decision={decision} shortcut={false} />
+                    </>
+                  }
+                />
+              ) : null}
               {gate.breaker ? <BreakerDetails trip={gate.breaker} /> : null}
               <WritePlans plans={gate.plans} />
               <EvidenceStrip evidence={gate.evidence} review={gate.review} />
@@ -551,18 +594,22 @@ function RejectDialog({ decision }: { decision: GateDecision }) {
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
-            {gate.breaker
-              ? "Cancel this run?"
-              : gate.onReject === "end"
-                ? `End the run at “${gate.title}”?`
-                : `Reject “${gate.title}”?`}
+            {gate.adaptation
+              ? "Reject the Architect's proposal?"
+              : gate.breaker
+                ? "Cancel this run?"
+                : gate.onReject === "end"
+                  ? `End the run at “${gate.title}”?`
+                  : `Reject “${gate.title}”?`}
           </DialogTitle>
           <DialogDescription>
-            {gate.breaker
-              ? "The run stops here and the steps after the paused one do not run. Its sandbox is kept."
-              : gate.onReject === "end"
-                ? "The run completes here, without the steps after the gate."
-                : "The run stops here and nothing after the gate happens."}
+            {gate.adaptation
+              ? "The workflow stays as it is and the run goes on without the change: a step that failed ends the run, a loop takes its next pass and a plan runs as it is."
+              : gate.breaker
+                ? "The run stops here and the steps after the paused one do not run. Its sandbox is kept."
+                : gate.onReject === "end"
+                  ? "The run completes here, without the steps after the gate."
+                  : "The run stops here and nothing after the gate happens."}
             {edits.count > 0 ? ` Your edits to ${plural(edits.count, "file")} are dropped.` : ""}
           </DialogDescription>
         </DialogHeader>
@@ -610,7 +657,13 @@ function RejectDialog({ decision }: { decision: GateDecision }) {
                 className="motion-safe:animate-spin"
               />
             ) : null}
-            {gate.breaker ? "Cancel run" : gate.onReject === "end" ? "End run here" : "Reject"}
+            {gate.adaptation
+              ? "Reject proposal"
+              : gate.breaker
+                ? "Cancel run"
+                : gate.onReject === "end"
+                  ? "End run here"
+                  : "Reject"}
           </Button>
         </DialogFooter>
       </DialogContent>

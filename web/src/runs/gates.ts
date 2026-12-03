@@ -1,4 +1,5 @@
 import { parseArtifacts, type ArtifactVersion } from "./artifacts/artifacts";
+import { adaptationAt, type PendingAdaptation } from "./adaptation";
 import { parseBreaker, type BreakerTrip } from "./breaker";
 import { parseEvidence, type Evidence } from "./evidence";
 import { parsePlans, type WritePlan } from "./plans";
@@ -163,6 +164,9 @@ export interface PendingGate {
   breaker: BreakerTrip | null;
   /** What approving does (13.8): the plan of each outward write the gate guards, in run order. */
   plans: WritePlan[];
+  /** Set when the run waits for a decision on the Architect's proposal at a checkpoint (9.8), not
+   * a gate's: Accept all or some of its changes, or Reject. */
+  adaptation: PendingAdaptation | null;
 }
 
 /** The title of a pause a circuit breaker caused. */
@@ -256,7 +260,7 @@ export function pendingGate(events: RunEvent[]): PendingGate | null {
   for (let i = events.length - 1; i >= 0; i--) {
     const event = events[i];
     if (!event || event.node_id == null) continue;
-    if (event.type === "gate_decided") return null;
+    if (event.type === "gate_decided" || event.type === "adaptation_decided") return null;
     if (event.type === "gate_waiting") {
       const {
         title,
@@ -286,9 +290,16 @@ export function pendingGate(events: RunEvent[]): PendingGate | null {
       const iteration = events
         .slice(0, i + 1)
         .filter((e) => e.type === "gate_waiting" && e.node_id === event.node_id).length;
+      const adaptation = adaptationAt(events, i);
       return {
         nodeId: event.node_id,
-        title: trip ? pausedTitle(trip) : typeof title === "string" ? title : "Approve?",
+        title: trip
+          ? pausedTitle(trip)
+          : adaptation
+            ? `The Architect proposes a change: ${adaptation.text}`
+            : typeof title === "string"
+              ? title
+              : "Approve?",
         prompt: typeof prompt === "string" ? prompt : null,
         artifact: typeof artifact === "string" ? artifact : "",
         changes: parseChanges(changes),
@@ -308,6 +319,7 @@ export function pendingGate(events: RunEvent[]): PendingGate | null {
         protectedAttempts: attemptsFromEvents(events.slice(0, i)),
         breaker: trip,
         plans: parsePlans(plans),
+        adaptation,
       };
     }
   }

@@ -35,6 +35,7 @@ import {
   RequestChangesButton,
   SendBackButton,
 } from "@/runs/console/decision-controls";
+import { AdaptationCard } from "@/runs/console/adaptation-card";
 import { BreakerDetails } from "@/runs/console/breaker-details";
 import { EvidenceStrip } from "@/runs/console/evidence-strip";
 import { ProtectedAttempts } from "@/runs/console/protected-attempts";
@@ -156,7 +157,13 @@ function GateReview({
         {gate.prompt ? <p className="text-muted-foreground">{gate.prompt}</p> : null}
       </header>
 
-      {gate.breaker ? (
+      {gate.adaptation ? (
+        <AdaptationCard
+          adaptation={gate.adaptation}
+          choice={decision.adaptationChoice}
+          pending={decision.busy}
+        />
+      ) : gate.breaker ? (
         <BreakerDetails trip={gate.breaker} />
       ) : gate.plans.length > 0 ? (
         <WritePlans plans={gate.plans} />
@@ -185,7 +192,7 @@ function GateReview({
       />
       <ProtectedAttempts attempts={gate.protectedAttempts} />
 
-      {gate.breaker ? null : decision.choice ? (
+      {gate.breaker || gate.adaptation ? null : decision.choice ? (
         <SelectionChecklist runId={run.id} choice={decision.choice} baseUrl={baseUrl} />
       ) : gate.changes.length > 0 ? (
         <ChangedFiles gate={gate} onReview={() => decision.setDetails(true)} />
@@ -205,17 +212,21 @@ function GateReview({
 
       {decision.sent ? (
         <p role="status" className="font-medium">
-          {gate.breaker
+          {gate.adaptation
             ? decision.sent === "approve"
-              ? "Resumed. The run carries on shortly."
-              : "Cancelled. The run ends shortly."
-            : decision.sent === "approve"
-              ? "Approved. The run carries on shortly."
-              : decision.sent === "changes"
-                ? "Changes requested. The run carries on shortly."
-                : gate.onReject === "end"
-                  ? "Ended. The run completes here."
-                  : "Rejected. The run carries on shortly."}
+              ? "Accepted. The run carries on shortly."
+              : "Rejected. The run carries on shortly."
+            : gate.breaker
+              ? decision.sent === "approve"
+                ? "Resumed. The run carries on shortly."
+                : "Cancelled. The run ends shortly."
+              : decision.sent === "approve"
+                ? "Approved. The run carries on shortly."
+                : decision.sent === "changes"
+                  ? "Changes requested. The run carries on shortly."
+                  : gate.onReject === "end"
+                    ? "Ended. The run completes here."
+                    : "Rejected. The run carries on shortly."}
         </p>
       ) : (
         <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center">
