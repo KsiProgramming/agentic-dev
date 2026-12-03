@@ -4,6 +4,7 @@ import {
   BanIcon,
   CircleCheckIcon,
   LoaderCircleIcon,
+  PlayIcon,
   SparklesIcon,
   WorkflowIcon,
 } from "lucide-react";
@@ -44,6 +45,7 @@ import { useWorkspaceId } from "@/workspace";
 import { AgentMessage } from "@/runs/console/agent-message";
 
 import {
+  awaitingLaunch,
   isLive,
   useAcceptDraft,
   useCancelDraft,
@@ -55,7 +57,7 @@ import {
 import { DraftActivity } from "./draft-activity";
 import { DraftNodes } from "./draft-nodes";
 import { EstimateBasis, estimateTiles } from "./estimate";
-import { badgeOfDraft, outcomeText } from "./status";
+import { badgeOfDraft, launchText, modeLabel, outcomeText } from "./status";
 
 /** Rounds the Architect gets (the platform's `MAX_ROUNDS`). */
 const MAX_ROUNDS = 3;
@@ -381,6 +383,8 @@ export function DraftView({
   const accepted = draft.accepted_workflow_id !== null;
   const usage = draft.usage;
   const outcome = outcomeText(draft);
+  const notStarted = launchText(draft);
+  const starting = awaitingLaunch(draft);
 
   async function draftAgain() {
     if (!draft) return;
@@ -392,6 +396,8 @@ export function DraftView({
           ? { workflow_id: draft.base.workflow_id }
           : { name: draft.base.name ?? "" },
         provider: draft.provider,
+        mode: draft.mode,
+        ...(draft.budget_usd !== null ? { budget_usd: draft.budget_usd } : {}),
         ...(draft.copilot_connection_id
           ? { copilot_connection_id: draft.copilot_connection_id }
           : {}),
@@ -405,12 +411,24 @@ export function DraftView({
   const actions = live ? (
     <CancelDraftButton workspaceId={workspaceId} draft={draft} baseUrl={baseUrl} />
   ) : accepted ? (
-    <Button asChild size="sm">
-      <Link href={`/workflows/${encodeURIComponent(draft.accepted_workflow_id ?? "")}?architect=1`}>
-        <CircleCheckIcon aria-hidden="true" data-icon="inline-start" />
-        Open workflow
-      </Link>
-    </Button>
+    <div className="flex flex-wrap gap-2">
+      {draft.run ? (
+        <Button asChild size="sm">
+          <Link href={`/runs/${encodeURIComponent(draft.run.id)}`}>
+            <PlayIcon aria-hidden="true" data-icon="inline-start" />
+            Open run
+          </Link>
+        </Button>
+      ) : null}
+      <Button asChild size="sm" variant={draft.run ? "outline" : "default"}>
+        <Link
+          href={`/workflows/${encodeURIComponent(draft.accepted_workflow_id ?? "")}?architect=1`}
+        >
+          <CircleCheckIcon aria-hidden="true" data-icon="inline-start" />
+          Open workflow
+        </Link>
+      </Button>
+    </div>
   ) : draft.status === "valid" ? (
     <AcceptDraft
       workspaceId={workspaceId}
@@ -430,6 +448,7 @@ export function DraftView({
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="font-mono">{draft.repo}</span>
             <span>{baseText(draft)}</span>
+            <span data-testid="draft-mode">{modeLabel(draft.mode)}</span>
             {startText(draft)}
             <IdChip id={draft.id} label="draft id" />
           </span>
@@ -438,6 +457,27 @@ export function DraftView({
       />
       {refusal ? (
         <Refusal error={refusal} onAskAgain={() => void draftAgain()} asking={again.isPending} />
+      ) : null}
+      {draft.run ? (
+        <Alert data-testid="draft-started">
+          <AlertDescription className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span>Started run</span>
+            <IdChip id={draft.run.id} label="run" href={`/runs/${draft.run.id}`} />
+            <span>
+              with no one accepting the draft. Pushes and pull requests still wait for approval.
+            </span>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      {starting ? (
+        <Alert data-testid="draft-starting">
+          <AlertDescription role="status">The Architect is starting the run…</AlertDescription>
+        </Alert>
+      ) : null}
+      {notStarted ? (
+        <Alert data-testid="draft-not-started">
+          <AlertDescription>{notStarted}</AlertDescription>
+        </Alert>
       ) : null}
       {accepted ? (
         <Alert data-testid="draft-accepted">

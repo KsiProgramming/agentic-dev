@@ -1,4 +1,5 @@
 import { ExternalLinkIcon, FolderGit2Icon } from "lucide-react";
+import Link from "next/link";
 
 import { IdChip } from "@/components/display";
 
@@ -10,6 +11,7 @@ interface Triggered {
   rerun_from?: { node_id: string } | null;
   jira_issue?: { site: string; key: string; url: string } | null;
   pr_review?: { number: number; comment_url: string } | null;
+  architect_draft_id?: string | null;
 }
 
 /** Whose Copilot a run used (8.2, 8.3): "Copilot of <login>", or "Claude + Copilot of <login>"
@@ -45,13 +47,19 @@ export function ProvidersFact({
   );
 }
 
-/** What started a run, as words: "Manual", "API", "Rerun", "Jira" (7.3), "GitHub" (7.6). */
+/** What started a run, as words: "Manual", "API", "Rerun", "Jira" (7.3), "GitHub" (7.6) or, for
+ * a run an Autonomous Architect draft started (9.7), "Architect · draft <id8>". */
 export function triggerText(run: Triggered): string {
   if (run.trigger === "manual") return "Manual";
   if (run.trigger === "api") return "API";
   if (run.trigger === "jira") return run.jira_issue ? `Jira · ${run.jira_issue.key}` : "Jira";
   if (run.trigger === "github") {
     return run.pr_review ? `GitHub · PR #${run.pr_review.number} review` : "GitHub";
+  }
+  if (run.trigger === "architect") {
+    return run.architect_draft_id
+      ? `Architect · draft ${run.architect_draft_id.slice(0, 8)}`
+      : "Architect";
   }
   return "Rerun";
 }
@@ -65,6 +73,7 @@ const LINK =
  * links sit above a row's stretched link. */
 export function RunTrigger({ run }: { run: Triggered }) {
   if (run.trigger === "github") return <ReviewTrigger run={run} />;
+  if (run.trigger === "architect") return <ArchitectTrigger run={run} />;
   if (run.rerun_of) {
     return <RerunOf runId={run.rerun_of} fromStep={run.rerun_from?.node_id} />;
   }
@@ -93,6 +102,24 @@ export function RunTrigger({ run }: { run: Triggered }) {
     );
   }
   return <span>{triggerText(run)}</span>;
+}
+
+/** "Architect · draft <id8>", the id linking to the draft page: no person reviewed the workflow
+ * this run is of, and that is said here, in grey text like every other trigger. */
+function ArchitectTrigger({ run }: { run: Triggered }) {
+  const id = run.architect_draft_id;
+  if (!id) return <span>Architect</span>;
+  return (
+    <span>
+      Architect · draft{" "}
+      <Link
+        href={`/workflows/drafts/${encodeURIComponent(id)}`}
+        className="relative z-10 font-mono text-foreground-secondary hover:text-foreground hover:underline"
+      >
+        {id.slice(0, 8)}
+      </Link>
+    </span>
+  );
 }
 
 function ReviewTrigger({ run }: { run: Triggered }) {

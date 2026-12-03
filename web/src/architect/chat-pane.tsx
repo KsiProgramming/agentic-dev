@@ -30,6 +30,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { AgentMessage } from "@/runs/console/agent-message";
@@ -63,6 +64,7 @@ import {
   useThread,
   useThreads,
   type AskTarget,
+  type ThreadMode,
   type GraphOpJson,
 } from "./thread";
 
@@ -127,10 +129,19 @@ export function ArchitectChat({
   onPreview,
   onAccept,
   onHighlight,
+  initialMode = "assisted",
+  initialMessage,
+  initialRepo,
   baseUrl,
 }: {
   workspaceId: string;
   workflowId: string;
+  /** What a new conversation starts as (9.7): `manual` when the person chose to build it
+   * themselves. */
+  initialMode?: ThreadMode;
+  /** Text to open the composer with, not sent (what "Build it yourself" carries over). */
+  initialMessage?: string;
+  initialRepo?: string;
   /** The stored version the canvas shows. */
   baseVersion: number;
   /** The canvas's unsaved edits, as ops on that version. */
@@ -161,7 +172,10 @@ export function ArchitectChat({
   const [settled, setSettled] = useState<string | null>(null);
 
   // The proposal a person can still act on: the last turn with ops and no decision.
+  const manual = thread.data?.mode === "manual";
   const proposal = useMemo(() => {
+    // A Suggest only thread never proposes: its turns have no ops, and none is ever offered.
+    if (manual) return null;
     for (let i = turns.length - 1; i >= 0; i--) {
       const turn = turns[i];
       if (turn.kind === "message" && turn.ops.length > 0 && turn.decision === null) {
@@ -171,7 +185,7 @@ export function ArchitectChat({
       if (turn.ops.length > 0) return null;
     }
     return null;
-  }, [turns, settled]);
+  }, [turns, settled, manual]);
 
   const changes = useMemo(
     () => (proposal ? groupChanges(proposal.ops as unknown as GraphOp[], undefined) : []),
@@ -275,6 +289,7 @@ export function ArchitectChat({
       {hasThread ? (
         <div className="flex items-center justify-between gap-2 border-b px-4 py-2">
           <span className="min-w-0 truncate text-caption text-muted-foreground">
+            <span data-testid="thread-mode">{manual ? "Suggest only" : "Propose changes"}</span> ·{" "}
             {turns.length} {turns.length === 1 ? "turn" : "turns"} ·{" "}
             <span className="font-mono">{thread.data?.repo}</span>
           </span>
@@ -342,7 +357,11 @@ export function ArchitectChat({
         <Composer
           workspaceId={workspaceId}
           baseUrl={baseUrl}
+          key={`${initialMode}|${initialMessage ?? ""}|${initialRepo ?? ""}`}
           newThread={!hasThread}
+          initialMode={initialMode}
+          initialMessage={initialMessage}
+          initialRepo={initialRepo}
           live={live}
           sending={ask.isPending}
           error={sendError}
@@ -712,6 +731,9 @@ function Composer({
   workspaceId,
   baseUrl,
   newThread,
+  initialMode,
+  initialMessage,
+  initialRepo,
   live,
   sending,
   error,
@@ -719,19 +741,29 @@ function Composer({
 }: {
   workspaceId: string;
   baseUrl?: string;
-  /** The first message of a conversation: it also asks for the repo and the provider. */
+  /** The first message of a conversation: it also asks for the repo, the provider and whether
+   * the Architect proposes changes or only suggests (9.7). */
   newThread: boolean;
+  initialMode: ThreadMode;
+  initialMessage?: string;
+  initialRepo?: string;
   live: boolean;
   sending: boolean;
   error: string | null;
   onSend: (
     message: string,
-    repo?: { repo: string; provider: RunProvider; copilotConnectionId?: string },
+    repo?: {
+      repo: string;
+      mode: ThreadMode;
+      provider: RunProvider;
+      copilotConnectionId?: string;
+    },
   ) => Promise<boolean>;
 }) {
-  const ids = { message: useId(), repo: useId() };
-  const [message, setMessage] = useState("");
-  const [repo, setRepo] = useState("");
+  const ids = { message: useId(), repo: useId(), mode: useId() };
+  const [message, setMessage] = useState(initialMessage ?? "");
+  const [repo, setRepo] = useState(initialRepo ?? "");
+  const [mode, setMode] = useState<ThreadMode>(initialMode);
   const [problem, setProblem] = useState<string | null>(null);
   const readiness = useReadiness({ workspaceId, baseUrl });
   const githubUser = useGithubUser({ workspaceId, baseUrl });
@@ -768,6 +800,7 @@ function Composer({
       newThread
         ? {
             repo: repo.trim(),
+            mode,
             provider,
             copilotConnectionId: provider === "copilot" ? connectionId || undefined : undefined,
           }
@@ -791,6 +824,24 @@ function Composer({
     >
       {newThread ? (
         <>
+          <Field>
+            <FieldLabel id={ids.mode}>New conversation</FieldLabel>
+            <Tabs value={mode} onValueChange={(next) => setMode(next as ThreadMode)}>
+              <TabsList variant="segmented" aria-labelledby={ids.mode} className="w-full">
+                <TabsTrigger value="assisted" disabled={busy} aria-controls={undefined}>
+                  Propose changes
+                </TabsTrigger>
+                <TabsTrigger value="manual" disabled={busy} aria-controls={undefined}>
+                  Suggest only
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+            <FieldDescription id={`${ids.mode}-help`}>
+              {mode === "manual"
+                ? "The Architect checks the workflow and answers in text. It never proposes changes."
+                : "The Architect can propose changes you accept on the canvas."}
+            </FieldDescription>
+          </Field>
           <Field>
             <FieldLabel htmlFor={ids.repo}>Repository</FieldLabel>
             {repos.length > 0 ? (
@@ -843,7 +894,9 @@ function Composer({
           placeholder={
             live
               ? "The Architect is working. Wait, or stop it."
-              : "Add a performance reviewer before the PR"
+              : newThread && mode === "manual"
+                ? "What would you change?"
+                : "Add a performance reviewer before the PR"
           }
           aria-invalid={problem || error ? true : undefined}
           aria-describedby={`${ids.message}-help`}

@@ -38,6 +38,7 @@ const UNSET: RunLimitOverrides = {
   approval_ttl_s: null,
   budget_usd: null,
   sandbox_ttl_s: null,
+  allow_autonomous: false,
   branch_retention_days: null,
   review_rounds: null,
   breakers: null,
@@ -213,7 +214,7 @@ test("stored limits fill the fields, and reset asks first then clears them", asy
   fireEvent.click(card().getByRole("button", { name: "Reset to defaults" }));
   fireEvent.click(await screen.findByRole("button", { name: "Reset limits" }));
 
-  expect(await putBody(fetch)).toEqual({});
+  expect(await putBody(fetch)).toEqual({ allow_autonomous: false });
   await waitFor(() =>
     expect((card().getByLabelText("Agents at once") as HTMLInputElement).value).toBe(""),
   );

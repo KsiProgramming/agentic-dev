@@ -10,8 +10,10 @@ import type { components } from "@/api/schema";
 export type Draft = components["schemas"]["DraftView"];
 export type DraftRow = components["schemas"]["DraftRow"];
 export type DraftEvent = components["schemas"]["DraftEventOut"];
-/** A goal to draft for. `mode` is always `assisted` for now, so it is left out. */
-export type DraftCreate = Omit<components["schemas"]["DraftCreate"], "mode">;
+/** A goal to draft for: `assisted` (a person accepts the draft) or `autonomous` (9.7: a valid
+ * draft built on a template starts its run; it needs a `budget_usd` or the workspace's). */
+export type DraftCreate = components["schemas"]["DraftCreate"];
+export type DraftMode = DraftCreate["mode"];
 export type DraftStatus = Draft["status"];
 
 /** How often a queued or running draft is read again. */
@@ -34,6 +36,22 @@ export function isLive(status: DraftStatus | undefined): boolean {
   return status === "queued" || status === "running";
 }
 
+/** How long after an Autonomous draft ends the page waits for its hand-off to decide (9.7). The
+ * worker decides within seconds; one that crashed leaves `launch` empty for good. */
+const LAUNCH_WAIT_MS = 2 * 60 * 1000;
+
+/** Whether an Autonomous draft is valid but its hand-off has not yet said whether it started its
+ * run: the page reads it again until it does. */
+export function awaitingLaunch(
+  draft: Pick<Draft, "mode" | "status" | "launch" | "finished_at"> | null | undefined,
+  now: number = Date.now(),
+): boolean {
+  if (!draft || draft.mode !== "autonomous" || draft.status !== "valid" || draft.launch) {
+    return false;
+  }
+  return !draft.finished_at || now - Date.parse(draft.finished_at) < LAUNCH_WAIT_MS;
+}
+
 /** Fetch errors become "Could not reach the API." instead of the browser's TypeError. */
 async function call<T>(request: () => Promise<T>): Promise<T> {
   try {
@@ -52,7 +70,7 @@ export function useCreateDraft(workspaceId: string, baseUrl = apiBaseUrl()) {
       const { data, error, response } = await call(() =>
         createApiClient(baseUrl).POST("/architect/drafts", {
           params: { query: { workspace_id: workspaceId } },
-          body: { ...body, mode: "assisted" },
+          body,
         }),
       );
       if (!data) throw new ApiError(response.status, error, "Could not ask for the draft");
@@ -80,7 +98,8 @@ export function useDraft(workspaceId: string, draftId: string, baseUrl = apiBase
       if (!data) throw new ApiError(response.status, error, "Could not load the draft");
       return data;
     },
-    refetchInterval: (query) => (isLive(query.state.data?.status) ? DRAFT_POLL_MS : false),
+    refetchInterval: (query) =>
+      isLive(query.state.data?.status) || awaitingLaunch(query.state.data) ? DRAFT_POLL_MS : false,
   });
 }
 

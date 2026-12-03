@@ -27,6 +27,7 @@ import { toast } from "sonner";
 import { ApiError, detailOf } from "@/api/errors";
 import { ArchitectChat, type ProposalPreview } from "@/architect/chat-pane";
 import { applySelection } from "@/architect/changes";
+import { takeHandoff, type Handoff } from "@/architect/handoff";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import {
@@ -261,6 +262,13 @@ function Editor({
   const startNode = params.get("node");
   // `?architect=1` opens the Architect's chat (9.5), as Create workflow on a draft does.
   const startArchitect = params.get("architect") === "1";
+  // `&mode=manual` (Build it yourself, 9.7): the chat opens as Suggest only, with the goal the
+  // person wrote already in its composer (not sent).
+  const startManual = params.get("mode") === "manual";
+  // The editor mounts once the workflow has loaded, in the browser, so storage is readable here.
+  const [handoff] = useState<Handoff | null>(() =>
+    startManual ? takeHandoff(version.workflow_id) : null,
+  );
   const [selectedId, setSelectedId] = useState<string | null>(startNode);
   const [sheetOpen, setSheetOpen] = useState(startArchitect);
   // The right-hand pane shows the Architect's chat or the selected step's parameters.
@@ -673,6 +681,9 @@ function Editor({
       <ArchitectChat
         workspaceId={workspaceId}
         workflowId={version.workflow_id}
+        initialMode={startManual ? "manual" : "assisted"}
+        initialMessage={handoff?.goal}
+        initialRepo={handoff?.repo}
         baseVersion={version.version}
         pendingOps={ops}
         spec={spec}

@@ -63,6 +63,41 @@ export function failureText(
   return FAILURES[failure] ?? "The draft failed.";
 }
 
+/** Why an Autonomous draft did not start its run (`launch.reason`), as a sentence for people. */
+const LAUNCH_REASONS: Record<string, string> = {
+  not_from_template:
+    "No template fits this goal, so the Architect did not start a run. Review it and create the workflow.",
+  unpriced:
+    "The cost of this workflow could not be priced in full, so the Architect did not start a run. Review it and create the workflow.",
+  over_budget:
+    "The estimate is above the budget, so the Architect did not start a run. Review it and create the workflow.",
+  needs_input:
+    "This workflow needs an input the Architect cannot give, so it did not start a run. Review it and create the workflow.",
+  run_refused:
+    "The workspace's limits do not let this run start, so the Architect did not start it. Review it and create the workflow.",
+};
+
+/** The sentence for a draft whose hand-off decided not to start its run, or null (it started, it
+ * is not Autonomous, or the hand-off has not decided yet). */
+export function launchText(draft: Pick<Draft, "mode" | "status" | "launch">): string | null {
+  if (draft.mode !== "autonomous" || draft.status !== "valid") return null;
+  const launch = draft.launch;
+  if (!launch || launch.started) return null;
+  return LAUNCH_REASONS[launch.reason ?? ""] ?? "The Architect did not start a run.";
+}
+
+/** What a draft's mode is called on the goal sheet and the draft page. */
+export function modeLabel(mode: Draft["mode"]): string {
+  switch (mode) {
+    case "autonomous":
+      return "Draft and run";
+    case "manual":
+      return "Build it yourself";
+    default:
+      return "Draft for review";
+  }
+}
+
 /** The sentence under a draft that did not end valid, or null. */
 export function outcomeText({ status, failure, kind }: DraftState): string | null {
   if (status === "invalid") {
