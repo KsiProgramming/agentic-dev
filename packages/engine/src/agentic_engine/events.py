@@ -74,6 +74,31 @@ BREAKER_TRIPPED: Final = "breaker_tripped"
 was seen: the tool, its arguments cut short, its error; never file content) and `reason`, a fixed
 sentence. `gate_waiting` follows on the same node, with `breaker`, and the run waits for a person
 to resume or cancel it."""
+CHECKPOINT_REACHED: Final = "checkpoint_reached"
+"""A run with adaptation on paused at a checkpoint (9.8), detected by the engine: `kind`
+(`step_failed`, `reviewer_rejected` or `plan_off_estimate`), `node_id` and `details` (data about
+it: the error, the last answer, the plan's tasks; cut and never instructions). The attempt ends
+`waiting`; the Architect is asked for a change in the same attempt."""
+ADAPTATION_STARTED: Final = "adaptation_started"
+"""The Architect was asked to propose a change at a checkpoint (9.8): `adaptation_id`, the id of
+its draft."""
+ADAPTATION_PROPOSED: Final = "adaptation_proposed"
+"""The Architect's proposal at a checkpoint (9.8): `adaptation_id`, `status` (`valid`), `class`
+(`params` or `structural`, from the platform's rules), `changes` (op counts by kind) and `auto`,
+whether it applies without a person."""
+ADAPTATION_DECIDED: Final = "adaptation_decided"
+"""A proposal was decided (9.8): `outcome` (`applied` or `rejected`), `accepted` (the op indices
+taken) and `source` (`auto`, `autonomous`, `person`, `expired`)."""
+SPEC_ADAPTED: Final = "spec_adapted"
+"""The run's spec got a new revision (9.8): `revision`, `adaptation_id`, `ops` (counts by kind),
+`changed` (the node ids added, removed or changed) and `source`."""
+CHECKPOINT_SKIPPED: Final = "checkpoint_skipped"
+"""A checkpoint was not adapted (9.8): `reason`, one of a fixed set (`cap_reached`, `no_budget`,
+`no_proposal`, `not_valid`, `provider_failed`); the run goes on as if adaptation were off."""
+PLAN_DROPPED: Final = "plan_dropped"
+"""An orchestrator's own parameters changed at its plan checkpoint, so its plan was dropped and its
+hub is asked again (9.8): `round`."""
+
 PR_OPENED: Final = "pr_opened"
 """A publishing tool node opened a pull request: `url`, `number`, `head`, `base`, `commit`."""
 REPO_CREATED: Final = "repo_created"

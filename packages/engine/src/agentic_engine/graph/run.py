@@ -13,6 +13,13 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.types import Command
 from pydantic import JsonValue
 
+from agentic_engine.adapt import (
+    CHECKPOINT_KIND,
+    Adaptation,
+    AdaptationDecision,
+    Checkpoint,
+    CheckpointReached,
+)
 from agentic_engine.agent import AgentNodeResult, RunContext, sum_usage
 from agentic_engine.artifacts import (
     ArtifactRef,
@@ -26,8 +33,10 @@ from agentic_engine.branches import BranchSaver
 from agentic_engine.breakers import BreakerTripped
 from agentic_engine.budget import BudgetMeter, budget_meter
 from agentic_engine.events import (
+    ADAPTATION_DECIDED,
     ARTIFACT_WRITTEN,
     BREAKER_TRIPPED,
+    CHECKPOINT_REACHED,
     GATE_DECIDED,
     GATE_WAITING,
     NODE_STARTED,
@@ -38,6 +47,7 @@ from agentic_engine.events import (
     RUN_FAILED,
     RUN_RESUMED,
     RUN_STARTED,
+    SPEC_ADAPTED,
     EventSink,
     NullEventSink,
     RunEventLog,
@@ -110,6 +120,7 @@ async def run_workflow(
     protected: ProtectedPaths | None = None,
     cost_baselines: Mapping[str, JsonValue] | None = None,
     next_seq: int = 1,
+    adaptation: Adaptation | None = None,
 ) -> WorkflowRunResult:
     """Compile `spec`, run it with `input` for the first node, and summarise the outcome.
 
@@ -140,6 +151,10 @@ async def run_workflow(
 
     `next_seq` is the seq of its first event: one past the events the worker wrote before it (the
     run's `repo_profile`, 9.1).
+
+    With `adaptation` (9.8), a failed step, a loop that sent its work back twice and a plan off
+    the estimate pause the run at a checkpoint: `checkpoint_reached`, and the attempt ends
+    `waiting` with the result's `checkpoint`. Without it, none of them does.
 
     Every step is written to `sink` in order: `run_started`, then per node `node_started`, its
     agent events and `node_<status>`, then `run_<status>`. An exception from the graph is logged
@@ -179,6 +194,7 @@ async def run_workflow(
             readable=readable,
             protected=protected,
             cost_baselines=cost_baselines,
+            adaptation=adaptation,
         ),
         start,
         _config(spec, log.run_id),
@@ -213,6 +229,8 @@ async def resume_workflow(
     protected: ProtectedPaths | None = None,
     cost_baselines: Mapping[str, JsonValue] | None = None,
     breaker: BreakerPause | None = None,
+    adapt: Adaptation | None = None,
+    adaptation: AdaptationDecision | None = None,
 ) -> WorkflowRunResult:
     """Carry on a run that an earlier attempt started, from its last checkpoint.
 
@@ -230,6 +248,14 @@ async def resume_workflow(
     (`source: "breaker"`) follows `run_resumed`. Resume (approve) goes on from the checkpoint, so
     the paused step runs again from its start, told why it was paused; Cancel run (reject) ends
     the run `cancelled` with `BREAKER_CANCELLED_REASON` and runs nothing.
+
+    A run paused at an adaptation checkpoint (9.8) continues with `adaptation`, and `spec` is the
+    revision it was decided on (the paused spec when it was rejected). `adaptation_decided` (and
+    `spec_adapted` when a revision applied) follow `run_resumed`. Applied, the run goes on in
+    place: the compiled graph of the revision resumes from the same checkpoint, completed nodes
+    are not run again, and a failed step runs again from its start. Rejected, it goes on as
+    without adaptation: the failed step's failure ends the run, the loop takes its next pass, the
+    plan runs. `adapt` is how it may pause at later checkpoints, as for `run_workflow`.
 
     `spent` is what the run's earlier attempts spent: a run that has already spent its budget
     stops before it runs another node.
@@ -257,6 +283,7 @@ async def resume_workflow(
         protected=protected,
         cost_baselines=cost_baselines,
         paused={breaker.node_id: breaker.trip} if breaker is not None and resuming else None,
+        adaptation=adapt,
     )
     config = _config(spec, run_id)
     snapshot = await graph.aget_state(config)
@@ -271,6 +298,15 @@ async def resume_workflow(
         if not resuming:
             await log.emit(RUN_CANCELLED, payload={"reason": BREAKER_CANCELLED_REASON})
             return _result(log, RunState(**saved) if saved else initial_state(""), "cancelled")
+    if adaptation is not None:
+        await _decided(log, adaptation)
+        if adaptation.outcome == "rejected" and adaptation.checkpoint.kind == "step_failed":
+            # The failed step's update was never saved: its failure ends the run, as it would have.
+            node_id = adaptation.checkpoint.node_id
+            await log.emit(RUN_FAILED, payload={"stopped_at": node_id})
+            return _result(
+                log, RunState(**saved) if saved else initial_state(""), "failed", stopped_at=node_id
+            )
     if not saved:
         first = await _initial(log, input, artifacts, inputs)
         return await _finish(
@@ -287,6 +323,8 @@ async def resume_workflow(
         resume = True
     elif asks and decision:
         resume = decision.model_dump(mode="json")
+    elif asks and adaptation is not None:
+        resume = {"outcome": adaptation.outcome, "plan_changed": adaptation.plan_changed}
     start: Command[Any] | None = Command(resume=resume) if resume is not None else None
     return await _finish(
         log, lambda: graph, start, config, budget, review, spec.protect, policy.approval_ttl_s
@@ -457,6 +495,9 @@ async def _finish(
     except BreakerTripped as tripped:
         assert graph is not None, "only the graph raises it"
         return await _paused_by_breaker(log, graph, config, tripped, ttl_s)
+    except CheckpointReached as reached:
+        assert graph is not None, "only the graph raises it"
+        return await _paused_at_checkpoint(log, graph, config, reached.checkpoint)
     except asyncio.CancelledError as e:
         if over := next((a for a in e.args if isinstance(a, PolicyLimitExceeded)), None):
             await log_policy_stop(log, over)
@@ -473,6 +514,9 @@ async def _finish(
         raise
     if paused is not None:
         state, node_id, request = paused
+        if request.get("kind") == CHECKPOINT_KIND:
+            found = Checkpoint.from_payload(None, cast(dict[str, JsonValue], request["checkpoint"]))
+            return await _announce_checkpoint(log, state, found)
         if is_repo_ready(request):
             return _result(log, state, "suspended", waiting_at=node_id)
         return await _wait(log, *paused, review, protect)
@@ -521,6 +565,52 @@ async def _paused_by_breaker(
     }
     await log.emit(GATE_WAITING, node_id=tripped.node_id, payload=waiting)
     return _result(log, state, "waiting", waiting_at=tripped.node_id)
+
+
+async def _paused_at_checkpoint(
+    log: RunEventLog, graph: CompiledWorkflow, config: RunnableConfig, checkpoint: Checkpoint
+) -> WorkflowRunResult:
+    """Pause a run whose step failed and so raised a checkpoint (9.8): its update was not saved,
+    so the run goes on from the step."""
+    state = initial_state("")
+    if graph.checkpointer is not None and (saved := (await graph.aget_state(config)).values):
+        state = RunState(**saved)
+    return await _announce_checkpoint(log, state, checkpoint)
+
+
+async def _announce_checkpoint(
+    log: RunEventLog, state: RunState, checkpoint: Checkpoint
+) -> WorkflowRunResult:
+    """Write `checkpoint_reached` and end the attempt `waiting`: a person or the Architect decides
+    what happens next, in the same attempt (a policy stop, a cancel and a breaker never get
+    here)."""
+    await log.emit(CHECKPOINT_REACHED, node_id=checkpoint.node_id, payload=checkpoint.payload())
+    waiting = _result(log, state, "waiting", waiting_at=checkpoint.node_id)
+    return waiting.model_copy(update={"checkpoint": checkpoint.payload()})
+
+
+async def _decided(log: RunEventLog, decision: AdaptationDecision) -> None:
+    """`adaptation_decided`, then `spec_adapted` when a revision applied (9.8)."""
+    node_id = decision.checkpoint.node_id
+    accepted: list[JsonValue] = [*decision.accepted]
+    decided: dict[str, JsonValue] = {
+        "outcome": decision.outcome,
+        "accepted": accepted,
+        "source": decision.source,
+        "adaptation_id": decision.adaptation_id,
+    }
+    await log.emit(ADAPTATION_DECIDED, node_id=node_id, payload=decided)
+    if decision.outcome == "applied" and decision.revision is not None:
+        counts: dict[str, JsonValue] = {**decision.counts}
+        changed: list[JsonValue] = [*decision.changed]
+        adapted: dict[str, JsonValue] = {
+            "revision": decision.revision,
+            "adaptation_id": decision.adaptation_id,
+            "ops": counts,
+            "changed": changed,
+            "source": decision.source,
+        }
+        await log.emit(SPEC_ADAPTED, node_id=node_id, payload=adapted)
 
 
 async def _paused_gate(

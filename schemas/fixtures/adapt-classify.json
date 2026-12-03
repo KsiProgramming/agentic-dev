@@ -1,0 +1,2270 @@
+[
+  {
+    "node_type": "agent",
+    "path": "instructions",
+    "open": true,
+    "writes": false,
+    "class": "params"
+  },
+  {
+    "node_type": "agent",
+    "path": "instructions",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "agent",
+    "path": "role",
+    "open": true,
+    "writes": false,
+    "class": "params"
+  },
+  {
+    "node_type": "agent",
+    "path": "role",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "agent",
+    "path": "rationale",
+    "open": true,
+    "writes": false,
+    "class": "params"
+  },
+  {
+    "node_type": "agent",
+    "path": "rationale",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "agent",
+    "path": "model",
+    "open": true,
+    "writes": false,
+    "class": "params"
+  },
+  {
+    "node_type": "agent",
+    "path": "model",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "agent",
+    "path": "max_iterations",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "agent",
+    "path": "max_iterations",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "agent",
+    "path": "max_concurrency",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "agent",
+    "path": "max_concurrency",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "agent",
+    "path": "max_workers",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "agent",
+    "path": "max_workers",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "agent",
+    "path": "hub.instructions",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "agent",
+    "path": "hub.instructions",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "agent",
+    "path": "hub.role",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "agent",
+    "path": "hub.role",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "agent",
+    "path": "hub.model",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "agent",
+    "path": "hub.model",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "agent",
+    "path": "timeout_s",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "agent",
+    "path": "timeout_s",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "agent",
+    "path": "tools",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "agent",
+    "path": "tools",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "agent",
+    "path": "provider",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "agent",
+    "path": "provider",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "agent",
+    "path": "paths",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "agent",
+    "path": "paths",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "agent",
+    "path": "until",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "agent",
+    "path": "until",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "agent",
+    "path": "title",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "agent",
+    "path": "title",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "agent",
+    "path": "args",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "agent",
+    "path": "args",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "agent",
+    "path": "output_schema",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "agent",
+    "path": "output_schema",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "instructions",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "instructions",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "role",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "role",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "rationale",
+    "open": true,
+    "writes": false,
+    "class": "params"
+  },
+  {
+    "node_type": "loop",
+    "path": "rationale",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "model",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "model",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "max_iterations",
+    "open": true,
+    "writes": false,
+    "class": "params"
+  },
+  {
+    "node_type": "loop",
+    "path": "max_iterations",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "max_concurrency",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "max_concurrency",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "max_workers",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "max_workers",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "hub.instructions",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "hub.instructions",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "hub.role",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "hub.role",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "hub.model",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "hub.model",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "timeout_s",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "timeout_s",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "tools",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "tools",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "provider",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "provider",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "paths",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "paths",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "until",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "until",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "title",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "title",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "args",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "args",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "output_schema",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "loop",
+    "path": "output_schema",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "instructions",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "instructions",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "role",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "role",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "rationale",
+    "open": true,
+    "writes": false,
+    "class": "params"
+  },
+  {
+    "node_type": "map",
+    "path": "rationale",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "model",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "model",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "max_iterations",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "max_iterations",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "max_concurrency",
+    "open": true,
+    "writes": false,
+    "class": "params"
+  },
+  {
+    "node_type": "map",
+    "path": "max_concurrency",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "max_workers",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "max_workers",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "hub.instructions",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "hub.instructions",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "hub.role",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "hub.role",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "hub.model",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "hub.model",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "timeout_s",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "timeout_s",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "tools",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "tools",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "provider",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "provider",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "paths",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "paths",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "until",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "until",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "title",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "title",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "args",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "args",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "output_schema",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "map",
+    "path": "output_schema",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "instructions",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "instructions",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "role",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "role",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "rationale",
+    "open": true,
+    "writes": false,
+    "class": "params"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "rationale",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "model",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "model",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "max_iterations",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "max_iterations",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "max_concurrency",
+    "open": true,
+    "writes": false,
+    "class": "params"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "max_concurrency",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "max_workers",
+    "open": true,
+    "writes": false,
+    "class": "params"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "max_workers",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "hub.instructions",
+    "open": true,
+    "writes": false,
+    "class": "params"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "hub.instructions",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "hub.role",
+    "open": true,
+    "writes": false,
+    "class": "params"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "hub.role",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "hub.model",
+    "open": true,
+    "writes": false,
+    "class": "params"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "hub.model",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "timeout_s",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "timeout_s",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "tools",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "tools",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "provider",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "provider",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "paths",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "paths",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "until",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "until",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "title",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "title",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "args",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "args",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "output_schema",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "orchestrator",
+    "path": "output_schema",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "instructions",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "instructions",
+    "open": true,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "instructions",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "instructions",
+    "open": false,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "role",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "role",
+    "open": true,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "role",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "role",
+    "open": false,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "rationale",
+    "open": true,
+    "writes": false,
+    "class": "params"
+  },
+  {
+    "node_type": "tool",
+    "path": "rationale",
+    "open": true,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "rationale",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "rationale",
+    "open": false,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "model",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "model",
+    "open": true,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "model",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "model",
+    "open": false,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "max_iterations",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "max_iterations",
+    "open": true,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "max_iterations",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "max_iterations",
+    "open": false,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "max_concurrency",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "max_concurrency",
+    "open": true,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "max_concurrency",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "max_concurrency",
+    "open": false,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "max_workers",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "max_workers",
+    "open": true,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "max_workers",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "max_workers",
+    "open": false,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "hub.instructions",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "hub.instructions",
+    "open": true,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "hub.instructions",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "hub.instructions",
+    "open": false,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "hub.role",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "hub.role",
+    "open": true,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "hub.role",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "hub.role",
+    "open": false,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "hub.model",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "hub.model",
+    "open": true,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "hub.model",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "hub.model",
+    "open": false,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "timeout_s",
+    "open": true,
+    "writes": false,
+    "class": "params"
+  },
+  {
+    "node_type": "tool",
+    "path": "timeout_s",
+    "open": true,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "timeout_s",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "timeout_s",
+    "open": false,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "tools",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "tools",
+    "open": true,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "tools",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "tools",
+    "open": false,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "provider",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "provider",
+    "open": true,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "provider",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "provider",
+    "open": false,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "paths",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "paths",
+    "open": true,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "paths",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "paths",
+    "open": false,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "until",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "until",
+    "open": true,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "until",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "until",
+    "open": false,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "title",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "title",
+    "open": true,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "title",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "title",
+    "open": false,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "args",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "args",
+    "open": true,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "args",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "args",
+    "open": false,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "output_schema",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "output_schema",
+    "open": true,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "output_schema",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "tool",
+    "path": "output_schema",
+    "open": false,
+    "writes": true,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "instructions",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "instructions",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "role",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "role",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "rationale",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "rationale",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "model",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "model",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "max_iterations",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "max_iterations",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "max_concurrency",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "max_concurrency",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "max_workers",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "max_workers",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "hub.instructions",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "hub.instructions",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "hub.role",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "hub.role",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "hub.model",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "hub.model",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "timeout_s",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "timeout_s",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "tools",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "tools",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "provider",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "provider",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "paths",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "paths",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "until",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "until",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "title",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "title",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "args",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "args",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "output_schema",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "gate",
+    "path": "output_schema",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "instructions",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "instructions",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "role",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "role",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "rationale",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "rationale",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "model",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "model",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "max_iterations",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "max_iterations",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "max_concurrency",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "max_concurrency",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "max_workers",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "max_workers",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "hub.instructions",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "hub.instructions",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "hub.role",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "hub.role",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "hub.model",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "hub.model",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "timeout_s",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "timeout_s",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "tools",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "tools",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "provider",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "provider",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "paths",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "paths",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "until",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "until",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "title",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "title",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "args",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "args",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "output_schema",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "router",
+    "path": "output_schema",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "instructions",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "instructions",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "role",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "role",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "rationale",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "rationale",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "model",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "model",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "max_iterations",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "max_iterations",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "max_concurrency",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "max_concurrency",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "max_workers",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "max_workers",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "hub.instructions",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "hub.instructions",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "hub.role",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "hub.role",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "hub.model",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "hub.model",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "timeout_s",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "timeout_s",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "tools",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "tools",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "provider",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "provider",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "paths",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "paths",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "until",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "until",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "title",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "title",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "args",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "args",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "output_schema",
+    "open": true,
+    "writes": false,
+    "class": "structural"
+  },
+  {
+    "node_type": "reduce",
+    "path": "output_schema",
+    "open": false,
+    "writes": false,
+    "class": "structural"
+  }
+]
