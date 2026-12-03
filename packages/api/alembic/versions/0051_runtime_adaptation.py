@@ -55,13 +55,20 @@ def upgrade() -> None:
     )
     op.execute(APPEND_ONLY)
     op.execute(TRIGGER)
-    op.add_column("runs", sa.Column("spec_revision", sa.Integer(), server_default="1", nullable=False))
+    op.add_column(
+        "runs", sa.Column("spec_revision", sa.Integer(), server_default="1", nullable=False)
+    )
     op.add_column("runs", sa.Column("current_spec", postgresql.JSONB(), nullable=True))
-    op.add_column("runs", sa.Column("adaptations", sa.Integer(), server_default="0", nullable=False))
+    op.add_column(
+        "runs", sa.Column("adaptations", sa.Integer(), server_default="0", nullable=False)
+    )
     op.add_column("runs", sa.Column("plan_baselines", postgresql.JSONB(), nullable=True))
     op.drop_constraint("ck_architect_drafts_kind", "architect_drafts", type_="check")
     op.alter_column(
-        "architect_drafts", "kind", type_=sa.String(16), existing_type=sa.String(8),
+        "architect_drafts",
+        "kind",
+        type_=sa.String(16),
+        existing_type=sa.String(8),
         existing_server_default="goal",
     )
     op.create_check_constraint(
@@ -93,7 +100,10 @@ def downgrade() -> None:
     op.execute("DELETE FROM architect_drafts WHERE kind = 'adaptation'")
     op.drop_constraint("ck_architect_drafts_kind", "architect_drafts", type_="check")
     op.alter_column(
-        "architect_drafts", "kind", type_=sa.String(8), existing_type=sa.String(16),
+        "architect_drafts",
+        "kind",
+        type_=sa.String(8),
+        existing_type=sa.String(16),
         existing_server_default="goal",
     )
     op.create_check_constraint(
