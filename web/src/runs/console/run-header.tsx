@@ -147,6 +147,7 @@ export function RunHeader({
                 type="button"
                 aria-haspopup="dialog"
                 title="Show the repository profile"
+                aria-label={`Show the repository profile of ${repoLabel(repo.url)}`}
                 onClick={() => setProfileOpen(true)}
                 className="min-w-0 truncate rounded-sm font-mono underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
               >

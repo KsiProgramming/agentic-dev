@@ -154,5 +154,5 @@ test("a goal a template fits is drafted from it, with the platform's estimate", 
   await expect(page.getByText(/Based on Generate docs/)).toBeVisible();
   await expect(page.getByText("Estimated cost")).toBeVisible();
   await expect(page.getByText("Estimated time")).toBeVisible();
-  await expect(page.getByTestId("estimate-basis")).toContainText("list prices");
+  await expect(page.getByTestId("estimate-basis")).toContainText(/^From /);
 });
