@@ -420,7 +420,7 @@ class CancelResponse(BaseModel):
 
 type RunStatus = Literal["queued", "running", "waiting", "completed", "failed", "cancelled"]
 
-type RunTrigger = Literal["manual", "api", "rerun", "jira", "github"]
+type RunTrigger = Literal["manual", "api", "rerun", "jira", "github", "architect"]
 
 
 class PrReviewRef(BaseModel):
@@ -678,7 +678,13 @@ class RunSummary(BaseModel):
     trigger: RunTrigger = Field(
         description="What started the run: a person in the web app (`manual`), another client "
         "(`api`), a rerun of `rerun_of` (`rerun`), a Jira trigger (`jira`, 7.3), or a review "
-        "comment on the pull request of `rerun_of` (`github`, 7.6)."
+        "comment on the pull request of `rerun_of` (`github`, 7.6), or an Autonomous Architect "
+        "draft (`architect`, 9.7: `architect_draft_id`)."
+    )
+    architect_draft_id: UUID | None = Field(
+        default=None,
+        description="For `trigger: architect` (9.7): the Architect draft that started the run; "
+        "no person reviewed the workflow it made, and every write gate still applies.",
     )
     pr_review: PrReviewRef | None = Field(
         default=None,

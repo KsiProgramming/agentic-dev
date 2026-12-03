@@ -1786,7 +1786,7 @@ async def run(
                     # Imported here: it builds on `architect`, which builds on this module.
                     from agentic_worker.architect_jobs import process_draft
 
-                    await _until_stopped(process_draft(worker, job, stop), stop)
+                    await _until_stopped(process_draft(worker, job, stop, redis), stop)
                 elif job is not None:
                     await _until_stopped(process_run(worker, job, stop), stop)
             log.info("worker stopping")

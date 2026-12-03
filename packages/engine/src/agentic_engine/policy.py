@@ -206,6 +206,9 @@ class PolicyOverrides(BaseModel):
     review_rounds: Limit | None = None
     feature_passes: Limit | None = None
     breakers: BreakerOverrides | None = None
+    allow_autonomous: bool = False
+    """Whether the Architect may start runs on its own (9.7). Not a limit: a run's policy never
+    holds it."""
 
 
 def effective_policy(overrides: PolicyOverrides | None = None) -> Policy:
@@ -214,7 +217,7 @@ def effective_policy(overrides: PolicyOverrides | None = None) -> Policy:
     base = PLATFORM_POLICY.model_dump()
     if overrides is not None:
         for name, value in overrides.model_dump(exclude_none=True).items():
-            if name == "breakers":
+            if name in ("breakers", "allow_autonomous"):
                 continue
             base[name] = value if name == "budget_usd" else min(ceiling(name), value)
     policy = Policy.model_validate(base)

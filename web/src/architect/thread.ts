@@ -8,6 +8,9 @@ import type { components } from "@/api/schema";
 
 import { DRAFT_POLL_MS, draftKey, draftsKey, isLive, type Draft } from "./api";
 
+/** `assisted`: the Architect proposes changes. `manual` (9.7): it only reviews and suggests. */
+export type ThreadMode = "assisted" | "manual";
+
 /** A conversation with the Architect about one workflow (9.5): its turns, oldest first. */
 export type Thread = components["schemas"]["ThreadView"];
 export type ThreadRow = components["schemas"]["ThreadRow"];
@@ -86,6 +89,7 @@ export type AskTarget =
   | {
       kind: "new";
       repo: string;
+      mode?: ThreadMode;
       provider?: "claude" | "copilot";
       copilotConnectionId?: string;
     };
@@ -122,6 +126,7 @@ export function useAsk(workspaceId: string, workflowId: string, baseUrl = apiBas
                 base: turnBase,
                 workflow_id: workflowId,
                 repo: target.repo,
+                mode: target.mode ?? "assisted",
                 provider: target.provider ?? null,
                 copilot_connection_id: target.copilotConnectionId ?? null,
               },

@@ -9,6 +9,7 @@ on the canvas, never here: the person's decision is only recorded (`.../decision
 import logging
 import re
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Annotated, Any, cast
 from uuid import UUID
 
@@ -32,9 +33,11 @@ from agentic_api.architect.models import (
     DraftErrorDetail,
     DraftEventOut,
     DraftEvents,
+    DraftLaunch,
     DraftPage,
     DraftRound,
     DraftRow,
+    DraftRunRef,
     DraftUsage,
     DraftView,
     MessageIn,
@@ -44,6 +47,7 @@ from agentic_api.architect.models import (
     ThreadView,
 )
 from agentic_api.runs.routes import existing_workspace
+from agentic_api.workspaces.models import to_usd
 from agentic_engine.estimate import Estimate
 from agentic_engine.nodes import blank_spec
 from agentic_engine.spec import GraphOp, OpError, ValidationIssue, apply_graph_ops
@@ -74,6 +78,7 @@ from agentic_store import (
     get_draft,
     get_github_installation,
     get_github_user_connection,
+    get_policy_overrides,
     get_provider_settings,
     get_thread,
     get_workflow_version,
@@ -197,7 +202,10 @@ def _view(draft: StoredDraft) -> DraftView:
             workflow_id=draft.base_workflow_id,
             base_version=draft.base_version,
         ),
-        mode="assisted",
+        mode=cast(Any, draft.mode),
+        budget_usd=float(draft.budget_usd) if draft.budget_usd is not None else None,
+        launch=DraftLaunch.model_validate(draft.launch) if draft.launch is not None else None,
+        run=DraftRunRef(id=draft.run_id) if draft.run_id is not None else None,
         provider=cast(Provider, draft.provider),
         model=draft.model,
         copilot_connection_id=draft.copilot_connection_id,
@@ -282,6 +290,38 @@ def _check_pending(spec: dict[str, object], pending: list[dict[str, JsonValue]] 
         ) from e
 
 
+async def _autonomous_budget(
+    request: Request, workspace_id: UUID, body: DraftCreate
+) -> Decimal | None:
+    """The budget of an Autonomous draft's run (the request's, else the workspace's), after the
+    checks that decide whether the draft may be Autonomous at all. Raises the `422`s
+    `autonomous_disabled`, `autonomous_needs_new_base` and `autonomous_needs_budget`; the
+    workspace's switch is read here and never taken from the request."""
+    overrides = await get_policy_overrides(_sessions(request), workspace_id)
+    if not overrides.allow_autonomous:
+        raise _unprocessable(
+            "autonomous_disabled",
+            "this workspace has not allowed the Architect to start runs on its own; turn it on "
+            "in Settings, or draft for review",
+        )
+    if body.base.workflow_id is not None:
+        raise _unprocessable(
+            "autonomous_needs_new_base",
+            "the Architect starts runs only for a new workflow; it never edits one a person "
+            "approved",
+        )
+    budget = to_usd(body.budget_usd)
+    if budget is None:
+        budget = overrides.budget_usd
+    if budget is None:
+        raise _unprocessable(
+            "autonomous_needs_budget",
+            "an Autonomous run needs a budget, as its hard stop: give `budget_usd` or set the "
+            "workspace's budget",
+        )
+    return budget
+
+
 async def _provider(
     request: Request, workspace_id: UUID, body: DraftCreate | ThreadIn
 ) -> tuple[Provider, UUID | None]:
@@ -326,8 +366,9 @@ async def _provider(
         422: {
             "model": DraftErrorDetail,
             "description": "`goal_empty`, `goal_too_long`, `repo_invalid`, `repo_not_reachable`, "
-            "`workflow_not_found` (the base workflow or version), `pending_ops_invalid` or "
-            "`copilot_connection_required` / `copilot_connection_not_found`",
+            "`workflow_not_found` (the base workflow or version), `pending_ops_invalid`, "
+            "`copilot_connection_required` / `copilot_connection_not_found` or, for `autonomous`, "
+            "`autonomous_disabled`, `autonomous_needs_new_base` and `autonomous_needs_budget`",
         },
     },
 )
@@ -345,6 +386,9 @@ async def create(body: DraftCreate, request: Request, workspace_id: Workspace) -
         raise _unprocessable(
             "goal_too_long", f"the goal is {len(goal)} characters; at most {MAX_GOAL_CHARS}"
         )
+    budget = (
+        await _autonomous_budget(request, workspace_id, body) if body.mode == "autonomous" else None
+    )
     await _check_repo(request, workspace_id, body.repo)
     sessions = _sessions(request)
     base_version: int | None = None
@@ -376,6 +420,7 @@ async def create(body: DraftCreate, request: Request, workspace_id: Workspace) -
         copilot_connection_id=connection_id,
         mode=body.mode,
         pending_ops=body.base.pending_ops,
+        budget_usd=budget,
     )
     redis: Redis = request.app.state.redis
     await enqueue_draft(redis, draft.id)
@@ -606,6 +651,12 @@ async def decide(
 async def start_thread(body: ThreadIn, request: Request, workspace_id: Workspace) -> DraftView:
     """Start a conversation about a workflow with its first message (a new thread, on the
     provider chosen as `POST /architect/drafts` chooses it). Returns the first turn, queued."""
+    if body.mode == "autonomous":
+        raise _unprocessable(
+            "autonomous_disabled",
+            "a conversation edits a workflow a person approved, so it is never Autonomous; "
+            "use `assisted` or `manual`",
+        )
     await _check_repo(request, workspace_id, body.repo)
     provider, connection_id = await _provider(request, workspace_id, body)
     thread = await create_thread(
@@ -615,6 +666,7 @@ async def start_thread(body: ThreadIn, request: Request, workspace_id: Workspace
         provider=provider,
         model=body.model,
         copilot_connection_id=connection_id,
+        mode="manual" if body.mode == "manual" else "assisted",
     )
     return await _start_turn(request, workspace_id, thread.id, body)
 
@@ -638,6 +690,7 @@ async def list_workflow_threads(
                 workflow_id=r.thread.workflow_id,
                 repo=r.thread.repo,
                 provider=cast(Provider, r.thread.provider),
+                mode=cast(Any, r.thread.mode),
                 first_message=r.first_message,
                 turns=r.turns,
                 last_status=cast(Any, r.last_status),
@@ -664,6 +717,7 @@ async def get_one_thread(thread_id: UUID, request: Request, workspace_id: Worksp
         workflow_id=thread.workflow_id,
         repo=thread.repo,
         provider=cast(Provider, thread.provider),
+        mode=cast(Any, thread.mode),
         model=thread.model,
         copilot_connection_id=thread.copilot_connection_id,
         created_at=thread.created_at,

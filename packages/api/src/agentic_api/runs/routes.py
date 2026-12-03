@@ -239,6 +239,7 @@ def _summary_fields(request: Request, row: RunSummaryRow) -> dict[str, Any]:
             else None
         ),
         "trigger": row.trigger,
+        "architect_draft_id": row.architect_draft_id,
         "branch": row.branch,
         "jira_issue": JiraIssueRef.model_validate(row.jira_issue) if row.jira_issue else None,
         "copilot_login": row.copilot_login,

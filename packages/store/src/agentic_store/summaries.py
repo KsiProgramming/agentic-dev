@@ -57,8 +57,11 @@ class RunSummaryRow:
     providers: list[str]
     # `{node_id, use_wip, edited}` of a rerun from a step (12.4).
     rerun_from: dict[str, Any] | None
-    # What started the run: `manual`, `api`, `rerun` or `jira` (7.3).
+    # What started the run: `manual`, `api`, `rerun`, `jira` (7.3), `github` (7.6) or `architect`
+    # (9.7).
     trigger: str
+    # The Architect draft that started the run (9.7).
+    architect_draft_id: UUID | None
     # The branch the run works on, if known.
     branch: str | None
     input: str
@@ -169,6 +172,7 @@ def _select() -> Select[*tuple[Any, ...]]:
         Run.jira_issue,
         Run.pr_review,
         Run.trigger,
+        Run.architect_draft_id,
         Run.branch,
         Run.input,
         Run.failure_reason,
@@ -222,6 +226,7 @@ def _summary(
         providers=list(row.providers),
         rerun_from=row.rerun_from,
         trigger=row.trigger,
+        architect_draft_id=row.architect_draft_id,
         branch=row.branch,
         jira_issue=row.jira_issue,
         input=row.input,

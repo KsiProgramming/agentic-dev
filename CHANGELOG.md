@@ -9,6 +9,10 @@ Use these headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Secur
 ## [Unreleased]
 
 ### Added
+- Phase 9.7 Manual and Autonomous modes ([#283](https://github.com/KsiProgramming/agentic-dev/pull/283)):
+  - **Autonomous drafts start their own run.** A valid Autonomous draft, from a template with a fully priced estimate within a required budget, becomes a workflow and a queued run in one transaction. Write gates still apply. Off by default: a workspace switch (`allow_autonomous`, Settings) turns it on.
+  - **Manual chat.** A Suggest only thread gets the Architect's tools without `propose_ops` and answers in text.
+  - **Web.** The goal sheet offers Draft for review, Draft and run (budget required) and Build it yourself; the draft page says whether it started a run or why not; runs show "Architect · draft"; Settings has the switch.
 - Phase 9.6 Architect estimate and template/run retrieval ([#282](https://github.com/KsiProgramming/agentic-dev/pull/282)):
   - **The platform estimates every valid draft.** `agentic_engine.estimate` is a pure walk over the node tree: agents, cost and active time as ranges, from 13.7's per-node baselines (now with `mean_active_ms`) or a token allowance times the list price, with its basis always stated. A Copilot node with no baseline is unpriced and the cost is a lower bound. Schema `schemas/estimate.v1.json`.
   - **Retrieval.** New Architect tools `search_templates` (lexical ranking over `intents` and `keywords`, now on all seven templates), `search_runs` and `estimate`; `propose_ops` takes `from_template` on a blank base. A draft session offers six tools.

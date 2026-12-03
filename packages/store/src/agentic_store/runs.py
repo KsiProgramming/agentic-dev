@@ -81,8 +81,8 @@ class StoredRun:
     cost_baselines: dict[str, JsonValue] | None = None
 
 
-async def create_run(
-    sessions: async_sessionmaker[AsyncSession],
+async def create_run_in(
+    session: AsyncSession,
     spec: WorkflowSpec,
     input: str = "",
     repo: RepoSource | None = None,
@@ -98,9 +98,10 @@ async def create_run(
     spec_file: dict[str, JsonValue] | None = None,
     copilot_connection: tuple[UUID, str] | None = None,
     provider: Provider | None = None,
+    architect_draft_id: UUID | None = None,
 ) -> UUID:
-    """Insert a `queued` run of `workspace_id` holding `spec`, `input` and `repo`, and the
-    template `spec` was built from (with its options) or the stored workflow version it was read
+    """In `session`, insert a `queued` run of `workspace_id` holding `spec`, `input` and `repo`, and
+    the template `spec` was built from (with its options) or the stored workflow version it was read
     from (`(workflow_id, version)`), if any; returns its id. The workspace must
     exist. `trigger` says who started it (`manual` or `api`). The run gets the workspace's policy
     with `budget_usd` in place of its budget, if given (`run_policy`), which raises
@@ -121,72 +122,118 @@ async def create_run(
     `provider` (the run's own choice; with only `copilot_connection` it is Copilot, as in 8.2),
     the workflow's, the workspace's default, Claude. A run a trigger started (`trigger` `jira` or
     `github`, or `jira_origin`) stays on Claude. Raises `ProviderGapError` when a node resolves
-    to Copilot and there is no `copilot_connection`."""
+    to Copilot and there is no `copilot_connection`.
+
+    `architect_draft_id` (9.7) is the Architect draft that started the run (`trigger` `architect`).
+    The caller owns the transaction, so a run can be created with the rows it belongs to;
+    `create_run` opens one."""
     run_id = uuid4()
+    if jira_origin is not None:
+        await lock_trigger_issue(session, jira_origin)
+    resolved = await resolve_for_run(
+        session,
+        workspace_id,
+        spec,
+        override=provider or ("copilot" if copilot_connection else None),
+        triggered=trigger in TRIGGERED or jira_origin is not None,
+        has_copilot_connection=copilot_connection is not None,
+    )
+    policy = await run_policy(session, workspace_id, spec, budget_usd, resolved)
+    baselines = await baselines_in(
+        session,
+        workspace_id,
+        template_id or (workflow_version[0] if workflow_version else None),
+        {node.id for _, node in iter_nodes(spec.root)},
+    )
+    run = Run(
+        id=run_id,
+        workspace_id=workspace_id,
+        status="queued",
+        spec=spec.model_dump(mode="json"),
+        policy=policy.model_dump(mode="json"),
+        input=input,
+        repo=repo.model_dump(mode="json") if repo else None,
+        repo_url=repo.url if repo else None,
+        template_id=template_id,
+        template_parameters=template_parameters,
+        workflow_id=workflow_version[0] if workflow_version else None,
+        workflow_version=workflow_version[1] if workflow_version else None,
+        subflows=subflows or None,
+        cost_baselines=baselines,
+        trigger=trigger,
+        architect_draft_id=architect_draft_id,
+        branch=repo.ref if repo else None,
+        jira_issue=jira_issue,
+        spec_file=spec_file,
+        copilot_connection_id=copilot_connection[0] if copilot_connection else None,
+        copilot_login=copilot_connection[1] if copilot_connection else None,
+        **stored_resolution(resolved),
+    )
+    session.add(run)
+    audit(
+        session,
+        workspace_id,
+        "run.created",
+        run_id=run_id,
+        details={
+            "template_id": template_id,
+            **(
+                {"workflow_id": workflow_version[0], "workflow_version": workflow_version[1]}
+                if workflow_version
+                else {}
+            ),
+            "repo_url": repo.url if repo else None,
+            "budget_usd": usd(policy.budget_usd),
+            **({"copilot_login": copilot_connection[1]} if copilot_connection else {}),
+            "providers": [*resolved.providers],
+        },
+    )
+    if jira_origin is not None:
+        await session.flush()  # the fire refers to the run; no relationship orders them
+        add_trigger_run(session, workspace_id, run, jira_origin)
+    return run_id
+
+
+async def create_run(
+    sessions: async_sessionmaker[AsyncSession],
+    spec: WorkflowSpec,
+    input: str = "",
+    repo: RepoSource | None = None,
+    workspace_id: UUID = DEFAULT_WORKSPACE_ID,
+    template_id: str | None = None,
+    template_parameters: dict[str, JsonValue] | None = None,
+    budget_usd: Decimal | None = None,
+    trigger: str = "api",
+    workflow_version: tuple[str, int] | None = None,
+    subflows: dict[str, JsonValue] | None = None,
+    jira_origin: JiraOrigin | None = None,
+    jira_issue: dict[str, JsonValue] | None = None,
+    spec_file: dict[str, JsonValue] | None = None,
+    copilot_connection: tuple[UUID, str] | None = None,
+    provider: Provider | None = None,
+    architect_draft_id: UUID | None = None,
+) -> UUID:
+    """Create the run in a transaction of its own; see `create_run_in`."""
     async with sessions.begin() as session:
-        if jira_origin is not None:
-            await lock_trigger_issue(session, jira_origin)
-        resolved = await resolve_for_run(
+        return await create_run_in(
             session,
-            workspace_id,
-            spec,
-            override=provider or ("copilot" if copilot_connection else None),
-            triggered=trigger in TRIGGERED or jira_origin is not None,
-            has_copilot_connection=copilot_connection is not None,
-        )
-        policy = await run_policy(session, workspace_id, spec, budget_usd, resolved)
-        baselines = await baselines_in(
-            session,
-            workspace_id,
-            template_id or (workflow_version[0] if workflow_version else None),
-            {node.id for _, node in iter_nodes(spec.root)},
-        )
-        run = Run(
-            id=run_id,
-            workspace_id=workspace_id,
-            status="queued",
-            spec=spec.model_dump(mode="json"),
-            policy=policy.model_dump(mode="json"),
+            spec=spec,
             input=input,
-            repo=repo.model_dump(mode="json") if repo else None,
-            repo_url=repo.url if repo else None,
+            repo=repo,
+            workspace_id=workspace_id,
             template_id=template_id,
             template_parameters=template_parameters,
-            workflow_id=workflow_version[0] if workflow_version else None,
-            workflow_version=workflow_version[1] if workflow_version else None,
-            subflows=subflows or None,
-            cost_baselines=baselines,
+            budget_usd=budget_usd,
             trigger=trigger,
-            branch=repo.ref if repo else None,
+            workflow_version=workflow_version,
+            subflows=subflows,
+            jira_origin=jira_origin,
             jira_issue=jira_issue,
             spec_file=spec_file,
-            copilot_connection_id=copilot_connection[0] if copilot_connection else None,
-            copilot_login=copilot_connection[1] if copilot_connection else None,
-            **stored_resolution(resolved),
+            copilot_connection=copilot_connection,
+            provider=provider,
+            architect_draft_id=architect_draft_id,
         )
-        session.add(run)
-        audit(
-            session,
-            workspace_id,
-            "run.created",
-            run_id=run_id,
-            details={
-                "template_id": template_id,
-                **(
-                    {"workflow_id": workflow_version[0], "workflow_version": workflow_version[1]}
-                    if workflow_version
-                    else {}
-                ),
-                "repo_url": repo.url if repo else None,
-                "budget_usd": usd(policy.budget_usd),
-                **({"copilot_login": copilot_connection[1]} if copilot_connection else {}),
-                "providers": [*resolved.providers],
-            },
-        )
-        if jira_origin is not None:
-            await session.flush()  # the fire refers to the run; no relationship orders them
-            add_trigger_run(session, workspace_id, run, jira_origin)
-    return run_id
 
 
 async def get_run(sessions: async_sessionmaker[AsyncSession], run_id: UUID) -> StoredRun | None:

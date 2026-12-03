@@ -15,6 +15,7 @@ import {
   GoalSheet,
   MAX_GOAL_CHARS,
   draftRequest,
+  effectiveLaunch,
   fieldOfRefusal,
   goalProblems,
 } from "./goal-sheet";
@@ -33,6 +34,8 @@ const FORM = {
   mode: "new" as const,
   name: "Docs",
   workflowId: "",
+  launch: "review" as const,
+  budget: "",
 };
 
 beforeEach(() => navigation.push.mockReset());
@@ -61,6 +64,7 @@ describe("draftRequest", () => {
       repo: "acme/api",
       base: { name: "Docs" },
       provider: "claude",
+      mode: "assisted",
     });
     expect(draftRequest({ ...FORM, mode: "edit", workflowId: "docs" }, "claude", "").base).toEqual({
       workflow_id: "docs",
@@ -70,6 +74,33 @@ describe("draftRequest", () => {
   test("a Copilot draft names the connection; a Claude one never does", () => {
     expect(draftRequest(FORM, "copilot", "conn-1").copilot_connection_id).toBe("conn-1");
     expect(draftRequest(FORM, "claude", "conn-1").copilot_connection_id).toBeUndefined();
+  });
+});
+
+describe("Draft and run (9.7)", () => {
+  const RUN = { ...FORM, launch: "run" as const, budget: "2" };
+
+  test("it asks for a budget in range and sends it with the mode", () => {
+    expect(goalProblems(RUN)).toEqual({});
+    expect(goalProblems({ ...RUN, budget: "" }).budget).toBeDefined();
+    expect(goalProblems({ ...RUN, budget: "0" }).budget).toBeDefined();
+    expect(goalProblems({ ...FORM, budget: "" })).toEqual({});
+    const request = draftRequest(RUN, "claude", "");
+    expect(request.mode).toBe("autonomous");
+    expect(request.budget_usd).toBe(2);
+  });
+
+  test("it is offered only when the workspace allows it and the base is new", () => {
+    expect(effectiveLaunch(RUN, true)).toBe("run");
+    expect(effectiveLaunch(RUN, false)).toBe("review");
+    expect(effectiveLaunch({ ...RUN, mode: "edit" }, true)).toBe("review");
+    expect(effectiveLaunch({ launch: "manual", mode: "edit" }, false)).toBe("manual");
+  });
+
+  test("its refusals land on a field", () => {
+    expect(fieldOfRefusal("autonomous_needs_budget")).toBe("budget");
+    expect(fieldOfRefusal("autonomous_disabled")).toBe("mode");
+    expect(fieldOfRefusal("autonomous_needs_new_base")).toBe("mode");
   });
 });
 

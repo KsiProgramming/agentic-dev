@@ -4367,7 +4367,7 @@
             }
           },
           "422": {
-            "description": "`goal_empty`, `goal_too_long`, `repo_invalid`, `repo_not_reachable`, `workflow_not_found` (the base workflow or version), `pending_ops_invalid` or `copilot_connection_required` / `copilot_connection_not_found`",
+            "description": "`goal_empty`, `goal_too_long`, `repo_invalid`, `repo_not_reachable`, `workflow_not_found` (the base workflow or version), `pending_ops_invalid`, `copilot_connection_required` / `copilot_connection_not_found` or, for `autonomous`, `autonomous_disabled`, `autonomous_needs_new_base` and `autonomous_needs_budget`",
             "content": {
               "application/json": {
                 "schema": {
@@ -6995,10 +6995,28 @@
           },
           "mode": {
             "type": "string",
-            "const": "assisted",
+            "enum": [
+              "manual",
+              "assisted",
+              "autonomous"
+            ],
             "title": "Mode",
-            "description": "Assisted: the Architect drafts, a person accepts.",
+            "description": "`assisted`: the Architect drafts, a person accepts. `autonomous` (9.7): a valid draft built on a template, with a priced estimate within `budget_usd`, starts its run with no one accepting it; the workspace must allow it (`allow_autonomous`), the base must be a new workflow, and there must be a budget. Write gates still apply. `manual`: stored like `assisted`; it matters on a thread.",
             "default": "assisted"
+          },
+          "budget_usd": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1000000.0,
+                "minimum": 0.01
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Usd",
+            "description": "The budget of an Autonomous draft's run, its hard stop; unset, the workspace's budget applies. Ignored in the other modes. From $0.01 to $1,000,000; unset is no budget."
           },
           "provider": {
             "anyOf": [
@@ -7077,7 +7095,10 @@
               "turn_in_progress",
               "thread_other_workflow",
               "decision_recorded",
-              "no_proposal"
+              "no_proposal",
+              "autonomous_disabled",
+              "autonomous_needs_new_base",
+              "autonomous_needs_budget"
             ],
             "title": "Code"
           },
@@ -7203,6 +7224,38 @@
           "items"
         ],
         "title": "DraftEvents"
+      },
+      "DraftLaunch": {
+        "properties": {
+          "started": {
+            "type": "boolean",
+            "title": "Started"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "not_from_template",
+                  "unpriced",
+                  "over_budget",
+                  "needs_input",
+                  "run_refused"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "started"
+        ],
+        "title": "DraftLaunch",
+        "description": "What the Autonomous hand-off decided (9.7). `reason` says why the run did not start."
       },
       "DraftPage": {
         "properties": {
@@ -7405,6 +7458,20 @@
         "title": "DraftRow",
         "description": "A draft in the list."
       },
+      "DraftRunRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "DraftRunRef"
+      },
       "DraftUsage": {
         "properties": {
           "input_tokens": {
@@ -7456,8 +7523,46 @@
           },
           "mode": {
             "type": "string",
-            "const": "assisted",
+            "enum": [
+              "manual",
+              "assisted",
+              "autonomous"
+            ],
             "title": "Mode"
+          },
+          "budget_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Usd",
+            "description": "The budget an Autonomous draft's run gets; null in the other modes."
+          },
+          "launch": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DraftLaunch"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Autonomous mode: whether the draft started its run, and if not why. Null before the hand-off has decided, and in the other modes."
+          },
+          "run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DraftRunRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The run the draft started, once it has."
           },
           "provider": {
             "type": "string",
@@ -7765,6 +7870,9 @@
           "repo",
           "base",
           "mode",
+          "budget_usd",
+          "launch",
+          "run",
           "provider",
           "model",
           "copilot_connection_id",
@@ -12978,7 +13086,20 @@
           },
           "trigger": {
             "$ref": "#/components/schemas/RunTrigger",
-            "description": "What started the run: a person in the web app (`manual`), another client (`api`), a rerun of `rerun_of` (`rerun`), a Jira trigger (`jira`, 7.3), or a review comment on the pull request of `rerun_of` (`github`, 7.6)."
+            "description": "What started the run: a person in the web app (`manual`), another client (`api`), a rerun of `rerun_of` (`rerun`), a Jira trigger (`jira`, 7.3), or a review comment on the pull request of `rerun_of` (`github`, 7.6), or an Autonomous Architect draft (`architect`, 9.7: `architect_draft_id`)."
+          },
+          "architect_draft_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Architect Draft Id",
+            "description": "For `trigger: architect` (9.7): the Architect draft that started the run; no person reviewed the workflow it made, and every write gate still applies."
           },
           "pr_review": {
             "anyOf": [
@@ -13724,6 +13845,12 @@
               }
             ],
             "description": "The workspace's circuit-breaker thresholds (13.7); unset keeps the platform's."
+          },
+          "allow_autonomous": {
+            "type": "boolean",
+            "title": "Allow Autonomous",
+            "description": "Whether the Architect may start runs on its own (9.7, Autonomous mode). Write gates still apply. Off unless set.",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -14131,7 +14258,20 @@
           },
           "trigger": {
             "$ref": "#/components/schemas/RunTrigger",
-            "description": "What started the run: a person in the web app (`manual`), another client (`api`), a rerun of `rerun_of` (`rerun`), a Jira trigger (`jira`, 7.3), or a review comment on the pull request of `rerun_of` (`github`, 7.6)."
+            "description": "What started the run: a person in the web app (`manual`), another client (`api`), a rerun of `rerun_of` (`rerun`), a Jira trigger (`jira`, 7.3), or a review comment on the pull request of `rerun_of` (`github`, 7.6), or an Autonomous Architect draft (`architect`, 9.7: `architect_draft_id`)."
+          },
+          "architect_draft_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Architect Draft Id",
+            "description": "For `trigger: architect` (9.7): the Architect draft that started the run; no person reviewed the workflow it made, and every write gate still applies."
           },
           "pr_review": {
             "anyOf": [
@@ -14320,7 +14460,8 @@
           "api",
           "rerun",
           "jira",
-          "github"
+          "github",
+          "architect"
         ]
       },
       "RunUsage": {
@@ -15080,6 +15221,17 @@
               }
             ],
             "title": "Copilot Connection Id"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "assisted",
+              "autonomous"
+            ],
+            "title": "Mode",
+            "description": "`assisted`: the Architect proposes changes. `manual` (9.7): it only validates and suggests in text, with no proposal. `autonomous` is refused: a conversation edits a workflow a person approved.",
+            "default": "assisted"
           }
         },
         "additionalProperties": false,
@@ -15139,6 +15291,14 @@
             ],
             "title": "Provider"
           },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "assisted"
+            ],
+            "title": "Mode"
+          },
           "first_message": {
             "type": "string",
             "title": "First Message"
@@ -15172,6 +15332,7 @@
           "workflow_id",
           "repo",
           "provider",
+          "mode",
           "first_message",
           "turns",
           "last_status",
@@ -15209,6 +15370,14 @@
               "copilot"
             ],
             "title": "Provider"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "assisted"
+            ],
+            "title": "Mode"
           },
           "model": {
             "anyOf": [
@@ -15252,6 +15421,7 @@
           "workflow_id",
           "repo",
           "provider",
+          "mode",
           "model",
           "copilot_connection_id",
           "created_at",

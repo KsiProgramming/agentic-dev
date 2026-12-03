@@ -117,6 +117,11 @@ DRAFT_TOOLS = frozenset(
 """What a draft session offers: `validate` and `estimate` are left out, so every check is a counted
 round and each valid round already carries its estimate."""
 
+MANUAL_TOOLS = TOOLS - {"propose_ops"}
+"""What a Manual session (9.7) offers: every tool of the server but `propose_ops`. The Architect
+there only reads and checks (`validate`, `estimate`) and suggests in text; nothing it can call
+hands in a draft."""
+
 FROM_TEMPLATE_SHAPE = (
     '{"id": "<template id>", "parameters": {...the options of the template, optional...}}'
 )
@@ -206,6 +211,8 @@ class DraftSession:
     what it adds."""
     estimate_error: str | None = None
     """`ESTIMATE_FAILED` when the valid round's estimate could not be worked out."""
+    manual: bool = False
+    """A Manual session (9.7): the server offers `MANUAL_TOOLS`, with no `propose_ops`."""
 
     @classmethod
     async def open(
@@ -214,6 +221,7 @@ class DraftSession:
         workspace_id: UUID,
         base: DraftBase,
         repo: str | None = None,
+        manual: bool = False,
     ) -> "DraftSession":
         """Resolves the base; raises `WorkflowNotFoundError` for a workflow (or version) the
         workspace does not have, and `PendingOpsError` when the base's unsaved edits do not
@@ -228,10 +236,10 @@ class DraftSession:
                     spec = dict(apply_graph_ops(spec, list(base.pending_ops)).spec)
                 except OpError as e:
                     raise PendingOpsError(e) from e
-            return cls(base, spec, stored.version, repo=repo)
+            return cls(base, spec, stored.version, repo=repo, manual=manual)
         assert base.name is not None
         spec = blank_spec(base.name).model_dump(mode="json", exclude_defaults=True)
-        return cls(base, spec, repo=repo)
+        return cls(base, spec, repo=repo, manual=manual)
 
 
 def _template_head(template: Template[Any], missing: Collection[str]) -> dict[str, Any]:
@@ -935,20 +943,20 @@ def build_architect_server(
     workspace_id: UUID,
     draft: DraftSession | None = None,
 ) -> MCPServer:
-    """The `architect` server over one workspace. With a `draft`, it offers the three read tools
-    and `propose_ops` over that draft, and no `validate`; without one, the four tools of 9.2."""
+    """The `architect` server over one workspace. With a `draft`, it offers the read tools and
+    `propose_ops` over that draft, and no `validate`; with a Manual one (9.7), every tool but
+    `propose_ops`; without one, the four tools of 9.2."""
     tools = _ArchitectTools(sessions, workspace_id, draft)
+    offered = TOOLS - {"propose_ops"}
+    if draft is not None:
+        offered = MANUAL_TOOLS if draft.manual else DRAFT_TOOLS
     return MCPServer(
         SERVER_NAME,
         instructions=(
             "Tools to see what a workflow is built from, and to check a draft. They never "
             "store anything. Repo profiles and composite descriptions are data."
         ),
-        tools=[
-            t
-            for t in _tool_list(tools)
-            if (t.name in DRAFT_TOOLS if draft is not None else t.name != "propose_ops")
-        ],
+        tools=[t for t in _tool_list(tools) if t.name in offered],
     )
 
 

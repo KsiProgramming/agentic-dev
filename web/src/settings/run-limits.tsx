@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { GaugeIcon, LoaderCircleIcon } from "lucide-react";
 import { useId, type ReactNode } from "react";
-import { useForm, type UseFormRegisterReturn } from "react-hook-form";
+import { Controller, useForm, type UseFormRegisterReturn } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 
@@ -20,6 +20,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import {
   InputGroup,
   InputGroupAddon,
@@ -187,6 +188,7 @@ function schemaFor(
       cost_multiple: threshold(ranges.cost_multiple!.min, ranges.cost_multiple!.max, false),
       cost_floor_usd: threshold(ranges.cost_floor_usd!.min, ranges.cost_floor_usd!.max, false),
       flip_flops: threshold(ranges.flip_flops!.min, ranges.flip_flops!.max, true),
+      allow_autonomous: z.boolean(),
     })
     .superRefine((v, ctx) => {
       const seconds = wallTimeSeconds(v.wall_time_hours, v.wall_time_minutes);
@@ -249,6 +251,7 @@ function valuesOf(overrides: RunLimitOverrides): Values {
     cost_multiple: overrides.breakers?.cost_multiple?.toString() ?? "",
     cost_floor_usd: overrides.breakers?.cost_floor_usd?.toString() ?? "",
     flip_flops: overrides.breakers?.flip_flops?.toString() ?? "",
+    allow_autonomous: overrides.allow_autonomous === true,
   };
 }
 
@@ -266,6 +269,7 @@ function overridesOf(values: Values): RunLimitOverrides {
     sandbox_ttl_s: ttlSeconds(values.sandbox_ttl_hours),
     branch_retention_days: number(values.branch_retention_days),
     review_rounds: number(values.review_rounds),
+    allow_autonomous: values.allow_autonomous,
     breakers: BREAKER_FIELDS.every((f) => values[f.key].trim() === "")
       ? null
       : {
@@ -322,6 +326,7 @@ function LimitsForm({
   baseUrl?: string;
 }) {
   const save = useSavePolicy({ workspaceId, baseUrl });
+  const autonomousId = useId();
   const { defaults, ceilings, overrides } = policy;
   const { breakers } = policy;
   const form = useForm<Values>({
@@ -332,7 +337,10 @@ function LimitsForm({
   const pending = form.formState.isSubmitting || save.isPending;
   const dirty = form.formState.isDirty;
   const lowered =
-    Object.entries(overrides).some(([k, v]) => k !== "breakers" && v != null) ||
+    overrides.allow_autonomous === true ||
+    Object.entries(overrides).some(
+      ([k, v]) => k !== "breakers" && k !== "allow_autonomous" && v != null,
+    ) ||
     Object.values(overrides.breakers ?? {}).some((v) => v != null);
 
   async function onSubmit(values: Values) {
@@ -448,6 +456,32 @@ function LimitsForm({
         registration={form.register("budget_usd")}
         disabled={pending}
       />
+      <Controller
+        control={form.control}
+        name="allow_autonomous"
+        render={({ field }) => (
+          <Field orientation="horizontal" data-testid="allow-autonomous">
+            <Switch
+              id={autonomousId}
+              checked={field.value}
+              onCheckedChange={field.onChange}
+              onBlur={field.onBlur}
+              disabled={pending}
+              aria-describedby={`${autonomousId}-help`}
+            />
+            <div className="flex flex-col gap-1">
+              <FieldLabel htmlFor={autonomousId}>
+                Let the Architect start runs on its own
+              </FieldLabel>
+              <FieldDescription id={`${autonomousId}-help`}>
+                A draft in Autonomous mode, built on a template and within its budget, starts its
+                run without anyone accepting the draft. Pushes, pull requests and every other write
+                still wait for an approval at their gate.
+              </FieldDescription>
+            </div>
+          </Field>
+        )}
+      />
       <fieldset className="flex flex-col gap-4" aria-label="Circuit breakers">
         <legend className="text-section font-medium">Circuit breakers</legend>
         <p className="text-meta text-foreground-secondary">
@@ -490,7 +524,8 @@ function LimitsForm({
             disabled={pending}
             onConfirm={() =>
               save.mutate(
-                {},
+                // The Autonomous switch is not a limit: resetting the limits leaves it as it is.
+                { allow_autonomous: overrides.allow_autonomous },
                 { onSuccess: () => toast.success("Run limits reset to the platform's.") },
               )
             }

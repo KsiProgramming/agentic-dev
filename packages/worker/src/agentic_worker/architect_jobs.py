@@ -1,9 +1,11 @@
-"""A stored Architect draft as a worker job (9.4).
+"""A stored Architect draft as a worker job (9.4), and the Autonomous hand-off (9.7).
 
 `process_draft` runs a claimed draft: it calls `propose_ops` (9.3) and writes what happens as it
 happens (each agent event, each round) so the page can show a draft while it runs, renews the
 lease, watches for a cancel, and ends the draft with the `ArchitectDraft` it got. Nothing here
-saves a workflow: a person accepts a valid draft through the API.
+saves a workflow: a person accepts a valid draft through the API. The one exception is an
+Autonomous draft (9.7): when it ends `valid` and passes the guardrails, `hand_off` makes it a
+workflow and a queued run in one transaction. It never approves, skips or shortens a gate.
 
 A draft that fails ends `failed` with a fixed code, never with the provider's words, and the
 worker carries on with the next job. A worker that is stopped releases the draft instead of
@@ -13,22 +15,35 @@ ending it, so the sweep queues it again.
 import asyncio
 import contextlib
 import logging
+from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Final
 from uuid import UUID
 
 from pydantic import JsonValue, TypeAdapter, ValidationError
+from redis.asyncio import Redis
 
-from agentic_engine.spec import GraphOp
+from agentic_engine.spec import GraphOp, OpError
 from agentic_runtime import AgentEvent, ReasoningDelta, TextDelta, agent_event_adapter
 from agentic_store import (
+    DraftAlreadyAcceptedError,
+    DraftNotFoundError,
+    DraftNotValidError,
+    LaunchRefusedError,
+    PolicyViolationError,
+    ProviderGapError,
     StoredDraft,
+    TemplateGoneError,
+    WorkflowExistsError,
     WorkflowNotFoundError,
     append_draft_event,
     draft_cancel_requested,
     earlier_turns,
+    enqueue_run,
     finish_draft,
+    launch_draft,
     list_github_user_connections,
     record_draft_round,
+    record_launch_refused,
     release_draft,
     renew_draft_lease,
 )
@@ -54,6 +69,32 @@ _NOISE = (TextDelta, ReasoningDelta)
 
 
 _OPS = TypeAdapter[list[GraphOp]](list[GraphOp])
+
+NEEDS_INPUT: Final = ("jira_issue", "spec_file")
+"""The `input.kind`s of a workflow that needs more than the goal: a Jira issue or a file."""
+
+
+def autonomous_guardrails(outcome: ArchitectDraft, budget_usd: Decimal | None) -> str | None:
+    """Why a valid Autonomous draft may not start its run, or `None` when it may. Pure: it reads
+    the outcome the draft session produced, never the text of the model. The first that fails, in
+    this order: `not_from_template` (not built on a template, "repeated jobs with a proven
+    template"), `unpriced` (no estimate, or one that is only a lower bound, which would look safe
+    against a budget when it is not), `over_budget` (the estimate's high end is above the
+    budget, or there is none) and `needs_input` (the workflow wants a Jira issue or a spec file,
+    which a goal is not)."""
+    if not outcome.based_on:
+        return "not_from_template"
+    estimate = outcome.estimate
+    cost = estimate.get("cost_usd") if estimate else None
+    if estimate is None or estimate.get("unpriced_nodes") or not isinstance(cost, dict):
+        return "unpriced"
+    high = cost.get("high")
+    if budget_usd is None or not isinstance(high, int | float) or Decimal(str(high)) > budget_usd:
+        return "over_budget"
+    spec_input = (outcome.spec or {}).get("input")
+    if isinstance(spec_input, dict) and spec_input.get("kind") in NEEDS_INPUT:
+        return "needs_input"
+    return None
 
 
 def _base(draft: StoredDraft) -> DraftBase:
@@ -91,6 +132,51 @@ async def _finish(worker: "Worker", draft: StoredDraft, outcome: ArchitectDraft)
         failure=outcome.failure,
         result=result,
     )
+
+
+async def hand_off(
+    worker: "Worker", draft: StoredDraft, outcome: ArchitectDraft, redis: Redis | None
+) -> None:
+    """The Autonomous hand-off (9.7), after the draft ended `valid`: check the guardrails and
+    either record why the run did not start (the draft stays `valid` and unaccepted, as an
+    Assisted one), or make the workflow and its queued run in one transaction and push the id of
+    the run on the queue. A push that is lost is covered by the queue sweep (12.1). Nothing here
+    can approve a gate: the run waits at its write gates like any other."""
+    workspace_id = draft.workspace_id
+    reason = autonomous_guardrails(outcome, draft.budget_usd)
+    if reason is None:
+        try:
+            launched = await launch_draft(
+                worker.sessions,
+                workspace_id,
+                draft.id,
+                ops=_OPS.validate_python(outcome.ops),
+                based_on=outcome.based_on,
+            )
+        except (
+            PolicyViolationError,
+            ProviderGapError,
+            LaunchRefusedError,
+            WorkflowExistsError,
+            TemplateGoneError,
+            OpError,
+            ValidationError,
+        ) as e:
+            log.info("draft %s: the run did not start: %s", draft.id, e)
+            reason = "run_refused"
+        except (DraftAlreadyAcceptedError, DraftNotFoundError, DraftNotValidError):
+            log.info("draft %s is not launchable any more; left as it is", draft.id)
+            return
+        else:
+            log.info("draft %s started run %s", draft.id, launched.run_id)
+            if launched.created and redis is not None:
+                try:
+                    await enqueue_run(redis, launched.run_id)
+                except Exception:
+                    log.warning("run %s: could not be announced; the sweep will", launched.run_id)
+            return
+    await record_launch_refused(worker.sessions, workspace_id, draft.id, reason)
+    log.info("draft %s did not start a run: %s", draft.id, reason)
 
 
 async def _keep_lease(worker: "Worker", draft: StoredDraft, lost: asyncio.Event) -> None:
@@ -188,6 +274,7 @@ async def _draft(worker: "Worker", draft: StoredDraft, cancelled: asyncio.Event)
             model=draft.model,
             connection=connection,
             conversation=conversation,
+            manual=conversation is not None and draft.mode == "manual",
             on_event=write,
             on_round=round_,
             cancelled=cancelled,
@@ -196,10 +283,14 @@ async def _draft(worker: "Worker", draft: StoredDraft, cancelled: asyncio.Event)
         return _failed(draft, "base_not_found")
 
 
-async def process_draft(worker: "Worker", draft: StoredDraft, stop: asyncio.Event) -> None:
+async def process_draft(
+    worker: "Worker", draft: StoredDraft, stop: asyncio.Event, redis: Redis | None = None
+) -> None:
     """Run a claimed draft to its end, renewing its lease meanwhile, then end it. An error is
     logged and the worker carries on with the next job. If the lease is lost, the draft is left to
-    the worker that has it. If `stop` ends the work, the draft is released for the sweep."""
+    the worker that has it. If `stop` ends the work, the draft is released for the sweep. A draft
+    that ends `valid` in `autonomous` mode then goes through `hand_off`, which pushes the run it
+    starts on `redis`."""
     settings = worker.settings
     lost, cancelled = asyncio.Event(), asyncio.Event()
     if await draft_cancel_requested(worker.sessions, draft.workspace_id, draft.id):
@@ -225,6 +316,17 @@ async def process_draft(worker: "Worker", draft: StoredDraft, stop: asyncio.Even
             outcome = outcome.model_copy(update={"status": "failed", "failure": "cancelled"})
         ended = await _finish(worker, draft, outcome)
         log.info("draft %s %s", draft.id, outcome.status)
+        if (
+            ended
+            and draft.mode == "autonomous"
+            and draft.kind == "goal"
+            and outcome.status == "valid"
+            and not cancelled.is_set()
+        ):
+            try:
+                await hand_off(worker, draft, outcome, redis)
+            except Exception:
+                log.exception("draft %s: the hand-off crashed; nothing was started", draft.id)
     except asyncio.CancelledError:
         log.info("draft %s released for another worker to start again", draft.id)
         raise

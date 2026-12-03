@@ -351,6 +351,8 @@ class WorkspacePolicy(Base):
     feature_passes: Mapped[int | None] = mapped_column(Integer)
     # The workspace's circuit-breaker thresholds (13.7), by name; `NULL` keeps the platform's.
     breakers: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
+    # Whether the Architect may start runs on its own (9.7, Autonomous mode); off by default.
+    allow_autonomous: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -456,8 +458,10 @@ class Run(Base):
     # changed (never their values). Null for a run that starts from the beginning.
     rerun_from: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
     # What started the run: `manual` (a person, from the web), `api`, `rerun`, `jira` (7.3) or
-    # `github` (7.6, a review comment on its pull request).
+    # `github` (7.6, a review comment on its pull request) or `architect` (9.7).
     trigger: Mapped[str] = mapped_column(String(32), server_default="api")
+    # The Architect draft that started the run (9.7, `trigger` `architect`).
+    architect_draft_id: Mapped[UUID | None] = mapped_column(ForeignKey("architect_drafts.id"))
     # A run a Jira trigger started (7.3): the rule, and the issue `{cloud_id, site, key, url}`;
     # a rerun keeps the issue.
     jira_trigger_id: Mapped[UUID | None] = mapped_column(
@@ -593,6 +597,9 @@ class ArchitectDraftRow(Base):
             name="ck_architect_drafts_status",
         ),
         CheckConstraint("kind IN ('goal', 'message')", name="ck_architect_drafts_kind"),
+        CheckConstraint(
+            "mode IN ('manual', 'assisted', 'autonomous')", name="ck_architect_drafts_mode"
+        ),
         Index("ix_architect_drafts_thread", "thread_id", "created_at"),
         Index("ix_architect_drafts_workspace_created", "workspace_id", text("created_at DESC")),
         Index(
@@ -638,6 +645,11 @@ class ArchitectDraftRow(Base):
     pending_ops: Mapped[list[JsonValue] | None] = mapped_column(JSONB)
     decision: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # 9.7: the budget an Autonomous draft's run gets (the request's, else the workspace's), what
+    # its hand-off decided (`{started, reason?}`) and the run it started.
+    budget_usd: Mapped[Decimal | None] = mapped_column(Numeric(16, 8))
+    launch: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
+    run_id: Mapped[UUID | None] = mapped_column(ForeignKey("runs.id"), unique=True)
 
 
 class ArchitectThreadRow(Base):
@@ -648,6 +660,7 @@ class ArchitectThreadRow(Base):
 
     __tablename__ = "architect_threads"
     __table_args__ = (
+        CheckConstraint("mode IN ('manual', 'assisted')", name="ck_architect_threads_mode"),
         Index(
             "ix_architect_threads_workflow", "workspace_id", "workflow_id", text("created_at DESC")
         ),
@@ -662,6 +675,8 @@ class ArchitectThreadRow(Base):
     copilot_connection_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("github_user_connections.id", ondelete="SET NULL")
     )
+    # 9.7: `assisted` (the turn proposes ops) or `manual` (Suggest only: no `propose_ops`).
+    mode: Mapped[str] = mapped_column(String(16), server_default="assisted")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
