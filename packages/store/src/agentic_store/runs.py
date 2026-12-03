@@ -125,8 +125,8 @@ async def create_run_in(
     to Copilot and there is no `copilot_connection`.
 
     `architect_draft_id` (9.7) is the Architect draft that started the run (`trigger` `architect`).
-    The caller owns the transaction, so a run can be created with the rows it belongs to; `create_run`
-    opens one."""
+    The caller owns the transaction, so a run can be created with the rows it belongs to;
+    `create_run` opens one."""
     run_id = uuid4()
     if jira_origin is not None:
         await lock_trigger_issue(session, jira_origin)
