@@ -10,11 +10,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_engine.policy import PLATFORM_POLICY, Policy
 from agentic_engine.providers import ResolvedProviders
-from agentic_engine.spec import WorkflowSpec, iter_nodes
+from agentic_engine.spec import OrchestratorNode, WorkflowSpec, iter_nodes
 from agentic_runtime import Provider
 from agentic_sandbox import RepoSource
 from agentic_store.audit import audit, usd
-from agentic_store.baselines import baselines_in
+from agentic_store.baselines import baselines_in, plan_baselines_in
 from agentic_store.jira_triggers import JiraOrigin, add_trigger_run, lock_trigger_issue
 from agentic_store.models import DEFAULT_WORKSPACE_ID, Run
 from agentic_store.policy import run_policy
@@ -79,6 +79,11 @@ class StoredRun:
     # What each node usually costs (13.7), `{node_id: {mean_usd, runs}}`, frozen when the run
     # was created; the cost circuit breaker reads it.
     cost_baselines: dict[str, JsonValue] | None = None
+    # Runtime adaptation (9.8): the revision of the spec the run is on (`spec` is that revision),
+    # the adaptations it has taken and the task-count baselines frozen when it was created.
+    spec_revision: int = 1
+    adaptations: int = 0
+    plan_baselines: dict[str, JsonValue] | None = None
 
 
 async def create_run_in(
@@ -145,6 +150,13 @@ async def create_run_in(
         template_id or (workflow_version[0] if workflow_version else None),
         {node.id for _, node in iter_nodes(spec.root)},
     )
+    orchestrators = {n.id for _, n in iter_nodes(spec.root) if isinstance(n, OrchestratorNode)}
+    plans = await plan_baselines_in(
+        session,
+        workspace_id,
+        template_id or (workflow_version[0] if workflow_version else None),
+        orchestrators,
+    )
     run = Run(
         id=run_id,
         workspace_id=workspace_id,
@@ -160,6 +172,7 @@ async def create_run_in(
         workflow_version=workflow_version[1] if workflow_version else None,
         subflows=subflows or None,
         cost_baselines=baselines,
+        plan_baselines=plans,
         trigger=trigger,
         architect_draft_id=architect_draft_id,
         branch=repo.ref if repo else None,
@@ -246,7 +259,7 @@ def stored_run(run: Run) -> StoredRun:
     return StoredRun(
         id=run.id,
         status=run.status,
-        spec=run_spec(run.spec, run.subflows),
+        spec=run_spec(run.current_spec or run.spec, run.subflows),
         input=run.input,
         repo=RepoSource.model_validate(run.repo) if run.repo is not None else None,
         attempt=run.attempt,
@@ -267,6 +280,9 @@ def stored_run(run: Run) -> StoredRun:
         providers=tuple(_provider(p) for p in run.providers),
         resolved=run_resolution(run),
         cost_baselines=run.cost_baselines,
+        spec_revision=run.spec_revision,
+        adaptations=run.adaptations,
+        plan_baselines=run.plan_baselines,
     )
 
 

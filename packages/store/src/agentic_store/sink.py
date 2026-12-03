@@ -5,6 +5,7 @@ from decimal import Decimal
 from typing import Any, Final
 from uuid import UUID
 
+from pydantic import JsonValue
 from sqlalchemy import (
     BigInteger,
     ColumnElement,
@@ -21,6 +22,8 @@ from sqlalchemy import (
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_engine.events import (
+    ADAPTATION_DECIDED,
+    ADAPTATION_PROPOSED,
     BREAKER_TRIPPED,
     GATE_DECIDED,
     GATE_WAITING,
@@ -112,6 +115,9 @@ def summary_values(event: RunEvent) -> dict[str, Any]:
                 "breaker": breaker,
                 "reason": payload.get("reason"),
             }
+        if isinstance(adaptation := payload.get("adaptation"), dict):
+            # The Architect's proposal at a checkpoint (9.8) waits for a decision, not a gate's.
+            values["waiting_gate"] = {**values["waiting_gate"], "adaptation": adaptation}
         values["gate_expires_at"] = expires_at
     elif event.type == PROTECTED_PATH_REFUSED:
         values["protected_attempts"] = Run.protected_attempts + 1
@@ -256,6 +262,8 @@ class PostgresEventSink:
                 await _audit_repo_created(session, event)
             elif event.type == BREAKER_TRIPPED:
                 await _audit_tripped(session, event)
+            elif event.type in (ADAPTATION_PROPOSED, ADAPTATION_DECIDED):
+                await _audit_adaptation(session, event)
             elif event.type == GATE_DECIDED and event.payload.get("source") in ("checks", "review"):
                 await _audit_sent_back(session, event)
             elif event.type == WRITE_CHECKED and event.payload.get("outcome") != "as_planned":
@@ -384,6 +392,57 @@ async def _audit_tripped(session: AsyncSession, event: RunEvent) -> None:
             "observed": event.payload.get("observed"),
             "tool": tool,
         },
+    )
+
+
+async def _audit_adaptation(session: AsyncSession, event: RunEvent) -> None:
+    """The `adaptation.*` audit entries (9.8): `proposed` when the Architect's proposal at a
+    checkpoint is valid; `applied` (with its source: `auto`, `autonomous` or `person`) or
+    `rejected` when it is decided. They name the class, the accepted op indices and the
+    revision, never the ops' text, which is data and stays in the run's events and the draft."""
+    run = await session.get(Run, event.run_id)
+    if run is None:
+        return
+    payload = event.payload
+    if event.type == ADAPTATION_PROPOSED:
+        action = "adaptation.proposed"
+        details: dict[str, JsonValue] = {
+            "adaptation_id": payload.get("adaptation_id"),
+            "class": payload.get("class"),
+            "auto": payload.get("auto"),
+        }
+        actor = "system"
+    elif payload.get("outcome") == "applied":
+        action = "adaptation.applied"
+        details = {
+            "adaptation_id": payload.get("adaptation_id"),
+            "source": payload.get("source"),
+            "accepted": payload.get("accepted"),
+            "revision": run.spec_revision,
+        }
+        actor = "user" if payload.get("source") == "person" else "system"
+    elif payload.get("source") == "expired":
+        return  # the expiry sweep wrote `adaptation.expired`
+    else:
+        action = "adaptation.rejected"
+        details = {
+            "adaptation_id": payload.get("adaptation_id"),
+            "source": payload.get("source"),
+        }
+        actor = "user" if payload.get("source") == "person" else "system"
+    if action == "adaptation.applied" and payload.get("source") == "person":
+        return  # the approval itself wrote `adaptation.applied`, with the person
+    if action == "adaptation.rejected" and payload.get("source") == "person":
+        return  # likewise `adaptation.rejected`
+    audit(
+        session,
+        run.workspace_id,
+        action,  # pyright: ignore[reportArgumentType]
+        actor_type=actor,  # pyright: ignore[reportArgumentType]
+        run_id=run.id,
+        node_id=event.node_id,
+        at=event.created_at,
+        details=details,
     )
 
 

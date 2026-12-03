@@ -10,6 +10,8 @@ from agentic_engine.policy import (
     BUDGET_MAX_USD,
     BUDGET_MIN_USD,
     CEILINGS,
+    MAX_ADAPTATIONS,
+    MAX_ADAPTATIONS_DEFAULT,
     PLATFORM_POLICY,
     Policy,
     PolicyOverrides,
@@ -409,6 +411,18 @@ class RunLimitOverrides(BaseModel):
         default=False,
         description="Whether the Architect may start runs on its own (9.7, Autonomous mode). "
         "Write gates still apply. Off unless set.",
+    )
+    adapt_runs: bool = Field(
+        default=False,
+        description="Whether the Architect may adapt a run's workflow at a checkpoint (9.8). "
+        "Off unless set; a workflow's `adapt` overrides it.",
+    )
+    max_adaptations: int | None = Field(
+        default=None,
+        ge=0,
+        le=MAX_ADAPTATIONS,
+        description="The most adaptations one run may make (9.8); unset keeps "
+        f"{MAX_ADAPTATIONS_DEFAULT}.",
     )
 
     @classmethod

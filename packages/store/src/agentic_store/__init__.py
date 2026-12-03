@@ -2,11 +2,14 @@
 
 from agentic_store.answers import ANSWER_DECIDER, WaitingRun, answer_arrived, waiting_runs
 from agentic_store.approvals import (
+    AdaptationNoLongerValidError,
+    AdaptationRecord,
     AlreadyDecidedError,
     ApprovalError,
     BreakerPauseRecord,
     ChangesNotAllowedError,
     GateExpiredError,
+    InvalidAdaptationDecisionError,
     InvalidBreakerDecisionError,
     InvalidDismissalError,
     InvalidEditsError,
@@ -15,9 +18,11 @@ from agentic_store.approvals import (
     NoRoundsLeftError,
     NotAGateError,
     PendingGate,
+    PendingRevision,
     RunNotFoundError,
     RunNotWaitingError,
     WrongGateError,
+    pending_adaptation,
     pending_breaker_pause,
     pending_decision,
     pending_gate,
@@ -48,6 +53,7 @@ from agentic_store.architect_drafts import (
     append_draft_event,
     bind_thread,
     claim_draft,
+    create_adaptation_draft,
     create_draft,
     create_thread,
     create_turn,
@@ -79,7 +85,13 @@ from agentic_store.artifacts import (
 )
 from agentic_store.audit import AUDIT_ACTIONS, AuditAction
 from agentic_store.audit_log import AuditEventRow, AuditRunRef, list_audit_events
-from agentic_store.baselines import BASELINE_RUNS, MIN_RUNS, cost_baselines, estimate_baselines
+from agentic_store.baselines import (
+    BASELINE_RUNS,
+    MIN_RUNS,
+    cost_baselines,
+    estimate_baselines,
+    plan_baselines_in,
+)
 from agentic_store.branches import (
     BranchKind,
     BundleTooLargeError,
@@ -294,6 +306,15 @@ from agentic_store.rerun import (
     StepNotRerunnableError,
     create_rerun,
 )
+from agentic_store.run_revisions import (
+    RevisionConflictError,
+    RunRevisionNotFoundError,
+    StoredRevision,
+    add_revision,
+    add_revision_in,
+    current_spec,
+    list_revisions,
+)
 from agentic_store.run_search import MAX_RUNS, RunHit, SourceStats, run_stats_by_source, search_runs
 from agentic_store.runs import RerunFrom, StoredRun, create_run, get_run, set_run_jira_brief
 from agentic_store.sandboxes import (
@@ -371,6 +392,8 @@ __all__ = [
     "RUN_EVENTS_CHANNEL",
     "RUN_QUEUE",
     "USER_CANCEL_REASON",
+    "AdaptationNoLongerValidError",
+    "AdaptationRecord",
     "AlreadyDecidedError",
     "AlreadyLatestError",
     "AlreadyPublishedError",
@@ -405,6 +428,7 @@ __all__ = [
     "GithubUserNeedsAttentionError",
     "GithubUserNotConnectedError",
     "IgnoreReason",
+    "InvalidAdaptationDecisionError",
     "InvalidBreakerDecisionError",
     "InvalidCursorError",
     "InvalidDismissalError",
@@ -440,6 +464,7 @@ __all__ = [
     "NoRoundsLeftError",
     "NotAGateError",
     "PendingGate",
+    "PendingRevision",
     "PolicyViolationError",
     "PostgresArtifactStore",
     "PostgresEventSink",
@@ -453,6 +478,7 @@ __all__ = [
     "RerunFromStep",
     "ReviewBusyError",
     "ReviewLimitError",
+    "RevisionConflictError",
     "Run",
     "RunArtifact",
     "RunBranch",
@@ -463,6 +489,7 @@ __all__ = [
     "RunNotEndedError",
     "RunNotFoundError",
     "RunNotWaitingError",
+    "RunRevisionNotFoundError",
     "RunSummaryRow",
     "RunTimesRow",
     "RunUsageRow",
@@ -478,6 +505,7 @@ __all__ = [
     "StoredDraft",
     "StoredDraftEvent",
     "StoredProfile",
+    "StoredRevision",
     "StoredRun",
     "StoredThread",
     "StoredWorkflowSummary",
@@ -505,6 +533,8 @@ __all__ = [
     "WrongGateError",
     "accept_draft",
     "active_seconds",
+    "add_revision",
+    "add_revision_in",
     "answer_arrived",
     "append_draft_event",
     "audit_review_ignored",
@@ -517,6 +547,7 @@ __all__ = [
     "copy_run_artifacts",
     "cost_baselines",
     "count_runs",
+    "create_adaptation_draft",
     "create_draft",
     "create_jira_trigger",
     "create_rerun",
@@ -525,6 +556,7 @@ __all__ = [
     "create_turn",
     "create_workflow",
     "create_workspace",
+    "current_spec",
     "delete_connection",
     "delete_github_user_connection",
     "delete_jira_trigger",
@@ -584,6 +616,7 @@ __all__ = [
     "list_jira_triggers",
     "list_jira_webhooks",
     "list_price_overrides",
+    "list_revisions",
     "list_run_artifacts",
     "list_run_events",
     "list_run_summaries",
@@ -604,9 +637,11 @@ __all__ = [
     "max_event_seq",
     "metadata",
     "open_checkpointer",
+    "pending_adaptation",
     "pending_breaker_pause",
     "pending_decision",
     "pending_gate",
+    "plan_baselines_in",
     "pr_busy",
     "profile_at",
     "prune_github_deliveries",

@@ -12,6 +12,13 @@ A run a circuit breaker paused (13.7) waits the same way: its `gate_waiting` has
 Resume is an `approve` and Cancel run a `reject`; nothing else is a decision there
 (`InvalidBreakerDecisionError`). `pending_breaker_pause` hands the worker the trip and the
 decision.
+
+A run waiting for a decision on the Architect's proposal at a checkpoint (9.8) waits the same way:
+its `gate_waiting` has an `adaptation`. Approve takes the proposal's ops (or the chosen ones: the
+indices are the decision's `selection`) and adds a revision of the run's spec in the same
+transaction (`PendingRevision`); reject keeps the spec. Nothing else is a decision there
+(`InvalidAdaptationDecisionError`). `pending_adaptation` hands the worker the checkpoint and the
+decision.
 """
 
 from dataclasses import dataclass, field
@@ -25,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_engine.artifacts import GateArtifact
 from agentic_engine.events import (
+    ADAPTATION_DECIDED,
     BREAKER_TRIPPED,
     GATE_DECIDED,
     GATE_WAITING,
@@ -51,7 +59,13 @@ from agentic_engine.gate import (
 from agentic_engine.review_gate import ReviewShown
 from agentic_runtime.plans import WritePlan
 from agentic_store.audit import AuditAction, audit
-from agentic_store.models import Approval, Run, RunEventRow
+from agentic_store.models import Approval, Run, RunEventRow, RunSpecRevision
+from agentic_store.run_revisions import (
+    RevisionConflictError,
+    StoredRevision,
+    add_revision_in,
+    stored_revision,
+)
 
 
 class ApprovalError(Exception):
@@ -131,6 +145,27 @@ class InvalidBreakerDecisionError(ApprovalError):
     with no edits, selection, comments or dismissals."""
 
 
+class InvalidAdaptationDecisionError(ApprovalError):
+    """A proposal at a checkpoint (9.8) takes only Accept (`approve`, with the indices of the ops
+    chosen as its selection) and Reject, with no edits, comments or dismissals."""
+
+
+class AdaptationNoLongerValidError(ApprovalError):
+    """The run is no longer on the revision the proposal was made against, so its ops cannot be
+    applied (9.8)."""
+
+
+@dataclass(frozen=True)
+class PendingRevision:
+    """The revision an approval of a proposal adds (9.8): the new `spec` and the `ops` taken, made
+    on `base_revision` by the proposal `adaptation_id`."""
+
+    spec: dict[str, JsonValue]
+    ops: list[JsonValue]
+    base_revision: int
+    adaptation_id: UUID
+
+
 _CHANGES = TypeAdapter(list[FileChange])
 
 
@@ -139,6 +174,7 @@ async def record_approval(
     run_id: UUID,
     node_id: str,
     decision: GateDecision,
+    revision: PendingRevision | None = None,
 ) -> GateDecision:
     """Record `decision` for the gate `node_id` the run is waiting at, and queue the run again;
     return it as recorded, without the edits that leave a file as it was. The caller enqueues
@@ -165,6 +201,9 @@ async def record_approval(
             breaker = isinstance(payload.get("breaker"), str)
             if breaker:
                 _check_breaker_decision(decision)
+            adapting = isinstance(payload.get("adaptation"), dict)
+            if adapting:
+                _check_adaptation_decision(decision, revision)
             iteration = await _pass(session, run_id, node_id)
             if decision.decision == "changes":
                 allowed = payload.get("on_changes")
@@ -187,7 +226,10 @@ async def record_approval(
             except EditError as e:
                 raise InvalidEditsError(e.code, str(e), e.path) from e
             try:
-                check_selection(_shown_selection(payload), decision.decision, decision.selection)
+                if not adapting:
+                    check_selection(
+                        _shown_selection(payload), decision.decision, decision.selection
+                    )
             except SelectionError as e:
                 raise InvalidSelectionError(e.code, str(e)) from e
             try:
@@ -238,10 +280,25 @@ async def record_approval(
                     queued_at=func.now(),
                 )
             )
+            if revision is not None:
+                try:
+                    await add_revision_in(
+                        session,
+                        run_id,
+                        revision.spec,
+                        revision.ops,
+                        base_revision=revision.base_revision,
+                        adaptation_id=revision.adaptation_id,
+                        source="person",
+                    )
+                except RevisionConflictError as e:
+                    raise AdaptationNoLongerValidError(str(e)) from e
             audit(
                 session,
                 workspace_id,
-                _BREAKER_AUDIT_ACTION[decision.decision]
+                _ADAPTATION_AUDIT_ACTION[decision.decision]
+                if adapting
+                else _BREAKER_AUDIT_ACTION[decision.decision]
                 if breaker
                 else _AUDIT_ACTION[decision.decision],
                 run_id=run_id,
@@ -275,6 +332,28 @@ _BREAKER_AUDIT_ACTION: dict[str, AuditAction] = {
     "approve": "breaker.resumed",
     "reject": "breaker.cancelled",
 }
+
+
+_ADAPTATION_AUDIT_ACTION: dict[str, AuditAction] = {
+    "approve": "adaptation.applied",
+    "reject": "adaptation.rejected",
+}
+
+
+def _check_adaptation_decision(decision: GateDecision, revision: PendingRevision | None) -> None:
+    """Raise `InvalidAdaptationDecisionError` unless `decision` is a plain Accept (with the revision
+    it makes) or Reject."""
+    if decision.decision == "changes":
+        raise InvalidAdaptationDecisionError("a proposal takes no request for changes")
+    if decision.edits or decision.comments or decision.dismissed or decision.send_back:
+        raise InvalidAdaptationDecisionError(
+            "a proposal takes no edits, comments or dismissals: accept some of its changes or "
+            "reject it"
+        )
+    if (decision.decision == "approve") != (revision is not None):
+        raise InvalidAdaptationDecisionError(
+            "approving a proposal adds a revision; rejecting one adds none"
+        )
 
 
 def _check_breaker_decision(decision: GateDecision) -> None:
@@ -534,6 +613,85 @@ async def pending_breaker_pause(
     if decision is None:
         return None
     return BreakerPauseRecord(last.node_id, trip, decision)
+
+
+@dataclass(frozen=True)
+class AdaptationRecord:
+    """A run waiting at a checkpoint and what its person decided (9.8): the node, the
+    `checkpoint_reached` payload, the proposal's draft (`adaptation_id`), the recorded
+    `decision` (`selection` holds the indices of the ops taken), the `revision` an approval
+    added and the spec it was made on (`before_spec`)."""
+
+    node_id: str
+    checkpoint: dict[str, JsonValue]
+    adaptation_id: UUID
+    decision: GateDecision
+    revision: StoredRevision | None
+    before_spec: dict[str, JsonValue] | None
+
+
+async def pending_adaptation(
+    sessions: async_sessionmaker[AsyncSession], run_id: UUID
+) -> AdaptationRecord | None:
+    """The proposal at a checkpoint the run is waiting at and the decision recorded for it. `None`
+    when the run's last pause is a gate's or a breaker's, when nobody has decided it, or when the
+    engine has applied the decision already (an `adaptation_decided` follows the pause)."""
+    async with sessions() as session:
+        last = (
+            await session.execute(
+                select(RunEventRow.seq, RunEventRow.node_id, RunEventRow.payload)
+                .where(RunEventRow.run_id == run_id, RunEventRow.type == GATE_WAITING)
+                .order_by(RunEventRow.seq.desc())
+                .limit(1)
+            )
+        ).first()
+        if last is None or last.node_id is None:
+            return None
+        shown = last.payload.get("adaptation")
+        if not isinstance(shown, dict) or not isinstance(shown.get("draft_id"), str):
+            return None
+        applied = await session.scalar(
+            select(RunEventRow.seq)
+            .where(
+                RunEventRow.run_id == run_id,
+                RunEventRow.type == ADAPTATION_DECIDED,
+                RunEventRow.seq > last.seq,
+            )
+            .limit(1)
+        )
+        reached = await session.scalar(
+            select(RunEventRow.payload)
+            .where(
+                RunEventRow.run_id == run_id,
+                RunEventRow.type == "checkpoint_reached",
+                RunEventRow.seq < last.seq,
+            )
+            .order_by(RunEventRow.seq.desc())
+            .limit(1)
+        )
+        adaptation_id = UUID(str(shown["draft_id"]))
+        row = await session.scalar(
+            select(RunSpecRevision).where(
+                RunSpecRevision.run_id == run_id, RunSpecRevision.adaptation_id == adaptation_id
+            )
+        )
+        before: dict[str, JsonValue] | None = None
+        revision: StoredRevision | None = None
+        if row is not None:
+            revision = stored_revision(row)
+            base = await session.scalar(
+                select(RunSpecRevision.spec).where(
+                    RunSpecRevision.run_id == run_id,
+                    RunSpecRevision.revision == row.base_revision,
+                )
+            )
+            before = base if base is not None else (await session.get_one(Run, run_id)).spec
+    if applied is not None or reached is None:
+        return None
+    decision = await pending_decision(sessions, run_id)
+    if decision is None:
+        return None
+    return AdaptationRecord(last.node_id, reached, adaptation_id, decision, revision, before)
 
 
 async def _last_trip(

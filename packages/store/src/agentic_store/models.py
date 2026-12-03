@@ -353,6 +353,9 @@ class WorkspacePolicy(Base):
     breakers: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
     # Whether the Architect may start runs on its own (9.7, Autonomous mode); off by default.
     allow_autonomous: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    # Whether runs may be adapted at checkpoints (9.8) and how often per run; off / `NULL` (2).
+    adapt_runs: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    max_adaptations: Mapped[int | None] = mapped_column(Integer)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -539,8 +542,39 @@ class Run(Base):
     # What each node usually costs (node id -> `{mean_usd, runs}`), worked out when the run was
     # created from the last completed runs of its workflow, so a resume never moves it (13.7).
     cost_baselines: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
+    # Runtime adaptation (9.8): the revision of the run's spec it is on (1 is `spec`, the one it
+    # was created with; later ones are in `run_spec_revisions`), a copy of the latest revision's
+    # spec so reading a run costs no query (`current_spec`, null until the first revision), how
+    # many adaptations it has taken, and the mean tasks per plan of each orchestrator in the last
+    # completed runs of its workflow, frozen when it was created (`{node_id: {mean_tasks, runs}}`).
+    spec_revision: Mapped[int] = mapped_column(Integer, server_default="1")
+    current_spec: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
+    adaptations: Mapped[int] = mapped_column(Integer, server_default="0")
+    plan_baselines: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class RunSpecRevision(Base):
+    """One revision of a run's spec (9.8), append only (a trigger refuses an update or a delete):
+    `revision` counts from 2, since 1 is `runs.spec`. `ops` are the graph operations applied to
+    `base_revision`'s spec, `adaptation_id` is the Architect draft that proposed them and `source`
+    who applied them: `auto` (a parameter tweak), `autonomous` or `person`."""
+
+    __tablename__ = "run_spec_revisions"
+    __table_args__ = (
+        UniqueConstraint("run_id", "revision", name="uq_run_spec_revisions_run_id_revision"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    run_id: Mapped[UUID] = mapped_column(ForeignKey("runs.id"))
+    revision: Mapped[int] = mapped_column(Integer)
+    base_revision: Mapped[int] = mapped_column(Integer)
+    spec: Mapped[dict[str, JsonValue]] = mapped_column(JSONB)
+    ops: Mapped[list[JsonValue]] = mapped_column(JSONB)
+    adaptation_id: Mapped[UUID | None] = mapped_column(ForeignKey("architect_drafts.id"))
+    source: Mapped[str] = mapped_column(String(16))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class RepoProfileRow(Base):
@@ -596,7 +630,9 @@ class ArchitectDraftRow(Base):
             "'failed')",
             name="ck_architect_drafts_status",
         ),
-        CheckConstraint("kind IN ('goal', 'message')", name="ck_architect_drafts_kind"),
+        CheckConstraint(
+            "kind IN ('goal', 'message', 'adaptation')", name="ck_architect_drafts_kind"
+        ),
         CheckConstraint(
             "mode IN ('manual', 'assisted', 'autonomous')", name="ck_architect_drafts_mode"
         ),
@@ -641,7 +677,7 @@ class ArchitectDraftRow(Base):
     # `message` (its text stays in `goal`), the unsaved edits its base included, and the person's
     # decision on its proposal.
     thread_id: Mapped[UUID] = mapped_column(ForeignKey("architect_threads.id"))
-    kind: Mapped[str] = mapped_column(String(8), server_default="goal")
+    kind: Mapped[str] = mapped_column(String(16), server_default="goal")
     pending_ops: Mapped[list[JsonValue] | None] = mapped_column(JSONB)
     decision: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -650,6 +686,10 @@ class ArchitectDraftRow(Base):
     budget_usd: Mapped[Decimal | None] = mapped_column(Numeric(16, 8))
     launch: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
     run_id: Mapped[UUID | None] = mapped_column(ForeignKey("runs.id"), unique=True)
+    # 9.8: an `adaptation` draft is the Architect's proposal at a checkpoint of a run: the run it
+    # adapts and the checkpoint (`{kind, node_id, details}`).
+    run_id_adapted: Mapped[UUID | None] = mapped_column(ForeignKey("runs.id"))
+    checkpoint: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
 
 
 class ArchitectThreadRow(Base):
