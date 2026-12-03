@@ -31,6 +31,14 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: navigation.replace, push: navigation.push }),
 }));
 
+/** The gallery asks for the workspace's templates as well (9.9): the same answer, scoped. */
+const SCOPED_TEMPLATES = `GET /templates?workspace_id=${DEFAULT_WORKSPACE_ID}`;
+
+function stub(routes: Routes) {
+  const own = routes["GET /templates"];
+  return stubApi(own ? { ...routes, [SCOPED_TEMPLATES]: own } : routes);
+}
+
 const RUN_ID = "00000000-0000-0000-0000-0000000000a1";
 
 beforeEach(() => {
@@ -68,7 +76,7 @@ async function pickRepo(name: string) {
 }
 
 test("the gallery shows each template with the connections it requires", async () => {
-  stubApi({ ...connected(), [`GET ${CONNECTIONS_PATH}`]: () => json(200, [CLAUDE]) });
+  stub({ ...connected(), [`GET ${CONNECTIONS_PATH}`]: () => json(200, [CLAUDE]) });
   show();
 
   const card = within(await screen.findByTestId("template-card"));
@@ -83,7 +91,7 @@ test("the gallery shows each template with the connections it requires", async (
 });
 
 test("a missing connection is listed before you start, and Start run stays disabled", async () => {
-  stubApi({
+  stub({
     ...connected(),
     [`GET ${CONNECTIONS_PATH}`]: () => json(200, []),
     [`GET ${REPOS_PATH}`]: noGithub,
@@ -101,7 +109,7 @@ test("a missing connection is listed before you start, and Start run stays disab
 });
 
 test("connecting GitHub from the sheet comes back to it", async () => {
-  const fetch = stubApi({
+  const fetch = stub({
     ...connected(),
     [`GET ${CONNECTIONS_PATH}`]: () => json(200, [CLAUDE]),
     [`POST ${CONNECTIONS_PATH}/github/install`]: () => json(200, { install_url: "https://gh" }),
@@ -119,7 +127,7 @@ test("connecting GitHub from the sheet comes back to it", async () => {
 
 test("a Claude key entered in the sheet unlocks Start run", async () => {
   let stored = [GITHUB];
-  stubApi({
+  stub({
     ...connected(),
     [`GET ${CONNECTIONS_PATH}`]: () => json(200, stored),
     [`PUT ${CONNECTIONS_PATH}/claude`]: () => {
@@ -142,7 +150,7 @@ test("a Claude key entered in the sheet unlocks Start run", async () => {
 });
 
 test("starting sends the template, its options and the repo, then opens the run", async () => {
-  const fetch = stubApi(connected({ "POST /runs": () => json(201, { run_id: RUN_ID }) }));
+  const fetch = stub(connected({ "POST /runs": () => json(201, { run_id: RUN_ID }) }));
   show("generate-docs");
 
   await pickRepo("acme/web");
@@ -184,7 +192,7 @@ test("a template that asks for an input shows the field, needs it and sends it",
       example: "Add input validation to the signup form, with tests.",
     },
   };
-  const fetch = stubApi({
+  const fetch = stub({
     ...connected({ "POST /runs": () => json(201, { run_id: RUN_ID }) }),
     "GET /templates": () => json(200, [DOCS_TEMPLATE, team]),
   });
@@ -211,7 +219,7 @@ test("a template that asks for an input shows the field, needs it and sends it",
 });
 
 test("a template with no input asks for none", async () => {
-  stubApi(connected());
+  stub(connected());
   show("generate-docs");
 
   await pickRepo("acme/web");
@@ -223,7 +231,7 @@ test("the last used repo is preselected while it is still listed", async () => {
     `agentic:last-repo:${DEFAULT_WORKSPACE_ID}`,
     "https://github.com/acme/api",
   );
-  stubApi(connected());
+  stub(connected());
   show("generate-docs");
 
   expect((await sheet().findByRole("combobox", { name: "Repository" })).textContent).toContain(
@@ -232,7 +240,7 @@ test("the last used repo is preselected while it is still listed", async () => {
 });
 
 test("a repo is required, and option limits are checked before calling the API", async () => {
-  const fetch = stubApi(connected());
+  const fetch = stub(connected());
   show("generate-docs");
   await sheet().findByRole("combobox", { name: "Repository" });
 
@@ -250,7 +258,7 @@ test("a repo is required, and option limits are checked before calling the API",
 });
 
 test("an option the server refuses is shown on its field", async () => {
-  stubApi(
+  stub(
     connected({
       "POST /runs": () =>
         json(422, {
@@ -294,7 +302,7 @@ async function chooseNewRepo() {
 }
 
 test("a new repo is asked for only once chosen, and sent instead of a repo", async () => {
-  const fetch = stubApi(
+  const fetch = stub(
     connected({
       [`GET ${NEW_REPO_OPTIONS_PATH}`]: () => json(200, NEW_REPO_OPTIONS),
       "POST /runs": () => json(201, { run_id: RUN_ID }),
@@ -330,7 +338,7 @@ test("a new repo is asked for only once chosen, and sent instead of a repo", asy
 });
 
 test("a new repo's name is checked before calling the API", async () => {
-  const fetch = stubApi(
+  const fetch = stub(
     connected({ [`GET ${NEW_REPO_OPTIONS_PATH}`]: () => json(200, NEW_REPO_OPTIONS) }),
   );
   show("generate-docs");
@@ -348,7 +356,7 @@ test("a new repo's name is checked before calling the API", async () => {
 });
 
 test("a name that is taken is shown on the name field", async () => {
-  stubApi(
+  stub(
     connected({
       [`GET ${NEW_REPO_OPTIONS_PATH}`]: () => json(200, NEW_REPO_OPTIONS),
       "POST /runs": () =>
@@ -372,7 +380,7 @@ test("a name that is taken is shown on the name field", async () => {
 });
 
 test("a workspace that cannot create repos says why, and Start run stays disabled", async () => {
-  stubApi(
+  stub(
     connected({
       [`GET ${NEW_REPO_OPTIONS_PATH}`]: () =>
         json(200, {
@@ -396,7 +404,7 @@ test("a workspace that cannot create repos says why, and Start run stays disable
 });
 
 test("a template whose options cannot be shown says so instead of a partial form", async () => {
-  stubApi(
+  stub(
     connected({
       "GET /templates": () =>
         json(200, [
@@ -414,7 +422,7 @@ test("a template whose options cannot be shown says so instead of a partial form
 });
 
 test("an install result from GitHub is shown above the gallery", async () => {
-  stubApi(connected());
+  stub(connected());
   navigation.search = new URLSearchParams({ github: "connected" });
   renderWithQueries(<TemplatesView baseUrl="http://api.test" />);
 
@@ -422,7 +430,7 @@ test("an install result from GitHub is shown above the gallery", async () => {
 });
 
 test("a Jira connect result is shown above the gallery (7.2)", async () => {
-  stubApi(connected());
+  stub(connected());
   navigation.search = new URLSearchParams({ jira: "connected" });
   renderWithQueries(<TemplatesView baseUrl="http://api.test" />);
 
@@ -435,7 +443,7 @@ test("a run's own budget is sent, and a budget the API refuses is shown on its f
     overrides: {},
     effective: { budget_usd: 2 },
   };
-  const fetch = stubApi(
+  const fetch = stub(
     connected({
       [`GET /workspaces/${DEFAULT_WORKSPACE_ID}/policy`]: () => json(200, policy),
       "POST /runs": () =>
@@ -466,7 +474,7 @@ test("a run's own budget is sent, and a budget the API refuses is shown on its f
 
 test("Edit in builder stores the template as a workflow, or opens the one already stored", async () => {
   const create = `POST /workflows?workspace_id=${DEFAULT_WORKSPACE_ID}`;
-  const fetch = stubApi(
+  const fetch = stub(
     connected({ [create]: () => json(201, { workflow_id: "generate-docs", version: 1 }) }),
   );
   show();
@@ -478,7 +486,7 @@ test("Edit in builder stores the template as a workflow, or opens the one alread
   const body = (await fetch.mock.calls.find(([r]) => r.method === "POST")![0].json()) as unknown;
   expect(body).toEqual({ template: { id: "generate-docs" } });
 
-  stubApi(
+  stub(
     connected({
       [create]: () =>
         json(409, {
@@ -492,7 +500,7 @@ test("Edit in builder stores the template as a workflow, or opens the one alread
 });
 
 test("a blank canvas comes first and opens the new workflow sheet", async () => {
-  stubApi({ ...connected(), "GET /node-types": () => json(200, []) });
+  stub({ ...connected(), "GET /node-types": () => json(200, []) });
   show();
 
   const cards = await screen.findAllByRole("article");
@@ -502,7 +510,7 @@ test("a blank canvas comes first and opens the new workflow sheet", async () => 
 });
 
 test("?blank=1 opens the new workflow sheet, and the blank canvas shows with no templates", async () => {
-  stubApi({
+  stub({
     ...connected(),
     "GET /templates": () => json(200, []),
     "GET /node-types": () => json(200, []),
@@ -516,7 +524,7 @@ test("?blank=1 opens the new workflow sheet, and the blank canvas shows with no 
 });
 
 test("Describe a goal sits beside the blank canvas and opens the goal sheet", async () => {
-  stubApi({ ...connected(), "GET /node-types": () => json(200, []) });
+  stub({ ...connected(), "GET /node-types": () => json(200, []) });
   show();
 
   const cards = await screen.findAllByRole("article");
@@ -526,7 +534,7 @@ test("Describe a goal sits beside the blank canvas and opens the goal sheet", as
 });
 
 test("?describe=1 opens the goal sheet", async () => {
-  stubApi({
+  stub({
     ...connected(),
     "GET /templates": () => json(200, []),
     "GET /node-types": () => json(200, []),

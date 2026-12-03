@@ -89,7 +89,7 @@ export const REQUIREMENT_LABEL: Record<Requirement, string> = {
 
 /** Tools that work on the run's repo, so a run of a node naming one needs GitHub (the engine's
  * `REPO_TOOL_PREFIXES`). */
-const REPO_TOOL_PREFIXES = ["repo.", "github.", "scan."];
+const REPO_TOOL_PREFIXES = ["repo.", "github.", "scan.", "build."];
 
 /** The connections a stored workflow needs to run (5.7): Claude for its agents, GitHub when a
  * tool works on the repo, Jira when a node names a `jira.*` tool (7.2). */

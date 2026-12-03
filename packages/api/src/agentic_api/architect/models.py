@@ -174,14 +174,28 @@ class DraftPage(BaseModel):
     next_cursor: str | None = Field(description="Pass as `cursor` for the next page.")
 
 
+class DraftBasedWorkflow(BaseModel):
+    """The stored workflow version a workspace template is (9.9)."""
+
+    id: str
+    version: int
+
+
 class DraftBasedOn(BaseModel):
     """The template a draft started from (9.6), with the options it was built with."""
 
-    template_id: str
+    template_id: str = Field(description="`workspace:<workflow id>` for a workspace template.")
     template_name: str | None = Field(
-        description="The template's name; null when it is not available any more."
+        description="The template's name (a workspace template's is its workflow's); null when "
+        "a built-in template is not available any more."
     )
     parameters: dict[str, JsonValue]
+    workflow: DraftBasedWorkflow | None = Field(
+        default=None,
+        description="For a workspace template (9.9), the workflow and version the draft started "
+        "from: accepting it makes version 1 of the new workflow from that version's spec, even "
+        "if the template is withdrawn by then. `null` for a built-in template.",
+    )
 
 
 class DraftLaunch(BaseModel):

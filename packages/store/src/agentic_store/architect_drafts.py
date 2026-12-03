@@ -34,6 +34,7 @@ from agentic_store.models import (
     ArchitectDraftRow,
     ArchitectThreadRow,
     GithubUserConnection,
+    WorkflowVersion,
 )
 from agentic_store.runs import create_run_in
 from agentic_store.workflows import (
@@ -874,6 +875,31 @@ def template_start(
     return {**start, "id": blank["id"], "name": blank["name"]}
 
 
+async def template_start_in(
+    session: AsyncSession,
+    workspace_id: UUID,
+    blank: dict[str, JsonValue],
+    based_on: dict[str, JsonValue] | None,
+) -> dict[str, JsonValue]:
+    """`template_start`, also for a draft that started from a workspace template (9.9): the spec
+    of the stored workflow version `based_on` names (`workflow` `{id, version}`, recorded when the
+    draft was made), under the blank workflow's id and name. The version is immutable, so a
+    template withdrawn or hidden since still starts it; only a workflow that is gone raises
+    `TemplateGoneError`."""
+    workflow = based_on.get("workflow") if based_on else None
+    if not isinstance(workflow, dict):
+        return template_start(blank, based_on)
+    workflow_id, version = workflow.get("id"), workflow.get("version")
+    stored = (
+        await session.get(WorkflowVersion, (workspace_id, workflow_id, version))
+        if isinstance(workflow_id, str) and isinstance(version, int)
+        else None
+    )
+    if stored is None:
+        raise TemplateGoneError(f"workflow {workflow_id!r} version {version!r} is not available")
+    return {**stored.spec, "id": blank["id"], "name": blank["name"]}
+
+
 async def _accept_in(
     session: AsyncSession,
     draft: StoredDraft,
@@ -887,7 +913,7 @@ async def _accept_in(
     if draft.base_workflow_id is None:
         assert draft.base_name is not None, "a draft's base is a name or a workflow"
         blank = blank_spec(name or draft.base_name).model_dump(mode="json", exclude_defaults=True)
-        start = template_start(blank, based_on)
+        start = await template_start_in(session, draft.workspace_id, blank, based_on)
         created = await create_workflow_in(session, draft.workspace_id, start, audit_extra=extra)
         workflow_id, base_version = created.workflow_id, created.version
     else:
@@ -1011,8 +1037,11 @@ async def launch_draft(
             ):
                 raise LaunchRefusedError("the Copilot connection is gone or needs attention")
             connection = (person.id, person.login)
-        template_id = str(based_on["template_id"]) if based_on else None
-        parameters = based_on.get("parameters") if based_on else None
+        # A workspace template is a stored version the run records as `workflow_version`; only a
+        # built-in template is a run's `template_id`.
+        built_in = based_on is not None and not isinstance(based_on.get("workflow"), dict)
+        template_id = str(based_on["template_id"]) if based_on and built_in else None
+        parameters = based_on.get("parameters") if based_on and built_in else None
         run_id = await create_run_in(
             session,
             spec,

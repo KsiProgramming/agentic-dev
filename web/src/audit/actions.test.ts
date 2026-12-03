@@ -286,6 +286,44 @@ describe("describe", () => {
       "Published review v2",
     ],
     [
+      "a run rated useful",
+      { action: "run.rated", details: { value: "up" } },
+      "Rated the run useful",
+    ],
+    [
+      "a run rated not useful",
+      { action: "run.rated", details: { value: "down" } },
+      "Rated the run not useful",
+    ],
+    [
+      "a rating removed",
+      { action: "run.rating_cleared", details: { value: "up" } },
+      'Removed the "useful" rating of the run',
+    ],
+    [
+      "a template promoted",
+      { action: "template.promoted", details: { workflow_id: "report", version: 2 } },
+      "report v2 is now offered as a template",
+    ],
+    [
+      "a template moved to another version",
+      { action: "template.promoted", details: { workflow_id: "report", version: 1, replaces: 2 } },
+      "report v1 is now offered as a template in place of v2",
+    ],
+    [
+      "a template withdrawn",
+      {
+        action: "template.withdrawn",
+        details: { workflow_id: "report", version: 2, reason: "not_more_ups_than_downs" },
+      },
+      "report v2 is no longer offered as a template · not more runs rated useful than not useful",
+    ],
+    [
+      "a template hidden",
+      { action: "template.hidden", details: { workflow_id: "report", version: 2 } },
+      "Hid report v2 from the templates",
+    ],
+    [
       "workflow extracted from another",
       {
         action: "workflow.created",
@@ -337,6 +375,8 @@ test("each category has its actions", () => {
     "repo.created",
     "sandbox.remove_requested",
     "sandbox.removed",
+    "run.rated",
+    "run.rating_cleared",
     "github.review_received",
     "github.review_ignored",
     "jira.trigger_fired",
@@ -366,6 +406,9 @@ test("each category has its actions", () => {
     "workflow.updated",
     "workflow.restored",
     "workflow.published",
+    "template.promoted",
+    "template.withdrawn",
+    "template.hidden",
   ]);
   expect(actionsOf("settings")).toEqual([
     "connection.added",

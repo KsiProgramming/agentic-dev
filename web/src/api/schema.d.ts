@@ -415,6 +415,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/runs/{run_id}/rating": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Rate
+         * @description Rate an ended run up or down, with an optional note, or change its rating. One per run.
+         *     Audit `run.rated` holds the value, never the note. A rating may make the run's workflow
+         *     version a workspace template, or take it out of them (9.9).
+         */
+        put: operations["rateRun"];
+        post?: never;
+        /**
+         * Clear Run Rating
+         * @description Remove the run's rating. Harmless when it has none.
+         */
+        delete: operations["clearRunRating"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/runs/{run_id}/events": {
         parameters: {
             query?: never;
@@ -1117,11 +1143,33 @@ export interface paths {
         };
         /**
          * List Templates
-         * @description The workflow templates a run can start from (`POST /runs` with `template`).
+         * @description The workflow templates a run can start from: the platform's (`POST /runs` with
+         *     `template`), then the workspace's, by name (`POST /runs` with `stored_workflow`).
          */
         get: operations["listTemplates"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace-templates/{workflow_id}/hide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hide Template
+         * @description Hide the version of the workflow that the workspace offers as a template, from the gallery
+         *     and the Architect. It is never offered again; a newer version that passes the rule is.
+         */
+        post: operations["hideWorkspaceTemplate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1805,7 +1853,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published";
+            action: "run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "template.promoted" | "template.withdrawn" | "template.hidden";
             actor: components["schemas"]["AuditActor"];
             /** Run Id */
             run_id?: string | null;
@@ -3320,6 +3368,14 @@ export interface components {
              * @constant
              */
             status: "ok";
+        };
+        /** HideIn */
+        HideIn: {
+            /**
+             * Version
+             * @description The version the template offers now.
+             */
+            version: number;
         };
         /**
          * InstallUrlOut
@@ -5143,6 +5199,8 @@ export interface components {
             spec_file?: components["schemas"]["RunSpecFile"] | null;
             /** @description The latest grading of the run's features loop (13.10): the features, how many pass, and the passes used against the cap. `null` for a run with no features loop, or before its baseline ran. */
             features?: components["schemas"]["RunFeatures"] | null;
+            /** @description How a person rated the run (9.9); `null` until they do. */
+            rating?: components["schemas"]["RunRatingOut"] | null;
             /**
              * Duration Ms
              * @deprecated
@@ -5460,6 +5518,40 @@ export interface components {
              * @description Follow-up runs that review comments (`@<app> fix this`) on one pull request may start (7.6).
              */
             review_rounds: number;
+        };
+        /**
+         * RunRatingIn
+         * @description A person's rating of an ended run (9.9).
+         */
+        RunRatingIn: {
+            /**
+             * Value
+             * @enum {string}
+             */
+            value: "up" | "down";
+            /**
+             * Note
+             * @description Why, in plain text (at most 500 characters). It is the person's text: shown as text, never in an audit entry.
+             */
+            note?: string | null;
+        };
+        /**
+         * RunRatingOut
+         * @description The rating a run was given.
+         */
+        RunRatingOut: {
+            /**
+             * Value
+             * @enum {string}
+             */
+            value: "up" | "down";
+            /** Note */
+            note: string | null;
+            /**
+             * Rated At
+             * Format: date-time
+             */
+            rated_at: string;
         };
         /**
          * RunSandbox
@@ -6020,9 +6112,39 @@ export interface components {
         };
         /** @enum {string} */
         TargetKind: "repo" | "issue" | "pull_request";
+        /**
+         * TemplateEvidence
+         * @description Why a workspace template is offered, as the record says it; the rule that judged it is
+         *     the engine's (`agentic_engine.learning`), never repeated by a client.
+         */
+        TemplateEvidence: {
+            /**
+             * Runs
+             * @description Ended runs of the version, those a person cancelled left out.
+             */
+            runs: number;
+            /**
+             * Completed
+             * @description Of those runs, how many completed.
+             */
+            completed: number;
+            /**
+             * Ups
+             * @description Up ratings of its runs.
+             */
+            ups: number;
+            /**
+             * Downs
+             * @description Down ratings of its runs.
+             */
+            downs: number;
+        };
         /** TemplateOut */
         TemplateOut: {
-            /** Id */
+            /**
+             * Id
+             * @description `workspace:<workflow id>` for a workspace template.
+             */
             id: string;
             /** Name */
             name: string;
@@ -6042,6 +6164,17 @@ export interface components {
             requires: components["schemas"]["Requirement"][];
             /** @description What a run is given to work on, if the template asks for it (its spec's `input`, 6.8): `POST /runs` refuses an empty `input` when it is `required`. */
             input?: components["schemas"]["WorkflowInput"] | null;
+            /**
+             * Source
+             * @description `builtin` for a template of the platform, `workspace` for a stored workflow version the workspace's runs and ratings promoted (9.9).
+             * @default builtin
+             * @enum {string}
+             */
+            source: "builtin" | "workspace";
+            /** @description For a workspace template, the stored workflow version it is: a run starts from it with `POST /runs` and `stored_workflow`. `null` for a built-in one. */
+            workflow?: components["schemas"]["TemplateWorkflow"] | null;
+            /** @description For a workspace template, why it is offered. */
+            evidence?: components["schemas"]["TemplateEvidence"] | null;
         };
         /**
          * TemplateRun
@@ -6060,6 +6193,16 @@ export interface components {
             parameters?: {
                 [key: string]: components["schemas"]["JsonValue"];
             };
+        };
+        /**
+         * TemplateWorkflow
+         * @description The stored workflow version a workspace template is.
+         */
+        TemplateWorkflow: {
+            /** Id */
+            id: string;
+            /** Version */
+            version: number;
         };
         /**
          * ThreadIn
@@ -7791,6 +7934,104 @@ export interface operations {
             };
         };
     };
+    rateRun: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunRatingIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunRatingOut"];
+                };
+            };
+            /** @description No run with this id in the workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `run_not_ended`: only an ended run can be rated */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clearRunRating: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No run with this id in the workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `run_not_ended` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     streamRunEvents: {
         parameters: {
             query?: {
@@ -8257,7 +8498,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Only these actions; may be given several times. */
-                action?: ("run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published")[] | null;
+                action?: ("run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "template.promoted" | "template.withdrawn" | "template.hidden")[] | null;
                 /** @description Only entries about this run. */
                 run_id?: string | null;
                 /** @description Entries at or after this time. */
@@ -9543,7 +9784,10 @@ export interface operations {
     };
     listTemplates: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Also list this workspace's templates (9.9) after the built-in ones. Without it, the built-in templates only. */
+                workspace_id?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -9557,6 +9801,65 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TemplateOut"][];
+                };
+            };
+            /** @description No workspace with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    hideWorkspaceTemplate: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HideIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such workspace, or `version` is not the one offered */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

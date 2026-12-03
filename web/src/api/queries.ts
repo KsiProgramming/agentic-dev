@@ -83,17 +83,42 @@ async function call<T>(request: () => Promise<T>): Promise<T> {
   }
 }
 
-export function useTemplates({ baseUrl = apiBaseUrl() }: { baseUrl?: string } = {}) {
+/** `GET /templates`: the built-in templates and, with a workspace, the workspace's own after them
+ * (9.9: stored workflow versions its runs and ratings promoted). */
+export function useTemplates({
+  baseUrl = apiBaseUrl(),
+  workspaceId,
+}: { baseUrl?: string; workspaceId?: string } = {}) {
   return useQuery({
-    queryKey: ["templates"],
+    queryKey: workspaceId ? ["templates", workspaceId] : ["templates"],
     queryFn: async () => {
       const { data, error, response } = await call(() =>
-        createApiClient(baseUrl).GET("/templates"),
+        createApiClient(baseUrl).GET("/templates", {
+          params: { query: workspaceId ? { workspace_id: workspaceId } : {} },
+        }),
       );
       if (!data) throw new ApiError(response.status, error, "Could not load the templates");
       return data;
     },
-    staleTime: 5 * 60_000,
+    // A workspace's templates change when a run ends or is rated.
+    staleTime: workspaceId ? 30_000 : 5 * 60_000,
+  });
+}
+
+/** `POST /workspace-templates/{id}/hide`: stop offering the version a workspace template is. */
+export function useHideTemplate(workspaceId: string, baseUrl = apiBaseUrl()) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ workflowId, version }: { workflowId: string; version: number }) => {
+      const { error, response } = await call(() =>
+        createApiClient(baseUrl).POST("/workspace-templates/{workflow_id}/hide", {
+          params: { path: { workflow_id: workflowId }, query: { workspace_id: workspaceId } },
+          body: { version },
+        }),
+      );
+      if (!response.ok) throw new ApiError(response.status, error, "Could not hide the template");
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["templates", workspaceId] }),
   });
 }
 

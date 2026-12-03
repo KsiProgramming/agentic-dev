@@ -142,7 +142,8 @@ def test_the_architect_tools_have_the_planned_legs() -> None:
     assert of("architect.list_primitives") == (False, False, False)
     assert of("architect.validate") == (False, False, False)
     assert of("architect.propose_ops") == (False, False, False)
-    assert of("architect.search_templates") == (False, False, False)
+    # The workspace's own templates are its private data (9.9); the platform's are not.
+    assert of("architect.search_templates") == (True, False, False)
     assert of("architect.estimate") == (False, False, False)
     assert of("architect.search_runs") == (True, True, False)
 

@@ -1,0 +1,157 @@
+{
+  "description": "The connections a spec needs (5.7, 9.9). Each case is a `root` node, put into a spec by the test. Read by agentic_engine.templates.requires_of and by the web's workflowRequires.",
+  "cases": [
+    {
+      "name": "an agent with no tools needs Claude only",
+      "root": {
+        "type": "agent",
+        "id": "a",
+        "role": "R",
+        "instructions": "Do it."
+      },
+      "requires": [
+        "claude"
+      ]
+    },
+    {
+      "name": "an agent that reads the repo needs GitHub too",
+      "root": {
+        "type": "agent",
+        "id": "a",
+        "role": "R",
+        "instructions": "Do it.",
+        "tools": [
+          "repo.list_files"
+        ]
+      },
+      "requires": [
+        "claude",
+        "github"
+      ]
+    },
+    {
+      "name": "an agent with a Jira tool",
+      "root": {
+        "type": "agent",
+        "id": "a",
+        "role": "R",
+        "instructions": "Do it.",
+        "tools": [
+          "jira.getIssue"
+        ]
+      },
+      "requires": [
+        "claude",
+        "jira"
+      ]
+    },
+    {
+      "name": "a tool node alone needs no Claude",
+      "root": {
+        "type": "tool",
+        "id": "t",
+        "tool": "repo.list_modules"
+      },
+      "requires": [
+        "github"
+      ]
+    },
+    {
+      "name": "a build tool works on the repo",
+      "root": {
+        "type": "tool",
+        "id": "t",
+        "tool": "build.restore"
+      },
+      "requires": [
+        "github"
+      ]
+    },
+    {
+      "name": "a scan tool works on the repo",
+      "root": {
+        "type": "tool",
+        "id": "t",
+        "tool": "scan.dependencies"
+      },
+      "requires": [
+        "github"
+      ]
+    },
+    {
+      "name": "an orchestrator's hub is an agent and its repo tools count",
+      "root": {
+        "type": "orchestrator",
+        "id": "o",
+        "hub": {
+          "role": "Lead",
+          "instructions": "Plan.",
+          "tools": [
+            "repo.list_files"
+          ]
+        },
+        "body": {
+          "type": "tool",
+          "id": "w",
+          "tool": "artifacts.list"
+        },
+        "max_workers": 2,
+        "max_concurrency": 1
+      },
+      "requires": [
+        "claude",
+        "github"
+      ]
+    },
+    {
+      "name": "nodes in a sequence and a parallel branch are all read",
+      "root": {
+        "type": "sequence",
+        "id": "s",
+        "steps": [
+          {
+            "type": "tool",
+            "id": "t",
+            "tool": "repo.list_modules"
+          },
+          {
+            "type": "parallel",
+            "id": "p",
+            "join": "all",
+            "branches": [
+              {
+                "type": "agent",
+                "id": "x",
+                "role": "R",
+                "instructions": "One.",
+                "tools": [
+                  "jira.getIssue"
+                ]
+              },
+              {
+                "type": "agent",
+                "id": "y",
+                "role": "R",
+                "instructions": "Two."
+              }
+            ]
+          }
+        ]
+      },
+      "requires": [
+        "claude",
+        "github",
+        "jira"
+      ]
+    },
+    {
+      "name": "a tool that touches no connection needs nothing",
+      "root": {
+        "type": "tool",
+        "id": "t",
+        "tool": "artifacts.list"
+      },
+      "requires": []
+    }
+  ]
+}

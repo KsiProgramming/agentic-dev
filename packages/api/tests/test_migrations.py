@@ -40,7 +40,7 @@ async def test_upgrade_head_creates_run_tables(postgres_url: str) -> None:
         table_names = list(tables)
     await engine.dispose()
 
-    assert version == "0051_runtime_adaptation"
+    assert version == "0054_workspace_templates"
     assert {
         "runs",
         "run_events",
@@ -56,6 +56,10 @@ async def test_upgrade_head_creates_run_tables(postgres_url: str) -> None:
         "workflow_publications",
         "github_deliveries",
         "architect_drafts",
+        "run_learning",
+        "run_ratings",
+        "workspace_templates",
+        "workspace_template_hidden",
         "architect_draft_events",
     } | CHECKPOINT_TABLES <= set(table_names)
     # The migrations match the `agentic_store` models.

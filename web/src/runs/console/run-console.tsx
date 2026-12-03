@@ -55,6 +55,7 @@ import { ProviderFallbackNote } from "./provider-fallback-note";
 import { RunBanner, type BannerState } from "./run-banner";
 import { RunSandboxLine } from "./run-sandbox-line";
 import { RunHeader, type HeaderFacts } from "./run-header";
+import { RunRating } from "./run-rating";
 import { stepsProgress } from "./run-stats";
 import { RunTiles } from "./run-tiles";
 import { adaptationRows } from "../adaptation";
@@ -394,8 +395,18 @@ function Console({
         actions={
           canCancel(facts.status.status) ? (
             <CancelRunButton runId={runId} baseUrl={baseUrl} />
-          ) : canRerun(facts.status.status) && !live ? (
-            <RerunButton runId={runId} status={facts.status.status} baseUrl={baseUrl} />
+          ) : ended ? (
+            <>
+              {run ? (
+                <RunRating
+                  runId={runId}
+                  workspaceId={run.workspace_id}
+                  rating={run.rating}
+                  baseUrl={baseUrl}
+                />
+              ) : null}
+              <RerunButton runId={runId} status={facts.status.status} baseUrl={baseUrl} />
+            </>
           ) : null
         }
       />

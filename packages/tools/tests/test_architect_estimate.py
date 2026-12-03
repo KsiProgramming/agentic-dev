@@ -133,9 +133,11 @@ async def finished_run(
 def test_the_new_tools_have_manifests_and_the_right_legs() -> None:
     assert ARCHITECT_MANIFESTS["architect.search_runs"].reads_private
     assert ARCHITECT_MANIFESTS["architect.search_runs"].reads_untrusted
-    for name in ("search_templates", "estimate"):
-        manifest = ARCHITECT_MANIFESTS[f"architect.{name}"]
-        assert not (manifest.reads_private or manifest.reads_untrusted or manifest.sends_out)
+    # It reads the workspace's own templates (9.9): private, but not untrusted text.
+    templates = ARCHITECT_MANIFESTS["architect.search_templates"]
+    assert templates.reads_private and not (templates.reads_untrusted or templates.sends_out)
+    estimate = ARCHITECT_MANIFESTS["architect.estimate"]
+    assert not (estimate.reads_private or estimate.reads_untrusted or estimate.sends_out)
     # The Architect has no tool that sends anything out, so the trifecta stays closed.
     assert not any(m.sends_out for m in ARCHITECT_MANIFESTS.values())
     assert legs({"architect.search_runs"}).private == []  # not a workflow tool: never granted

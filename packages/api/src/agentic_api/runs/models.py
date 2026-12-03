@@ -926,6 +926,28 @@ class RunFeatures(BaseModel):
     features: list[RunFeature]
 
 
+class RunRatingIn(BaseModel):
+    """A person's rating of an ended run (9.9)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    value: Literal["up", "down"]
+    note: str | None = Field(
+        default=None,
+        max_length=500,
+        description="Why, in plain text (at most 500 characters). It is the person's text: shown "
+        "as text, never in an audit entry.",
+    )
+
+
+class RunRatingOut(BaseModel):
+    """The rating a run was given."""
+
+    value: Literal["up", "down"]
+    note: str | None
+    rated_at: datetime
+
+
 class RunDetail(RunSummary):
     input: str
     failure_reason: str | None = Field(description="Why the run failed, if it did.")
@@ -968,6 +990,10 @@ class RunDetail(RunSummary):
         description="The latest grading of the run's features loop (13.10): the features, how "
         "many pass, and the passes used against the cap. `null` for a run with no features loop, "
         "or before its baseline ran.",
+    )
+    rating: RunRatingOut | None = Field(
+        default=None,
+        description="How a person rated the run (9.9); `null` until they do.",
     )
 
 

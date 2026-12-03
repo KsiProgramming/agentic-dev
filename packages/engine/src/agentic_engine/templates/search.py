@@ -9,7 +9,7 @@ keep the order of `TEMPLATES`.
 """
 
 import re
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -126,12 +126,14 @@ def rank_templates(
     *,
     connections: Collection[str] = (),
     successes: Mapping[str, int] | None = None,
+    extra: Sequence[Template[Any]] = (),
 ) -> list[Ranked]:
     """Every template, best first. `connections` is what the workspace has (`claude`, `github`,
-    `jira`), `successes` each template's completed runs in it."""
+    `jira`), `successes` each template's completed runs in it. `extra` are templates beyond the
+    built-in ones (the workspace's own, 9.9), ranked with them and after them on a tie."""
     words = tokens(query)
     ranked: list[Ranked] = []
-    for template in TEMPLATES:
+    for template in [*TEMPLATES, *extra]:
         keywords = {stem(k) for k in template.keywords}
         name = set(tokens(template.name))
         description = set(tokens(template.description))

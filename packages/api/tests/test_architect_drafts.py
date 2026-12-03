@@ -683,6 +683,7 @@ async def test_the_view_of_a_draft_from_a_template_has_what_it_is_based_on_and_i
         "template_id": "generate-docs",
         "template_name": "Generate docs",
         "parameters": {},
+        "workflow": None,
     }
     assert view["estimate"] == ESTIMATE
     assert view["estimate_before"] is None and view["estimate_error"] is None
@@ -783,3 +784,97 @@ async def test_a_draft_whose_template_no_longer_builds_is_a_409(
         assert response.status_code == 409
         assert response.json()["detail"]["code"] == "draft_no_longer_valid"
         assert (await get(client, workspace, id_))["accepted_workflow_id"] is None
+
+
+# --- from a workspace template (9.9) -----------------------------------------------------------
+
+
+def explain_ops(*node_ids: str) -> list[Any]:
+    return [
+        {"op": "setParam", "node_id": i, "path": "rationale", "value": f"Why {i}."}
+        for i in node_ids
+    ]
+
+
+async def workspace_based_on(
+    client: AsyncClient, workspace: UUID, workflow_id: str = "docs", version: int = 1
+) -> dict[str, Any]:
+    spec = {**STORED, "id": workflow_id}
+    stored = await client.post("/workflows", params=at(workspace), json={"spec": spec})
+    assert stored.status_code == 201, stored.text
+    return {
+        "template_id": f"workspace:{workflow_id}",
+        "parameters": {},
+        "template_name": "Docs",
+        "workflow": {"id": workflow_id, "version": version},
+    }
+
+
+async def test_accepting_a_draft_from_a_workspace_template_starts_at_that_versions_spec(
+    client: AsyncClient, workspace: UUID, sessions: Sessions
+) -> None:
+    based_on = await workspace_based_on(client, workspace)
+    # The workflow moves on after the template's version: the draft still starts from version 1.
+    newer = {**STORED, "name": "Docs, newer"}
+    await client.put("/workflows/docs", params=at(workspace), json={"spec": newer})
+    draft_id = await asked(client, workspace)
+    await finish(
+        sessions,
+        workspace,
+        draft_id,
+        explain_ops("main", "plan", "ship"),
+        based_on=based_on,
+    )
+
+    view = await get(client, workspace, draft_id)
+    response = await accept(client, workspace, draft_id, name="Docs copy")
+
+    assert view["based_on"]["workflow"] == {"id": "docs", "version": 1}
+    assert response.status_code == 201, response.text
+    assert response.json() == {"workflow_id": "docs-copy", "version": 2}
+    first = (
+        await client.get("/workflows/docs-copy", params={**at(workspace), "version": 1})
+    ).json()
+    assert first["spec"]["name"] == "Docs copy" and first["spec"]["id"] == "docs-copy"
+    assert [s["id"] for s in first["spec"]["root"]["steps"]] == ["plan", "ship"]
+
+
+async def test_a_workspace_template_that_is_no_longer_offered_still_accepts(
+    client: AsyncClient, workspace: UUID, sessions: Sessions
+) -> None:
+    """The draft records the version it was made from: withdrawing or hiding the template later
+    does not break it."""
+    based_on = await workspace_based_on(client, workspace)
+    await client.post(
+        "/workspace-templates/docs/hide", params=at(workspace), json={"version": 1}
+    )  # a 404 here is fine: it was never offered
+    draft_id = await asked(client, workspace)
+    await finish(
+        sessions, workspace, draft_id, explain_ops("main", "plan", "ship"), based_on=based_on
+    )
+
+    response = await accept(client, workspace, draft_id, name="Docs copy")
+
+    assert response.status_code == 201, response.text
+
+
+async def test_a_draft_whose_workspace_template_is_gone_is_a_409(
+    client: AsyncClient, workspace: UUID, sessions: Sessions
+) -> None:
+    await workspace_based_on(client, workspace)
+    missing_workflow = {
+        "template_id": "workspace:nope",
+        "parameters": {},
+        "template_name": "Nope",
+        "workflow": {"id": "nope", "version": 1},
+    }
+    missing_version = {**missing_workflow, "template_id": "workspace:docs"}
+    missing_version["workflow"] = {"id": "docs", "version": 9}
+
+    for based_on in (missing_workflow, missing_version):
+        draft_id = await asked(client, workspace)
+        await finish(sessions, workspace, draft_id, explain_ops("main"), based_on=based_on)
+        response = await accept(client, workspace, draft_id)
+        assert response.status_code == 409
+        assert response.json()["detail"]["code"] == "draft_no_longer_valid"
+        assert (await get(client, workspace, draft_id))["accepted_workflow_id"] is None
