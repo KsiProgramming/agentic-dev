@@ -9,7 +9,7 @@ Use these headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Secur
 ## [Unreleased]
 
 ### Added
-- Phase 9.7 Manual and Autonomous modes:
+- Phase 9.7 Manual and Autonomous modes ([#283](https://github.com/KsiProgramming/agentic-dev/pull/283)):
   - **Autonomous drafts start their own run.** A valid Autonomous draft, from a template with a fully priced estimate within a required budget, becomes a workflow and a queued run in one transaction. Write gates still apply. Off by default: a workspace switch (`allow_autonomous`, Settings) turns it on.
   - **Manual chat.** A Suggest only thread gets the Architect's tools without `propose_ops` and answers in text.
   - **Web.** The goal sheet offers Draft for review, Draft and run (budget required) and Build it yourself; the draft page says whether it started a run or why not; runs show "Architect · draft"; Settings has the switch.
