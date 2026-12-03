@@ -118,12 +118,15 @@ def test_the_agent_in_full_lists_the_tools_it_may_be_granted_with_their_legs() -
     assert tools["repo.read_file"]["reads_private"] is True
 
 
-def test_the_architect_tools_are_four_and_have_manifests() -> None:
+def test_the_architect_tools_are_eight_and_have_manifests() -> None:
     assert {
         "architect.list_primitives",
         "architect.list_custom_nodes",
         "architect.get_repo_profile",
+        "architect.search_templates",
+        "architect.search_runs",
         "architect.validate",
+        "architect.estimate",
         "architect.propose_ops",
     } == ARCHITECT_TOOLS
     assert all(name == m.name for name, m in ARCHITECT_MANIFESTS.items())
@@ -139,6 +142,9 @@ def test_the_architect_tools_have_the_planned_legs() -> None:
     assert of("architect.list_primitives") == (False, False, False)
     assert of("architect.validate") == (False, False, False)
     assert of("architect.propose_ops") == (False, False, False)
+    assert of("architect.search_templates") == (False, False, False)
+    assert of("architect.estimate") == (False, False, False)
+    assert of("architect.search_runs") == (True, True, False)
 
 
 def test_the_architect_tools_are_not_workflow_tools() -> None:
