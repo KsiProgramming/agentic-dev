@@ -453,7 +453,7 @@ export function DraftView({
           </AlertDescription>
         </Alert>
       ) : null}
-      <StatStrip columns={draft.estimate ? 6 : 4} label="Draft">
+      <StatStrip columns={4} label="Draft">
         <StatTile
           label="Rounds"
           value={`${draft.rounds.length} of ${MAX_ROUNDS}`}
@@ -491,8 +491,12 @@ export function DraftView({
           }
           secondary={usage?.models.join(", ") || "No model calls yet"}
         />
-        {draft.estimate ? estimateTiles(draft.estimate) : null}
       </StatStrip>
+      {draft.estimate ? (
+        <StatStrip columns={2} label="Estimate">
+          {estimateTiles(draft.estimate)}
+        </StatStrip>
+      ) : null}
       {draft.estimate ? (
         <EstimateBasis
           estimate={draft.estimate}

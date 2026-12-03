@@ -54,12 +54,14 @@ export function estimateTiles(estimate: DraftEstimate): ReactNode[] {
     <StatTile
       key="estimated-cost"
       label="Estimated cost"
+      wrap
       value={<CostRange estimate={estimate} />}
       secondary={isLowerBound(estimate) ? "Per run, a lower bound" : "Per run"}
     />,
     <StatTile
       key="estimated-time"
       label="Estimated time"
+      wrap
       value={<TimeRange estimate={estimate} />}
       secondary={
         agents.min === agents.max

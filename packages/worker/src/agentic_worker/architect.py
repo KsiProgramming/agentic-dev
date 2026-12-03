@@ -87,7 +87,8 @@ ARCHITECT_INSTRUCTIONS: Final = (
     "7. Finish with a short plain-text summary of the draft: the template you started from (or why "
     "none fitted), its steps in order, the primitives and tools each one uses, the composites it "
     "calls (only ones that exist), why it fits the repository's stack, the platform's estimate "
-    "(cost range and active time, as the answer gave them; never your own figures) and whether "
+    '(cost range and active time, as the answer gave them, keeping "at least" when '
+    "`unpriced_nodes` is not empty; never your own figures) and whether "
     "the last round was valid.\n\n"
     "Say only what the tools showed you. If a tool refuses, say so and go on."
 )

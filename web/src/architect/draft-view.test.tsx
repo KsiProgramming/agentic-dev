@@ -385,7 +385,7 @@ test("a draft from a template says so and shows its estimate and what it rests o
   show();
 
   expect((await screen.findByTestId("draft-based-on")).textContent).toBe("Based on Generate docs");
-  const strip = within(screen.getByRole("region", { name: "Draft" }));
+  const strip = within(screen.getByRole("region", { name: "Estimate" }));
   expect(strip.getByText("Estimated cost")).toBeDefined();
   expect(strip.getByText("Estimated time")).toBeDefined();
   expect(strip.getByText("Active time, 2–5 agents")).toBeDefined();

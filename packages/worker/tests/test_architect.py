@@ -439,7 +439,7 @@ async def test_the_stack_fake_architect_starts_from_the_template_a_goal_fits(
     assert draft.status == "valid"
     assert draft.based_on is not None and draft.based_on["template_id"] == "generate-docs"
     assert draft.estimate is not None
-    assert draft.estimate.basis == "list_prices"
+    assert draft.estimate["basis"] == "list_prices"
 
 
 async def test_the_stack_fake_architect_is_sent_back_once_for_a_missing_rationale(
