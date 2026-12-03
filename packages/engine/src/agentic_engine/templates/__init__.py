@@ -44,6 +44,11 @@ type Requirement = Literal["claude", "github", "jira"]
 for `jira.*` tools (7.2)."""
 
 
+type Intent = Literal["document", "audit", "implement", "answer"]
+"""What a person wants done, as `search_templates` (9.6) groups it: write documentation, check
+the code, change the code, or answer a question about it."""
+
+
 @dataclass(frozen=True)
 class Template[P: BaseModel]:
     id: str
@@ -52,6 +57,9 @@ class Template[P: BaseModel]:
     params: type[P]
     build: Callable[[P], WorkflowSpec]
     requires: tuple[Requirement, ...] = ()
+    intents: tuple[Intent, ...] = ()
+    keywords: tuple[str, ...] = ()
+    """Words a goal may use for what the template does, for `rank_templates` (9.6)."""
 
     def parameters_schema(self) -> dict[str, Any]:
         """The JSON Schema of the template's options."""
@@ -71,6 +79,20 @@ TEMPLATES: tuple[Template[Any], ...] = (
         params=DocsParams,
         build=build_docs_spec,
         requires=("claude", "github"),
+        intents=("document",),
+        keywords=(
+            "document",
+            "documentation",
+            "docs",
+            "readme",
+            "markdown",
+            "module",
+            "modules",
+            "describe",
+            "explain",
+            "overview",
+            "wiki",
+        ),
     ),
     Template(
         id="audit-codebase",
@@ -81,6 +103,22 @@ TEMPLATES: tuple[Template[Any], ...] = (
         params=AuditParams,
         build=build_audit_spec,
         requires=("claude", "github"),
+        intents=("audit",),
+        keywords=(
+            "audit",
+            "security",
+            "scan",
+            "scanner",
+            "vulnerability",
+            "vulnerabilities",
+            "review",
+            "check",
+            "findings",
+            "report",
+            "quality",
+            "secrets",
+            "dependencies",
+        ),
     ),
     Template(
         id="plan-build-review",
@@ -91,6 +129,21 @@ TEMPLATES: tuple[Template[Any], ...] = (
         params=PlanBuildReviewParams,
         build=build_plan_build_review_spec,
         requires=("claude", "github"),
+        intents=("implement",),
+        keywords=(
+            "implement",
+            "build",
+            "change",
+            "feature",
+            "refactor",
+            "fix",
+            "bug",
+            "code",
+            "write",
+            "plan",
+            "review",
+            "engineer",
+        ),
     ),
     Template(
         id="sdd",
@@ -102,6 +155,18 @@ TEMPLATES: tuple[Template[Any], ...] = (
         params=SddParams,
         build=build_sdd_spec,
         requires=("claude", "github", "jira"),
+        intents=("implement",),
+        keywords=(
+            "jira",
+            "issue",
+            "ticket",
+            "implement",
+            "build",
+            "feature",
+            "specification",
+            "spec",
+            "story",
+        ),
     ),
     Template(
         id="sdd-spec-file",
@@ -113,6 +178,17 @@ TEMPLATES: tuple[Template[Any], ...] = (
         params=SddFileParams,
         build=build_sdd_file_spec,
         requires=("claude", "github"),
+        intents=("implement",),
+        keywords=(
+            "spec",
+            "specification",
+            "markdown",
+            "file",
+            "implement",
+            "build",
+            "feature",
+            "requirements",
+        ),
     ),
     Template(
         id="long-build",
@@ -125,6 +201,21 @@ TEMPLATES: tuple[Template[Any], ...] = (
         params=LongBuildParams,
         build=build_long_build_spec,
         requires=("claude", "github"),
+        intents=("implement",),
+        keywords=(
+            "long",
+            "large",
+            "big",
+            "feature",
+            "features",
+            "build",
+            "implement",
+            "app",
+            "application",
+            "project",
+            "greenfield",
+            "tests",
+        ),
     ),
     Template(
         id="jira-issue-answer",
@@ -134,6 +225,18 @@ TEMPLATES: tuple[Template[Any], ...] = (
         params=JiraIssueAnswerParams,
         build=build_jira_issue_answer_spec,
         requires=("claude", "github", "jira"),
+        intents=("answer",),
+        keywords=(
+            "jira",
+            "issue",
+            "ticket",
+            "answer",
+            "question",
+            "comment",
+            "reply",
+            "explain",
+            "triage",
+        ),
     ),
 )
 
@@ -149,6 +252,7 @@ __all__ = [
     "AuditParams",
     "DocsParams",
     "Gitignore",
+    "Intent",
     "JiraIssueAnswerParams",
     "License",
     "LongBuildParams",

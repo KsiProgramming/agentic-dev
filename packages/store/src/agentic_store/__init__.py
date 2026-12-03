@@ -73,7 +73,7 @@ from agentic_store.artifacts import (
 )
 from agentic_store.audit import AUDIT_ACTIONS, AuditAction
 from agentic_store.audit_log import AuditEventRow, AuditRunRef, list_audit_events
-from agentic_store.baselines import BASELINE_RUNS, MIN_RUNS, cost_baselines
+from agentic_store.baselines import BASELINE_RUNS, MIN_RUNS, cost_baselines, estimate_baselines
 from agentic_store.branches import (
     BranchKind,
     BundleTooLargeError,
@@ -523,6 +523,7 @@ __all__ = [
     "earlier_turns",
     "enqueue_draft",
     "enqueue_run",
+    "estimate_baselines",
     "expire_gates",
     "finish_draft",
     "get_draft",

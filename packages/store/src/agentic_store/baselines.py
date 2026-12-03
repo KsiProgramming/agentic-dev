@@ -5,9 +5,15 @@ completed runs of the same workflow: the template's id, or the stored workflow's
 A node counts only once `MIN_RUNS` of those runs ran it; until then the breaker does not watch it.
 The baselines are worked out when a run is created and stored on it (`runs.cost_baselines`), so a
 resume never moves the line.
+
+The same history serves the Architect's estimate (9.6): `estimate_baselines` reads it with no
+`MIN_RUNS` floor, since even one past run is a better figure than a list price, and each node also
+has its mean **active** time (`mean_active_ms`): from its `node_started` to its end event, so time
+a run spent waiting at a gate is never in it.
 """
 
 from collections.abc import Collection
+from datetime import datetime
 from decimal import Decimal
 from typing import Final
 from uuid import UUID
@@ -16,7 +22,8 @@ from pydantic import JsonValue
 from sqlalchemy import Numeric, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from agentic_engine.events import NODE_STARTED
+from agentic_engine.estimate import NodeBaseline
+from agentic_engine.events import NODE_CANCELLED, NODE_COMPLETED, NODE_FAILED, NODE_STARTED
 from agentic_store.models import Run, RunEventRow
 
 BASELINE_RUNS: Final = 20
@@ -38,13 +45,40 @@ async def cost_baselines(
         return await baselines_in(session, workspace_id, workflow_key, node_ids)
 
 
+async def estimate_baselines(
+    sessions: async_sessionmaker[AsyncSession],
+    workspace_id: UUID,
+    workflow_key: str | None,
+    node_ids: Collection[str],
+) -> dict[str, NodeBaseline]:
+    """What each of `node_ids` cost and how long it was active in the last `BASELINE_RUNS`
+    completed runs of `workflow_key` (9.6), by node id, for the nodes any of them ran. Unlike
+    `cost_baselines` it has no `MIN_RUNS` floor: `runs` says how many runs a figure rests on."""
+    async with sessions() as session:
+        found = await baselines_in(session, workspace_id, workflow_key, node_ids, min_runs=1)
+    baselines: dict[str, NodeBaseline] = {}
+    for node, entry in (found or {}).items():
+        assert isinstance(entry, dict)
+        usd, active, runs = entry["mean_usd"], entry.get("mean_active_ms"), entry["runs"]
+        assert isinstance(usd, int | float) and isinstance(runs, int)
+        baselines[node] = NodeBaseline(
+            runs=runs,
+            mean_usd=float(usd),
+            mean_active_ms=int(active) if isinstance(active, int | float) else None,
+        )
+    return baselines
+
+
 async def baselines_in(
     session: AsyncSession,
     workspace_id: UUID,
     workflow_key: str | None,
     node_ids: Collection[str],
+    *,
+    min_runs: int = MIN_RUNS,
 ) -> dict[str, JsonValue] | None:
-    """`cost_baselines` inside the caller's session."""
+    """`cost_baselines` inside the caller's session. `min_runs` is how many runs must have run a
+    node (and how many completed runs there must be at all) for it to count."""
     if workflow_key is None or not node_ids:
         return None
     ids = (
@@ -59,7 +93,7 @@ async def baselines_in(
             .limit(BASELINE_RUNS)
         )
     ).all()
-    if len(ids) < MIN_RUNS:
+    if len(ids) < min_runs:
         return None
     spent = cast(RunEventRow.payload["estimated_usd"].astext, Numeric)
     costs = {
@@ -95,9 +129,48 @@ async def baselines_in(
         runs[node] = runs.get(node, 0) + 1
         executions[node] = executions.get(node, 0) + count
         total[node] = total.get(node, Decimal(0)) + costs.get((run_id, node), Decimal(0))
-    found: dict[str, JsonValue] = {
-        node: {"mean_usd": float(total[node] / executions[node]), "runs": n}
-        for node, n in sorted(runs.items())
-        if n >= MIN_RUNS
-    }
+    active = await _active_ms(session, ids, node_ids)
+    found: dict[str, JsonValue] = {}
+    for node, n in sorted(runs.items()):
+        if n < min_runs:
+            continue
+        entry: dict[str, JsonValue] = {"mean_usd": float(total[node] / executions[node]), "runs": n}
+        if node in active:
+            entry["mean_active_ms"] = round(active[node])
+        found[node] = entry
     return found or None
+
+
+async def _active_ms(
+    session: AsyncSession, run_ids: Collection[UUID], node_ids: Collection[str]
+) -> dict[str, float]:
+    """The mean active milliseconds of one execution of each node: every `node_started` is paired,
+    in order, with the node's next end event in the same run. An execution with no end (an attempt
+    that was cut off) is left out, as is a node's wait at a gate, which is never inside an agent's
+    start and end."""
+    rows = (
+        await session.execute(
+            select(
+                RunEventRow.run_id, RunEventRow.node_id, RunEventRow.type, RunEventRow.created_at
+            )
+            .where(
+                RunEventRow.run_id.in_(run_ids),
+                RunEventRow.node_id.in_(node_ids),
+                RunEventRow.type.in_((NODE_STARTED, NODE_COMPLETED, NODE_FAILED, NODE_CANCELLED)),
+            )
+            .order_by(RunEventRow.run_id, RunEventRow.seq)
+        )
+    ).all()
+    starts: dict[tuple[UUID, str], list[datetime]] = {}
+    ends: dict[tuple[UUID, str], list[datetime]] = {}
+    for run_id, node, kind, at in rows:
+        assert node is not None
+        (starts if kind == NODE_STARTED else ends).setdefault((run_id, node), []).append(at)
+    spent: dict[str, float] = {}
+    paired: dict[str, int] = {}
+    for key, began in starts.items():
+        finished = ends.get(key, [])
+        for start, end in zip(began, finished, strict=False):
+            spent[key[1]] = spent.get(key[1], 0.0) + (end - start).total_seconds() * 1000
+            paired[key[1]] = paired.get(key[1], 0) + 1
+    return {node: spent[node] / paired[node] for node in spent}

@@ -2,7 +2,8 @@
 findings report (4.4) to schemas/findings.v1.json, the build report (13.2) to
 schemas/build.v1.json, the graph operations (5.1) to schemas/graph-ops.v1.json and the write plan
 (13.8) to schemas/write-plan.v1.json, the features list (13.10) to schemas/features.v1.json and
-the repo profile (9.1) to schemas/repo-profile.v1.json;
+the repo profile (9.1) to schemas/repo-profile.v1.json and the Architect's estimate (9.6) to
+schemas/estimate.v1.json;
 the node manifests (5.3) to schemas/fixtures/node-types.json, which the web's palette tests
 read as `GET /node-types` answers, and the Architect's catalog answers (9.2) to
 schemas/fixtures/architect/."""
@@ -13,6 +14,7 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from agentic_engine.architect_catalog import primitive_catalog, primitive_detail
+from agentic_engine.estimate import Estimate
 from agentic_engine.features import FeatureList
 from agentic_engine.nodes import NODE_MANIFESTS
 from agentic_engine.spec import GraphOps, WorkflowSpec
@@ -33,6 +35,7 @@ OUTPUTS: dict[str, tuple[type[BaseModel], str]] = {
     "write-plan.v1.json": (WritePlan, "Write plan v1"),
     "features.v1.json": (FeatureList, "Features v1"),
     "repo-profile.v1.json": (RepoProfile, "Repo profile v1"),
+    "estimate.v1.json": (Estimate, "Estimate v1"),
 }
 
 
