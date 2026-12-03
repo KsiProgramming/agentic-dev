@@ -17,6 +17,7 @@ import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from decimal import Decimal
 from typing import Final
 from uuid import UUID, uuid4
 
@@ -25,9 +26,16 @@ from sqlalchemy import Update, func, select, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_engine.nodes import blank_spec
-from agentic_engine.spec import GraphOp
+from agentic_engine.spec import GraphOp, WorkflowSpec, subflow_refs
 from agentic_engine.templates import get_template
-from agentic_store.models import ArchitectDraftEventRow, ArchitectDraftRow, ArchitectThreadRow
+from agentic_sandbox import RepoSource
+from agentic_store.models import (
+    ArchitectDraftEventRow,
+    ArchitectDraftRow,
+    ArchitectThreadRow,
+    GithubUserConnection,
+)
+from agentic_store.runs import create_run_in
 from agentic_store.workflows import (
     StoredWorkflowVersion,
     create_workflow_in,
@@ -122,6 +130,9 @@ class StoredDraft:
     pending_ops: list[JsonValue] | None
     decision: dict[str, JsonValue] | None
     decided_at: datetime | None
+    budget_usd: Decimal | None
+    launch: dict[str, JsonValue] | None
+    run_id: UUID | None
 
 
 @dataclass(frozen=True)
@@ -134,6 +145,7 @@ class StoredThread:
     model: str | None
     copilot_connection_id: UUID | None
     created_at: datetime
+    mode: str = "assisted"
 
 
 @dataclass(frozen=True)
@@ -183,6 +195,9 @@ def _stored(row: ArchitectDraftRow) -> StoredDraft:
         pending_ops=row.pending_ops,
         decision=row.decision,
         decided_at=row.decided_at,
+        budget_usd=row.budget_usd,
+        launch=row.launch,
+        run_id=row.run_id,
     )
 
 
@@ -196,6 +211,7 @@ def _stored_thread(row: ArchitectThreadRow) -> StoredThread:
         model=row.model,
         copilot_connection_id=row.copilot_connection_id,
         created_at=row.created_at,
+        mode=row.mode,
     )
 
 
@@ -215,9 +231,12 @@ async def create_draft(
     thread_id: UUID | None = None,
     kind: str = "goal",
     pending_ops: Sequence[JsonValue] | None = None,
+    budget_usd: Decimal | None = None,
 ) -> StoredDraft:
     """Store a `queued` draft; the caller announces its id (`enqueue_draft`). Without a
-    `thread_id` the draft starts a thread of its own (bound to the workflow it edits, if any)."""
+    `thread_id` the draft starts a thread of its own (bound to the workflow it edits, if any); a
+    `manual` draft's thread is `manual`, any other's `assisted` (an Autonomous draft never edits a
+    thread's workflow). `budget_usd` (9.7) is the budget of an Autonomous draft's run."""
     row = ArchitectDraftRow(
         id=uuid4(),
         workspace_id=workspace_id,
@@ -233,6 +252,7 @@ async def create_draft(
         status="queued",
         kind=kind,
         pending_ops=list(pending_ops) if pending_ops is not None else None,
+        budget_usd=budget_usd,
     )
     async with sessions.begin() as session:
         if thread_id is None:
@@ -246,6 +266,7 @@ async def create_draft(
                     provider=provider,
                     model=model,
                     copilot_connection_id=copilot_connection_id,
+                    mode="manual" if mode == "manual" else "assisted",
                 )
             )
             await session.flush()
@@ -274,7 +295,9 @@ async def create_thread(
     model: str | None = None,
     copilot_connection_id: UUID | None = None,
     workflow_id: str | None = None,
+    mode: str = "assisted",
 ) -> StoredThread:
+    """A thread with no turns yet. `mode` is `assisted` or `manual` (9.7)."""
     row = ArchitectThreadRow(
         id=uuid4(),
         workspace_id=workspace_id,
@@ -283,6 +306,7 @@ async def create_thread(
         provider=provider,
         model=model,
         copilot_connection_id=copilot_connection_id,
+        mode=mode,
     )
     async with sessions.begin() as session:
         session.add(row)
@@ -407,7 +431,7 @@ async def create_turn(
             base_name=None,
             base_workflow_id=base_workflow_id,
             base_version=base_version,
-            mode="assisted",
+            mode=thread.mode,
             provider=thread.provider,
             model=thread.model,
             copilot_connection_id=thread.copilot_connection_id,
@@ -783,6 +807,38 @@ def template_start(
     return {**start, "id": blank["id"], "name": blank["name"]}
 
 
+async def _accept_in(
+    session: AsyncSession,
+    draft: StoredDraft,
+    ops: Sequence[GraphOp],
+    name: str | None,
+    based_on: dict[str, JsonValue] | None,
+) -> StoredWorkflowVersion:
+    """Make the locked, `valid` and not yet accepted `draft` a workflow version in the caller's
+    transaction (`accept_draft` has the details) and mark it accepted."""
+    extra: dict[str, JsonValue] = {"draft_id": str(draft.id)}
+    if draft.base_workflow_id is None:
+        assert draft.base_name is not None, "a draft's base is a name or a workflow"
+        blank = blank_spec(name or draft.base_name).model_dump(mode="json", exclude_defaults=True)
+        start = template_start(blank, based_on)
+        created = await create_workflow_in(session, draft.workspace_id, start, audit_extra=extra)
+        workflow_id, base_version = created.workflow_id, created.version
+    else:
+        assert draft.base_version is not None, "an edit draft has its base version resolved"
+        workflow_id, base_version = draft.base_workflow_id, draft.base_version
+    stored = await update_workflow_in(
+        session, draft.workspace_id, workflow_id, base_version, ops, audit_extra=extra
+    )
+    accepted = await mark_draft_accepted(
+        session, draft.workspace_id, draft.id, workflow_id, stored.version
+    )
+    assert accepted, "the row is locked and was checked by the caller"
+    thread = await session.scalar(_thread(draft.workspace_id, draft.thread_id).with_for_update())
+    if thread is not None and thread.workflow_id is None:
+        thread.workflow_id = workflow_id
+    return stored
+
+
 async def accept_draft(
     sessions: async_sessionmaker[AsyncSession],
     workspace_id: UUID,
@@ -812,26 +868,116 @@ async def accept_draft(
             raise DraftAlreadyAcceptedError(draft.accepted_workflow_id, draft.accepted_version)
         if draft.status != "valid":
             raise DraftNotValidError(draft.status)
-        extra: dict[str, JsonValue] = {"draft_id": str(draft_id)}
-        if draft.base_workflow_id is None:
-            assert draft.base_name is not None, "a draft's base is a name or a workflow"
-            blank = blank_spec(name or draft.base_name).model_dump(
-                mode="json", exclude_defaults=True
+        return await _accept_in(session, draft, ops, name, based_on)
+
+
+# --- the Autonomous hand-off (9.7) -------------------------------------------------------------
+
+
+class LaunchRefusedError(Exception):
+    """The hand-off cannot start the run, for a reason that is not the draft's: the connection
+    it used is gone, or the workflow calls others. Nothing is stored."""
+
+
+@dataclass(frozen=True)
+class LaunchedDraft:
+    """What `launch_draft` did: the workflow version and the queued run, and whether this call
+    created them (`False`: the draft had started its run already)."""
+
+    run_id: UUID
+    workflow_id: str
+    version: int
+    created: bool
+
+
+async def launch_draft(
+    sessions: async_sessionmaker[AsyncSession],
+    workspace_id: UUID,
+    draft_id: UUID,
+    *,
+    ops: Sequence[GraphOp],
+    based_on: dict[str, JsonValue] | None,
+) -> LaunchedDraft:
+    """Start the run of a `valid` Autonomous draft, in one transaction with the draft's row
+    locked: accept it as a new workflow (as `accept_draft` does: version 1 from the template,
+    version 2 from `ops`), insert the queued run of that version (`create_run_in`: the goal as its
+    input, the draft's repo at its default branch, provider, model and connection, the draft's
+    budget as its hard stop, `trigger` `architect`) and record `run_id` and `launch`. The caller
+    pushes the run's id on the queue after the commit.
+
+    A draft that has started its run already returns it with `created=False` and writes nothing.
+    Raises `DraftNotFoundError`, `DraftNotValidError`, `DraftAlreadyAcceptedError` (a person
+    accepted it first), `LaunchRefusedError`, `WorkflowExistsError`, `TemplateGoneError`, the
+    engine's `OpError`, and `PolicyViolationError` and `ProviderGapError` from `create_run_in`.
+    Nothing is stored when one is raised."""
+    async with sessions.begin() as session:
+        draft = await get_draft_for_update(session, workspace_id, draft_id)
+        if draft is None:
+            raise DraftNotFoundError(f"draft {draft_id} not found")
+        if draft.run_id is not None:
+            assert draft.accepted_workflow_id is not None and draft.accepted_version is not None
+            return LaunchedDraft(
+                draft.run_id, draft.accepted_workflow_id, draft.accepted_version, created=False
             )
-            start = template_start(blank, based_on)
-            created = await create_workflow_in(session, workspace_id, start, audit_extra=extra)
-            workflow_id, base_version = created.workflow_id, created.version
-        else:
-            assert draft.base_version is not None, "an edit draft has its base version resolved"
-            workflow_id, base_version = draft.base_workflow_id, draft.base_version
-        stored = await update_workflow_in(
-            session, workspace_id, workflow_id, base_version, ops, audit_extra=extra
+        if draft.accepted_workflow_id is not None:
+            raise DraftAlreadyAcceptedError(draft.accepted_workflow_id, draft.accepted_version)
+        if draft.status != "valid":
+            raise DraftNotValidError(draft.status)
+        assert draft.mode == "autonomous" and draft.base_workflow_id is None, (
+            "only an Autonomous draft on a new base is launched"
         )
-        accepted = await mark_draft_accepted(
-            session, workspace_id, draft_id, workflow_id, stored.version
+        stored = await _accept_in(session, draft, ops, None, based_on)
+        spec = WorkflowSpec.model_validate(stored.spec)
+        if next(subflow_refs(stored.spec), None) is not None:
+            raise LaunchRefusedError("the workflow calls other workflows")
+        connection: tuple[UUID, str] | None = None
+        if draft.provider == "copilot":
+            person = (
+                await session.get(GithubUserConnection, draft.copilot_connection_id)
+                if draft.copilot_connection_id is not None
+                else None
+            )
+            if (
+                person is None
+                or person.workspace_id != workspace_id
+                or person.needs_attention is not None
+            ):
+                raise LaunchRefusedError("the Copilot connection is gone or needs attention")
+            connection = (person.id, person.login)
+        template_id = str(based_on["template_id"]) if based_on else None
+        parameters = based_on.get("parameters") if based_on else None
+        run_id = await create_run_in(
+            session,
+            spec,
+            draft.goal,
+            RepoSource(url=f"https://github.com/{draft.repo}"),
+            workspace_id,
+            template_id=template_id,
+            template_parameters=parameters if isinstance(parameters, dict) else None,
+            budget_usd=draft.budget_usd,
+            trigger="architect",
+            workflow_version=(stored.workflow_id, stored.version),
+            copilot_connection=connection,
+            provider="copilot" if draft.provider == "copilot" else "claude",
+            architect_draft_id=draft.id,
         )
-        assert accepted, "the row is locked and was checked above"
-        thread = await session.scalar(_thread(workspace_id, draft.thread_id).with_for_update())
-        if thread is not None and thread.workflow_id is None:
-            thread.workflow_id = workflow_id
-        return stored
+        row = await session.get_one(ArchitectDraftRow, draft_id)
+        row.run_id = run_id
+        row.launch = {"started": True}
+        return LaunchedDraft(run_id, stored.workflow_id, stored.version, created=True)
+
+
+async def record_launch_refused(
+    sessions: async_sessionmaker[AsyncSession],
+    workspace_id: UUID,
+    draft_id: UUID,
+    reason: str,
+) -> bool:
+    """Record why the hand-off did not start the draft's run (`launch` `{started: false,
+    reason}`); the draft stays `valid` and unaccepted. `False` when it already has a decision."""
+    async with sessions.begin() as session:
+        row = await session.scalar(_one(workspace_id, draft_id).with_for_update())
+        if row is None or row.launch is not None or row.run_id is not None:
+            return False
+        row.launch = {"started": False, "reason": reason}
+        return True

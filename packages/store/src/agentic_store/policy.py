@@ -211,4 +211,5 @@ async def _overrides(session: AsyncSession, workspace_id: UUID) -> PolicyOverrid
         review_rounds=row.review_rounds,
         feature_passes=row.feature_passes,
         breakers=BreakerOverrides.model_validate(row.breakers) if row.breakers else None,
+        allow_autonomous=row.allow_autonomous,
     )

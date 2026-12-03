@@ -405,6 +405,11 @@ class RunLimitOverrides(BaseModel):
         description="The workspace's circuit-breaker thresholds (13.7); unset keeps the "
         "platform's.",
     )
+    allow_autonomous: bool = Field(
+        default=False,
+        description="Whether the Architect may start runs on its own (9.7, Autonomous mode). "
+        "Write gates still apply. Off unless set.",
+    )
 
     @classmethod
     def of(cls, overrides: PolicyOverrides) -> "RunLimitOverrides":
