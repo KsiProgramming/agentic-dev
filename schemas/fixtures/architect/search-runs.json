@@ -1,0 +1,51 @@
+{
+  "runs": [
+    {
+      "id": "<run id>",
+      "source": "audit-codebase",
+      "workflow_version": null,
+      "repo": "acme/api",
+      "status": "failed",
+      "failure_reason": null,
+      "active_ms": 60000,
+      "waiting_ms": 0,
+      "estimated_usd": 0.4,
+      "cost_complete": true,
+      "agent_executions": 3,
+      "created_at": "2026-12-01T00:00:00+00:00",
+      "input": "Document the repo"
+    },
+    {
+      "id": "<run id>",
+      "source": "generate-docs",
+      "workflow_version": null,
+      "repo": "acme/api",
+      "status": "completed",
+      "failure_reason": null,
+      "active_ms": 60000,
+      "waiting_ms": 0,
+      "estimated_usd": 0.4,
+      "cost_complete": true,
+      "agent_executions": 3,
+      "created_at": "2026-12-01T00:00:00+00:00",
+      "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+  ],
+  "summary": [
+    {
+      "source": "audit-codebase",
+      "runs": 1,
+      "succeeded": 0,
+      "median_usd": null,
+      "median_active_ms": null
+    },
+    {
+      "source": "generate-docs",
+      "runs": 1,
+      "succeeded": 1,
+      "median_usd": 0.4,
+      "median_active_ms": 60000
+    }
+  ],
+  "truncated": false
+}

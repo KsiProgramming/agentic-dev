@@ -153,8 +153,9 @@ def test_the_architect_tools_are_not_workflow_tools() -> None:
     assert legs(names).private == []
 
 
-def test_a_spec_that_grants_an_architect_tool_has_an_unknown_tool_issue() -> None:
-    node = {"type": "tool", "id": "t", "tool": "architect.validate"}
+@pytest.mark.parametrize("tool", sorted(ARCHITECT_TOOLS))
+def test_a_spec_that_grants_an_architect_tool_has_an_unknown_tool_issue(tool: str) -> None:
+    node = {"type": "tool", "id": "t", "tool": tool}
     spec = {"spec_version": "0", "id": "demo", "name": "Demo", "root": node}
 
     issues = validate_workflow(

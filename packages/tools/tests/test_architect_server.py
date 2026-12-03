@@ -1,4 +1,4 @@
-"""The `architect` MCP server (9.2): four read-only tools over one workspace. Called through a real
+"""The `architect` MCP server (9.2): read-only tools over one workspace. Called through a real
 in-memory MCP client, on the migrated test database."""
 
 import json
@@ -116,7 +116,10 @@ async def test_the_executor_offers_the_dotted_names(
         assert {d.name for d in tools.definitions()} == ARCHITECT_TOOLS - {"architect.propose_ops"}
     draft = await DraftSession.open(sessions, uuid4(), DraftBase(name="Docs"))
     async with open_architect_tools(sessions, uuid4(), draft) as tools:
-        assert {d.name for d in tools.definitions()} == ARCHITECT_TOOLS - {"architect.validate"}
+        assert {d.name for d in tools.definitions()} == ARCHITECT_TOOLS - {
+            "architect.validate",
+            "architect.estimate",
+        }
 
 
 async def test_unknown_arguments_are_refused(

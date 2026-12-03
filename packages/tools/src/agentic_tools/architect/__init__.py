@@ -11,12 +11,15 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from agentic_tools.architect.server import (
     DRAFT_SPENT,
     DRAFT_VALID,
+    ESTIMATE_FAILED,
+    FROM_TEMPLATE_REFERENCE,
     MAX_ANSWER_CHARS,
     MAX_ROUNDS,
     NO_EXTRACT,
     NO_PROFILE,
     OPS_REFERENCE,
     SERVER_NAME,
+    TEMPLATE_REFUSED,
     TOOLS,
     DraftBase,
     DraftSession,
@@ -36,7 +39,7 @@ async def open_architect_tools(
     workspace_id: UUID,
     draft: DraftSession | None = None,
 ) -> AsyncGenerator[McpToolExecutor]:
-    """The `architect.*` tools for one workspace, connected in memory (the draft's four, with a
+    """The `architect.*` tools for one workspace, connected in memory (the draft's six, with a
     `draft`; see `build_architect_server`). The client closes on exit."""
     async with Client(build_architect_server(sessions, workspace_id, draft)) as client:
         yield await McpToolExecutor.connect(client, SERVER_NAME)
@@ -46,12 +49,15 @@ __all__ = [
     "ARCHITECT_TOOL_NAMES",
     "DRAFT_SPENT",
     "DRAFT_VALID",
+    "ESTIMATE_FAILED",
+    "FROM_TEMPLATE_REFERENCE",
     "MAX_ANSWER_CHARS",
     "MAX_ROUNDS",
     "NO_EXTRACT",
     "NO_PROFILE",
     "OPS_REFERENCE",
     "SERVER_NAME",
+    "TEMPLATE_REFUSED",
     "TOOLS",
     "DraftBase",
     "DraftSession",

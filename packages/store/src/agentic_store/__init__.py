@@ -288,6 +288,7 @@ from agentic_store.rerun import (
     StepNotRerunnableError,
     create_rerun,
 )
+from agentic_store.run_search import MAX_RUNS, RunHit, SourceStats, run_stats_by_source, search_runs
 from agentic_store.runs import RerunFrom, StoredRun, create_run, get_run, set_run_jira_brief
 from agentic_store.sandboxes import (
     SandboxInfo,
@@ -358,6 +359,7 @@ __all__ = [
     "JIRA",
     "LIVE_DRAFT_STATUSES",
     "MAX_DRAFT_ATTEMPTS",
+    "MAX_RUNS",
     "MIN_RUNS",
     "OWN_MOVE_WINDOW",
     "RUN_EVENTS_CHANNEL",
@@ -449,6 +451,7 @@ __all__ = [
     "RunCountsRow",
     "RunEndedError",
     "RunEventRow",
+    "RunHit",
     "RunNotEndedError",
     "RunNotFoundError",
     "RunNotWaitingError",
@@ -460,6 +463,7 @@ __all__ = [
     "SandboxState",
     "SavedBranch",
     "SavedChanges",
+    "SourceStats",
     "StepNotRerunnableError",
     "StoredArtifact",
     "StoredComposite",
@@ -632,10 +636,12 @@ __all__ = [
     "restore_workflow",
     "run_ended",
     "run_spec",
+    "run_stats_by_source",
     "sandbox_info",
     "save_branch",
     "save_jira_webhook",
     "saved_changes",
+    "search_runs",
     "set_github_delivery_outcome",
     "set_jira_delivery_outcome",
     "set_jira_project_fields",
