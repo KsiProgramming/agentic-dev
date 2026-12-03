@@ -15,6 +15,10 @@ A goal that contains `every module` (9.6) is a goal a template fits: the Archite
 `architect.search_templates` with it, then starts from Generate docs with `from_template`, giving
 each of the template's nodes a rationale. Every valid round carries the platform's own estimate.
 
+A Manual turn (9.7, a request with `architect.validate` and no `architect.propose_ops`) calls
+`architect.validate` on the base workflow and answers in text, saying what the check found; it
+proposes nothing.
+
 A chat turn (9.5, a request with a `<message>`) is answered by message: one that ends with `?` gets
 a plain answer and no ops, any other gets a canned proposal of three changes on the base it was
 given: a reviewer after the first step, a new instruction for that first step, and a report step
@@ -37,6 +41,7 @@ REPEAT_FAILING_CALL: Final = "[fake:repeat-failing-call]"
 MISSING_PATH: Final = "docs/does-not-exist.md"
 REPAIR_GOAL: Final = "[fake:repair]"
 PROPOSE_OPS: Final = "architect.propose_ops"
+VALIDATE: Final = "architect.validate"
 SEARCH_TEMPLATES: Final = "architect.search_templates"
 TEMPLATE_GOAL: Final = "every module"
 TEMPLATE_ID: Final = "generate-docs"
@@ -248,6 +253,8 @@ class ArchitectFakeRuntime:
         self._tools = tools
 
     def start(self, request: AgentRequest) -> AgentRun:
+        if VALIDATE in request.tools and PROPOSE_OPS not in request.tools:
+            return self._manual(request)
         if PROPOSE_OPS not in request.tools:
             return self._inner.start(request)
         steps: list[Step] = []
@@ -281,4 +288,23 @@ class ArchitectFakeRuntime:
             steps.append(CallTool(PROPOSE_OPS, {"ops": canned_ops(request, explained=False)}))
         steps.append(CallTool(PROPOSE_OPS, {"ops": canned_ops(request, explained=True)}))
         steps += [Message(text="A draft that follows the goal."), ECHO_USAGE, Completed()]
+        return FakeRun(steps, self._tools, node_id=request.node_id)
+
+    def _manual(self, request: AgentRequest) -> AgentRun:
+        """A Manual turn: check the base workflow, then say what the check found."""
+        start = request.input.find(_BASE_OPEN)
+        end = request.input.find(_BASE_CLOSE)
+        spec: object = None
+        if 0 <= start < end:
+            try:
+                spec = json.loads(request.input[start + len(_BASE_OPEN) : end])
+            except ValueError:
+                spec = None
+        text = "I checked the workflow with validate. I changed nothing; the suggestions are yours."
+        steps: list[Step] = [
+            CallTool(VALIDATE, {"spec": spec}),
+            Message(text=text),
+            ECHO_USAGE,
+            Completed(),
+        ]
         return FakeRun(steps, self._tools, node_id=request.node_id)

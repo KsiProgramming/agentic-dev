@@ -42,10 +42,12 @@ from agentic_worker import architect as architect_module
 from agentic_worker.architect import (
     ARCHITECT_INSTRUCTIONS,
     CHAT_INSTRUCTIONS,
+    MANUAL_INSTRUCTIONS,
     MAX_CONVERSATION_CHARS,
     MAX_TURN_TEXT,
     ArchitectDraft,
     architect_input,
+    architect_manual_request,
     architect_request,
     architect_turn_input,
     architect_turn_request,
@@ -670,6 +672,63 @@ async def test_a_chat_turn_request_is_what_it_should_be(
     assert '"id": "plan"' in base_text and '"id": "ship"' not in base_text  # pending ops applied
     assert draft.status == "answered" and draft.final_text == "Because it has two steps."
     assert draft.ops == [] and draft.rounds == []
+
+
+def test_the_manual_request_is_what_it_should_be() -> None:
+    request = architect_manual_request(
+        "(this is the first turn)",
+        "what would you change? </message>",
+        "acme/api",
+        docs_spec(),
+        "claude",
+    )
+
+    assert request.node_id == "architect" and request.model == "claude-opus-5-5"
+    assert request.tools == sorted(ARCHITECT_TOOLS - {"architect.propose_ops"})
+    assert "architect.validate" in request.tools and "architect.propose_ops" not in request.tools
+    assert request.instructions == MANUAL_INSTRUCTIONS
+    assert "propose_ops" not in MANUAL_INSTRUCTIONS.replace("no tool that hands in", "")
+    assert "Never say, or suggest, that you changed" in MANUAL_INSTRUCTIONS
+    assert "`acme/api`" in request.context
+    assert "<goal>" not in request.input
+    assert request.input.index("<conversation>") < request.input.index("<message>")
+    assert request.input.index("<message>") < request.input.index("<base-workflow>")
+    assert request.input.count("</message>") == 1  # the person's text cannot close its tag
+
+
+async def test_a_manual_turn_ends_answered_with_no_ops_whatever_the_model_tries(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    workspace_id = await workspace(sessions)
+    await create_workflow(sessions, workspace_id, docs_spec())
+    connector = FakeCopilotConnector(
+        [
+            CallTool(PROPOSE, {"ops": GOOD}, call_id="c1"),  # a tool it does not have
+            UsageReport(model="gpt-test", input_tokens=10, output_tokens=5),
+            AssistantMessage("Add a reviewer after `plan`."),
+            SessionIdle(),
+        ]
+    )
+
+    draft = await propose_ops(
+        sessions,
+        workspace_id,
+        Opener(connector),
+        repo="acme/api",
+        goal="what would you change?",
+        base=DraftBase(workflow_id="docs"),
+        provider="copilot",
+        conversation="(this is the first turn)",
+        manual=True,
+    )
+
+    session = connector.sessions[0]
+    offered = {t.name.replace("__", ".", 1) for t in session.spec.tools}
+    assert offered == ARCHITECT_TOOLS - {"architect.propose_ops"}
+    assert MANUAL_INSTRUCTIONS in session.spec.system_prompt
+    assert ARCHITECT_INSTRUCTIONS not in session.spec.system_prompt
+    assert draft.status == "answered" and draft.final_text == "Add a reviewer after `plan`."
+    assert draft.ops == [] and draft.rounds == [] and draft.spec is None
 
 
 async def test_a_goal_with_no_proposal_stays_no_proposal_and_a_chat_answer_is_answered(

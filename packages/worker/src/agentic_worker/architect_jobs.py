@@ -274,6 +274,7 @@ async def _draft(worker: "Worker", draft: StoredDraft, cancelled: asyncio.Event)
             model=draft.model,
             connection=connection,
             conversation=conversation,
+            manual=conversation is not None and draft.mode == "manual",
             on_event=write,
             on_round=round_,
             cancelled=cancelled,

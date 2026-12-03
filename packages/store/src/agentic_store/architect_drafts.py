@@ -130,9 +130,9 @@ class StoredDraft:
     pending_ops: list[JsonValue] | None
     decision: dict[str, JsonValue] | None
     decided_at: datetime | None
-    budget_usd: Decimal | None
-    launch: dict[str, JsonValue] | None
-    run_id: UUID | None
+    budget_usd: Decimal | None = None
+    launch: dict[str, JsonValue] | None = None
+    run_id: UUID | None = None
 
 
 @dataclass(frozen=True)
