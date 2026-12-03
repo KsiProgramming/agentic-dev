@@ -36,16 +36,21 @@ The rule that `adapt_issues` enforces: the nodes before the paused node in the s
 
 ## Real run
 
-**Not done.** No real run on GitHub Copilot was made while building this phase, so the phase is not yet "done" under the repo's rule (a phase that changes what agents receive needs a real run read step by step in the console). Do it before the PR is merged: turn on `adapt_runs`, run a workflow whose agent step is made to fail, and read the Architect's adaptation request, its answer and the card in the console.
+Run on the dev stack with GitHub Copilot (a personal connection), `adapt_runs` on, on a public repo, with budget $2. The workflow was a tool step `repo.read_file` of a missing path, then an agent that summarises the repo.
 
-What was verified on the fake stack:
+- **Accepted:** the tool step failed, the engine paused it (`checkpoint_reached`, `step_failed`), and the Architect (Copilot, 269 tokens out, about $0.009, a run-level `usage` event) proposed one `setParam args.path = README.md` with a plain summary. `args.path` is not in `AUTO_PARAMS`, so the platform classed it `structural` and the run waited (`Needs approval`). Accepting posted `approve`; the run resumed in the same thread on revision 2 (`adaptation_decided` person, `spec_adapted`), re-ran the step with the new path, and completed: the summariser read the repo and wrote three sentences. `GET /runs/{id}/spec-revisions` returned both revisions, revision 1 unchanged.
+- **Rejected:** the same workflow on a second run, `reject` at the gate: `adaptation_decided` `rejected`, the run stayed on revision 1 and ended `failed` at `read_notes`, as it would have without adaptation.
+- **UI:** the card (fixed sentence, error, last answer, the Architect's summary as Markdown, the change to tick, Accept all and Reject), the dock, the banner and the Adaptations row were read in the console at 1440 and 375 px, light and dark: no horizontal scroll, and axe (WCAG 2.2 AA) found no violation in the sheet at 375, 768 and 1440 px, both themes.
+- **Nothing to fix from the run.** The checkpoint sentence is fixed text and the error shows as text. A proposal that applied on its own (`params`) and a reviewer checkpoint were not exercised on a real provider; the fake-stack tests cover them.
+
+Also verified on the fake stack:
 
 - Engine: the three checkpoint rules, `adapt_issues` (`adapt_frozen`, `not_in_place`), `classify_ops` against `schemas/fixtures/adapt-classify.json`, and in-place resume in the same LangGraph thread.
 - Store: append-only revisions (the trigger refuses update and delete), `add_revision` conflict checks.
 - Worker: request shape (four tools, data between escaped tags), an automatic param tweak, a structural proposal that waits then is approved or rejected, the cap, no proposal, `not_in_place` repair rounds, and adaptation off.
 - API: the gate view, partial acceptance, `422 adaptation_decision_invalid`, `409`, and the revisions route.
-- Web: the card, the dock, the Inbox, the history rows, settings and audit labels (unit tests; lint and typecheck green).
+- Web: unit tests for the card, dock, Inbox, history rows, settings and audit labels.
 
-Not run: the e2e spec (`adaptation.spec.ts` was not written), the layout screenshots at 375 and 1440 px, and the axe check of the new card.
+Not run: the Playwright e2e suite (it needs the fake runtime on the stack, and the dev stack's worker runs Copilot), and no `adaptation.spec.ts` was written.
 
 Known gaps, also in tech-stack: no run-map diff preview or revision switcher; no cost projector for `plan_off_estimate` (only the task-count rule fires); `plan_off_estimate` fires on the first plan only; `step_failed` only for agent and tool steps; a subflow node cannot be added adaptively (the run's subflow snapshot is frozen at creation).
