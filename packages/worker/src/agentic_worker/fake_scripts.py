@@ -294,7 +294,7 @@ class ArchitectFakeRuntime:
         """A Manual turn: check the base workflow, then say what the check found."""
         start = request.input.find(_BASE_OPEN)
         end = request.input.find(_BASE_CLOSE)
-        spec: object = None
+        spec: Any = None
         if 0 <= start < end:
             try:
                 spec = json.loads(request.input[start + len(_BASE_OPEN) : end])

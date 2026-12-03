@@ -8,6 +8,9 @@ Use these headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Secur
 
 ## [Unreleased]
 
+### Fixed
+- Type errors pyright reported in the 9.7 tests and the fake Architect script (`cast` and `Any` where a decoded JSON value is indexed).
+
 ### Added
 - Phase 9.7 Manual and Autonomous modes ([#283](https://github.com/KsiProgramming/agentic-dev/pull/283)):
   - **Autonomous drafts start their own run.** A valid Autonomous draft, from a template with a fully priced estimate within a required budget, becomes a workflow and a queued run in one transaction. Write gates still apply. Off by default: a workspace switch (`allow_autonomous`, Settings) turns it on.

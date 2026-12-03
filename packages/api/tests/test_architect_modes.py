@@ -5,7 +5,7 @@ Architect draft started shows up. There is no worker: a test plays its part thro
 from collections.abc import AsyncIterator
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 import pytest
@@ -123,7 +123,8 @@ async def test_the_switch_is_off_by_default_and_round_trips_with_an_audit_entry(
                 .order_by(AuditEvent.id)
             )
         )
-    assert [e.details["after"]["allow_autonomous"] for e in audited] == [True, False]
+    after = [cast(dict[str, Any], e.details)["after"] for e in audited]
+    assert [a["allow_autonomous"] for a in after] == [True, False]
 
 
 # --- the three refusals ------------------------------------------------------------------------
