@@ -9,7 +9,7 @@ Use these headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Secur
 ## [Unreleased]
 
 ### Added
-- Phase 9.6 Architect estimate and template/run retrieval:
+- Phase 9.6 Architect estimate and template/run retrieval ([#282](https://github.com/KsiProgramming/agentic-dev/pull/282)):
   - **The platform estimates every valid draft.** `agentic_engine.estimate` is a pure walk over the node tree: agents, cost and active time as ranges, from 13.7's per-node baselines (now with `mean_active_ms`) or a token allowance times the list price, with its basis always stated. A Copilot node with no baseline is unpriced and the cost is a lower bound. Schema `schemas/estimate.v1.json`.
   - **Retrieval.** New Architect tools `search_templates` (lexical ranking over `intents` and `keywords`, now on all seven templates), `search_runs` and `estimate`; `propose_ops` takes `from_template` on a blank base. A draft session offers six tools.
   - **Drafts carry `based_on`, `estimate`, `estimate_before` and `estimate_error`** in the API; accepting a draft built on a template starts the workflow from that template.
