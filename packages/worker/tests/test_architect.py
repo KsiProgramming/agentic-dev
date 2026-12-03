@@ -815,7 +815,7 @@ async def test_a_draft_from_a_template_records_what_it_is_based_on_and_its_estim
 
     template = get_template("generate-docs")
     assert template is not None
-    ops = [
+    ops: list[JsonValue] = [
         {"op": "setParam", "node_id": n.id, "path": "rationale", "value": f"Why {n.id}."}
         for n in template_outline(template)
     ]
