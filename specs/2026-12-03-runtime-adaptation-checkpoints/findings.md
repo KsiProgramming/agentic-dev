@@ -36,4 +36,16 @@ The rule that `adapt_issues` enforces: the nodes before the paused node in the s
 
 ## Real run
 
-(Group 8: written after the real run on Copilot.)
+**Not done.** No real run on GitHub Copilot was made while building this phase, so the phase is not yet "done" under the repo's rule (a phase that changes what agents receive needs a real run read step by step in the console). Do it before the PR is merged: turn on `adapt_runs`, run a workflow whose agent step is made to fail, and read the Architect's adaptation request, its answer and the card in the console.
+
+What was verified on the fake stack:
+
+- Engine: the three checkpoint rules, `adapt_issues` (`adapt_frozen`, `not_in_place`), `classify_ops` against `schemas/fixtures/adapt-classify.json`, and in-place resume in the same LangGraph thread.
+- Store: append-only revisions (the trigger refuses update and delete), `add_revision` conflict checks.
+- Worker: request shape (four tools, data between escaped tags), an automatic param tweak, a structural proposal that waits then is approved or rejected, the cap, no proposal, `not_in_place` repair rounds, and adaptation off.
+- API: the gate view, partial acceptance, `422 adaptation_decision_invalid`, `409`, and the revisions route.
+- Web: the card, the dock, the Inbox, the history rows, settings and audit labels (unit tests; lint and typecheck green).
+
+Not run: the e2e spec (`adaptation.spec.ts` was not written), the layout screenshots at 375 and 1440 px, and the axe check of the new card.
+
+Known gaps, also in tech-stack: no run-map diff preview or revision switcher; no cost projector for `plan_off_estimate` (only the task-count rule fires); `plan_off_estimate` fires on the first plan only; `step_failed` only for agent and tool steps; a subflow node cannot be added adaptively (the run's subflow snapshot is frozen at creation).
