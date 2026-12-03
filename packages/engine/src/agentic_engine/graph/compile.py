@@ -86,6 +86,7 @@ import logging
 import re
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from decimal import Decimal
 from typing import Final, TypedDict, cast
 from uuid import uuid4
 
@@ -95,6 +96,16 @@ from langgraph.types import Send, interrupt
 from pydantic import JsonValue
 
 from agentic_engine import features as feats
+from agentic_engine.adapt import (
+    CHECKPOINT_KIND,
+    MAX_CHECKPOINT_CHARS,
+    REVIEWER_PASSES,
+    Adaptation,
+    Checkpoint,
+    CheckpointReached,
+    cut,
+    plan_off_estimate,
+)
 from agentic_engine.agent import (
     AgentNodeResult,
     AgentNodeStatus,
@@ -136,6 +147,7 @@ from agentic_engine.events import (
     NODE_STARTED,
     PARALLEL_BRANCH_COMPLETED,
     PARALLEL_BRANCH_STARTED,
+    PLAN_DROPPED,
     PLAN_MADE,
     POLICY_LIMIT_EXCEEDED,
     PR_OPENED,
@@ -363,6 +375,8 @@ class _Limits:
     """Each node with a `start_from` → the gate that approves the work it starts from."""
     write_nodes: dict[str, ToolNode] = field(default_factory=dict[str, ToolNode])
     """Every tool node of the spec by id: the outward writes a gate's batch holds (13.8)."""
+    adaptation: Adaptation | None = None
+    """How the run may be adapted at checkpoints (9.8); none: it never pauses at one."""
     alive: asyncio.Semaphore = field(init=False)
 
     def __post_init__(self) -> None:
@@ -629,6 +643,7 @@ def compile_workflow(
     protected: ProtectedPaths | None = None,
     paused: Mapping[str, Mapping[str, JsonValue]] | None = None,
     cost_baselines: Mapping[str, JsonValue] | None = None,
+    adaptation: Adaptation | None = None,
 ) -> CompiledWorkflow:
     """Build the graph for `spec`. Agent nodes run on `runtime`, tool nodes call `tools`, gates
     commit their edits through `review`, run artifacts go to `artifacts` (kept in memory without
@@ -644,7 +659,9 @@ def compile_workflow(
     against it before the run (`policy_errors`). `paused` is the `breaker_tripped` payload of each
     node a circuit breaker paused, for a run resumed after it (13.7): the node's next run is told
     why, in its context. `cost_baselines` is what each node usually costs
-    (`{node_id: {mean_usd, runs}}`), for the cost breaker."""
+    (`{node_id: {mean_usd, runs}}`), for the cost breaker. `adaptation` is how the run may pause at
+    a checkpoint for the Architect (9.8): a failed step, a loop that sent its work back twice, an
+    orchestrator's plan off the estimate."""
     if log is None:
         log = RunEventLog(uuid4(), NullEventSink())
     steps = step_nodes(spec.root)
@@ -673,6 +690,7 @@ def compile_workflow(
     limits.readable = readable
     limits.pauses = dict(paused or {})
     limits.baselines = _baselines(cost_baselines)
+    limits.adaptation = adaptation
     if protected is not None:
         limits.protected = protected
         policy_paths = spec.protect
@@ -728,9 +746,19 @@ def compile_workflow(
                 builder.add_edge(node.id, add(node.body, check))
                 loops.pop()
                 builder.add_node(check, _loop_check(node, log, limits))
-                builder.add_conditional_edges(
-                    check, _after_check(node, then), list(dict.fromkeys([node.id, then, END]))
-                )
+                if adaptation is not None and adaptation.on("reviewer_rejected"):
+                    pause = adapt_node_id(node)
+                    builder.add_node(pause, _loop_checkpoint(node))
+                    builder.add_edge(pause, node.id)
+                    builder.add_conditional_edges(
+                        check,
+                        _after_check(node, then, pause),
+                        list(dict.fromkeys([node.id, pause, then, END])),
+                    )
+                else:
+                    builder.add_conditional_edges(
+                        check, _after_check(node, then), list(dict.fromkeys([node.id, then, END]))
+                    )
                 return node.id
             case MapNode():
                 over = compile_list(node.over)
@@ -779,9 +807,17 @@ def compile_workflow(
                 at = _Orchestration(node, loops[-1] if loops else None)
                 worker, join = task_node_id(node), tasks_join_node_id(node)
                 builder.add_node(node.id, _orchestrator_entry(at, runtime, log, limits))
-                builder.add_conditional_edges(
-                    node.id, _fan_out_tasks(at, limits), [worker, join, END]
-                )
+                fan_out = _fan_out_tasks(at, limits)
+                if adaptation is not None and adaptation.on("plan_off_estimate"):
+                    pause = adapt_node_id(node)
+                    after_plan = _after_plan(at, limits, pause, fan_out)
+                    builder.add_node(pause, _plan_checkpoint(at, log, limits))
+                    builder.add_conditional_edges(
+                        node.id, after_plan, [worker, join, END, pause, node.id]
+                    )
+                    builder.add_conditional_edges(pause, after_plan, [worker, join, END, node.id])
+                else:
+                    builder.add_conditional_edges(node.id, fan_out, [worker, join, END])
                 builder.add_node(
                     worker,
                     _saving(
@@ -882,7 +918,13 @@ def compile_workflow(
             case AgentNode() | ToolNode() | GateNode():
                 builder.add_node(
                     node.id,
-                    _saving(_step(node, runtime, tools, log, limits), log, limits, top[node.id]),
+                    _failing(
+                        _saving(
+                            _step(node, runtime, tools, log, limits), log, limits, top[node.id]
+                        ),
+                        node,
+                        limits,
+                    ),
                 )
                 go_on(node.id, node.id, then)
                 return node.id
@@ -2094,16 +2136,43 @@ def _loop_check(
             payload={"iteration": iteration, "result": met},
         )
         if not met and iteration < loop.max_iterations:
-            return {}
+            return {"misses": {loop.id: state.get("misses", {}).get(loop.id, 0) + 1}}
         stop: dict[str, JsonValue] = {
             "stop_reason": "condition" if met else "max_iterations",
             "iterations": iteration,
         }
         await log.emit(NODE_COMPLETED, node_id=loop.id, payload=stop)
         done = AgentNodeResult(status="completed", text=state["last_text"], usage=None, data=stop)
-        return {"results": {loop.id: done}, "order": [loop.id]}
+        return {"results": {loop.id: done}, "order": [loop.id], "misses": {loop.id: 0}}
 
     return check
+
+
+def adapt_node_id(node: LoopNode | OrchestratorNode) -> str:
+    """The id of the node a checkpoint pauses at (9.8), after a loop's check or an orchestrator's
+    plan."""
+    return f"{node.id}.adapt"
+
+
+def _loop_checkpoint(loop: LoopNode) -> Callable[[RunState], Awaitable[RunUpdate]]:
+    """Pauses the run at the pass boundary of `loop` (9.8): two passes in a row ended with `until`
+    false and the loop has a pass left. The details are what the last pass answered, as data.
+    Once the person's decision is given it goes on to the next pass, and the loop is never paused
+    at again in this run."""
+
+    async def pause(state: RunState) -> RunUpdate:
+        iteration = state["iterations"].get(loop.id, 0)
+        details: dict[str, JsonValue] = {
+            "passes": state.get("misses", {}).get(loop.id, 0),
+            "iteration": iteration,
+            "max_iterations": loop.max_iterations,
+            "last_answer": cut(state["last_text"], MAX_CHECKPOINT_CHARS),
+        }
+        checkpoint = Checkpoint("reviewer_rejected", loop.id, details)
+        interrupt({"kind": CHECKPOINT_KIND, "checkpoint": checkpoint.payload()})
+        return {"checkpoints": {f"reviewer_rejected:{loop.id}": 1}}
+
+    return pause
 
 
 _NO_FEATURES = "the features artifact {name!r} was not written or is not a feature list"
@@ -2345,13 +2414,22 @@ def _features_check(
     return check
 
 
-def _after_check(loop: LoopNode, then: str) -> Callable[[RunState], str]:
+def _after_check(loop: LoopNode, then: str, pause: str | None = None) -> Callable[[RunState], str]:
     """Back to the entry while the loop has no result; on once it completed; to `END` if its
-    condition failed."""
+    condition failed. With `pause` (9.8), to the checkpoint once instead, when the last
+    `REVIEWER_PASSES` passes in a row ended with `until` false and a pass is left (lesson 13)."""
 
     def route(state: RunState) -> str:
         result = state["results"].get(loop.id)
         if result is None:
+            reached = f"reviewer_rejected:{loop.id}" in state.get("checkpoints", {})
+            if (
+                pause is not None
+                and not reached
+                and state.get("misses", {}).get(loop.id, 0) >= REVIEWER_PASSES
+                and state["iterations"].get(loop.id, 0) < loop.max_iterations
+            ):
+                return pause
             return loop.id
         return then if result.status == "completed" else END
 
@@ -4038,6 +4116,107 @@ def _orchestrator_replan(
         return await _make_plan(at, state, scope, round=round, input=input, earlier=tasks.tasks)
 
     return replan
+
+
+def _plan_details(
+    at: _Orchestration, state: RunState, limits: _Limits
+) -> dict[str, JsonValue] | None:
+    """Why the plan the hub just made is off the estimate (9.8), or `None` when it is not or the
+    run does not pause at that checkpoint: the first plan only, once per plan."""
+    adaptation = limits.adaptation
+    if adaptation is None or not adaptation.on("plan_off_estimate") or at.ended(state):
+        return None
+    key = at.key(state)
+    if state.get("rounds", {}).get(key) != 1 or f"plan:{key}" in state.get("checkpoints", {}):
+        return None
+    tasks = state.get("plans", {}).get(key, [])
+    spent = limits.budget.spent if limits.budget is not None else Decimal(0)
+    details = plan_off_estimate(adaptation, at.id, len(tasks), spent)
+    if details is None:
+        return None
+    listed: list[JsonValue] = [
+        {"id": _task_id(t), "title": cut(str(_plain_task(t).get("title", "")), 200)}
+        for t in tasks[:50]
+    ]
+    return {**details, "plan": listed}
+
+
+def _after_plan(
+    at: _Orchestration,
+    limits: _Limits,
+    pause: str,
+    fan_out: Callable[[RunState], Sequence[Send] | str],
+) -> Callable[[RunState], Sequence[Send] | str]:
+    """Where an orchestrator goes after its plan (9.8): to the checkpoint when the plan is off the
+    estimate; back to its hub when the person's change dropped the plan (`plan_dropped`); else
+    to its tasks."""
+
+    def route(state: RunState) -> Sequence[Send] | str:
+        key = at.key(state)
+        if (
+            f"plan:{key}" in state.get("checkpoints", {})
+            and state.get("rounds", {}).get(key) == 0
+            and not state.get("plans", {}).get(key)
+        ):
+            return at.id
+        if _plan_details(at, state, limits) is not None:
+            return pause
+        return fan_out(state)
+
+    return route
+
+
+def _plan_checkpoint(
+    at: _Orchestration, log: RunEventLog, limits: _Limits
+) -> Callable[[RunState], Awaitable[RunUpdate]]:
+    """Pauses the run between an orchestrator's plan and its first task (9.8). When the decision
+    changed the orchestrator itself, its plan is dropped (`plan_dropped`) and its hub asked
+    again; otherwise the plan runs."""
+
+    async def pause(state: RunState) -> RunUpdate:
+        key = at.key(state)
+        details = _plan_details(at, state, limits) or {}
+        checkpoint = Checkpoint("plan_off_estimate", at.id, details)
+        answer = interrupt({"kind": CHECKPOINT_KIND, "checkpoint": checkpoint.payload()})
+        update: RunUpdate = {"checkpoints": {f"plan:{key}": 1}}
+        if isinstance(answer, dict) and answer.get("plan_changed"):
+            await log.emit(PLAN_DROPPED, node_id=at.id, payload=at.tagged({"round": 1}, state))
+            update["plans"] = {key: []}
+            update["rounds"] = {key: 0}
+        return update
+
+    return pause
+
+
+def _failing(
+    work: Callable[[RunState], Awaitable[RunUpdate]], node: StepNode, limits: _Limits
+) -> Callable[[RunState], Awaitable[RunUpdate]]:
+    """`work`, and the run paused at a checkpoint when the step failed (9.8): an agent or a tool
+    node that is not an outward write ends `node_failed`. The step raises `CheckpointReached`
+    before its update is saved, so the run goes on from the step, as after a breaker pause. A
+    policy stop, a cancel and a breaker never come here: they leave as exceptions of their own."""
+    adaptation = limits.adaptation
+    if (
+        adaptation is None
+        or not adaptation.on("step_failed")
+        or not isinstance(node, AgentNode | ToolNode)
+        or (isinstance(node, ToolNode) and (node.tool in OUTWARD_WRITE_TOOLS or creates_repo(node)))
+    ):
+        return work
+
+    @functools.wraps(work)
+    async def failing(state: RunState) -> RunUpdate:
+        update = await work(state)
+        result = update.get("results", {}).get(node.id)
+        if result is not None and result.status == "failed":
+            details: dict[str, JsonValue] = {
+                "error": cut(result.error or "", MAX_CHECKPOINT_CHARS),
+                "last_answer": cut(result.text, MAX_CHECKPOINT_CHARS),
+            }
+            raise CheckpointReached(Checkpoint("step_failed", node.id, details))
+        return update
+
+    return failing
 
 
 def _fan_out_tasks(

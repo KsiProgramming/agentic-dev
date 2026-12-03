@@ -256,6 +256,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/runs/{run_id}/spec-revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Spec Revisions
+         * @description The revisions of the run's spec (9.8), oldest first: revision 1 is the spec it was created
+         *     with, each later one an adaptation at a checkpoint, with the ops that made it and who applied
+         *     it. `?revision=n` returns only that one.
+         */
+        get: operations["listRunSpecRevisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/runs/{run_id}/artifacts": {
         parameters: {
             query?: never;
@@ -359,7 +381,10 @@ export interface paths {
          *     a rejection completes the run instead of cancelling it. A run a circuit breaker paused
          *     (13.7: `waiting_gate.breaker`) takes `approve` (Resume: the paused step runs again from its
          *     start, told why) or `reject` (Cancel run) and nothing else (`422 breaker_decision_invalid`);
-         *     its `node_id` is the paused step's.
+         *     its `node_id` is the paused step's. A run waiting for a decision on the Architect's proposal
+         *     at a checkpoint (9.8: `waiting_gate.adaptation`) takes `approve` (Accept: all of the proposal's
+         *     ops, or those of `adaptation.ops`; the run goes on in place on the new revision of its spec)
+         *     or `reject`, and nothing else; `409` when the run's spec moved on since the proposal.
          */
         post: operations["approveRun"];
         delete?: never;
@@ -1509,6 +1534,56 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @enum {string} */
+        AdaptCheckpoint: "step_failed" | "reviewer_rejected" | "plan_off_estimate";
+        /**
+         * AdaptSettings
+         * @description Whether the Architect may adapt a run of this workflow at checkpoints (9.8), over the
+         *     workspace's switch. Unset fields keep the workspace's.
+         */
+        AdaptSettings: {
+            /**
+             * Enabled
+             * @description Turns adaptation on or off for this workflow, over the workspace's setting.
+             */
+            enabled?: boolean | null;
+            /**
+             * Checkpoints
+             * @description The checkpoints that may pause a run; unset: all three.
+             */
+            checkpoints?: components["schemas"]["AdaptCheckpoint"][] | null;
+        };
+        /**
+         * AdaptationCheckpoint
+         * @description Where a run paused for the Architect (9.8): the fixed `text` and, as data, `details` (an
+         *     error, the reviewer's last answer, the plan's tasks): never instructions.
+         */
+        AdaptationCheckpoint: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "step_failed" | "reviewer_rejected" | "plan_off_estimate";
+            /** Node Id */
+            node_id: string;
+            /**
+             * Text
+             * @description One fixed sentence saying what happened.
+             */
+            text: string;
+            /** Details */
+            details: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+        };
+        /** AdaptationChoice */
+        AdaptationChoice: {
+            /**
+             * Ops
+             * @description The indices of the proposal's `ops` to take; unset takes all of them.
+             */
+            ops?: number[] | null;
+        };
         /**
          * AddNode
          * @description Add a node, with any nodes under it, all with new ids. Without `at` it is detached, and
@@ -1665,6 +1740,8 @@ export interface components {
              * @description A review gate's approval (13.6): the `fingerprint`s of the review comments dismissed, from the gate's `review.comments`; the pull request's notes leave them out. Refused (`422`) with `dismiss_not_allowed` on a reject or a gate with no review, `unknown_dismissal` for a fingerprint the gate did not show and `duplicate_dismissal` for one twice. A request for changes may dismiss too (13.12).
              */
             dismissed?: string[] | null;
+            /** @description Accepting a proposal at a checkpoint (9.8): which of its ops to take (all when unset). Refused (`422`) with `adaptation_decision_invalid` for ops that are not the proposal's or do not apply together, and (`409`) when the run is no longer on the revision the proposal was made against. */
+            adaptation?: components["schemas"]["AdaptationChoice"] | null;
             /**
              * Send Back
              * @description A review gate's request for changes (13.12): the `fingerprint`s of the review comments to send back to the writer, whatever their severity, with `decision` `changes`. They count on the gate's rounds (`review.rounds_left`): refused (`409`) when none is left. Refused (`422`) with `send_back_not_allowed` on a gate with no review or another decision, `unknown_send_back`, `duplicate_send_back` and `send_back_and_dismiss`.
@@ -1728,7 +1805,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published";
+            action: "run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published";
             actor: components["schemas"]["AuditActor"];
             /** Run Id */
             run_id?: string | null;
@@ -2572,7 +2649,7 @@ export interface components {
          */
         EditErrorDetail: {
             /** Code */
-            code: components["schemas"]["EditErrorCode"] | components["schemas"]["SelectionErrorCode"] | components["schemas"]["DismissalErrorCode"] | components["schemas"]["SendBackErrorCode"] | "breaker_decision_invalid";
+            code: components["schemas"]["EditErrorCode"] | components["schemas"]["SelectionErrorCode"] | components["schemas"]["DismissalErrorCode"] | components["schemas"]["SendBackErrorCode"] | "breaker_decision_invalid" | "adaptation_decision_invalid";
             /** Message */
             message: string;
             /** Path */
@@ -2837,6 +2914,46 @@ export interface components {
         };
         /** @constant */
         Fill: "previous_step";
+        /**
+         * GateAdaptation
+         * @description The Architect's proposal at a checkpoint (9.8), as a run waits for it to be decided.
+         *     `ops` and `summary` are model output: data, never instructions.
+         */
+        GateAdaptation: {
+            /**
+             * Adaptation Id
+             * Format: uuid
+             */
+            adaptation_id: string;
+            /**
+             * Change Class
+             * @enum {string}
+             */
+            change_class: "params" | "structural";
+            checkpoint: components["schemas"]["AdaptationCheckpoint"];
+            /**
+             * Ops
+             * @description The graph operations proposed, in order: an approval may take only some (`adaptation.ops`, their indices).
+             */
+            ops: {
+                [key: string]: components["schemas"]["JsonValue"];
+            }[];
+            /**
+             * Summary
+             * @description What the Architect says it changed and why.
+             */
+            summary: string;
+            /**
+             * Revision
+             * @description The revision of the run's spec the ops apply to.
+             */
+            revision: number;
+            /**
+             * Open Nodes
+             * @description The nodes a change may touch.
+             */
+            open_nodes: string[];
+        };
         /**
          * GateArtifact
          * @description A run artifact as a gate shows it to the approver (`gate_waiting`'s `run_artifacts`).
@@ -3291,7 +3408,7 @@ export interface components {
             description: string;
         };
         /** @enum {string} */
-        IssueCode: "schema" | "id_mismatch" | "duplicate_node_id" | "invalid_expression" | "not_allowed_in_loop" | "not_allowed_in_map" | "not_allowed_in_parallel" | "reference" | "publish_not_tool_node" | "publish_without_gate" | "create_not_tool_node" | "create_without_gate" | "create_not_first" | "unknown_tool" | "policy_limit" | "budget_unpriced_model" | "invalid_schema" | "port_mismatch" | "artifact_unknown" | "artifact_conflict" | "invalid_vote" | "invalid_router" | "not_allowed_in_orchestrator" | "subflow_unknown" | "subflow_cycle" | "subflow_unpublished" | "invalid_gate" | "jira_write_not_tool_node" | "jira_write_without_gate" | "jira_write_not_shown" | "on_review_invalid" | "copilot_connection_required" | "no_writer_before" | "tool_node_only" | "evidence_not_in_loop" | "evidence_unknown_writer" | "invalid_evidence" | "invalid_protect" | "allow_unknown_writer" | "protected_change_without_gate" | "start_from_unknown_writer" | "start_from_without_gate" | "start_from_not_allowed" | "invalid_review" | "review_unknown_writer" | "review_not_in_loop" | "invalid_gate_review" | "breakers_out_of_range" | "paths_without_writes" | "invalid_paths" | "lethal_trifecta" | "features_invalid" | "features_without_frozen_tests" | "features_cap_exceeded" | "missing_rationale";
+        IssueCode: "schema" | "id_mismatch" | "duplicate_node_id" | "invalid_expression" | "not_allowed_in_loop" | "not_allowed_in_map" | "not_allowed_in_parallel" | "reference" | "publish_not_tool_node" | "publish_without_gate" | "create_not_tool_node" | "create_without_gate" | "create_not_first" | "unknown_tool" | "policy_limit" | "budget_unpriced_model" | "invalid_schema" | "port_mismatch" | "artifact_unknown" | "artifact_conflict" | "invalid_vote" | "invalid_router" | "not_allowed_in_orchestrator" | "subflow_unknown" | "subflow_cycle" | "subflow_unpublished" | "invalid_gate" | "jira_write_not_tool_node" | "jira_write_without_gate" | "jira_write_not_shown" | "on_review_invalid" | "copilot_connection_required" | "no_writer_before" | "tool_node_only" | "evidence_not_in_loop" | "evidence_unknown_writer" | "invalid_evidence" | "invalid_protect" | "allow_unknown_writer" | "protected_change_without_gate" | "start_from_unknown_writer" | "start_from_without_gate" | "start_from_not_allowed" | "invalid_review" | "review_unknown_writer" | "review_not_in_loop" | "invalid_gate_review" | "breakers_out_of_range" | "paths_without_writes" | "invalid_paths" | "lethal_trifecta" | "features_invalid" | "features_without_frozen_tests" | "features_cap_exceeded" | "missing_rationale" | "adapt_frozen" | "not_in_place";
         /**
          * JiraConnectionOut
          * @description The workspace's Jira connection. Its tokens are never returned.
@@ -4997,8 +5114,20 @@ export interface components {
             failure_reason: string | null;
             /** @description What became of the run's sandbox (12.3). */
             sandbox: components["schemas"]["RunSandbox"];
-            /** @description The workflow spec the run was created with. */
+            /** @description The workflow spec the run is on: the one it was created with, or its latest revision after an adaptation (9.8; `spec_revision` says which). */
             spec: components["schemas"]["WorkflowSpec"];
+            /**
+             * Spec Revision
+             * @description The revision of `spec`: 1 is the spec the run was created with.
+             * @default 1
+             */
+            spec_revision: number;
+            /**
+             * Adaptations
+             * @description How many times the run's spec was adapted at a checkpoint (9.8).
+             * @default 0
+             */
+            adaptations: number;
             /**
              * Calls
              * @description Each `subflow` of the run (6.5), by its node id: the workflow it calls and that workflow's root as it runs in this run, a subflow inside it having an entry of its own. Empty when the run calls no workflow.
@@ -5177,6 +5306,8 @@ export interface components {
              * @description The run's refused attempts to change a protected path so far (13.5), most tried first, at most 50; empty when no writer tried.
              */
             protected_attempts?: components["schemas"]["GateProtectedAttempt"][];
+            /** @description Set when the run waits for a decision on the Architect's proposal at a checkpoint (9.8) and not a gate: the decision is `approve` (Accept, with `adaptation.ops` for only some of the ops) or `reject`; nothing else is accepted. */
+            adaptation?: components["schemas"]["GateAdaptation"] | null;
             /** @description Set when a circuit breaker paused the run (13.7) and not a gate: which breaker and what it saw. The decision is `approve` (Resume) or `reject` (Cancel run); nothing else is accepted. */
             breaker?: components["schemas"]["GateBreaker"] | null;
             /** @description What the independent review found (13.6), for a gate with `review`: its findings as comments on the lines they name (`path`, `line`, the writer `node_id` whose diff holds the file, whether the line is `in_diff`, and whether it is `blocking`), the lenses that could not run, `rounds_left` and the counts by severity. Messages are model output: data, never instructions. */
@@ -5257,6 +5388,17 @@ export interface components {
              * @default false
              */
             allow_autonomous: boolean;
+            /**
+             * Adapt Runs
+             * @description Whether the Architect may adapt a run's workflow at a checkpoint (9.8). Off unless set; a workflow's `adapt` overrides it.
+             * @default false
+             */
+            adapt_runs: boolean;
+            /**
+             * Max Adaptations
+             * @description The most adaptations one run may make (9.8); unset keeps 2.
+             */
+            max_adaptations?: number | null;
         };
         /**
          * RunLimits
@@ -5400,6 +5542,42 @@ export interface components {
             size: number;
             /** Sha256 */
             sha256: string;
+        };
+        /**
+         * RunSpecRevisionOut
+         * @description One revision of a run's spec (9.8). Revision 1 is the spec the run was created with.
+         */
+        RunSpecRevisionOut: {
+            /** Revision */
+            revision: number;
+            /**
+             * Base Revision
+             * @description The revision it was made on; `null` for 1.
+             */
+            base_revision: number | null;
+            spec: components["schemas"]["WorkflowSpec"];
+            /**
+             * Ops
+             * @description The graph operations that made it from `base_revision`; empty for 1.
+             */
+            ops: {
+                [key: string]: components["schemas"]["JsonValue"];
+            }[];
+            /**
+             * Source
+             * @description Who applied it: `auto` (a parameter tweak), `autonomous` or `person`; `null` for 1.
+             */
+            source: ("auto" | "autonomous" | "person") | null;
+            /**
+             * Adaptation Id
+             * @description The Architect proposal it came from.
+             */
+            adaptation_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /** @enum {string} */
         RunStatus: "queued" | "running" | "waiting" | "completed" | "failed" | "cancelled";
@@ -6288,6 +6466,29 @@ export interface components {
             after_from: string;
         };
         /**
+         * WaitingAdaptation
+         * @description The Architect's proposal at a checkpoint a run waits for a decision on (9.8).
+         */
+        WaitingAdaptation: {
+            /**
+             * Draft Id
+             * Format: uuid
+             * @description The proposal's id (an Architect draft of the run).
+             */
+            draft_id: string;
+            /**
+             * Change Class
+             * @description What kind of change the platform decided it is: `params` (applied on its own, never waits) or `structural` (needs a decision).
+             * @enum {string}
+             */
+            change_class: "params" | "structural";
+            /**
+             * Kind
+             * @description The checkpoint the run paused at.
+             */
+            kind?: ("step_failed" | "reviewer_rejected" | "plan_off_estimate") | null;
+        };
+        /**
          * WaitingFor
          * @description What a run paused at a `wait_for` (7.9) waits for: a comment on `issue` made after the
          *     one the platform posted (`after_comment_id`).
@@ -6316,6 +6517,8 @@ export interface components {
              * @description The gate node the run is paused at.
              */
             node_id: string;
+            /** @description Set when the run waits for a decision on the Architect's proposal at a checkpoint (9.8), not a gate's: the console shows the proposal and Accept / Reject. */
+            adaptation?: components["schemas"]["WaitingAdaptation"] | null;
             /** @description Set when the run waits for an answer on Jira, not for a decision: the console shows "Waiting for answers" and Check now, and the Inbox no Approve. */
             wait_for?: components["schemas"]["WaitingFor"] | null;
             /** Title */
@@ -6487,6 +6690,8 @@ export interface components {
             breakers?: components["schemas"]["BreakersSpec"] | null;
             /** @description Lets a review comment on the pull request the workflow opened (`@<app> fix this`) start a follow-up run (7.6); unset, comments start nothing. */
             on_review?: components["schemas"]["OnReview"] | null;
+            /** @description Lets the Architect propose changes to a run at checkpoints (a step fails, a reviewer rejects twice, a plan is off the estimate), over the workspace's setting (9.8). */
+            adapt?: components["schemas"]["AdaptSettings"] | null;
             /** Root */
             root: components["schemas"]["AgentNode"] | components["schemas"]["ToolNode"] | components["schemas"]["GateNode"] | components["schemas"]["WaitForNode"] | components["schemas"]["SequenceNode"] | components["schemas"]["LoopNode"] | components["schemas"]["MapNode"] | components["schemas"]["ReduceNode"] | components["schemas"]["ParallelNode"] | components["schemas"]["RouterNode"] | components["schemas"]["OrchestratorNode"] | components["schemas"]["SubflowNode"];
         };
@@ -7266,6 +7471,47 @@ export interface operations {
             };
         };
     };
+    listRunSpecRevisions: {
+        parameters: {
+            query?: {
+                /** @description Only this revision. */
+                revision?: number | null;
+            };
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunSpecRevisionOut"][];
+                };
+            };
+            /** @description No run with this id, or no such revision */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     listRunArtifacts: {
         parameters: {
             query?: never;
@@ -7489,7 +7735,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The edits do not fit the files the gate showed, the selection the items it showed, the dismissals and send-back the review comments it showed, or the decision is not Resume or Cancel run for a circuit-breaker pause (`breaker_decision_invalid`) */
+            /** @description The edits do not fit the files the gate showed, the selection the items it showed, the dismissals and send-back the review comments it showed, or the decision is not Resume or Cancel run for a circuit-breaker pause (`breaker_decision_invalid`), or the ops chosen from an Architect proposal at a checkpoint do not apply (`adaptation_decision_invalid`, 9.8) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -8011,7 +8257,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Only these actions; may be given several times. */
-                action?: ("run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published")[] | null;
+                action?: ("run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published")[] | null;
                 /** @description Only entries about this run. */
                 run_id?: string | null;
                 /** @description Entries at or after this time. */

@@ -32,6 +32,7 @@ import {
   ZapIcon,
   type LucideIcon,
   SendHorizontalIcon,
+  SparklesIcon,
 } from "lucide-react";
 
 import { shortId } from "@/components/display/short-id";
@@ -93,6 +94,18 @@ const ACTIONS: Record<AuditAction, ActionInfo> = {
   "breaker.resumed": { label: "Run resumed", icon: PlayIcon, category: "approvals" },
   "breaker.cancelled": { label: "Run cancelled at a pause", icon: BanIcon, category: "approvals" },
   "breaker.expired": { label: "Pause expired", icon: TimerOffIcon, category: "approvals" },
+  "adaptation.proposed": {
+    label: "Change proposed to a run",
+    icon: SparklesIcon,
+    category: "approvals",
+  },
+  "adaptation.applied": { label: "Run adapted", icon: CircleCheckIcon, category: "approvals" },
+  "adaptation.rejected": {
+    label: "Proposed change rejected",
+    icon: CircleXIcon,
+    category: "approvals",
+  },
+  "adaptation.expired": { label: "Proposal expired", icon: TimerOffIcon, category: "approvals" },
   "write.not_as_planned": {
     label: "Write not as planned",
     icon: FileDiffIcon,
@@ -380,6 +393,34 @@ export function describe(event: AuditEvent): string {
       const at = text(d, "expires_at");
       return join(
         `${event.node_id ?? "A paused step"} was not resumed in time; the run was cancelled`,
+        at && `due ${formatAbsolute(at)}`,
+      );
+    }
+    case "adaptation.proposed": {
+      return join(
+        `The Architect proposed a ${text(d, "class") === "params" ? "parameter tweak" : "structural change"} to ${event.node_id ?? "a step"}`,
+        d.auto === true ? "applied on its own" : "waiting for a decision",
+      );
+    }
+    case "adaptation.applied": {
+      const source = text(d, "source");
+      const how =
+        source === "auto"
+          ? "on its own (parameter tweak)"
+          : source === "autonomous"
+            ? "on its own (Autonomous run)"
+            : "by a person";
+      return join(
+        `Applied the Architect's change to ${event.node_id ?? "the run"} ${how}`,
+        typeof d.revision === "number" && `revision ${d.revision}`,
+      );
+    }
+    case "adaptation.rejected":
+      return `Rejected the Architect's change to ${event.node_id ?? "the run"}`;
+    case "adaptation.expired": {
+      const at = text(d, "expires_at");
+      return join(
+        "The Architect's proposal was not decided in time; the run was cancelled",
         at && `due ${formatAbsolute(at)}`,
       );
     }

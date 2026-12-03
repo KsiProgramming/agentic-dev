@@ -38,6 +38,8 @@ const UNSET: RunLimitOverrides = {
   approval_ttl_s: null,
   budget_usd: null,
   sandbox_ttl_s: null,
+  adapt_runs: false,
+  max_adaptations: null,
   allow_autonomous: false,
   branch_retention_days: null,
   review_rounds: null,
@@ -214,7 +216,7 @@ test("stored limits fill the fields, and reset asks first then clears them", asy
   fireEvent.click(card().getByRole("button", { name: "Reset to defaults" }));
   fireEvent.click(await screen.findByRole("button", { name: "Reset limits" }));
 
-  expect(await putBody(fetch)).toEqual({ allow_autonomous: false });
+  expect(await putBody(fetch)).toEqual({ allow_autonomous: false, adapt_runs: false });
   await waitFor(() =>
     expect((card().getByLabelText("Agents at once") as HTMLInputElement).value).toBe(""),
   );
@@ -363,4 +365,34 @@ test("stored breaker thresholds fill their fields, and reset clears them", async
   const calls = await card().findByLabelText("Same call repeated");
   expect((calls as HTMLInputElement).value).toBe("12");
   expect(card().getByRole("button", { name: "Reset to defaults" })).toBeDefined();
+});
+
+test("the Architect may adapt runs only once the switch is on, and the cap is saved", async () => {
+  const fetch = storingApi();
+  show();
+
+  const toggle = await card().findByRole("switch", {
+    name: "Let the Architect adapt runs at checkpoints",
+  });
+  expect(toggle.getAttribute("aria-checked")).toBe("false");
+  expect(card().getByLabelText("Adaptations per run").getAttribute("placeholder")).toBe("2");
+
+  fireEvent.click(toggle);
+  type("Adaptations per run", "3");
+  fireEvent.click(card().getByRole("button", { name: "Save limits" }));
+
+  const body = await putBody(fetch);
+  expect(body).toMatchObject({ adapt_runs: true, max_adaptations: 3 });
+});
+
+test("more adaptations than the platform allows are caught before calling the API", async () => {
+  const fetch = storingApi();
+  show();
+  await card().findByLabelText("Adaptations per run");
+
+  type("Adaptations per run", "9");
+  fireEvent.click(card().getByRole("button", { name: "Save limits" }));
+
+  expect(await card().findByText("From 0 to 5.")).toBeDefined();
+  expect(fetch.mock.calls.some(([r]) => r.method === "PUT")).toBe(false);
 });

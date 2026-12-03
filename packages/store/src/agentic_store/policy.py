@@ -9,6 +9,7 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from agentic_engine.adapt import with_adaptation
 from agentic_engine.policy import (
     BUDGET_MAX_USD,
     BUDGET_MIN_USD,
@@ -107,6 +108,7 @@ async def run_policy(
     policy = with_breakers(
         policy, spec.breakers.model_dump(exclude_none=True) if spec.breakers else None
     )
+    policy = with_adaptation(policy, spec)  # frozen on the run (9.8)
     issues = policy_issues(spec.root, policy)
     if policy.budget_usd is not None:
         prices = await price_table(session, workspace_id)
@@ -212,4 +214,6 @@ async def _overrides(session: AsyncSession, workspace_id: UUID) -> PolicyOverrid
         feature_passes=row.feature_passes,
         breakers=BreakerOverrides.model_validate(row.breakers) if row.breakers else None,
         allow_autonomous=row.allow_autonomous,
+        adapt_runs=row.adapt_runs,
+        max_adaptations=row.max_adaptations,
     )

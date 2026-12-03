@@ -133,6 +133,8 @@ class StoredDraft:
     budget_usd: Decimal | None = None
     launch: dict[str, JsonValue] | None = None
     run_id: UUID | None = None
+    run_id_adapted: UUID | None = None
+    checkpoint: dict[str, JsonValue] | None = None
 
 
 @dataclass(frozen=True)
@@ -198,6 +200,8 @@ def _stored(row: ArchitectDraftRow) -> StoredDraft:
         budget_usd=row.budget_usd,
         launch=row.launch,
         run_id=row.run_id,
+        run_id_adapted=row.run_id_adapted,
+        checkpoint=row.checkpoint,
     )
 
 
@@ -271,6 +275,67 @@ async def create_draft(
             )
             await session.flush()
         row.thread_id = thread_id
+        session.add(row)
+        await session.flush()
+        await session.refresh(row)
+        return _stored(row)
+
+
+async def create_adaptation_draft(
+    sessions: async_sessionmaker[AsyncSession],
+    workspace_id: UUID,
+    *,
+    run_id: UUID,
+    run_name: str,
+    goal: str,
+    repo: str,
+    checkpoint: dict[str, JsonValue],
+    provider: str,
+    model: str | None,
+    copilot_connection_id: UUID | None,
+    worker_id: str,
+    ttl_s: float,
+) -> StoredDraft:
+    """The Architect's proposal at a checkpoint of `run_id` (9.8), started by the worker that holds
+    the run and so already `running` under it: `goal` is the checkpoint's sentence, `checkpoint`
+    holds `{kind, node_id, details, open, progress}`. It has a thread of its own and is created on
+    its last attempt, so a lapsed lease ends it `worker_lost` and never starts it again (the
+    adaptation is one the run's worker makes, not a queued job)."""
+    thread_id = uuid4()
+    row = ArchitectDraftRow(
+        id=uuid4(),
+        workspace_id=workspace_id,
+        goal=goal,
+        repo=repo,
+        base_name=run_name,
+        mode="assisted",
+        provider=provider,
+        model=model,
+        copilot_connection_id=copilot_connection_id,
+        status="running",
+        kind="adaptation",
+        thread_id=thread_id,
+        run_id_adapted=run_id,
+        checkpoint=checkpoint,
+        worker_id=worker_id,
+        lease_expires_at=func.now() + timedelta(seconds=ttl_s),
+        attempt=MAX_DRAFT_ATTEMPTS,
+        started_at=func.now(),
+    )
+    async with sessions.begin() as session:
+        session.add(
+            ArchitectThreadRow(
+                id=thread_id,
+                workspace_id=workspace_id,
+                workflow_id=None,
+                repo=repo,
+                provider=provider,
+                model=model,
+                copilot_connection_id=copilot_connection_id,
+                mode="assisted",
+            )
+        )
+        await session.flush()
         session.add(row)
         await session.flush()
         await session.refresh(row)
@@ -523,7 +588,9 @@ async def list_drafts(
 ) -> tuple[list[StoredDraft], str | None]:
     """One page of the workspace's drafts, newest first, and the cursor of the next page (`None`
     on the last). Raises `InvalidDraftCursorError` for a cursor this function did not return."""
-    query = select(ArchitectDraftRow).where(ArchitectDraftRow.workspace_id == workspace_id)
+    query = select(ArchitectDraftRow).where(
+        ArchitectDraftRow.workspace_id == workspace_id, ArchitectDraftRow.kind != "adaptation"
+    )
     if cursor is not None:
         query = query.where(
             tuple_(ArchitectDraftRow.created_at, ArchitectDraftRow.id)

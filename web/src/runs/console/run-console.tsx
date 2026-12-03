@@ -57,6 +57,8 @@ import { RunSandboxLine } from "./run-sandbox-line";
 import { RunHeader, type HeaderFacts } from "./run-header";
 import { stepsProgress } from "./run-stats";
 import { RunTiles } from "./run-tiles";
+import { adaptationRows } from "../adaptation";
+import { AdaptationHistory } from "./adaptation-card";
 import { CarriedSteps, carriedSteps, lastTopLevelStep, StepRerunAction } from "./rerun-from-step";
 import {
   defaultEntry,
@@ -427,6 +429,8 @@ function Console({
         />
       ) : null}
 
+      <AdaptationHistory rows={adaptationRows(events)} revision={run?.spec_revision} />
+
       {timeline.providerFallback ? (
         <ProviderFallbackNote nodes={timeline.providerFallback} />
       ) : null}
@@ -587,10 +591,19 @@ function Console({
 
       {/* Announced once when a gate starts waiting; the dock itself never takes focus. */}
       <div aria-live="polite" className="sr-only">
-        {gate ? (gate.breaker ? gate.title : `Approval needed: ${gate.title}`) : ""}
+        {gate
+          ? gate.breaker || gate.adaptation
+            ? gate.title
+            : `Approval needed: ${gate.title}`
+          : ""}
       </div>
       {gate && !gate.waitFor ? (
-        <ApprovalDock key={gate.nodeId} runId={runId} gate={gate} baseUrl={baseUrl} />
+        <ApprovalDock
+          key={`${gate.nodeId}:${gate.adaptation?.adaptationId ?? ""}`}
+          runId={runId}
+          gate={gate}
+          baseUrl={baseUrl}
+        />
       ) : null}
 
       {follow.behind ? (

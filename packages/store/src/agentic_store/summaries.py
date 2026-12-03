@@ -91,6 +91,10 @@ class RunSummaryRow:
     pr_review_brief: dict[str, Any] | None = None
     # The spec file the run was given (7.7), without its text; with `spec`.
     spec_file: dict[str, Any] | None = None
+    # The revision of `spec` the run is on and the adaptations it has taken (9.8): `spec` is that
+    # revision; revision 1 is the spec the run was created with.
+    spec_revision: int = 1
+    adaptations: int = 0
 
 
 @dataclass(frozen=True)
@@ -203,6 +207,8 @@ def _summary(
     jira_brief: dict[str, Any] | None = None,
     pr_review_brief: dict[str, Any] | None = None,
     spec_file: dict[str, Any] | None = None,
+    spec_revision: int = 1,
+    adaptations: int = 0,
 ) -> RunSummaryRow:
     return RunSummaryRow(
         id=row.id,
@@ -261,6 +267,8 @@ def _summary(
         pr_review=row.pr_review,
         pr_review_brief=pr_review_brief,
         spec_file={k: v for k, v in spec_file.items() if k != "text"} if spec_file else None,
+        spec_revision=spec_revision,
+        adaptations=adaptations,
     )
 
 
@@ -425,7 +433,16 @@ async def get_run_summary(
     async with sessions() as session:
         query = (
             _select()
-            .add_columns(Run.spec, Run.subflows, Run.jira_brief, Run.pr_review_brief, Run.spec_file)
+            .add_columns(
+                Run.spec,
+                Run.subflows,
+                Run.jira_brief,
+                Run.pr_review_brief,
+                Run.spec_file,
+                Run.current_spec,
+                Run.spec_revision,
+                Run.adaptations,
+            )
             .where(Run.id == run_id)
         )
         row = (await session.execute(query)).one_or_none()
@@ -433,9 +450,11 @@ async def get_run_summary(
         return None
     return _summary(
         row,
-        spec=row.spec,
+        spec=row.current_spec or row.spec,
         subflows=row.subflows,
         jira_brief=row.jira_brief,
         pr_review_brief=row.pr_review_brief,
         spec_file=row.spec_file,
+        spec_revision=row.spec_revision,
+        adaptations=row.adaptations,
     )

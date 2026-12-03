@@ -354,6 +354,10 @@ test("each category has its actions", () => {
     "breaker.resumed",
     "breaker.cancelled",
     "breaker.expired",
+    "adaptation.proposed",
+    "adaptation.applied",
+    "adaptation.rejected",
+    "adaptation.expired",
     "write.not_as_planned",
     "write.plan_stale",
   ]);

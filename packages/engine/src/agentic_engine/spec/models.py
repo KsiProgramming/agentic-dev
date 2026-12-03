@@ -6,7 +6,7 @@ New primitives are added as members of the `Node` union; existing specs keep val
 import re
 from collections.abc import Callable, Collection, Iterator, Mapping
 from dataclasses import dataclass, field
-from typing import Annotated, Literal, Self
+from typing import Annotated, Final, Literal, Self
 
 from pydantic import (
     BaseModel,
@@ -1302,6 +1302,8 @@ type IssueCode = Literal[
     "features_without_frozen_tests",
     "features_cap_exceeded",
     "missing_rationale",
+    "adapt_frozen",
+    "not_in_place",
 ]
 
 
@@ -3735,6 +3737,32 @@ class BreakersSpec(_Base):
     )
 
 
+type AdaptCheckpoint = Literal["step_failed", "reviewer_rejected", "plan_off_estimate"]
+
+ADAPT_CHECKPOINTS: Final[tuple[AdaptCheckpoint, ...]] = (
+    "step_failed",
+    "reviewer_rejected",
+    "plan_off_estimate",
+)
+"""The moments a run may pause for the Architect to propose a change (9.8), all detected by the
+engine."""
+
+
+class AdaptSettings(_Base):
+    """Whether the Architect may adapt a run of this workflow at checkpoints (9.8), over the
+    workspace's switch. Unset fields keep the workspace's."""
+
+    enabled: bool | None = Field(
+        default=None,
+        description="Turns adaptation on or off for this workflow, over the workspace's setting.",
+    )
+    checkpoints: list[AdaptCheckpoint] | None = Field(
+        default=None,
+        description="The checkpoints that may pause a run; unset: all three.",
+        min_length=1,
+    )
+
+
 def paths_issues(root: Node) -> list[ValidationIssue]:
     """Why a node's `paths` (13.7) cannot work: a malformed glob (`invalid_paths`), or an agent
     with no write tool to limit (`paths_without_writes`)."""
@@ -3831,6 +3859,11 @@ class WorkflowSpec(_Base):
         default=None,
         description="Lets a review comment on the pull request the workflow opened "
         "(`@<app> fix this`) start a follow-up run (7.6); unset, comments start nothing.",
+    )
+    adapt: AdaptSettings | None = Field(
+        default=None,
+        description="Lets the Architect propose changes to a run at checkpoints (a step fails, a "
+        "reviewer rejects twice, a plan is off the estimate), over the workspace's setting (9.8).",
     )
     root: Node
 

@@ -19,11 +19,17 @@ from typing import Final
 from uuid import UUID
 
 from pydantic import JsonValue
-from sqlalchemy import Numeric, cast, func, select
+from sqlalchemy import Integer, Numeric, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_engine.estimate import NodeBaseline
-from agentic_engine.events import NODE_CANCELLED, NODE_COMPLETED, NODE_FAILED, NODE_STARTED
+from agentic_engine.events import (
+    NODE_CANCELLED,
+    NODE_COMPLETED,
+    NODE_FAILED,
+    NODE_STARTED,
+    PLAN_MADE,
+)
 from agentic_store.models import Run, RunEventRow
 
 BASELINE_RUNS: Final = 20
@@ -174,3 +180,53 @@ async def _active_ms(
             spent[key[1]] = spent.get(key[1], 0.0) + (end - start).total_seconds() * 1000
             paired[key[1]] = paired.get(key[1], 0) + 1
     return {node: spent[node] / paired[node] for node in spent}
+
+
+async def plan_baselines_in(
+    session: AsyncSession,
+    workspace_id: UUID,
+    workflow_key: str | None,
+    node_ids: Collection[str],
+) -> dict[str, JsonValue] | None:
+    """`{node_id: {"mean_tasks": float, "runs": int}}` (9.8): the mean number of tasks in the first
+    plan of each orchestrator of `node_ids` over the last `BASELINE_RUNS` completed runs of
+    `workflow_key`, for the nodes at least `MIN_RUNS` of them planned; `None` when there is none.
+    Worked out when a run is created and frozen on it, as `cost_baselines` is, for the
+    `plan_off_estimate` checkpoint."""
+    if workflow_key is None or not node_ids:
+        return None
+    ids = (
+        await session.scalars(
+            select(Run.id)
+            .where(
+                Run.workspace_id == workspace_id,
+                Run.status == "completed",
+                func.coalesce(Run.template_id, Run.workflow_id) == workflow_key,
+            )
+            .order_by(Run.finished_at.desc().nulls_last(), Run.created_at.desc())
+            .limit(BASELINE_RUNS)
+        )
+    ).all()
+    if len(ids) < MIN_RUNS:
+        return None
+    tasks = cast(func.jsonb_array_length(RunEventRow.payload["tasks"]), Integer)
+    rows = (
+        await session.execute(
+            select(
+                RunEventRow.node_id, func.count(func.distinct(RunEventRow.run_id)), func.avg(tasks)
+            )
+            .where(
+                RunEventRow.run_id.in_(ids),
+                RunEventRow.type == PLAN_MADE,
+                RunEventRow.node_id.in_(node_ids),
+                cast(RunEventRow.payload["round"].astext, Integer) == 1,
+            )
+            .group_by(RunEventRow.node_id)
+        )
+    ).all()
+    found: dict[str, JsonValue] = {
+        node: {"mean_tasks": round(float(mean), 2), "runs": runs}
+        for node, runs, mean in rows
+        if node is not None and runs >= MIN_RUNS and mean is not None
+    }
+    return found or None

@@ -23,6 +23,8 @@ APPROVAL_EXPIRED_REASON: Final = "Approval expired"
 """The `reason` of the `run_cancelled` event of a run whose gate expired."""
 BREAKER_PAUSE_EXPIRED_REASON: Final = "Breaker pause expired"
 """The same for a run a circuit breaker paused (13.7) that nobody resumed or cancelled in time."""
+ADAPTATION_EXPIRED_REASON: Final = "Adaptation proposal expired"
+"""The same for a run waiting for a decision on the Architect's proposal at a checkpoint (9.8)."""
 ANSWERS_EXPIRED_REASON: Final = "Waiting for answers expired"
 """The same for a run whose `wait_for` (7.9) was not answered in time: it never builds."""
 
@@ -63,7 +65,11 @@ async def expire_gates(sessions: async_sessionmaker[AsyncSession]) -> list[UUID]
             audit(
                 session,
                 run.workspace_id,
-                "breaker.expired" if gate.get("breaker") else "gate.expired",
+                "adaptation.expired"
+                if gate.get("adaptation")
+                else "breaker.expired"
+                if gate.get("breaker")
+                else "gate.expired",
                 actor_type="system",
                 run_id=run.id,
                 node_id=str(gate.get("node_id")) if gate.get("node_id") is not None else None,
@@ -80,6 +86,8 @@ async def expire_gates(sessions: async_sessionmaker[AsyncSession]) -> list[UUID]
             reason = (
                 ANSWERS_EXPIRED_REASON
                 if waiting.get("wait_for")
+                else ADAPTATION_EXPIRED_REASON
+                if waiting.get("adaptation")
                 else BREAKER_PAUSE_EXPIRED_REASON
                 if waiting.get("breaker")
                 else APPROVAL_EXPIRED_REASON

@@ -75,7 +75,11 @@ export function RunBanner({
       <Alert variant="waiting" role={undefined} data-testid="run-banner" data-kind="waiting">
         <CirclePauseIcon aria-hidden="true" />
         <AlertTitle className="flex flex-wrap items-center gap-x-2 break-words">
-          <span>Needs approval: {gate.title}</span>
+          <span>
+            {gate.adaptation
+              ? "Waiting for your decision on the Architect's proposal"
+              : `Needs approval: ${gate.title}`}
+          </span>
           {gate.expiresAt ? (
             <ExpiresIn iso={gate.expiresAt} className="font-normal text-status-waiting" />
           ) : null}

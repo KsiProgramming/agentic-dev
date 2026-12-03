@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_api.github.models import GithubErrorDetail
 from agentic_api.github.routes import NewRepoRefused, github_app, new_repo_owner
+from agentic_api.runs.adaptation import adaptation_revision, gate_adaptation
 from agentic_api.runs.listener import RunEventListener
 from agentic_api.runs.models import (
     MAX_SPEC_FILE_BYTES,
@@ -49,6 +50,7 @@ from agentic_api.runs.models import (
     RunSandbox,
     RunSmoke,
     RunSpecFile,
+    RunSpecRevisionOut,
     RunStatus,
     RunSummary,
     RunSummaryPage,
@@ -93,7 +95,9 @@ from agentic_store import (
     APPROVAL_EXPIRED_REASON,
     BREAKER_PAUSE_EXPIRED_REASON,
     DEFAULT_WORKSPACE_ID,
+    AdaptationNoLongerValidError,
     ApprovalError,
+    InvalidAdaptationDecisionError,
     InvalidBreakerDecisionError,
     InvalidCursorError,
     InvalidDismissalError,
@@ -101,12 +105,14 @@ from agentic_store import (
     InvalidSelectionError,
     InvalidSendBackError,
     JiraOrigin,
+    PendingRevision,
     PolicyViolationError,
     ProviderGapError,
     RerunFromStep,
     RunEndedError,
     RunNotEndedError,
     RunNotFoundError,
+    RunRevisionNotFoundError,
     RunSummaryRow,
     SandboxInfo,
     SandboxNotKeptError,
@@ -128,6 +134,7 @@ from agentic_store import (
     get_workflow_version,
     get_workspace,
     list_changed_run_summaries,
+    list_revisions,
     list_run_artifacts,
     list_run_events,
     list_run_summaries,
@@ -411,6 +418,8 @@ async def get(run_id: UUID, request: Request) -> RunDetail:
         failure_reason=row.failure_reason,
         sandbox=_sandbox(row.sandbox),
         spec=WorkflowSpec.model_validate(row.spec),
+        spec_revision=row.spec_revision,
+        adaptations=row.adaptations,
         calls=_calls(row.spec, row.subflows),
         jira_brief=IssueBrief.model_validate(row.jira_brief) if row.jira_brief else None,
         pr_review_brief=(
@@ -1085,7 +1094,48 @@ async def gate(run_id: UUID, request: Request) -> RunGate:
         review=pending.review,
         plans=pending.plans,
         breaker=GateBreaker.model_validate(pending.breaker) if pending.breaker else None,
+        adaptation=gate_adaptation(pending.adaptation) if pending.adaptation else None,
     )
+
+
+@router.get(
+    "/{run_id}/spec-revisions",
+    operation_id="listRunSpecRevisions",
+    responses={404: {"description": "No run with this id, or no such revision"}},
+)
+async def spec_revisions(
+    run_id: UUID,
+    request: Request,
+    revision: Annotated[int | None, Query(ge=1, description="Only this revision.")] = None,
+) -> list[RunSpecRevisionOut]:
+    """The revisions of the run's spec (9.8), oldest first: revision 1 is the spec it was created
+    with, each later one an adaptation at a checkpoint, with the ops that made it and who applied
+    it. `?revision=n` returns only that one."""
+    row = await get_run_summary(_sessions(request), run_id)
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"run {run_id} not found")
+    try:
+        found = await list_revisions(_sessions(request), row.workspace_id, run_id)
+    except RunRevisionNotFoundError as e:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(e)) from e
+    if revision is not None:
+        found = [r for r in found if r.revision == revision]
+        if not found:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND, f"run {run_id} has no revision {revision}"
+            )
+    return [
+        RunSpecRevisionOut(
+            revision=r.revision,
+            base_revision=r.base_revision,
+            spec=WorkflowSpec.model_validate(r.spec),
+            ops=[o for o in r.ops if isinstance(o, dict)],
+            source=r.source,  # pyright: ignore[reportArgumentType]
+            adaptation_id=r.adaptation_id,
+            created_at=r.created_at,
+        )
+        for r in found
+    ]
 
 
 @router.get(
@@ -1215,7 +1265,8 @@ async def check_answers(run_id: UUID, request: Request) -> AnswerCheckResponse:
             "description": "The edits do not fit the files the gate showed, the selection "
             "the items it showed, the dismissals and send-back the review comments it showed, "
             "or the decision is not Resume or Cancel run for a circuit-breaker pause "
-            "(`breaker_decision_invalid`)",
+            "(`breaker_decision_invalid`), or the ops chosen from an Architect proposal at a "
+            "checkpoint do not apply (`adaptation_decision_invalid`, 9.8)",
             "model": EditErrorDetail,
         },
     },
@@ -1229,11 +1280,24 @@ async def approve(run_id: UUID, body: ApprovalRequest, request: Request) -> Appr
     a rejection completes the run instead of cancelling it. A run a circuit breaker paused
     (13.7: `waiting_gate.breaker`) takes `approve` (Resume: the paused step runs again from its
     start, told why) or `reject` (Cancel run) and nothing else (`422 breaker_decision_invalid`);
-    its `node_id` is the paused step's."""
+    its `node_id` is the paused step's. A run waiting for a decision on the Architect's proposal
+    at a checkpoint (9.8: `waiting_gate.adaptation`) takes `approve` (Accept: all of the proposal's
+    ops, or those of `adaptation.ops`; the run goes on in place on the new revision of its spec)
+    or `reject`, and nothing else; `409` when the run's spec moved on since the proposal."""
     if body.dismissed and body.decision == "reject":
         refused = EditErrorDetail(
             code="dismiss_not_allowed",
             message=f"a {body.decision} decision cannot dismiss comments",
+        )
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, refused.model_dump())
+    sessions = _sessions(request)
+    revision: PendingRevision | None = None
+    if body.decision == "approve":
+        revision = await adaptation_revision(sessions, run_id, body)
+    elif body.adaptation is not None:
+        refused = EditErrorDetail(
+            code="adaptation_decision_invalid",
+            message="only accepting a proposal takes `adaptation`",
         )
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, refused.model_dump())
     try:
@@ -1249,7 +1313,7 @@ async def approve(run_id: UUID, body: ApprovalRequest, request: Request) -> Appr
     except ValueError as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
     try:
-        recorded = await record_approval(_sessions(request), run_id, body.node_id, decision)
+        recorded = await record_approval(sessions, run_id, body.node_id, decision, revision)
     except RunNotFoundError as e:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(e)) from e
     except InvalidEditsError as e:
@@ -1261,6 +1325,11 @@ async def approve(run_id: UUID, body: ApprovalRequest, request: Request) -> Appr
     except InvalidBreakerDecisionError as e:
         refused = EditErrorDetail(code="breaker_decision_invalid", message=str(e))
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, refused.model_dump()) from e
+    except InvalidAdaptationDecisionError as e:
+        refused = EditErrorDetail(code="adaptation_decision_invalid", message=str(e))
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, refused.model_dump()) from e
+    except AdaptationNoLongerValidError as e:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from e
     except ApprovalError as e:
         raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from e
     await enqueue_run(request.app.state.redis, run_id)

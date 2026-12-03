@@ -476,6 +476,7 @@ async def propose_ops(
     on_event: Callable[[AgentEvent], Awaitable[None] | None] | None = None,
     on_round: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
     cancelled: asyncio.Event | None = None,
+    adapting: tuple[DraftSession, AgentRequest] | None = None,
 ) -> ArchitectDraft:
     """Run the Architect on `goal` for `repo`, starting from `base`, and return its draft. Raises
     `WorkflowNotFoundError` when `base` names a workflow (or version) the workspace lacks.
@@ -487,12 +488,19 @@ async def propose_ops(
     that only answers ends `answered`. With `manual` (9.7, a chat turn on a Manual thread) the
     Architect has no `propose_ops`: it reviews and suggests in text, and the turn ends `answered`
     (or `failed`), never with ops. Raises `PendingOpsError` when `base`'s unsaved edits do not
-    apply."""
+    apply. With `adapting` (9.8) the session and request are the ones `worker.adapt` made for a
+    checkpoint of a running run, and `goal` and `base` are not read."""
     assert conversation is not None or not manual, "Manual mode is a chat turn"
-    draft = await DraftSession.open(sessions, workspace_id, base, repo=repo, manual=manual)
+    if adapting is not None:
+        draft, request = adapting
+        chat = False
+    else:
+        draft = await DraftSession.open(sessions, workspace_id, base, repo=repo, manual=manual)
+        chat = conversation is not None
     draft.on_round = on_round
-    chat = conversation is not None
-    if conversation is not None and manual:
+    if adapting is not None:
+        pass
+    elif conversation is not None and manual:
         request = architect_manual_request(
             conversation, goal, repo, draft.base_spec, provider, model
         )

@@ -56,6 +56,10 @@ test("the API query takes the category's actions and whole local days", () => {
     "breaker.resumed",
     "breaker.cancelled",
     "breaker.expired",
+    "adaptation.proposed",
+    "adaptation.applied",
+    "adaptation.rejected",
+    "adaptation.expired",
     "write.not_as_planned",
     "write.plan_stale",
   ]);

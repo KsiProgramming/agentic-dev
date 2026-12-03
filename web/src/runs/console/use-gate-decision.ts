@@ -1,11 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { createApiClient } from "@/api/client";
 import { ApiError, failure } from "@/api/errors";
 
+import {
+  groupChanges,
+  withDependencies,
+  withoutDependents,
+  type Change,
+} from "@/architect/changes";
+
+import type { PendingAdaptation } from "../adaptation";
 import type { GateSelection, PendingGate } from "../gates";
 import type { Review, ReviewComment } from "../review";
 import { useGateEdits, type GateEdits } from "./use-gate-edits";
@@ -60,6 +68,49 @@ function useGateChoice(select: GateSelection | null): GateChoice | null {
   };
 }
 
+/** The changes of the Architect's proposal at a checkpoint the approver takes (9.8): all of them
+ * until they untick some. Ticking a change ticks what it needs; unticking one unticks what needs
+ * it. */
+export interface AdaptationChoice {
+  adaptation: PendingAdaptation;
+  changes: Change[];
+  selected: ReadonlySet<string>;
+  count: number;
+  /** The indices of the proposal's ops to take, in order; null when all of them are taken. */
+  opIndexes: number[] | null;
+  blocked: string | null;
+  toggle: (change: Change, on: boolean) => void;
+  all: () => void;
+}
+
+function useAdaptationChoice(adaptation: PendingAdaptation | null): AdaptationChoice | null {
+  const changes = useMemo(() => (adaptation ? groupChanges(adaptation.ops) : []), [adaptation]);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(
+    () => new Set(changes.map((c) => c.id)),
+  );
+  if (!adaptation) return null;
+  const everything = changes.every((c) => selected.has(c.id));
+  const indexes = changes
+    .filter((c) => selected.has(c.id))
+    .flatMap((c) => c.opIndexes)
+    .sort((a, b) => a - b);
+  return {
+    adaptation,
+    changes,
+    selected,
+    count: changes.filter((c) => selected.has(c.id)).length,
+    opIndexes: everything ? null : indexes,
+    blocked: selected.size === 0 ? "Choose at least one change, or reject the proposal." : null,
+    toggle: (change, on) =>
+      setSelected((previous) =>
+        on
+          ? withDependencies(new Set([...previous, change.id]), changes)
+          : withoutDependents(previous, changes, change.id),
+      ),
+    all: () => setSelected(new Set(changes.map((c) => c.id))),
+  };
+}
+
 /** What the approver chose for a review comment (13.12). */
 export type Mark = "send" | "dismiss" | "leave";
 
@@ -109,6 +160,8 @@ export interface GateDecision {
   edits: GateEdits;
   /** A selection gate's chosen items (6.7); null for a gate that does not select. */
   choice: GateChoice | null;
+  /** The proposal's changes taken (9.8); null for a gate that is not a proposal. */
+  adaptationChoice: AdaptationChoice | null;
   /** What the approver chose for each review comment (13.12), by fingerprint. */
   marks: Readonly<Record<string, Mark>>;
   setMark: (fingerprint: string, mark: Mark) => void;
@@ -177,6 +230,7 @@ export function useGateDecision({
   const [focus, setFocus] = useState<ReviewFocus | null>(null);
   const edits = useGateEdits(gate.changes);
   const choice = useGateChoice(gate.select);
+  const adaptationChoice = useAdaptationChoice(gate.adaptation);
 
   const ordered = (gate.review?.comments ?? []).map((c) => c.fingerprint);
   const dismissed: ReadonlySet<string> = new Set(ordered.filter((f) => marks[f] === "dismiss"));
@@ -204,8 +258,8 @@ export function useGateDecision({
     findings = false,
   ) {
     if (busy) return;
-    if (decision === "approve" && choice?.blocked) {
-      setError(choice.blocked);
+    if (decision === "approve" && (choice?.blocked ?? adaptationChoice?.blocked)) {
+      setError(choice?.blocked ?? adaptationChoice?.blocked ?? null);
       return;
     }
     // The dismissals go in the review's own order, whatever order they were chosen in. An
@@ -239,6 +293,9 @@ export function useGateDecision({
               }
             : {}),
           ...(decision === "approve" && choice ? { selection: choice.keys } : {}),
+          ...(decision === "approve" && adaptationChoice?.opIndexes
+            ? { adaptation: { ops: adaptationChoice.opIndexes } }
+            : {}),
           ...(dismissals.length > 0 ? { dismissed: dismissals } : {}),
         },
       });
@@ -252,21 +309,28 @@ export function useGateDecision({
         ? decision === "approve"
           ? "Resumed"
           : "Cancelled"
-        : decision === "approve"
-          ? "Approved"
-          : decision === "changes"
-            ? findings
-              ? "Sent back"
-              : "Changes requested"
-            : gate.onReject === "end"
-              ? "Ended"
-              : "Rejected";
+        : gate.adaptation
+          ? decision === "approve"
+            ? "Accepted"
+            : "Rejected"
+          : decision === "approve"
+            ? "Approved"
+            : decision === "changes"
+              ? findings
+                ? "Sent back"
+                : "Changes requested"
+              : gate.onReject === "end"
+                ? "Ended"
+                : "Rejected";
       toast.success(`${done}: ${gate.title}`);
       onDecided?.(decision);
     } catch (err) {
       const refused =
         err instanceof ApiError && err.status === 422
-          ? DISMISSAL_REFUSED[err.code ?? ""]
+          ? (DISMISSAL_REFUSED[err.code ?? ""] ??
+            (err.code === "adaptation_decision_invalid"
+              ? "These changes do not apply together to the run. Choose others, or reject."
+              : undefined))
           : err instanceof ApiError && err.status === 409 && /no round left/.test(err.message)
             ? "No round is left to send findings back. Reload the review."
             : null;
@@ -288,6 +352,7 @@ export function useGateDecision({
     gate,
     edits,
     choice,
+    adaptationChoice,
     marks,
     setMark,
     dismissed,

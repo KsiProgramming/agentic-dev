@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createApiClient } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import type { components } from "@/api/schema";
+import type { PendingAdaptation } from "@/runs/adaptation";
 import { parseBreaker } from "@/runs/breaker";
 import { parseArtifacts } from "@/runs/artifacts/artifacts";
 import { parseEvidence } from "@/runs/evidence";
@@ -19,6 +20,21 @@ import {
 } from "@/runs/gates";
 
 type RunGate = components["schemas"]["RunGate"];
+
+function adaptationOf(body: RunGate["adaptation"]): PendingAdaptation | null {
+  if (!body) return null;
+  return {
+    adaptationId: body.adaptation_id,
+    changeClass: body.change_class,
+    kind: body.checkpoint.kind,
+    nodeId: body.checkpoint.node_id,
+    text: body.checkpoint.text,
+    details: body.checkpoint.details,
+    ops: body.ops as PendingAdaptation["ops"],
+    summary: body.summary,
+    revision: body.revision,
+  };
+}
 
 /** A writer's branch, which approving lets go on. */
 export interface GateBranch {
@@ -39,7 +55,11 @@ export function toInboxGate(body: RunGate): InboxGate {
   const breaker = parseBreaker(body.breaker);
   return {
     nodeId: body.node_id,
-    title: breaker ? pausedTitle(breaker) : (body.title ?? "Approve?"),
+    title: breaker
+      ? pausedTitle(breaker)
+      : body.adaptation
+        ? `The Architect proposes a change: ${body.adaptation.checkpoint.text}`
+        : (body.title ?? "Approve?"),
     prompt: body.prompt ?? null,
     artifact: body.artifact,
     changes: parseChanges(body.changes),
@@ -56,6 +76,7 @@ export function toInboxGate(body: RunGate): InboxGate {
     protectedAttempts: parseProtectedAttempts(body.protected_attempts),
     breaker,
     plans: parsePlans(body.plans),
+    adaptation: adaptationOf(body.adaptation),
     repoUrl: body.repo?.url ?? null,
     base: body.base ?? null,
     branches: body.branches.map((b) => ({ nodeId: b.node_id, branch: b.branch })),

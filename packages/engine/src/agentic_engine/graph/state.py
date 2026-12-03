@@ -131,6 +131,11 @@ class RunState(TypedDict):
     Progress`): each feature's state, the baseline, the last smoke result and the feature the next
     pass works on. Written only by the loop's engine steps, kept in the checkpoint so a resume and
     a rerun from a step grade the same. Checkpoints saved before phase 13.10 have none.
+
+    `misses` counts, by loop id (9.8), the passes in a row that ended with `until` false, and
+    `checkpoints` the adaptation checkpoints a run has already paused at (`reviewer_rejected:
+    <loop>`, `plan:<plan key>`), so each is reached once. Checkpoints saved before phase 9.8 have
+    none.
     """
 
     input: str
@@ -151,6 +156,8 @@ class RunState(TypedDict):
     frozen: NotRequired[Annotated[dict[str, dict[str, JsonValue]], merge_integrated]]
     write_plans: NotRequired[Annotated[dict[str, dict[str, JsonValue]], merge_integrated]]
     features: NotRequired[Annotated[dict[str, dict[str, JsonValue]], merge_integrated]]
+    misses: NotRequired[Annotated[dict[str, int], merge_counts]]
+    checkpoints: NotRequired[Annotated[dict[str, int], merge_counts]]
 
 
 class RunUpdate(TypedDict, total=False):
@@ -173,6 +180,8 @@ class RunUpdate(TypedDict, total=False):
     frozen: dict[str, dict[str, JsonValue]]
     write_plans: dict[str, dict[str, JsonValue]]
     features: dict[str, dict[str, JsonValue]]
+    misses: dict[str, int]
+    checkpoints: dict[str, int]
 
 
 class MapItem(TypedDict):
@@ -259,3 +268,6 @@ class WorkflowRunResult(BaseModel):
     stopped_at: str | None = None
     waiting_at: str | None = None
     artifacts: dict[str, ArtifactRef] = Field(default_factory=dict[str, ArtifactRef])
+    checkpoint: dict[str, JsonValue] | None = None
+    """For a `waiting` run paused at an adaptation checkpoint (9.8): the `checkpoint_reached`
+    payload (`kind`, `node_id`, `details`), so the worker asks the Architect in the same attempt."""

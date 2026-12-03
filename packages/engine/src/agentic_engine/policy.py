@@ -90,6 +90,13 @@ class BreakerPolicy(BaseModel):
     )
 
 
+MAX_ADAPTATIONS_DEFAULT: Final = 2
+"""Adaptations of one run, unless the workspace sets another number (9.8)."""
+
+MAX_ADAPTATIONS: Final = 5
+"""The most adaptations of one run a workspace may allow (9.8)."""
+
+
 class BreakerOverrides(BaseModel):
     """A workspace's own breaker thresholds (13.7); `None` keeps the platform's. Held to
     `BREAKER_RANGES` when the policy is resolved (`effective_policy`)."""
@@ -158,6 +165,17 @@ class Policy(BaseModel):
         default_factory=BreakerPolicy,
         description="When the engine pauses a step: the circuit-breaker thresholds (13.7).",
     )
+    # Defaults, so the policy frozen on a run created before phase 9.8 still loads.
+    adapt_runs: bool = Field(
+        default=False,
+        description="Whether the Architect may propose changes to the run at checkpoints (9.8).",
+    )
+    max_adaptations: int = Field(
+        default=MAX_ADAPTATIONS_DEFAULT,
+        ge=0,
+        le=MAX_ADAPTATIONS,
+        description="Adaptations the run may take in all (9.8); 0 allows none.",
+    )
 
 
 PLATFORM_POLICY: Final = Policy(
@@ -206,6 +224,10 @@ class PolicyOverrides(BaseModel):
     review_rounds: Limit | None = None
     feature_passes: Limit | None = None
     breakers: BreakerOverrides | None = None
+    adapt_runs: bool = False
+    """Whether runs may be adapted at checkpoints (9.8); a workflow's `adapt` overrides it."""
+    max_adaptations: Annotated[int, Field(ge=0, le=MAX_ADAPTATIONS)] | None = None
+    """Adaptations per run (9.8), 0 to `MAX_ADAPTATIONS`."""
     allow_autonomous: bool = False
     """Whether the Architect may start runs on its own (9.7). Not a limit: a run's policy never
     holds it."""
@@ -218,6 +240,9 @@ def effective_policy(overrides: PolicyOverrides | None = None) -> Policy:
     if overrides is not None:
         for name, value in overrides.model_dump(exclude_none=True).items():
             if name in ("breakers", "allow_autonomous"):
+                continue
+            if name in ("adapt_runs", "max_adaptations"):
+                base[name] = value
                 continue
             base[name] = value if name == "budget_usd" else min(ceiling(name), value)
     policy = Policy.model_validate(base)

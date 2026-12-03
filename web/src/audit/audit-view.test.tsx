@@ -144,6 +144,10 @@ test("filters from the URL narrow the query, and Load more fetches the next page
     "breaker.resumed",
     "breaker.cancelled",
     "breaker.expired",
+    "adaptation.proposed",
+    "adaptation.applied",
+    "adaptation.rejected",
+    "adaptation.expired",
     "write.not_as_planned",
     "write.plan_stale",
   ]);

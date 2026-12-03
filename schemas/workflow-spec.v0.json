@@ -1,5 +1,51 @@
 {
   "$defs": {
+    "AdaptCheckpoint": {
+      "enum": [
+        "step_failed",
+        "reviewer_rejected",
+        "plan_off_estimate"
+      ],
+      "type": "string"
+    },
+    "AdaptSettings": {
+      "additionalProperties": false,
+      "description": "Whether the Architect may adapt a run of this workflow at checkpoints (9.8), over the\nworkspace's switch. Unset fields keep the workspace's.",
+      "properties": {
+        "checkpoints": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/AdaptCheckpoint"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The checkpoints that may pause a run; unset: all three.",
+          "title": "Checkpoints"
+        },
+        "enabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Turns adaptation on or off for this workflow, over the workspace's setting.",
+          "title": "Enabled"
+        }
+      },
+      "title": "AdaptSettings",
+      "type": "object"
+    },
     "AgentNode": {
       "additionalProperties": false,
       "description": "One agent turn: a role and instructions run on a provider.",
@@ -2492,6 +2538,18 @@
   "additionalProperties": false,
   "description": "A versioned workflow document with a single root node.",
   "properties": {
+    "adapt": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AdaptSettings"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Lets the Architect propose changes to a run at checkpoints (a step fails, a reviewer rejects twice, a plan is off the estimate), over the workspace's setting (9.8)."
+    },
     "breakers": {
       "anyOf": [
         {

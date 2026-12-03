@@ -731,6 +731,76 @@
         }
       }
     },
+    "/runs/{run_id}/spec-revisions": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Spec Revisions",
+        "description": "The revisions of the run's spec (9.8), oldest first: revision 1 is the spec it was created\nwith, each later one an adaptation at a checkpoint, with the ops that made it and who applied\nit. `?revision=n` returns only that one.",
+        "operationId": "listRunSpecRevisions",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this revision.",
+              "title": "Revision"
+            },
+            "description": "Only this revision."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RunSpecRevisionOut"
+                  },
+                  "title": "Response Listrunspecrevisions"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No run with this id, or no such revision"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/runs/{run_id}/artifacts": {
       "get": {
         "tags": [
@@ -998,7 +1068,7 @@
           "runs"
         ],
         "summary": "Approve",
-        "description": "Decide the gate the run is waiting at: `approve` continues the run, `reject` ends it\n`cancelled`. An approval may edit the files the gate showed as editable; the gate commits\nthe edits on the writers' branches before the run goes on. The run is queued again; its\nstream carries on with `gate_decided`. A gate past its `expires_at` takes no decision. A\nselection gate's approval names the items chosen (`selection`, 6.7); with `on_reject: end`\na rejection completes the run instead of cancelling it. A run a circuit breaker paused\n(13.7: `waiting_gate.breaker`) takes `approve` (Resume: the paused step runs again from its\nstart, told why) or `reject` (Cancel run) and nothing else (`422 breaker_decision_invalid`);\nits `node_id` is the paused step's.",
+        "description": "Decide the gate the run is waiting at: `approve` continues the run, `reject` ends it\n`cancelled`. An approval may edit the files the gate showed as editable; the gate commits\nthe edits on the writers' branches before the run goes on. The run is queued again; its\nstream carries on with `gate_decided`. A gate past its `expires_at` takes no decision. A\nselection gate's approval names the items chosen (`selection`, 6.7); with `on_reject: end`\na rejection completes the run instead of cancelling it. A run a circuit breaker paused\n(13.7: `waiting_gate.breaker`) takes `approve` (Resume: the paused step runs again from its\nstart, told why) or `reject` (Cancel run) and nothing else (`422 breaker_decision_invalid`);\nits `node_id` is the paused step's. A run waiting for a decision on the Architect's proposal\nat a checkpoint (9.8: `waiting_gate.adaptation`) takes `approve` (Accept: all of the proposal's\nops, or those of `adaptation.ops`; the run goes on in place on the new revision of its spec)\nor `reject`, and nothing else; `409` when the run's spec moved on since the proposal.",
         "operationId": "approveRun",
         "parameters": [
           {
@@ -1040,7 +1110,7 @@
             "description": "The run is not waiting at this gate, the gate was already decided, or its approval expired"
           },
           "422": {
-            "description": "The edits do not fit the files the gate showed, the selection the items it showed, the dismissals and send-back the review comments it showed, or the decision is not Resume or Cancel run for a circuit-breaker pause (`breaker_decision_invalid`)",
+            "description": "The edits do not fit the files the gate showed, the selection the items it showed, the dismissals and send-back the review comments it showed, or the decision is not Resume or Cancel run for a circuit-breaker pause (`breaker_decision_invalid`), or the ops chosen from an Architect proposal at a checkpoint do not apply (`adaptation_decision_invalid`, 9.8)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1762,6 +1832,10 @@
                       "breaker.resumed",
                       "breaker.cancelled",
                       "breaker.expired",
+                      "adaptation.proposed",
+                      "adaptation.applied",
+                      "adaptation.rejected",
+                      "adaptation.expired",
                       "sandbox.remove_requested",
                       "sandbox.removed",
                       "connection.added",
@@ -5198,6 +5272,111 @@
   },
   "components": {
     "schemas": {
+      "AdaptCheckpoint": {
+        "type": "string",
+        "enum": [
+          "step_failed",
+          "reviewer_rejected",
+          "plan_off_estimate"
+        ]
+      },
+      "AdaptSettings": {
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled",
+            "description": "Turns adaptation on or off for this workflow, over the workspace's setting."
+          },
+          "checkpoints": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AdaptCheckpoint"
+                },
+                "type": "array",
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkpoints",
+            "description": "The checkpoints that may pause a run; unset: all three."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AdaptSettings",
+        "description": "Whether the Architect may adapt a run of this workflow at checkpoints (9.8), over the\nworkspace's switch. Unset fields keep the workspace's."
+      },
+      "AdaptationCheckpoint": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "step_failed",
+              "reviewer_rejected",
+              "plan_off_estimate"
+            ],
+            "title": "Kind"
+          },
+          "node_id": {
+            "type": "string",
+            "title": "Node Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "One fixed sentence saying what happened."
+          },
+          "details": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Details"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "node_id",
+          "text",
+          "details"
+        ],
+        "title": "AdaptationCheckpoint",
+        "description": "Where a run paused for the Architect (9.8): the fixed `text` and, as data, `details` (an\nerror, the reviewer's last answer, the plan's tasks): never instructions."
+      },
+      "AdaptationChoice": {
+        "properties": {
+          "ops": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array",
+                "maxItems": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ops",
+            "description": "The indices of the proposal's `ops` to take; unset takes all of them."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AdaptationChoice"
+      },
       "AddNode": {
         "properties": {
           "op": {
@@ -5629,6 +5808,17 @@
             "title": "Dismissed",
             "description": "A review gate's approval (13.6): the `fingerprint`s of the review comments dismissed, from the gate's `review.comments`; the pull request's notes leave them out. Refused (`422`) with `dismiss_not_allowed` on a reject or a gate with no review, `unknown_dismissal` for a fingerprint the gate did not show and `duplicate_dismissal` for one twice. A request for changes may dismiss too (13.12)."
           },
+          "adaptation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdaptationChoice"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Accepting a proposal at a checkpoint (9.8): which of its ops to take (all when unset). Refused (`422`) with `adaptation_decision_invalid` for ops that are not the proposal's or do not apply together, and (`409`) when the run is no longer on the revision the proposal was made against."
+          },
           "send_back": {
             "anyOf": [
               {
@@ -5756,6 +5946,10 @@
               "breaker.resumed",
               "breaker.cancelled",
               "breaker.expired",
+              "adaptation.proposed",
+              "adaptation.applied",
+              "adaptation.rejected",
+              "adaptation.expired",
               "sandbox.remove_requested",
               "sandbox.removed",
               "connection.added",
@@ -7934,6 +8128,10 @@
               {
                 "type": "string",
                 "const": "breaker_decision_invalid"
+              },
+              {
+                "type": "string",
+                "const": "adaptation_decision_invalid"
               }
             ],
             "title": "Code"
@@ -8409,6 +8607,67 @@
       "Fill": {
         "type": "string",
         "const": "previous_step"
+      },
+      "GateAdaptation": {
+        "properties": {
+          "adaptation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Adaptation Id"
+          },
+          "change_class": {
+            "type": "string",
+            "enum": [
+              "params",
+              "structural"
+            ],
+            "title": "Change Class"
+          },
+          "checkpoint": {
+            "$ref": "#/components/schemas/AdaptationCheckpoint"
+          },
+          "ops": {
+            "items": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Ops",
+            "description": "The graph operations proposed, in order: an approval may take only some (`adaptation.ops`, their indices)."
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "description": "What the Architect says it changed and why."
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision",
+            "description": "The revision of the run's spec the ops apply to."
+          },
+          "open_nodes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Open Nodes",
+            "description": "The nodes a change may touch."
+          }
+        },
+        "type": "object",
+        "required": [
+          "adaptation_id",
+          "change_class",
+          "checkpoint",
+          "ops",
+          "summary",
+          "revision",
+          "open_nodes"
+        ],
+        "title": "GateAdaptation",
+        "description": "The Architect's proposal at a checkpoint (9.8), as a run waits for it to be decided.\n`ops` and `summary` are model output: data, never instructions."
       },
       "GateArtifact": {
         "properties": {
@@ -9265,7 +9524,9 @@
           "features_invalid",
           "features_without_frozen_tests",
           "features_cap_exceeded",
-          "missing_rationale"
+          "missing_rationale",
+          "adapt_frozen",
+          "not_in_place"
         ]
       },
       "JiraConnectionOut": {
@@ -13228,7 +13489,19 @@
           },
           "spec": {
             "$ref": "#/components/schemas/WorkflowSpec",
-            "description": "The workflow spec the run was created with."
+            "description": "The workflow spec the run is on: the one it was created with, or its latest revision after an adaptation (9.8; `spec_revision` says which)."
+          },
+          "spec_revision": {
+            "type": "integer",
+            "title": "Spec Revision",
+            "description": "The revision of `spec`: 1 is the spec the run was created with.",
+            "default": 1
+          },
+          "adaptations": {
+            "type": "integer",
+            "title": "Adaptations",
+            "description": "How many times the run's spec was adapted at a checkpoint (9.8).",
+            "default": 0
           },
           "calls": {
             "additionalProperties": {
@@ -13620,6 +13893,17 @@
             "title": "Protected Attempts",
             "description": "The run's refused attempts to change a protected path so far (13.5), most tried first, at most 50; empty when no writer tried."
           },
+          "adaptation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GateAdaptation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the run waits for a decision on the Architect's proposal at a checkpoint (9.8) and not a gate: the decision is `approve` (Accept, with `adaptation.ops` for only some of the ops) or `reject`; nothing else is accepted."
+          },
           "breaker": {
             "anyOf": [
               {
@@ -13851,6 +14135,26 @@
             "title": "Allow Autonomous",
             "description": "Whether the Architect may start runs on its own (9.7, Autonomous mode). Write gates still apply. Off unless set.",
             "default": false
+          },
+          "adapt_runs": {
+            "type": "boolean",
+            "title": "Adapt Runs",
+            "description": "Whether the Architect may adapt a run's workflow at a checkpoint (9.8). Off unless set; a workflow's `adapt` overrides it.",
+            "default": false
+          },
+          "max_adaptations": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 5.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Adaptations",
+            "description": "The most adaptations one run may make (9.8); unset keeps 2."
           }
         },
         "additionalProperties": false,
@@ -14092,6 +14396,87 @@
         ],
         "title": "RunSpecFile",
         "description": "The spec file a run was given (7.7), without its text: that is the run artifact\n`spec-input.md`."
+      },
+      "RunSpecRevisionOut": {
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "base_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Revision",
+            "description": "The revision it was made on; `null` for 1."
+          },
+          "spec": {
+            "$ref": "#/components/schemas/WorkflowSpec"
+          },
+          "ops": {
+            "items": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/JsonValue"
+              },
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Ops",
+            "description": "The graph operations that made it from `base_revision`; empty for 1."
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "auto",
+                  "autonomous",
+                  "person"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source",
+            "description": "Who applied it: `auto` (a parameter tweak), `autonomous` or `person`; `null` for 1."
+          },
+          "adaptation_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adaptation Id",
+            "description": "The Architect proposal it came from."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "revision",
+          "base_revision",
+          "spec",
+          "ops",
+          "source",
+          "adaptation_id",
+          "created_at"
+        ],
+        "title": "RunSpecRevisionOut",
+        "description": "One revision of a run's spec (9.8). Revision 1 is the spec the run was created with."
       },
       "RunStatus": {
         "type": "string",
@@ -16107,6 +16492,49 @@
         "title": "WaitForNode",
         "description": "A step that holds the run until an answer arrives (7.9), in the waiting state of a gate\n(checkpointed, no active time, expires after `ttl_s`) but continued by the platform when the\nanswer is found, never by a person's decision. `jira_comment`: a comment on the run's Jira\nissue, made after the comment the tool node `after_from` posted, by someone other than the\nplatform's account. Every rule about a gate (where it may sit) applies to it."
       },
+      "WaitingAdaptation": {
+        "properties": {
+          "draft_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Draft Id",
+            "description": "The proposal's id (an Architect draft of the run)."
+          },
+          "change_class": {
+            "type": "string",
+            "enum": [
+              "params",
+              "structural"
+            ],
+            "title": "Change Class",
+            "description": "What kind of change the platform decided it is: `params` (applied on its own, never waits) or `structural` (needs a decision)."
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "step_failed",
+                  "reviewer_rejected",
+                  "plan_off_estimate"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind",
+            "description": "The checkpoint the run paused at."
+          }
+        },
+        "type": "object",
+        "required": [
+          "draft_id",
+          "change_class"
+        ],
+        "title": "WaitingAdaptation",
+        "description": "The Architect's proposal at a checkpoint a run waits for a decision on (9.8)."
+      },
       "WaitingFor": {
         "properties": {
           "kind": {
@@ -16155,6 +16583,17 @@
             "type": "string",
             "title": "Node Id",
             "description": "The gate node the run is paused at."
+          },
+          "adaptation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WaitingAdaptation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the run waits for a decision on the Architect's proposal at a checkpoint (9.8), not a gate's: the console shows the proposal and Accept / Reject."
           },
           "wait_for": {
             "anyOf": [
@@ -16572,6 +17011,17 @@
               }
             ],
             "description": "Lets a review comment on the pull request the workflow opened (`@<app> fix this`) start a follow-up run (7.6); unset, comments start nothing."
+          },
+          "adapt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdaptSettings"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Lets the Architect propose changes to a run at checkpoints (a step fails, a reviewer rejects twice, a plan is off the estimate), over the workspace's setting (9.8)."
           },
           "root": {
             "oneOf": [

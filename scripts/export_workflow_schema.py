@@ -13,6 +13,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
+from agentic_engine.adapt import classify_cases
 from agentic_engine.architect_catalog import primitive_catalog, primitive_detail
 from agentic_engine.estimate import Estimate
 from agentic_engine.features import FeatureList
@@ -78,6 +79,10 @@ def main() -> None:
         print(f"wrote {out}")
     out = SCHEMAS / "fixtures" / "node-types.json"
     out.write_text(node_types(), encoding="utf-8", newline="\n")
+    print(f"wrote {out}")
+    out = SCHEMAS / "fixtures" / "adapt-classify.json"
+    classified = json.dumps(classify_cases(), indent=2, ensure_ascii=False) + "\n"
+    out.write_text(classified, encoding="utf-8", newline="\n")
     print(f"wrote {out}")
     architect = SCHEMAS / "fixtures" / "architect"
     architect.mkdir(exist_ok=True)

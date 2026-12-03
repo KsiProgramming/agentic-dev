@@ -107,6 +107,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from agentic_engine.adapt import Adaptation, AdaptationDecision, resolve_adaptation
 from agentic_engine.agent import IssueBrief, ReviewBrief, ReviewComment, RunContext, SpecFile
 from agentic_engine.artifacts import ArtifactStore
 from agentic_engine.branches import BranchSaver
@@ -239,6 +240,7 @@ from agentic_store import (
     mark_github_user_needs_attention,
     max_event_seq,
     open_checkpointer,
+    pending_adaptation,
     pending_breaker_pause,
     pending_decision,
     prune_github_deliveries,
@@ -1065,6 +1067,14 @@ async def _attempt(
     # A run a circuit breaker paused goes on (or ends) with its person's decision (13.7).
     pause = await pending_breaker_pause(worker.sessions, run.id) if last_seq else None
     breaker = BreakerPause(pause.node_id, pause.trip, pause.decision) if pause is not None else None
+    # So does one waiting for a decision on the Architect's proposal at a checkpoint (9.8): its
+    # decision goes to the engine as an `AdaptationDecision`, never as a gate's.
+    from agentic_worker.adapt import recorded_decision  # imported here: it builds on `architect`
+
+    proposal = await pending_adaptation(worker.sessions, run.id) if last_seq else None
+    adapted = recorded_decision(run, proposal) if proposal is not None else None
+    if proposal is not None:
+        decision = None
     tries = run.attempt - 1
     if tries >= worker.settings.max_attempts:
         log.warning("run %s: gave up after %d attempts", run.id, tries)
@@ -1223,6 +1233,7 @@ async def _attempt(
             readable=readable,
             protected=protected,
             breaker=breaker,
+            adapted=adapted,
         )
         if result.status == "waiting" and review is not None:  # it has a sandbox
             worker.sandboxes.keep(run.id)
@@ -1534,6 +1545,20 @@ def run_inputs(run: StoredRun) -> dict[str, str] | None:
     return {SPEC_INPUT_ARTIFACT: spec.text} if spec is not None else None
 
 
+def run_adaptation(run: StoredRun) -> Adaptation | None:
+    """How `run` may be adapted at checkpoints (9.8), or `None` when it may not: the workspace's
+    switch frozen on the run (`policy.adapt_runs`, overridden by the workflow's `adapt`), narrowed
+    to the workflow's checkpoints."""
+    resolved = resolve_adaptation(run.spec, run.policy)
+    if not resolved.enabled or not resolved.checkpoints:
+        return None
+    return Adaptation(
+        checkpoints=resolved.checkpoints,
+        plan_baselines=run.plan_baselines or {},
+        budget_usd=run.policy.budget_usd,
+    )
+
+
 async def _workflow(
     worker: Worker,
     run: StoredRun,
@@ -1551,6 +1576,59 @@ async def _workflow(
     readable: ReadableWriters | None = None,
     protected: ProtectedPaths | None = None,
     breaker: BreakerPause | None = None,
+    adapted: AdaptationDecision | None = None,
+) -> WorkflowRunResult:
+    """Start or resume the run's graph (`_graph`), then decide each adaptation checkpoint it
+    pauses at, in this attempt (9.8): the Architect is asked, and the run goes on in place with
+    the decision (a revision of its spec, or none), or waits for a person's. A run an earlier
+    attempt left at a checkpoint continues with `adapted`, the decision recorded for it. Without
+    adaptation on, this is `_graph` and nothing else."""
+    from agentic_worker.adapt import Adapted, adapt_at_checkpoint
+
+    adaptation = run_adaptation(run)
+    result = await _graph(
+        worker, run, sink, last_seq, runtime, tools, decision, review, artifacts, integrator,
+        saver, first=first, readable=readable, protected=protected, breaker=breaker,
+        adaptation=adaptation, adapted=adapted,
+    )  # fmt: skip
+    while adaptation is not None and result.status == "waiting" and result.checkpoint is not None:
+        outcome = await adapt_at_checkpoint(worker, run, sink, result, adaptation)
+        if not isinstance(outcome, Adapted):
+            return result  # a person decides: `gate_waiting` is written
+        revision = run.spec_revision + (1 if outcome.decision.outcome == "applied" else 0)
+        run = replace(
+            run,
+            spec=outcome.spec,
+            spec_revision=revision,
+            adaptations=run.adaptations + (1 if outcome.decision.outcome == "applied" else 0),
+        )
+        result = await _graph(
+            worker, run, sink, await max_event_seq(worker.sessions, run.id), runtime, tools,
+            None, review, artifacts, integrator, saver, first=False, readable=readable,
+            protected=protected, adaptation=adaptation, adapted=outcome.decision,
+        )  # fmt: skip
+    return result
+
+
+async def _graph(
+    worker: Worker,
+    run: StoredRun,
+    sink: EventSink,
+    last_seq: int,
+    runtime: AgentRuntime,
+    tools: ToolExecutor | None,
+    decision: GateDecision | None = None,
+    review: GateReview | None = None,
+    artifacts: ArtifactStore | None = None,
+    integrator: BranchIntegrator | None = None,
+    saver: BranchSaver | None = None,
+    *,
+    first: bool | None = None,
+    readable: ReadableWriters | None = None,
+    protected: ProtectedPaths | None = None,
+    breaker: BreakerPause | None = None,
+    adaptation: Adaptation | None = None,
+    adapted: AdaptationDecision | None = None,
 ) -> WorkflowRunResult:
     """Start or resume the run's graph: start it when it has no event before this attempt
     (`first`, else `last_seq == 0`), from a step of another run if it is a rerun from a step
@@ -1625,6 +1703,7 @@ async def _workflow(
             protected=protected,
             cost_baselines=run.cost_baselines,
             next_seq=last_seq + 1,
+            adaptation=adaptation,
         )
     log.info("run %s resumed (attempt %d)", run.id, run.attempt)
     return await resume_workflow(
@@ -1651,6 +1730,8 @@ async def _workflow(
         protected=protected,
         cost_baselines=run.cost_baselines,
         breaker=breaker,
+        adapt=adaptation,
+        adaptation=adapted,
     )
 
 

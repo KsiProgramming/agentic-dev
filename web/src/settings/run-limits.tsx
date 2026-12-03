@@ -139,6 +139,10 @@ const COUNT_FIELDS = [
   },
 ] as const satisfies readonly { key: CountKey; label: string; unit: string; help: string }[];
 
+/** The most adaptations of one run a workspace may allow (9.8), and the default. */
+const MAX_ADAPTATIONS = 5;
+const DEFAULT_ADAPTATIONS = 2;
+
 /** "" keeps the platform's limit; otherwise a whole number from 1 to `max`. */
 function count(max: number) {
   return z
@@ -189,6 +193,12 @@ function schemaFor(
       cost_floor_usd: threshold(ranges.cost_floor_usd!.min, ranges.cost_floor_usd!.max, false),
       flip_flops: threshold(ranges.flip_flops!.min, ranges.flip_flops!.max, true),
       allow_autonomous: z.boolean(),
+      adapt_runs: z.boolean(),
+      max_adaptations: z
+        .string()
+        .trim()
+        .refine((v) => v === "" || /^\d+$/.test(v), "A whole number, like 2.")
+        .refine((v) => v === "" || Number(v) <= MAX_ADAPTATIONS, `From 0 to ${MAX_ADAPTATIONS}.`),
     })
     .superRefine((v, ctx) => {
       const seconds = wallTimeSeconds(v.wall_time_hours, v.wall_time_minutes);
@@ -252,6 +262,8 @@ function valuesOf(overrides: RunLimitOverrides): Values {
     cost_floor_usd: overrides.breakers?.cost_floor_usd?.toString() ?? "",
     flip_flops: overrides.breakers?.flip_flops?.toString() ?? "",
     allow_autonomous: overrides.allow_autonomous === true,
+    adapt_runs: overrides.adapt_runs === true,
+    max_adaptations: overrides.max_adaptations?.toString() ?? "",
   };
 }
 
@@ -270,6 +282,8 @@ function overridesOf(values: Values): RunLimitOverrides {
     branch_retention_days: number(values.branch_retention_days),
     review_rounds: number(values.review_rounds),
     allow_autonomous: values.allow_autonomous,
+    adapt_runs: values.adapt_runs,
+    max_adaptations: number(values.max_adaptations),
     breakers: BREAKER_FIELDS.every((f) => values[f.key].trim() === "")
       ? null
       : {
@@ -327,6 +341,7 @@ function LimitsForm({
 }) {
   const save = useSavePolicy({ workspaceId, baseUrl });
   const autonomousId = useId();
+  const adaptId = useId();
   const { defaults, ceilings, overrides } = policy;
   const { breakers } = policy;
   const form = useForm<Values>({
@@ -338,8 +353,9 @@ function LimitsForm({
   const dirty = form.formState.isDirty;
   const lowered =
     overrides.allow_autonomous === true ||
+    overrides.adapt_runs === true ||
     Object.entries(overrides).some(
-      ([k, v]) => k !== "breakers" && k !== "allow_autonomous" && v != null,
+      ([k, v]) => k !== "breakers" && k !== "allow_autonomous" && k !== "adapt_runs" && v != null,
     ) ||
     Object.values(overrides.breakers ?? {}).some((v) => v != null);
 
@@ -364,6 +380,9 @@ function LimitsForm({
           form.setError("branch_retention_days", { message: issue.msg });
         }
         if (field === "review_rounds") form.setError("review_rounds", { message: issue.msg });
+        if (field === "max_adaptations") {
+          form.setError("max_adaptations", { message: issue.msg });
+        }
         const known = COUNT_FIELDS.find((f) => f.key === field);
         if (known) form.setError(known.key, { message: issue.msg });
         const breaker = BREAKER_FIELDS.find((f) => f.key === field);
@@ -482,6 +501,41 @@ function LimitsForm({
           </Field>
         )}
       />
+      <Controller
+        control={form.control}
+        name="adapt_runs"
+        render={({ field }) => (
+          <Field orientation="horizontal" data-testid="adapt-runs">
+            <Switch
+              id={adaptId}
+              checked={field.value}
+              onCheckedChange={field.onChange}
+              onBlur={field.onBlur}
+              disabled={pending}
+              aria-describedby={`${adaptId}-help`}
+            />
+            <div className="flex flex-col gap-1">
+              <FieldLabel htmlFor={adaptId}>Let the Architect adapt runs at checkpoints</FieldLabel>
+              <FieldDescription id={`${adaptId}-help`}>
+                When a step fails, a reviewer sends work back twice or a plan is far off the
+                estimate, the Architect proposes a change to the running workflow. A parameter
+                tweak, like better instructions or a higher round limit, applies on its own;
+                anything else waits for a person, unless the run is Autonomous and within budget.
+                Off unless set; a workflow may set its own.
+              </FieldDescription>
+            </div>
+          </Field>
+        )}
+      />
+      <LimitInput
+        label="Adaptations per run"
+        help={`The most times one run may be adapted. 0 allows none. Default ${DEFAULT_ADAPTATIONS}, at most ${MAX_ADAPTATIONS}.`}
+        placeholder={String(DEFAULT_ADAPTATIONS)}
+        unit="changes"
+        error={errors.max_adaptations?.message}
+        registration={form.register("max_adaptations")}
+        disabled={pending}
+      />
       <fieldset className="flex flex-col gap-4" aria-label="Circuit breakers">
         <legend className="text-section font-medium">Circuit breakers</legend>
         <p className="text-meta text-foreground-secondary">
@@ -524,8 +578,9 @@ function LimitsForm({
             disabled={pending}
             onConfirm={() =>
               save.mutate(
-                // The Autonomous switch is not a limit: resetting the limits leaves it as it is.
-                { allow_autonomous: overrides.allow_autonomous },
+                // The Autonomous and adaptation switches are not limits: resetting the limits
+                // leaves them as they are.
+                { allow_autonomous: overrides.allow_autonomous, adapt_runs: overrides.adapt_runs },
                 { onSuccess: () => toast.success("Run limits reset to the platform's.") },
               )
             }
