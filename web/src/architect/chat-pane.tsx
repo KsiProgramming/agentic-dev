@@ -22,6 +22,7 @@ import {
 import { useGithubUser } from "@/api/queries";
 import { ApiError } from "@/api/errors";
 import { Duration, Money } from "@/components/display";
+import { EstimateDelta } from "./estimate";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -592,6 +593,9 @@ function ProposalBlock({ turn, proposal }: { turn: Draft; proposal: ProposalProp
           ))}
         </ul>
       )}
+      {!invalid && !stale && turn.estimate ? (
+        <EstimateDelta after={turn.estimate} before={turn.estimate_before} />
+      ) : null}
       <div className="flex flex-wrap items-center gap-2">
         {invalid || stale ? null : (
           <>

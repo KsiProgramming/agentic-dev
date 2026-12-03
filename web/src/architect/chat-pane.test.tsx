@@ -72,6 +72,10 @@ function turn(over: Partial<Draft>): Draft {
     kind: "message",
     pending_ops: null,
     decision: null,
+    based_on: null,
+    estimate: null,
+    estimate_before: null,
+    estimate_error: null,
     ...over,
   };
 }
@@ -538,4 +542,42 @@ test("the activity line follows the last thing the Architect did", () => {
   expect(activityLine([{ type: "tool_call", payload: { name: "architect__odd" } }])).toBe(
     "Calling odd…",
   );
+});
+
+const AFTER: NonNullable<Draft["estimate"]> = {
+  agents: { min: 3, max: 6 },
+  cost_usd: { low: 0.4, high: 0.9 },
+  active_ms: { low: 60_000, high: 180_000 },
+  basis: "past_runs",
+  runs_used: 4,
+  based_on: "docs",
+  unpriced_nodes: [],
+  estimator_version: 1,
+};
+
+test("a proposal shows the estimate after the change and what it adds", async () => {
+  stubApi(
+    routes([
+      {
+        ...PROPOSAL,
+        estimate: AFTER,
+        estimate_before: { ...AFTER, cost_usd: { low: 0.2, high: 0.4 } },
+      },
+    ]),
+  );
+  show();
+
+  const block = await screen.findByTestId("proposal-block");
+
+  expect(within(block).getByTestId("proposal-estimate").textContent).toContain("per run");
+  expect(within(block).getByTestId("estimate-delta").textContent).toMatch(/^\+/);
+});
+
+test("a proposal with no estimate shows none", async () => {
+  stubApi(routes([PROPOSAL]));
+  show();
+
+  const block = await screen.findByTestId("proposal-block");
+
+  expect(within(block).queryByTestId("proposal-estimate")).toBeNull();
 });

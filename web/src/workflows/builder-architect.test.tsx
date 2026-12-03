@@ -114,6 +114,10 @@ const PROPOSAL: Draft = {
   kind: "message",
   pending_ops: null,
   decision: null,
+  based_on: null,
+  estimate: null,
+  estimate_before: null,
+  estimate_error: null,
 };
 
 function routes(extra: Routes = {}): Routes {

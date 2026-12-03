@@ -426,6 +426,22 @@ async def test_the_stack_fake_architect_drafts_a_new_workflow_with_a_reason_per_
     assert all(s["rationale"] for s in steps)
 
 
+async def test_the_stack_fake_architect_starts_from_the_template_a_goal_fits(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    draft = await fake_stack_draft(
+        sessions,
+        await workspace(sessions),
+        "Document every module of the repo and open a PR after my approval",
+        DraftBase(name="Docs flow"),
+    )
+
+    assert draft.status == "valid"
+    assert draft.based_on is not None and draft.based_on["template_id"] == "generate-docs"
+    assert draft.estimate is not None
+    assert draft.estimate.basis == "list_prices"
+
+
 async def test_the_stack_fake_architect_is_sent_back_once_for_a_missing_rationale(
     sessions: async_sessionmaker[AsyncSession],
 ) -> None:

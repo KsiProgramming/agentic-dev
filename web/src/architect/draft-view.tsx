@@ -54,6 +54,7 @@ import {
 } from "./api";
 import { DraftActivity } from "./draft-activity";
 import { DraftNodes } from "./draft-nodes";
+import { EstimateBasis, estimateTiles } from "./estimate";
 import { badgeOfDraft, outcomeText } from "./status";
 
 /** Rounds the Architect gets (the platform's `MAX_ROUNDS`). */
@@ -91,6 +92,22 @@ function baseText(draft: Draft): ReactNode {
     );
   }
   return <>New workflow “{draft.base.name}”</>;
+}
+
+/** Where a new workflow's draft started: a template (named, as text), or the primitives. An edit
+ * starts from the workflow it changes, which `baseText` already says. */
+function startText(draft: Draft): ReactNode {
+  if (draft.base.workflow_id) return null;
+  return draft.based_on ? (
+    <span data-testid="draft-based-on">
+      Based on{" "}
+      <span className="font-medium">
+        {draft.based_on.template_name ?? draft.based_on.template_id}
+      </span>
+    </span>
+  ) : (
+    <span data-testid="draft-based-on">Built from primitives</span>
+  );
 }
 
 /** The issues of the last round of a draft that is not valid, or the op that did not apply. Both
@@ -413,6 +430,7 @@ export function DraftView({
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="font-mono">{draft.repo}</span>
             <span>{baseText(draft)}</span>
+            {startText(draft)}
             <IdChip id={draft.id} label="draft id" />
           </span>
         }
@@ -435,7 +453,7 @@ export function DraftView({
           </AlertDescription>
         </Alert>
       ) : null}
-      <StatStrip columns={4} label="Draft">
+      <StatStrip columns={draft.estimate ? 6 : 4} label="Draft">
         <StatTile
           label="Rounds"
           value={`${draft.rounds.length} of ${MAX_ROUNDS}`}
@@ -473,7 +491,18 @@ export function DraftView({
           }
           secondary={usage?.models.join(", ") || "No model calls yet"}
         />
+        {draft.estimate ? estimateTiles(draft.estimate) : null}
       </StatStrip>
+      {draft.estimate ? (
+        <EstimateBasis
+          estimate={draft.estimate}
+          source={draft.based_on?.template_name ?? draft.base.workflow_id}
+        />
+      ) : draft.estimate_error ? (
+        <p data-testid="estimate-unavailable" className="text-meta text-foreground-secondary">
+          Estimate unavailable: the platform could not work it out for this draft.
+        </p>
+      ) : null}
       {outcome ? (
         <Alert
           variant={draft.status === "valid" ? undefined : "destructive"}
