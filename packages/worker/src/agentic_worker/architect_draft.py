@@ -57,6 +57,10 @@ def rationale_lines(draft: ArchitectDraft) -> list[str]:
 def estimate_lines(draft: ArchitectDraft) -> list[str]:
     """What the draft is based on and the platform estimate of it (9.6), as the page shows it."""
     based = draft.based_on.get("template_id") if draft.based_on else None
+    workflow = draft.based_on.get("workflow") if draft.based_on else None
+    if isinstance(workflow, dict):
+        # A workspace template (9.9): say which stored version it is.
+        based = f"{based} (version {workflow.get('version')})"
     out = [f"based on: {based}" if based else "based on: built from primitives"]
     estimate = draft.estimate
     if estimate is None:

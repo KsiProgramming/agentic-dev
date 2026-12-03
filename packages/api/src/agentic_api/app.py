@@ -30,6 +30,7 @@ from agentic_api.runs.listener import RunEventListener
 from agentic_api.runs.routes import router as runs_router
 from agentic_api.settings import Settings
 from agentic_api.templates.routes import router as templates_router
+from agentic_api.templates.routes import workspace_templates_router
 from agentic_api.workflows.routes import router as workflows_router
 from agentic_api.workspaces.claude_keys import (
     AnthropicKeyVerifier,
@@ -135,6 +136,7 @@ def create_app(
     app.include_router(jira_triggers_router)
     app.include_router(jira_webhooks_router)
     app.include_router(templates_router)
+    app.include_router(workspace_templates_router)
     app.include_router(workflows_router)
     app.include_router(architect_router)
     app.include_router(architect_threads_router)

@@ -26,6 +26,7 @@ from agentic_api.architect.models import (
     DraftAccept,
     DraftAccepted,
     DraftBasedOn,
+    DraftBasedWorkflow,
     DraftBaseOut,
     DraftCancelled,
     DraftCreate,
@@ -87,7 +88,7 @@ from agentic_store import (
     list_threads,
     record_decision,
     request_draft_cancel,
-    template_start,
+    template_start_in,
 )
 from agentic_tools.architect import check_ops
 
@@ -174,10 +175,20 @@ def _based_on(result: dict[str, Any]) -> DraftBasedOn | None:
         return None
     based = cast(dict[str, Any], raw)
     template = get_template(str(based.get("template_id")))
+    recorded = based.get("workflow")
+    workflow: DraftBasedWorkflow | None = None
+    if isinstance(recorded, dict):
+        found = cast(dict[str, Any], recorded)
+        version = found.get("version")
+        workflow = DraftBasedWorkflow(
+            id=str(found.get("id")), version=version if isinstance(version, int) else 0
+        )
+    name = based.get("template_name")
     return DraftBasedOn(
         template_id=str(based.get("template_id")),
-        template_name=template.name if template else None,
+        template_name=template.name if template else (name if isinstance(name, str) else None),
         parameters=based.get("parameters") or {},
+        workflow=workflow,
     )
 
 
@@ -869,7 +880,10 @@ async def _base_spec(
         assert draft.base_name is not None
         blank = blank_spec(name or draft.base_name)
         start = cast(dict[str, JsonValue], blank.model_dump(mode="json", exclude_defaults=True))
-        return cast(dict[str, object], template_start(start, based_on))
+        async with sessions() as session:
+            return cast(
+                dict[str, object], await template_start_in(session, workspace_id, start, based_on)
+            )
     try:
         stored = await get_workflow_version(
             sessions, workspace_id, draft.base_workflow_id, draft.base_version

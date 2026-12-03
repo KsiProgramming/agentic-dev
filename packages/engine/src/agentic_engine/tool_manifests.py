@@ -113,9 +113,11 @@ _ARCHITECT_MANIFESTS: tuple[ToolManifest, ...] = (
         "Reads the stored profile of a repo of the workspace.",
     ),
     _inert("architect.validate", "Checks a workflow, or graph ops on one, without storing it."),
-    _inert(
+    _read(
         "architect.search_templates",
-        "Finds the code templates closest to a goal; they are public read-only builders (9.6).",
+        "Finds the templates closest to a goal: the platform's own and the workspace's stored "
+        "workflows its runs and ratings promoted (9.6, 9.9). The workspace's are private to it.",
+        untrusted=False,
     ),
     _read(
         "architect.search_runs",

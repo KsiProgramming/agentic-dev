@@ -72,6 +72,16 @@ def test_a_draft_from_primitives_does_not_start() -> None:
     assert autonomous_guardrails(outcome(based_on=None), Decimal("2")) == "not_from_template"
 
 
+def test_a_draft_from_a_workspace_template_counts_as_from_a_template() -> None:
+    from_workspace = {
+        "template_id": "workspace:docs",
+        "parameters": {},
+        "template_name": "Docs",
+        "workflow": {"id": "docs", "version": 2},
+    }
+    assert autonomous_guardrails(outcome(based_on=from_workspace), Decimal("2")) is None
+
+
 def test_a_missing_or_partial_estimate_is_unpriced() -> None:
     assert autonomous_guardrails(outcome(estimate=None), Decimal("2")) == "unpriced"
     partial = {**ESTIMATE, "unpriced_nodes": ["writer"]}

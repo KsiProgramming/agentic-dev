@@ -92,6 +92,7 @@ export const REPOS: components["schemas"]["RepoOut"][] = [
 /** `GET /templates` as the API lists the docs template. */
 export const DOCS_TEMPLATE: components["schemas"]["TemplateOut"] = {
   id: "generate-docs",
+  source: "builtin",
   name: "Generate docs",
   description: "Documents each module of the repository.",
   requires: ["claude", "github"],

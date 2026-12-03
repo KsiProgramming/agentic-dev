@@ -1,10 +1,14 @@
 import {
   BadgeCheckIcon,
   BanIcon,
+  BookmarkMinusIcon,
+  BookmarkPlusIcon,
   CircleCheckIcon,
   CircleSlashIcon,
   CircleXIcon,
   CoinsIcon,
+  EraserIcon,
+  EyeOffIcon,
   FileDiffIcon,
   FlagIcon,
   FileSearchIcon,
@@ -24,6 +28,7 @@ import {
   PlugZapIcon,
   RotateCcwIcon,
   ServerCogIcon,
+  ThumbsUpIcon,
   TimerOffIcon,
   ToggleLeftIcon,
   Trash2Icon,
@@ -124,6 +129,19 @@ const ACTIONS: Record<AuditAction, ActionInfo> = {
     icon: BadgeCheckIcon,
     category: "workflows",
   },
+  "run.rated": { label: "Run rated", icon: ThumbsUpIcon, category: "runs" },
+  "run.rating_cleared": { label: "Rating removed", icon: EraserIcon, category: "runs" },
+  "template.promoted": {
+    label: "Offered as a template",
+    icon: BookmarkPlusIcon,
+    category: "workflows",
+  },
+  "template.withdrawn": {
+    label: "No longer a template",
+    icon: BookmarkMinusIcon,
+    category: "workflows",
+  },
+  "template.hidden": { label: "Template hidden", icon: EyeOffIcon, category: "workflows" },
   "connection.added": { label: "Connection added", icon: PlugIcon, category: "settings" },
   "connection.removed": { label: "Connection removed", icon: UnplugIcon, category: "settings" },
   "connection.needs_attention": {
@@ -287,6 +305,15 @@ function plural(n: number, one: string): string {
 function join(...parts: (string | null | false)[]): string {
   return parts.filter(Boolean).join(" · ");
 }
+
+/** Why a workspace template was withdrawn (`template.withdrawn`'s `reason`), in words. */
+const WITHDRAWN: Record<string, string> = {
+  hidden: "hidden by a person",
+  too_few_runs: "too few runs",
+  too_few_completed: "too few of its runs completed",
+  too_few_ups: "too few runs rated useful",
+  not_more_ups_than_downs: "not more runs rated useful than not useful",
+};
 
 /** One line saying what an entry did, as plain text (never HTML). */
 export function describe(event: AuditEvent): string {
@@ -478,6 +505,30 @@ export function describe(event: AuditEvent): string {
       const ops = count(d, "op_count");
       const edits = ops > 0 ? ` · ${ops} ${ops === 1 ? "edit" : "edits"}` : "";
       return `Changed ${workflow}${at}${edits}`;
+    }
+    case "run.rated":
+    case "run.rating_cleared": {
+      const value = text(d, "value");
+      const how = value === "up" ? "useful" : value === "down" ? "not useful" : null;
+      if (event.action === "run.rated") return how ? `Rated the run ${how}` : "Rated the run";
+      return how ? `Removed the "${how}" rating of the run` : "Removed the rating of the run";
+    }
+    case "template.promoted":
+    case "template.withdrawn":
+    case "template.hidden": {
+      const workflow = text(d, "workflow_id") ?? "A workflow";
+      const version = count(d, "version");
+      const which = `${workflow}${version > 0 ? ` v${version}` : ""}`;
+      if (event.action === "template.hidden") return `Hid ${which} from the templates`;
+      if (event.action === "template.withdrawn") {
+        const reason = text(d, "reason");
+        return join(
+          `${which} is no longer offered as a template`,
+          reason && (WITHDRAWN[reason] ?? reason),
+        );
+      }
+      const replaces = count(d, "replaces");
+      return `${which} is now offered as a template${replaces > 0 ? ` in place of v${replaces}` : ""}`;
     }
     case "connection.added":
     case "connection.removed": {

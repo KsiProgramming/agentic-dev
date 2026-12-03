@@ -1172,6 +1172,145 @@
         }
       }
     },
+    "/runs/{run_id}/rating": {
+      "put": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Rate",
+        "description": "Rate an ended run up or down, with an optional note, or change its rating. One per run.\nAudit `run.rated` holds the value, never the note. A rating may make the run's workflow\nversion a workspace template, or take it out of them (9.9).",
+        "operationId": "rateRun",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunRatingIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunRatingOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No run with this id in the workspace"
+          },
+          "409": {
+            "description": "`run_not_ended`: only an ended run can be rated"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Clear Run Rating",
+        "description": "Remove the run's rating. Harmless when it has none.",
+        "operationId": "clearRunRating",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No run with this id in the workspace"
+          },
+          "409": {
+            "description": "`run_not_ended`"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/runs/{run_id}/events": {
       "get": {
         "tags": [
@@ -1860,7 +1999,12 @@
                       "workflow.created",
                       "workflow.updated",
                       "workflow.restored",
-                      "workflow.published"
+                      "workflow.published",
+                      "run.rated",
+                      "run.rating_cleared",
+                      "template.promoted",
+                      "template.withdrawn",
+                      "template.hidden"
                     ],
                     "type": "string"
                   }
@@ -3711,19 +3855,121 @@
           "templates"
         ],
         "summary": "List Templates",
-        "description": "The workflow templates a run can start from (`POST /runs` with `template`).",
+        "description": "The workflow templates a run can start from: the platform's (`POST /runs` with\n`template`), then the workspace's, by name (`POST /runs` with `stored_workflow`).",
         "operationId": "listTemplates",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Also list this workspace's templates (9.9) after the built-in ones. Without it, the built-in templates only.",
+              "title": "Workspace Id"
+            },
+            "description": "Also list this workspace's templates (9.9) after the built-in ones. Without it, the built-in templates only."
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/TemplateOut"
                   },
-                  "type": "array",
                   "title": "Response Listtemplates"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace with this id"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workspace-templates/{workflow_id}/hide": {
+      "post": {
+        "tags": [
+          "templates"
+        ],
+        "summary": "Hide Template",
+        "description": "Hide the version of the workflow that the workspace offers as a template, from the gallery\nand the Architect. It is never offered again; a newer version that passes the rule is.",
+        "operationId": "hideWorkspaceTemplate",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workflow Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HideIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such workspace, or `version` is not the one offered"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -5974,7 +6220,12 @@
               "workflow.created",
               "workflow.updated",
               "workflow.restored",
-              "workflow.published"
+              "workflow.published",
+              "run.rated",
+              "run.rating_cleared",
+              "template.promoted",
+              "template.withdrawn",
+              "template.hidden"
             ],
             "title": "Action"
           },
@@ -9306,6 +9557,22 @@
         },
         "type": "object",
         "title": "Health"
+      },
+      "HideIn": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version",
+            "description": "The version the template offers now."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "title": "HideIn"
       },
       "InstallUrlOut": {
         "properties": {
@@ -13555,6 +13822,17 @@
             ],
             "description": "The latest grading of the run's features loop (13.10): the features, how many pass, and the passes used against the cap. `null` for a run with no features loop, or before its baseline ran."
           },
+          "rating": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunRatingOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How a person rated the run (9.9); `null` until they do."
+          },
           "duration_ms": {
             "anyOf": [
               {
@@ -14242,6 +14520,74 @@
         ],
         "title": "RunLimits",
         "description": "The limits a run executes under."
+      },
+      "RunRatingIn": {
+        "properties": {
+          "value": {
+            "type": "string",
+            "enum": [
+              "up",
+              "down"
+            ],
+            "title": "Value"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note",
+            "description": "Why, in plain text (at most 500 characters). It is the person's text: shown as text, never in an audit entry."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "value"
+        ],
+        "title": "RunRatingIn",
+        "description": "A person's rating of an ended run (9.9)."
+      },
+      "RunRatingOut": {
+        "properties": {
+          "value": {
+            "type": "string",
+            "enum": [
+              "up",
+              "down"
+            ],
+            "title": "Value"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "rated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Rated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "value",
+          "note",
+          "rated_at"
+        ],
+        "title": "RunRatingOut",
+        "description": "The rating a run was given."
       },
       "RunSandbox": {
         "properties": {
@@ -15470,11 +15816,45 @@
           "pull_request"
         ]
       },
+      "TemplateEvidence": {
+        "properties": {
+          "runs": {
+            "type": "integer",
+            "title": "Runs",
+            "description": "Ended runs of the version, those a person cancelled left out."
+          },
+          "completed": {
+            "type": "integer",
+            "title": "Completed",
+            "description": "Of those runs, how many completed."
+          },
+          "ups": {
+            "type": "integer",
+            "title": "Ups",
+            "description": "Up ratings of its runs."
+          },
+          "downs": {
+            "type": "integer",
+            "title": "Downs",
+            "description": "Down ratings of its runs."
+          }
+        },
+        "type": "object",
+        "required": [
+          "runs",
+          "completed",
+          "ups",
+          "downs"
+        ],
+        "title": "TemplateEvidence",
+        "description": "Why a workspace template is offered, as the record says it; the rule that judged it is\nthe engine's (`agentic_engine.learning`), never repeated by a client."
+      },
       "TemplateOut": {
         "properties": {
           "id": {
             "type": "string",
-            "title": "Id"
+            "title": "Id",
+            "description": "`workspace:<workflow id>` for a workspace template."
           },
           "name": {
             "type": "string",
@@ -15508,6 +15888,38 @@
               }
             ],
             "description": "What a run is given to work on, if the template asks for it (its spec's `input`, 6.8): `POST /runs` refuses an empty `input` when it is `required`."
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "builtin",
+              "workspace"
+            ],
+            "title": "Source",
+            "description": "`builtin` for a template of the platform, `workspace` for a stored workflow version the workspace's runs and ratings promoted (9.9).",
+            "default": "builtin"
+          },
+          "workflow": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TemplateWorkflow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a workspace template, the stored workflow version it is: a run starts from it with `POST /runs` and `stored_workflow`. `null` for a built-in one."
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TemplateEvidence"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a workspace template, why it is offered."
           }
         },
         "type": "object",
@@ -15543,6 +15955,25 @@
         ],
         "title": "TemplateRun",
         "description": "A run of a template (`GET /templates`) with its options."
+      },
+      "TemplateWorkflow": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "version"
+        ],
+        "title": "TemplateWorkflow",
+        "description": "The stored workflow version a workspace template is."
       },
       "ThreadIn": {
         "properties": {

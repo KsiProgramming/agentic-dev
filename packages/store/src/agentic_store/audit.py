@@ -63,6 +63,11 @@ AuditAction = Literal[
     "workflow.updated",
     "workflow.restored",
     "workflow.published",
+    "run.rated",
+    "run.rating_cleared",
+    "template.promoted",
+    "template.withdrawn",
+    "template.hidden",
 ]
 AUDIT_ACTIONS: Final[tuple[AuditAction, ...]] = get_args(AuditAction)
 

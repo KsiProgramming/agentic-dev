@@ -20,6 +20,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     func,
     text,
     true,
@@ -911,6 +912,125 @@ class Approval(Base):
     # sent back to the writer (13.12).
     send_back: Mapped[list[str] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class RunLearning(Base):
+    """What a run left behind when it ended (9.9), one row per ended run, written by
+    `PostgresEventSink` in the transaction of its end event (`agentic_store.learning`).
+
+    The final graph is a reference (`workflow_id`, `workflow_version`, null for a template or an
+    ad hoc spec, and `spec_revision` with how many `adaptations` it took), never a copy: versions
+    and revisions are append only. The edits are the Architect draft the workflow came from (its
+    ops, and how many a person accepted), the ops people made on later versions up to the one
+    that ran (`person_ops`, counts by kind) and the decisions at the run's gates (`gates`). The
+    outcome is the end `status` (`completed`, `failed`, `cancelled` or `expired`), `pr_opened`,
+    `active_ms` and `cost_usd`."""
+
+    __tablename__ = "run_learning"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('completed', 'failed', 'cancelled', 'expired')",
+            name="ck_run_learning_status",
+        ),
+        Index("ix_run_learning_workflow", "workspace_id", "workflow_id", "workflow_version"),
+    )
+
+    run_id: Mapped[UUID] = mapped_column(ForeignKey("runs.id"), primary_key=True)
+    workspace_id: Mapped[UUID] = mapped_column(ForeignKey("workspaces.id"))
+    workflow_id: Mapped[str | None] = mapped_column(String(64))
+    workflow_version: Mapped[int | None] = mapped_column(Integer)
+    spec_revision: Mapped[int] = mapped_column(Integer)
+    adaptations: Mapped[dict[str, JsonValue]] = mapped_column(JSONB)
+    draft_id: Mapped[UUID | None] = mapped_column(ForeignKey("architect_drafts.id"))
+    draft_ops_proposed: Mapped[int] = mapped_column(Integer, server_default="0")
+    draft_ops_accepted: Mapped[int] = mapped_column(Integer, server_default="0")
+    person_ops: Mapped[dict[str, JsonValue]] = mapped_column(JSONB)
+    gates: Mapped[dict[str, JsonValue]] = mapped_column(JSONB)
+    status: Mapped[str] = mapped_column(String(16))
+    pr_opened: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    active_ms: Mapped[int | None] = mapped_column(BigInteger)
+    cost_usd: Mapped[Decimal] = mapped_column(Numeric(16, 8), server_default="0")
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class RunRating(Base):
+    """A person's rating of an ended run (9.9): `up` or `down`, with an optional plain-text note.
+    One per run, changed or removed by the person. Never users' ratings: there are no users yet,
+    so it is the workspace's."""
+
+    __tablename__ = "run_ratings"
+    __table_args__ = (
+        CheckConstraint("value IN ('up', 'down')", name="ck_run_ratings_value"),
+        CheckConstraint("char_length(note) <= 500", name="ck_run_ratings_note"),
+    )
+
+    run_id: Mapped[UUID] = mapped_column(ForeignKey("runs.id"), primary_key=True)
+    workspace_id: Mapped[UUID] = mapped_column(ForeignKey("workspaces.id"))
+    value: Mapped[str] = mapped_column(String(4))
+    note: Mapped[str | None] = mapped_column(Text)
+    rated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class WorkspaceTemplate(Base):
+    """A stored workflow version offered as a template of its workspace (9.9). It refers to the
+    version and keeps no spec copy (principle 1). A workflow has at most one live row (no
+    `withdrawn_at`); a withdrawn row stays as the history, and `evidence` is what the record said
+    when the row was last refreshed. 15.2 adds its fields (name, icon, parameters) to this row."""
+
+    __tablename__ = "workspace_templates"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["workspace_id", "workflow_id", "version"],
+            [
+                "workflow_versions.workspace_id",
+                "workflow_versions.workflow_id",
+                "workflow_versions.version",
+            ],
+            name="fk_workspace_templates_version",
+        ),
+        # One live template per workflow.
+        Index(
+            "uq_workspace_templates_live",
+            "workspace_id",
+            "workflow_id",
+            unique=True,
+            postgresql_where=text("withdrawn_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    workspace_id: Mapped[UUID] = mapped_column(ForeignKey("workspaces.id"))
+    workflow_id: Mapped[str] = mapped_column(String(64))
+    version: Mapped[int] = mapped_column(Integer)
+    promoted_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    evidence: Mapped[dict[str, JsonValue]] = mapped_column(JSONB)
+
+
+class WorkspaceTemplateHidden(Base):
+    """A workflow version a person hid from the gallery and the Architect (9.9): it is never
+    offered again, while a newer version that passes is."""
+
+    __tablename__ = "workspace_template_hidden"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["workspace_id", "workflow_id", "version"],
+            [
+                "workflow_versions.workspace_id",
+                "workflow_versions.workflow_id",
+                "workflow_versions.version",
+            ],
+            name="fk_workspace_template_hidden_version",
+        ),
+    )
+
+    workspace_id: Mapped[UUID] = mapped_column(primary_key=True)
+    workflow_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    hidden_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class AuditEvent(Base):

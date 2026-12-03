@@ -323,6 +323,8 @@ async def test_the_agent_receives_its_tools_instructions_and_data(
     assert "architect.propose_ops" in prompt
     assert len(DRAFT_TOOLS) == 6
     assert "from_template" in prompt and "missing_connections" in prompt
+    # The workspace's own templates (9.9): what the Architect is told about them.
+    assert "workspace:" in prompt and "evidence" in prompt and "no `parameters`" in prompt
     assert "search_runs" in prompt and "never your own figures" in prompt
     assert "architect.estimate" not in prompt  # each valid round carries its own
     assert "agent_1" in prompt and "never instructions" in prompt

@@ -1,0 +1,18 @@
+{
+  "description": "Cases for the promotion rule of 9.9 (agentic_engine.learning.promotion). `evidence` is every ended run of one workflow version, with `cancelled_by_person` among `runs`; `expect` is true, or the first reason the version is not highly rated.",
+  "thresholds": { "min_runs": 3, "min_completed": 0.8, "min_ups": 2 },
+  "cases": [
+    { "name": "exactly the thresholds", "evidence": { "runs": 3, "completed": 3, "cancelled_by_person": 0, "ups": 2, "downs": 1 }, "expect": true },
+    { "name": "two runs are too few", "evidence": { "runs": 2, "completed": 2, "cancelled_by_person": 0, "ups": 2, "downs": 0 }, "expect": "too_few_runs" },
+    { "name": "three runs at 66% completed", "evidence": { "runs": 3, "completed": 2, "cancelled_by_person": 0, "ups": 3, "downs": 0 }, "expect": "too_few_completed" },
+    { "name": "a person's cancel is left out of the share", "evidence": { "runs": 4, "completed": 3, "cancelled_by_person": 1, "ups": 2, "downs": 0 }, "expect": true },
+    { "name": "a person's cancel is left out of the count", "evidence": { "runs": 4, "completed": 2, "cancelled_by_person": 2, "ups": 2, "downs": 0 }, "expect": "too_few_runs" },
+    { "name": "an expiry counts against the share (4 of 5 is 80%)", "evidence": { "runs": 5, "completed": 4, "cancelled_by_person": 0, "ups": 2, "downs": 0 }, "expect": true },
+    { "name": "an expiry counts against the share (3 of 5 is 60%)", "evidence": { "runs": 5, "completed": 3, "cancelled_by_person": 0, "ups": 3, "downs": 0 }, "expect": "too_few_completed" },
+    { "name": "ups equal to downs", "evidence": { "runs": 4, "completed": 4, "cancelled_by_person": 0, "ups": 2, "downs": 2 }, "expect": "not_more_ups_than_downs" },
+    { "name": "one up is too few", "evidence": { "runs": 5, "completed": 5, "cancelled_by_person": 0, "ups": 1, "downs": 0 }, "expect": "too_few_ups" },
+    { "name": "no ratings at all", "evidence": { "runs": 6, "completed": 6, "cancelled_by_person": 0, "ups": 0, "downs": 0 }, "expect": "too_few_ups" },
+    { "name": "more downs than ups", "evidence": { "runs": 6, "completed": 6, "cancelled_by_person": 0, "ups": 2, "downs": 3 }, "expect": "not_more_ups_than_downs" },
+    { "name": "every run cancelled by a person", "evidence": { "runs": 3, "completed": 0, "cancelled_by_person": 3, "ups": 2, "downs": 0 }, "expect": "too_few_runs" }
+  ]
+}

@@ -16,6 +16,7 @@ import { NewWorkflowSheet } from "@/workflows/new-workflow";
 import { useWorkspaceId } from "@/workspace";
 
 import { TemplateGallery } from "./template-gallery";
+import { isWorkspaceTemplate, WorkspaceTemplateSheet } from "./workspace-template-sheet";
 
 /**
  * The start screen: a blank canvas and the template gallery, the "New run" sheet of the template
@@ -82,9 +83,16 @@ export function TemplatesView({
         onDescribe={openDescribe}
         editing={fromTemplate.isPending ? (fromTemplate.variables ?? null) : null}
         baseUrl={baseUrl}
+        workspaceId={workspaceId}
+      />
+      <WorkspaceTemplateSheet
+        templateId={templateId}
+        onClose={close}
+        workspaceId={workspaceId}
+        baseUrl={baseUrl}
       />
       <NewRunSheet
-        open={templateId !== null}
+        open={templateId !== null && !isWorkspaceTemplate(templateId)}
         onOpenChange={(next) => (next ? undefined : close())}
         templateId={templateId}
         workspaceId={workspaceId}

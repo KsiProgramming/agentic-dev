@@ -47,6 +47,8 @@ from agentic_api.runs.models import (
     RunFeature,
     RunFeatures,
     RunGate,
+    RunRatingIn,
+    RunRatingOut,
     RunSandbox,
     RunSmoke,
     RunSpecFile,
@@ -105,6 +107,7 @@ from agentic_store import (
     InvalidSelectionError,
     InvalidSendBackError,
     JiraOrigin,
+    NoteTooLongError,
     PendingRevision,
     PolicyViolationError,
     ProviderGapError,
@@ -112,6 +115,7 @@ from agentic_store import (
     RunEndedError,
     RunNotEndedError,
     RunNotFoundError,
+    RunNotRatableError,
     RunRevisionNotFoundError,
     RunSummaryRow,
     SandboxInfo,
@@ -120,6 +124,7 @@ from agentic_store import (
     StoredArtifact,
     WorkflowNotFoundError,
     WorkspaceNotFoundError,
+    clear_rating,
     count_runs,
     create_rerun,
     create_run,
@@ -139,12 +144,14 @@ from agentic_store import (
     list_run_events,
     list_run_summaries,
     pending_gate,
+    rating_of,
     record_approval,
     request_cancel,
     request_sandbox_removal,
     resolve_workflow,
     run_spec,
     saved_changes,
+    set_rating,
     waiting_runs,
 )
 
@@ -427,7 +434,16 @@ async def get(run_id: UUID, request: Request) -> RunDetail:
         ),
         spec_file=RunSpecFile.model_validate(row.spec_file) if row.spec_file else None,
         features=await _features(request, run_id, row.spec),
+        rating=await _rating(request, row.workspace_id, run_id),
     )
+
+
+async def _rating(request: Request, workspace_id: UUID, run_id: UUID) -> RunRatingOut | None:
+    async with _sessions(request)() as session:
+        found = await rating_of(session, workspace_id, run_id)
+    if found is None:
+        return None
+    return RunRatingOut(value=found.value, note=found.note, rated_at=found.rated_at)
 
 
 async def _features(request: Request, run_id: UUID, raw_spec: Any) -> RunFeatures | None:
@@ -1364,6 +1380,57 @@ async def cancel(run_id: UUID, request: Request) -> CancelResponse:
         # No worker holds a run paused at a gate: queue it, so one ends it.
         await enqueue_run(request.app.state.redis, run_id)
     return CancelResponse(run_id=run_id)
+
+
+@router.put(
+    "/{run_id}/rating",
+    operation_id="rateRun",
+    responses={
+        404: {"description": "No run with this id in the workspace"},
+        409: {"description": "`run_not_ended`: only an ended run can be rated"},
+    },
+)
+async def rate(
+    run_id: UUID,
+    body: RunRatingIn,
+    request: Request,
+    workspace_id: Annotated[UUID, Depends(existing_workspace)],
+) -> RunRatingOut:
+    """Rate an ended run up or down, with an optional note, or change its rating. One per run.
+    Audit `run.rated` holds the value, never the note. A rating may make the run's workflow
+    version a workspace template, or take it out of them (9.9)."""
+    try:
+        async with _sessions(request).begin() as session:
+            given = await set_rating(session, workspace_id, run_id, body.value, body.note)
+    except RunNotFoundError as e:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(e)) from e
+    except RunNotRatableError as e:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"run_not_ended: {e}") from e
+    except NoteTooLongError as e:
+        raise _unprocessable("note_too_long", str(e)) from e
+    return RunRatingOut(value=given.value, note=given.note, rated_at=given.rated_at)
+
+
+@router.delete(
+    "/{run_id}/rating",
+    status_code=status.HTTP_204_NO_CONTENT,
+    operation_id="clearRunRating",
+    responses={
+        404: {"description": "No run with this id in the workspace"},
+        409: {"description": "`run_not_ended`"},
+    },
+)
+async def clear_run_rating(
+    run_id: UUID, request: Request, workspace_id: Annotated[UUID, Depends(existing_workspace)]
+) -> None:
+    """Remove the run's rating. Harmless when it has none."""
+    try:
+        async with _sessions(request).begin() as session:
+            await clear_rating(session, workspace_id, run_id)
+    except RunNotFoundError as e:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(e)) from e
+    except RunNotRatableError as e:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"run_not_ended: {e}") from e
 
 
 @router.get(
