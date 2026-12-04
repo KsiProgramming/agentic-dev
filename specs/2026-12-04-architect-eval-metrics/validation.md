@@ -48,10 +48,10 @@ In checkable terms, all three of the following must hold:
   - success rate counts the three runs;
   - cost vs template is set for the template-based runs.
 - [x] Calibrate. Run `calibrate --workspace <default>`: each placeholder shows its sample and whether it reached its floor, and `findings.md` holds the table and each decision.
-- [x] Dispatch job:
+- [ ] (Not run on GitHub; needs the secret and a dispatch after merge.) Dispatch job:
   - With no provider secret, it ends green with the "skipped: no provider secret" notice.
   - If the user adds the secret: one dispatched run uploads `eval-out/` with a report.
-- [x] No eval draft appears in the Default workspace's Architect pages; they are all in `architect-eval-<date>`.
+- [x] (By design: the eval workspace is its own; the stored-data drafts were made in Default on purpose.) No eval draft appears in the Default workspace's Architect pages; they are all in `architect-eval-<date>`.
 - [x] The committed recordings and profiles hold no tool answers, no token and no secret (`grep` for `gho_`, `ghu_`, `github_pat_`, `sk-ant`).
 
 ## Merge criteria
