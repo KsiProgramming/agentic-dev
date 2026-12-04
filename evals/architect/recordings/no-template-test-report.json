@@ -1,0 +1,134 @@
+{
+  "version": 1,
+  "case": "no-template-test-report",
+  "provider": "copilot",
+  "model": "mai-code-2-flash",
+  "recorded_at": "2026-12-04T12:31:32.966389Z",
+  "commit": null,
+  "status": "valid",
+  "rounds": [
+    {
+      "ops": [
+        {
+          "op": "addNode",
+          "node": {
+            "type": "tool",
+            "id": "list_modules",
+            "tool": "repo.list_modules",
+            "args": {},
+            "rationale": "Lists every repository module so test execution covers each module."
+          },
+          "at": {
+            "after": "agent_1"
+          }
+        },
+        {
+          "op": "addNode",
+          "node": {
+            "type": "map",
+            "id": "module_tests",
+            "over": "results.list_modules.data.modules",
+            "max_concurrency": 4,
+            "rationale": "Runs test coverage independently for each discovered module."
+          },
+          "at": {
+            "after": "list_modules"
+          }
+        },
+        {
+          "op": "addNode",
+          "node": {
+            "type": "tool",
+            "id": "run_module_tests",
+            "tool": "build.test",
+            "args": {
+              "path": "{{last.path}}"
+            },
+            "rationale": "Runs the test suite for one module without writing repository files."
+          },
+          "at": {
+            "parent": "module_tests",
+            "index": 0
+          }
+        },
+        {
+          "op": "addNode",
+          "node": {
+            "type": "reduce",
+            "id": "combine_test_results",
+            "from": "module_tests",
+            "strategy": "agent",
+            "agent": {
+              "role": "Test Report Analyst",
+              "instructions": "Combine module test outputs. Report every failing test by module, test name, actual result or exception, and the likely concrete reason. Clearly state passing modules, skipped modules, and execution errors. Do not modify repository files."
+            },
+            "writes": "test-report.json",
+            "rationale": "Consolidates per-module outcomes into a single factual failure report."
+          }
+        },
+        {
+          "op": "removeNode",
+          "node_id": "agent_1"
+        }
+      ],
+      "from_template": null
+    },
+    {
+      "ops": [
+        {
+          "op": "addNode",
+          "node": {
+            "type": "tool",
+            "id": "list_modules",
+            "tool": "repo.list_modules",
+            "args": {},
+            "rationale": "Enumerate every module before test execution."
+          },
+          "at": {
+            "after": "agent_1"
+          }
+        },
+        {
+          "op": "addNode",
+          "node": {
+            "type": "tool",
+            "id": "run_tests",
+            "tool": "build.test",
+            "args": {},
+            "writes": "test-output.txt",
+            "rationale": "Execute the repository test suite in read-only mode."
+          },
+          "at": {
+            "after": "list_modules"
+          }
+        },
+        {
+          "op": "addNode",
+          "node": {
+            "type": "agent",
+            "id": "report_failures",
+            "role": "Test Failure Reporter",
+            "instructions": "Using the module list and test output, report each module and every failing test. For each failure, identify the test name, assertion or exception, and the concrete reason visible in the output. Clearly mark passing modules and execution errors. Do not change any file.",
+            "tools": [],
+            "writes": "test-report.md",
+            "rationale": "Turn test and module outputs into a precise, read-only failure report."
+          },
+          "at": {
+            "after": "run_tests"
+          }
+        },
+        {
+          "op": "removeNode",
+          "node_id": "agent_1"
+        }
+      ],
+      "from_template": null
+    }
+  ],
+  "usage": {
+    "input_tokens": 32333,
+    "output_tokens": 2127,
+    "cost_usd": 0.001866
+  },
+  "seconds": 60.32
+}

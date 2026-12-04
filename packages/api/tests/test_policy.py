@@ -27,7 +27,13 @@ DEFAULTS = {
     "branch_retention_days": 30,
     "review_rounds": 3,
 }
-UNSET = {**dict.fromkeys(DEFAULTS), "breakers": None, "allow_autonomous": False, "adapt_runs": False, "max_adaptations": None}
+UNSET = {
+    **dict.fromkeys(DEFAULTS),
+    "breakers": None,
+    "allow_autonomous": False,
+    "adapt_runs": False,
+    "max_adaptations": None,
+}
 BREAKER_DEFAULTS = {
     "repeat_calls": 5,
     "repeat_errors": 3,

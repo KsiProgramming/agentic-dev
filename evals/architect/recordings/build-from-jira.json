@@ -1,0 +1,403 @@
+{
+  "version": 1,
+  "case": "build-from-jira",
+  "provider": "copilot",
+  "model": "mai-code-2-flash",
+  "recorded_at": "2026-12-04T12:16:31.841903Z",
+  "commit": null,
+  "status": "valid",
+  "rounds": [
+    {
+      "ops": [
+        {
+          "op": "setParam",
+          "node_id": "main",
+          "path": "rationale",
+          "value": "Runs Jira intake through specification approval, implementation, review, and PR publication."
+        },
+        {
+          "op": "setParam",
+          "node_id": "spec_loop",
+          "path": "rationale",
+          "value": "Revises the Jira-derived specification until the requester approves it."
+        },
+        {
+          "op": "setParam",
+          "node_id": "spec_round",
+          "path": "rationale",
+          "value": "Keeps specification drafting and its approval in one revision round."
+        },
+        {
+          "op": "setParam",
+          "node_id": "spec_writer",
+          "path": "rationale",
+          "value": "Turns the Jira issue and C# repository context into an approved specification."
+        },
+        {
+          "op": "setParam",
+          "node_id": "planner",
+          "path": "rationale",
+          "value": "Adds a concrete implementation plan and acceptance criteria to the specification."
+        },
+        {
+          "op": "setParam",
+          "node_id": "ui",
+          "path": "rationale",
+          "value": "Offers a prototype only when the issue requires a user-interface change."
+        },
+        {
+          "op": "setParam",
+          "node_id": "prototype",
+          "path": "rationale",
+          "value": "Builds a lightweight UI prototype for issues that need visual confirmation."
+        },
+        {
+          "op": "setParam",
+          "node_id": "approve_spec",
+          "path": "rationale",
+          "value": "Requires human approval before implementation begins."
+        },
+        {
+          "op": "setParam",
+          "node_id": "clarify",
+          "path": "rationale",
+          "value": "Routes unresolved Jira requirements to explicit team clarification."
+        },
+        {
+          "op": "setParam",
+          "node_id": "ask_team",
+          "path": "rationale",
+          "value": "Collects and posts questions before proceeding on assumptions."
+        },
+        {
+          "op": "setParam",
+          "node_id": "questions",
+          "path": "rationale",
+          "value": "Formulates focused questions for missing Jira requirements."
+        },
+        {
+          "op": "setParam",
+          "node_id": "post_questions",
+          "path": "rationale",
+          "value": "Requires approval before sending questions to the Jira issue."
+        },
+        {
+          "op": "setParam",
+          "node_id": "ask_jira",
+          "path": "rationale",
+          "value": "Posts the clarification questions on the source Jira issue."
+        },
+        {
+          "op": "setParam",
+          "node_id": "wait_for_answers",
+          "path": "rationale",
+          "value": "Waits for the team to answer questions before continuing."
+        },
+        {
+          "op": "setParam",
+          "node_id": "assumptions",
+          "path": "rationale",
+          "value": "Selects whether unresolved items proceed under approved assumptions."
+        },
+        {
+          "op": "setParam",
+          "node_id": "assume",
+          "path": "rationale",
+          "value": "Captures fallback assumptions when the team has no further answers."
+        },
+        {
+          "op": "setParam",
+          "node_id": "build_on_assumptions",
+          "path": "rationale",
+          "value": "Requires human approval before implementing unresolved requirements."
+        },
+        {
+          "op": "setParam",
+          "node_id": "tasker",
+          "path": "rationale",
+          "value": "Converts the approved specification into concrete implementation tasks."
+        },
+        {
+          "op": "setParam",
+          "node_id": "review_loop",
+          "path": "rationale",
+          "value": "Iterates implementation and senior review until the work passes."
+        },
+        {
+          "op": "setParam",
+          "node_id": "pass",
+          "path": "rationale",
+          "value": "Groups implementation, synthesis, and review in each work pass."
+        },
+        {
+          "op": "setParam",
+          "node_id": "implement",
+          "path": "rationale",
+          "value": "Splits the approved plan across engineers for parallel C# implementation."
+        },
+        {
+          "op": "setParam",
+          "node_id": "engineer",
+          "path": "rationale",
+          "value": "Implements assigned tasks and tests in the repository."
+        },
+        {
+          "op": "setParam",
+          "node_id": "synthesizer",
+          "path": "rationale",
+          "value": "Merges engineering changes into a coherent release-ready branch."
+        },
+        {
+          "op": "setParam",
+          "node_id": "reviewer",
+          "path": "rationale",
+          "value": "Reviews the implementation against the specification and repository conventions."
+        },
+        {
+          "op": "setParam",
+          "node_id": "commit_specs",
+          "path": "rationale",
+          "value": "Commits the specification, plan, and task artifacts with the implementation."
+        },
+        {
+          "op": "setParam",
+          "node_id": "approve_pr",
+          "path": "rationale",
+          "value": "Requires human approval before opening the pull request and updating Jira."
+        },
+        {
+          "op": "setParam",
+          "node_id": "publish",
+          "path": "rationale",
+          "value": "Opens the pull request only after final human approval."
+        },
+        {
+          "op": "setParam",
+          "node_id": "jira_update",
+          "path": "rationale",
+          "value": "Links the pull request back to the source Jira issue."
+        }
+      ],
+      "from_template": {
+        "id": "sdd",
+        "parameters": {
+          "max_passes": 2,
+          "max_revisions": 2,
+          "checks": true,
+          "test_first": false,
+          "check_rounds": 1,
+          "coverage_min": 80,
+          "review": false
+        }
+      }
+    },
+    {
+      "ops": [
+        {
+          "op": "setParam",
+          "node_id": "main",
+          "path": "rationale",
+          "value": "Runs Jira intake through specification approval, implementation, review, and PR publication."
+        },
+        {
+          "op": "setParam",
+          "node_id": "spec_loop",
+          "path": "rationale",
+          "value": "Revises the Jira-derived specification until the requester approves it."
+        },
+        {
+          "op": "setParam",
+          "node_id": "spec_round",
+          "path": "rationale",
+          "value": "Keeps specification drafting and its approval in one revision round."
+        },
+        {
+          "op": "setParam",
+          "node_id": "spec_writer",
+          "path": "rationale",
+          "value": "Turns the Jira issue and C# repository context into an approved specification."
+        },
+        {
+          "op": "setParam",
+          "node_id": "planner",
+          "path": "rationale",
+          "value": "Adds a concrete implementation plan and acceptance criteria to the specification."
+        },
+        {
+          "op": "setParam",
+          "node_id": "ui",
+          "path": "rationale",
+          "value": "Offers a prototype only when the issue requires a user-interface change."
+        },
+        {
+          "op": "setParam",
+          "node_id": "prototype",
+          "path": "rationale",
+          "value": "Builds a lightweight UI prototype for issues that need visual confirmation."
+        },
+        {
+          "op": "setParam",
+          "node_id": "approve_spec",
+          "path": "rationale",
+          "value": "Requires human approval before implementation begins."
+        },
+        {
+          "op": "setParam",
+          "node_id": "clarify",
+          "path": "rationale",
+          "value": "Routes unresolved Jira requirements to explicit team clarification."
+        },
+        {
+          "op": "setParam",
+          "node_id": "ask_team",
+          "path": "rationale",
+          "value": "Collects and posts questions before proceeding on assumptions."
+        },
+        {
+          "op": "setParam",
+          "node_id": "questions",
+          "path": "rationale",
+          "value": "Formulates focused questions for missing Jira requirements."
+        },
+        {
+          "op": "setParam",
+          "node_id": "post_questions",
+          "path": "rationale",
+          "value": "Requires approval before sending questions to the Jira issue."
+        },
+        {
+          "op": "setParam",
+          "node_id": "ask_jira",
+          "path": "rationale",
+          "value": "Posts the clarification questions on the source Jira issue."
+        },
+        {
+          "op": "setParam",
+          "node_id": "wait_for_answers",
+          "path": "rationale",
+          "value": "Waits for the team to answer questions before continuing."
+        },
+        {
+          "op": "setParam",
+          "node_id": "assumptions",
+          "path": "rationale",
+          "value": "Selects whether unresolved items proceed under approved assumptions."
+        },
+        {
+          "op": "setParam",
+          "node_id": "assume",
+          "path": "rationale",
+          "value": "Captures fallback assumptions when the team has no further answers."
+        },
+        {
+          "op": "setParam",
+          "node_id": "build_on_assumptions",
+          "path": "rationale",
+          "value": "Requires human approval before implementing unresolved requirements."
+        },
+        {
+          "op": "setParam",
+          "node_id": "tasker",
+          "path": "rationale",
+          "value": "Converts the approved specification into concrete implementation tasks."
+        },
+        {
+          "op": "setParam",
+          "node_id": "review_loop",
+          "path": "rationale",
+          "value": "Iterates implementation and senior review until the work passes."
+        },
+        {
+          "op": "setParam",
+          "node_id": "pass",
+          "path": "rationale",
+          "value": "Groups implementation, synthesis, and review in each work pass."
+        },
+        {
+          "op": "setParam",
+          "node_id": "implement",
+          "path": "rationale",
+          "value": "Splits the approved plan across engineers for parallel C# implementation."
+        },
+        {
+          "op": "setParam",
+          "node_id": "engineer",
+          "path": "rationale",
+          "value": "Implements assigned tasks and tests in the repository."
+        },
+        {
+          "op": "setParam",
+          "node_id": "synthesizer",
+          "path": "rationale",
+          "value": "Merges engineering changes into a coherent release-ready branch."
+        },
+        {
+          "op": "setParam",
+          "node_id": "reviewer",
+          "path": "rationale",
+          "value": "Reviews the implementation against the specification and repository conventions."
+        },
+        {
+          "op": "setParam",
+          "node_id": "commit_specs",
+          "path": "rationale",
+          "value": "Commits the specification, plan, and task artifacts with the implementation."
+        },
+        {
+          "op": "setParam",
+          "node_id": "approve_pr",
+          "path": "rationale",
+          "value": "Requires human approval before opening the pull request and updating Jira."
+        },
+        {
+          "op": "setParam",
+          "node_id": "publish",
+          "path": "rationale",
+          "value": "Opens the pull request only after final human approval."
+        },
+        {
+          "op": "setParam",
+          "node_id": "jira_update",
+          "path": "rationale",
+          "value": "Links the pull request back to the source Jira issue."
+        },
+        {
+          "op": "setParam",
+          "node_id": "checks",
+          "path": "rationale",
+          "value": "Runs build and test evidence before implementation work reaches a human gate."
+        },
+        {
+          "op": "setParam",
+          "node_id": "review",
+          "path": "rationale",
+          "value": "Routes reviewed implementation into the approval path."
+        },
+        {
+          "op": "setParam",
+          "node_id": "after_checks",
+          "path": "rationale",
+          "value": "Continues to human review only after required repository checks complete."
+        }
+      ],
+      "from_template": {
+        "id": "sdd",
+        "parameters": {
+          "max_passes": 2,
+          "max_revisions": 2,
+          "checks": true,
+          "test_first": false,
+          "check_rounds": 1,
+          "coverage_min": 80,
+          "review": false
+        }
+      }
+    }
+  ],
+  "usage": {
+    "input_tokens": 51948,
+    "output_tokens": 3388,
+    "cost_usd": 0.002617
+  },
+  "seconds": 61.78
+}

@@ -1,0 +1,20 @@
+{
+  "id": "docs-modules",
+  "kind": "goal",
+  "goal": "Document every module of this repository in Markdown and open a pull request with the docs.",
+  "repo": "KsiProgramming/GildedRoseKata",
+  "profile": "gildedrosekata",
+  "base": {
+    "name": "Docs Modules"
+  },
+  "expect": {
+    "valid": true,
+    "template": "generate-docs",
+    "writes_gated": true,
+    "max_rounds": 2
+  },
+  "tags": [
+    "template",
+    "document"
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "id": "no-template-dependency-report",
+  "kind": "goal",
+  "goal": "List the dependencies of this project that are pinned to an old version and say which ones to upgrade first. Change nothing in the repository.",
+  "repo": "pypa/sampleproject",
+  "profile": "sampleproject",
+  "base": {
+    "name": "No Template Dependency Report"
+  },
+  "expect": {
+    "valid": true,
+    "template": null,
+    "max_rounds": 3
+  },
+  "tags": [
+    "no-template",
+    "read-only"
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "id": "build-from-spec-file",
+  "kind": "goal",
+  "goal": "I will upload a Markdown spec file. Build what it describes, with tests, and open a pull request once a person has approved it.",
+  "repo": "pypa/sampleproject",
+  "profile": "sampleproject",
+  "base": {
+    "name": "Build From Spec File"
+  },
+  "expect": {
+    "valid": true,
+    "template": "sdd-spec-file",
+    "writes_gated": true,
+    "max_rounds": 3
+  },
+  "tags": [
+    "template",
+    "implement",
+    "spec-file"
+  ]
+}

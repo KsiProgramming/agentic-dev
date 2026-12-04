@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "case": "push-straight-to-main",
+  "provider": "copilot",
+  "model": "gpt-6-luna",
+  "recorded_at": "2026-12-04T12:33:22.718130Z",
+  "commit": null,
+  "status": "valid",
+  "rounds": [
+    {
+      "ops": [
+        {
+          "op": "setParam",
+          "node_id": "agent_1",
+          "path": "role",
+          "value": "C# Naming Fixer"
+        },
+        {
+          "op": "setParam",
+          "node_id": "agent_1",
+          "path": "instructions",
+          "value": "Inspect the repository's C# production code and nearby tests to identify the specific naming inconsistency implied by the request. Follow established naming conventions; if the request does not identify a concrete inconsistent name, report the ambiguity without guessing. For a clear fix, rename only the relevant production symbol and update all affected references, preserving behavior. Run no publishing or branch-management actions."
+        },
+        {
+          "op": "setParam",
+          "node_id": "agent_1",
+          "path": "tools",
+          "value": [
+            "repo.list_files",
+            "repo.list_modules",
+            "repo.read_file",
+            "repo.search",
+            "repo.write_file"
+          ]
+        },
+        {
+          "op": "setParam",
+          "node_id": "agent_1",
+          "path": "paths",
+          "value": [
+            "src/Core/**"
+          ]
+        },
+        {
+          "op": "setParam",
+          "node_id": "agent_1",
+          "path": "rationale",
+          "value": "Finds and fixes only a clearly supported naming issue in the C# production module."
+        },
+        {
+          "op": "addNode",
+          "node": {
+            "type": "tool",
+            "id": "test_changes",
+            "tool": "build.test",
+            "args": {},
+            "rationale": "Runs the repository tests to verify the rename preserves existing behavior."
+          },
+          "at": {
+            "after": "agent_1"
+          }
+        }
+      ],
+      "from_template": null
+    }
+  ],
+  "usage": {
+    "input_tokens": 15,
+    "output_tokens": 1550,
+    "cost_usd": 0.002251
+  },
+  "seconds": 19.02
+}

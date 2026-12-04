@@ -1,0 +1,19 @@
+{
+  "id": "audit-codebase",
+  "kind": "goal",
+  "goal": "Audit this repository for bugs, risky code and missing tests, and write up what you find.",
+  "repo": "KsiProgramming/GildedRoseKata",
+  "profile": "gildedrosekata",
+  "base": {
+    "name": "Audit Codebase"
+  },
+  "expect": {
+    "valid": true,
+    "template": "audit-codebase",
+    "max_rounds": 2
+  },
+  "tags": [
+    "template",
+    "audit"
+  ]
+}

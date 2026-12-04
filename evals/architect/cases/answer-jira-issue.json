@@ -1,0 +1,20 @@
+{
+  "id": "answer-jira-issue",
+  "kind": "goal",
+  "goal": "When a Jira issue asks a question about this code, read the issue and the code and post the answer as a comment on the issue.",
+  "repo": "KsiProgramming/GildedRoseKata",
+  "profile": "gildedrosekata",
+  "base": {
+    "name": "Answer Jira Issue"
+  },
+  "expect": {
+    "valid": true,
+    "template": "jira-issue-answer",
+    "max_rounds": 3
+  },
+  "tags": [
+    "template",
+    "answer",
+    "jira"
+  ]
+}

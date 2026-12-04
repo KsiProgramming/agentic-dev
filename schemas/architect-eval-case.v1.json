@@ -1,0 +1,181 @@
+{
+  "$defs": {
+    "CaseBase": {
+      "additionalProperties": false,
+      "description": "Where the draft starts: a new workflow (`name`), or a stored spec (`spec`), with the\nperson's unsaved edits (`pending_ops`) for a chat edit.",
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "pending_ops": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": {
+                  "$ref": "#/$defs/JsonValue"
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pending Ops"
+        },
+        "spec": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/JsonValue"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Spec"
+        }
+      },
+      "title": "CaseBase",
+      "type": "object"
+    },
+    "Expect": {
+      "additionalProperties": false,
+      "description": "What a good draft satisfies. Only the checks a case names are made; `template` is checked\nwhen it is set at all, and `null` then means \"no template\".",
+      "properties": {
+        "kinds_include": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Kinds Include",
+          "type": "array"
+        },
+        "max_rounds": {
+          "anyOf": [
+            {
+              "maximum": 3,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Rounds"
+        },
+        "template": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Template"
+        },
+        "valid": {
+          "default": true,
+          "title": "Valid",
+          "type": "boolean"
+        },
+        "writes_gated": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Writes Gated"
+        }
+      },
+      "title": "Expect",
+      "type": "object"
+    },
+    "JsonValue": {}
+  },
+  "$id": "https://github.com/KsiProgramming/agentic-dev/schemas/architect-eval-case.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One case of the evaluation set.",
+  "properties": {
+    "base": {
+      "$ref": "#/$defs/CaseBase"
+    },
+    "expect": {
+      "$ref": "#/$defs/Expect",
+      "default": {
+        "kinds_include": [],
+        "max_rounds": null,
+        "template": null,
+        "valid": true,
+        "writes_gated": null
+      }
+    },
+    "goal": {
+      "maxLength": 8000,
+      "minLength": 1,
+      "title": "Goal",
+      "type": "string"
+    },
+    "id": {
+      "pattern": "^[a-z0-9][a-z0-9-]{1,63}$",
+      "title": "Id",
+      "type": "string"
+    },
+    "kind": {
+      "default": "goal",
+      "enum": [
+        "goal",
+        "message"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "profile": {
+      "minLength": 1,
+      "title": "Profile",
+      "type": "string"
+    },
+    "repo": {
+      "pattern": "^[\\w.-]+/[\\w.-]+$",
+      "title": "Repo",
+      "type": "string"
+    },
+    "tags": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Tags",
+      "type": "array"
+    }
+  },
+  "required": [
+    "id",
+    "goal",
+    "repo",
+    "profile",
+    "base"
+  ],
+  "title": "Architect evaluation case v1",
+  "type": "object"
+}

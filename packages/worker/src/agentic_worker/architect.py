@@ -451,6 +451,19 @@ def _outcome(
     )
 
 
+def outcome_of(
+    draft: DraftSession,
+    usage: ArchitectUsage | None = None,
+    text: str = "",
+    failure: DraftFailure | None = None,
+    *,
+    chat: bool = False,
+) -> ArchitectDraft:
+    """The `ArchitectDraft` of a draft session as it stands, for a caller that drove the session
+    itself (the evaluation replay, 9.10) instead of through a model."""
+    return _outcome(draft, usage or ArchitectUsage(), text, failure, chat=chat)
+
+
 def _add_usage(usage: ArchitectUsage, event: Usage) -> None:
     usage.input_tokens += event.input_tokens
     usage.output_tokens += event.output_tokens
@@ -576,11 +589,13 @@ __all__ = [
     "ArchitectDraft",
     "ArchitectRound",
     "ArchitectUsage",
+    "DraftStatus",
     "architect_input",
     "architect_manual_request",
     "architect_request",
     "architect_turn_input",
     "architect_turn_request",
     "conversation_text",
+    "outcome_of",
     "propose_ops",
 ]

@@ -1,0 +1,153 @@
+{
+  "description": "Cases for the Architect metrics of 9.10 (agentic_engine.architect_eval.metrics). Each case gives plain records and the figures expected, as [value, n]; a null value is a metric with no data. Run records: draft = {status, rounds, template, cost_usd, seconds}; decision = {valid, outcome, changes, accepted}; outcome = {draft_id, status, finished_at, person_ops, draft_ops_accepted, cost_usd, template_mean_cost, cancelled_by_person}.",
+  "drafts": [
+    {
+      "name": "no drafts: every figure is null",
+      "records": [],
+      "first_time_valid": [null, 0],
+      "rounds_mean": [null, 0],
+      "rounds_median": [null, 0],
+      "shares": { "valid": [null, 0], "invalid": [null, 0], "no_proposal": [null, 0], "answered": [null, 0], "failed": [null, 0] },
+      "cost": [null, 0]
+    },
+    {
+      "name": "every status once",
+      "records": [
+        { "status": "valid", "rounds": 1, "cost_usd": 0.1, "seconds": 10 },
+        { "status": "valid", "rounds": 3, "cost_usd": 0.3, "seconds": 30 },
+        { "status": "invalid", "rounds": 3, "cost_usd": 0.5, "seconds": 50 },
+        { "status": "no_proposal", "rounds": 0, "cost_usd": 0.1, "seconds": 10 },
+        { "status": "answered", "rounds": 0, "cost_usd": 0.1, "seconds": 10 },
+        { "status": "failed", "rounds": 0, "cost_usd": 9, "seconds": 600 }
+      ],
+      "first_time_valid": [0.25, 4],
+      "rounds_mean": [2, 2],
+      "rounds_median": [2, 2],
+      "shares": { "valid": [0.3333, 6], "invalid": [0.1667, 6], "no_proposal": [0.1667, 6], "answered": [0.1667, 6], "failed": [0.1667, 6] },
+      "cost": [0.22, 5]
+    },
+    {
+      "name": "a failed draft is not a draft that was invalid",
+      "records": [{ "status": "failed", "rounds": 0 }],
+      "first_time_valid": [null, 0],
+      "rounds_mean": [null, 0],
+      "rounds_median": [null, 0],
+      "shares": { "valid": [0, 1], "invalid": [0, 1], "no_proposal": [0, 1], "answered": [0, 1], "failed": [1, 1] },
+      "cost": [null, 0]
+    },
+    {
+      "name": "the median of three",
+      "records": [
+        { "status": "valid", "rounds": 1 },
+        { "status": "valid", "rounds": 1 },
+        { "status": "valid", "rounds": 3 }
+      ],
+      "first_time_valid": [0.6667, 3],
+      "rounds_mean": [1.6667, 3],
+      "rounds_median": [1, 3],
+      "shares": { "valid": [1, 3], "invalid": [0, 3], "no_proposal": [0, 3], "answered": [0, 3], "failed": [0, 3] },
+      "cost": [0, 3]
+    }
+  ],
+  "decisions": [
+    { "name": "no decisions", "records": [], "share": [null, 0] },
+    {
+      "name": "a partial decision counts its changes",
+      "records": [{ "valid": true, "outcome": "accepted", "changes": 4, "accepted": 3 }],
+      "share": [0.75, 4]
+    },
+    {
+      "name": "a rejection of a valid proposal is a refusal",
+      "records": [
+        { "valid": true, "outcome": "rejected", "changes": 2, "accepted": 0 },
+        { "valid": true, "outcome": "accepted", "changes": 2, "accepted": 2 }
+      ],
+      "share": [0.5, 4]
+    },
+    {
+      "name": "closing an invalid proposal, an undecided one and one with no change are left out",
+      "records": [
+        { "valid": false, "outcome": "rejected", "changes": 3, "accepted": 0 },
+        { "valid": true, "outcome": null, "changes": 3, "accepted": 0 },
+        { "valid": true, "outcome": "accepted", "changes": 0, "accepted": 0 }
+      ],
+      "share": [null, 0]
+    }
+  ],
+  "outcomes": [
+    {
+      "name": "no runs: every figure is null",
+      "records": [],
+      "edit_absolute": [null, 0],
+      "edit_ratio": [null, 0],
+      "unedited": [null, 0],
+      "success": [null, 0],
+      "cost_vs_template": [null, 0]
+    },
+    {
+      "name": "each op kind counts, and the ratio is person over person plus the draft's",
+      "records": [
+        { "draft_id": "a", "status": "completed", "finished_at": 1, "person_ops": { "setParam": 2, "addNode": 1, "removeNode": 1 }, "draft_ops_accepted": 12, "cost_usd": 1 },
+        { "draft_id": "b", "status": "completed", "finished_at": 2, "person_ops": {}, "draft_ops_accepted": 10, "cost_usd": 1 }
+      ],
+      "edit_absolute": [2, 2],
+      "edit_ratio": [0.125, 2],
+      "unedited": [0.5, 2],
+      "success": [1, 2],
+      "cost_vs_template": [null, 0]
+    },
+    {
+      "name": "only the first run of a draft counts, even when the version was edited twice before it",
+      "records": [
+        { "draft_id": "a", "status": "completed", "finished_at": 5, "person_ops": { "setParam": 6 }, "draft_ops_accepted": 4, "cost_usd": 1 },
+        { "draft_id": "a", "status": "failed", "finished_at": 3, "person_ops": { "setParam": 6 }, "draft_ops_accepted": 4, "cost_usd": 1 },
+        { "draft_id": "a", "status": "completed", "finished_at": 9, "person_ops": { "setParam": 6 }, "draft_ops_accepted": 4, "cost_usd": 1 }
+      ],
+      "edit_absolute": [6, 1],
+      "edit_ratio": [0.6, 1],
+      "unedited": [0, 1],
+      "success": [0.6667, 3],
+      "cost_vs_template": [null, 0]
+    },
+    {
+      "name": "a person's cancel is left out of the success rate, a failure and an expiry count against",
+      "records": [
+        { "draft_id": "a", "status": "completed", "finished_at": 1, "person_ops": {}, "draft_ops_accepted": 3, "cost_usd": 1 },
+        { "draft_id": "b", "status": "cancelled", "finished_at": 2, "person_ops": {}, "draft_ops_accepted": 3, "cost_usd": 1, "cancelled_by_person": true },
+        { "draft_id": "c", "status": "failed", "finished_at": 3, "person_ops": {}, "draft_ops_accepted": 3, "cost_usd": 1 },
+        { "draft_id": "d", "status": "expired", "finished_at": 4, "person_ops": {}, "draft_ops_accepted": 3, "cost_usd": 1 }
+      ],
+      "edit_absolute": [0, 4],
+      "edit_ratio": [0, 4],
+      "unedited": [1, 4],
+      "success": [0.3333, 3],
+      "cost_vs_template": [null, 0]
+    },
+    {
+      "name": "a draft with no ops at all has no ratio",
+      "records": [
+        { "draft_id": "a", "status": "completed", "finished_at": 1, "person_ops": {}, "draft_ops_accepted": 0, "cost_usd": 1 }
+      ],
+      "edit_absolute": [0, 1],
+      "edit_ratio": [null, 0],
+      "unedited": [1, 1],
+      "success": [1, 1],
+      "cost_vs_template": [null, 0]
+    },
+    {
+      "name": "cost against the template counts completed runs that have a template with a priced run",
+      "records": [
+        { "draft_id": "a", "status": "completed", "finished_at": 1, "person_ops": {}, "draft_ops_accepted": 3, "cost_usd": 1.5, "template_mean_cost": 1 },
+        { "draft_id": "b", "status": "completed", "finished_at": 2, "person_ops": {}, "draft_ops_accepted": 3, "cost_usd": 0.5, "template_mean_cost": 1 },
+        { "draft_id": "c", "status": "completed", "finished_at": 3, "person_ops": {}, "draft_ops_accepted": 3, "cost_usd": 4, "template_mean_cost": null },
+        { "draft_id": "d", "status": "failed", "finished_at": 4, "person_ops": {}, "draft_ops_accepted": 3, "cost_usd": 9, "template_mean_cost": 1 },
+        { "draft_id": "e", "status": "completed", "finished_at": 5, "person_ops": {}, "draft_ops_accepted": 3, "cost_usd": 4, "template_mean_cost": 0 }
+      ],
+      "edit_absolute": [0, 5],
+      "edit_ratio": [0, 5],
+      "unedited": [1, 5],
+      "success": [0.8, 5],
+      "cost_vs_template": [1, 2]
+    }
+  ]
+}

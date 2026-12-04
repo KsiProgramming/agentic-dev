@@ -48,6 +48,11 @@ jobs:
           cache-from: type=gha,scope=sandbox
           cache-to: type=gha,scope=sandbox,mode=max
       - run: uv run pytest
+      - name: Architect eval regression gate (replay of the recorded drafts, no model)
+        # A throwaway Postgres (Testcontainers) seeds the eval workspace; exits 1 on a case that
+        # passed in evals/architect/baseline.json and now fails, or on a lower first-time-valid
+        # count (9.10).
+        run: uv run python -m agentic_worker.architect_eval replay --check --testcontainers
 
   sandbox-arm64:
     # The sandbox image pins the .NET SDK and every scanner per architecture (4.8); the Python job

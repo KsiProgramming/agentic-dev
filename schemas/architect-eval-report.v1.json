@@ -1,0 +1,372 @@
+{
+  "$defs": {
+    "CaseResult": {
+      "additionalProperties": false,
+      "description": "How one case went.",
+      "properties": {
+        "based_on": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Based On"
+        },
+        "cost_usd": {
+          "default": 0.0,
+          "title": "Cost Usd",
+          "type": "number"
+        },
+        "expect": {
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "title": "Expect",
+          "type": "object"
+        },
+        "first_time_valid": {
+          "title": "First Time Valid",
+          "type": "boolean"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "input_tokens": {
+          "default": 0,
+          "title": "Input Tokens",
+          "type": "integer"
+        },
+        "output_tokens": {
+          "default": 0,
+          "title": "Output Tokens",
+          "type": "integer"
+        },
+        "rounds": {
+          "title": "Rounds",
+          "type": "integer"
+        },
+        "seconds": {
+          "default": 0.0,
+          "title": "Seconds",
+          "type": "number"
+        },
+        "status": {
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "status",
+        "rounds",
+        "first_time_valid"
+      ],
+      "title": "CaseResult",
+      "type": "object"
+    },
+    "EditDistance": {
+      "additionalProperties": false,
+      "description": "What people changed before the first run of a draft's workflow. `absolute` is the mean\ncount of their ops per draft; `ratio` the mean of `person / (person + draft_ops_accepted)`,\nover the drafts where either is above 0; `unedited` the share of drafts run with no edit.",
+      "properties": {
+        "absolute": {
+          "$ref": "#/$defs/Metric",
+          "default": {
+            "n": 0,
+            "value": null
+          }
+        },
+        "ratio": {
+          "$ref": "#/$defs/Metric",
+          "default": {
+            "n": 0,
+            "value": null
+          }
+        },
+        "unedited": {
+          "$ref": "#/$defs/Metric",
+          "default": {
+            "n": 0,
+            "value": null
+          }
+        }
+      },
+      "title": "EditDistance",
+      "type": "object"
+    },
+    "Metric": {
+      "additionalProperties": false,
+      "description": "One figure and the number of records it rests on. `value` is `None` when `n` is 0.",
+      "properties": {
+        "n": {
+          "default": 0,
+          "title": "N",
+          "type": "integer"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "title": "Metric",
+      "type": "object"
+    },
+    "ReportMetrics": {
+      "additionalProperties": false,
+      "description": "Every figure has its `n`; one with no data is `null`. The last four come from stored runs\n(`kind` `stored`) and are absent from the report of a set.",
+      "properties": {
+        "changes_accepted_share": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Metric"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "cost_vs_template": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Metric"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "draft_cost_usd": {
+          "$ref": "#/$defs/Metric",
+          "default": {
+            "n": 0,
+            "value": null
+          }
+        },
+        "draft_seconds": {
+          "$ref": "#/$defs/Metric",
+          "default": {
+            "n": 0,
+            "value": null
+          }
+        },
+        "edit_distance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EditDistance"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "expectation_pass_rate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Metric"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "first_time_valid": {
+          "$ref": "#/$defs/Metric",
+          "default": {
+            "n": 0,
+            "value": null
+          }
+        },
+        "rounds_to_valid": {
+          "$ref": "#/$defs/RoundsToValid",
+          "default": {
+            "mean": {
+              "n": 0,
+              "value": null
+            },
+            "median": {
+              "n": 0,
+              "value": null
+            }
+          }
+        },
+        "status_shares": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Metric"
+          },
+          "title": "Status Shares",
+          "type": "object"
+        },
+        "success_rate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Metric"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "template_hit_rate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Metric"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "ReportMetrics",
+      "type": "object"
+    },
+    "RoundsToValid": {
+      "additionalProperties": false,
+      "properties": {
+        "mean": {
+          "$ref": "#/$defs/Metric",
+          "default": {
+            "n": 0,
+            "value": null
+          }
+        },
+        "median": {
+          "$ref": "#/$defs/Metric",
+          "default": {
+            "n": 0,
+            "value": null
+          }
+        }
+      },
+      "title": "RoundsToValid",
+      "type": "object"
+    }
+  },
+  "$id": "https://github.com/KsiProgramming/agentic-dev/schemas/architect-eval-report.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The report of one evaluation.",
+  "properties": {
+    "cases": {
+      "items": {
+        "$ref": "#/$defs/CaseResult"
+      },
+      "title": "Cases",
+      "type": "array"
+    },
+    "commit": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Commit"
+    },
+    "generated_at": {
+      "format": "date-time",
+      "title": "Generated At",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "live",
+        "replay",
+        "stored"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "metrics": {
+      "$ref": "#/$defs/ReportMetrics",
+      "default": {
+        "changes_accepted_share": null,
+        "cost_vs_template": null,
+        "draft_cost_usd": {
+          "n": 0,
+          "value": null
+        },
+        "draft_seconds": {
+          "n": 0,
+          "value": null
+        },
+        "edit_distance": null,
+        "expectation_pass_rate": null,
+        "first_time_valid": {
+          "n": 0,
+          "value": null
+        },
+        "rounds_to_valid": {
+          "mean": {
+            "n": 0,
+            "value": null
+          },
+          "median": {
+            "n": 0,
+            "value": null
+          }
+        },
+        "status_shares": {},
+        "success_rate": null,
+        "template_hit_rate": null
+      }
+    },
+    "model": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Model"
+    },
+    "provider": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Provider"
+    },
+    "version": {
+      "const": 1,
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "kind",
+    "generated_at"
+  ],
+  "title": "Architect evaluation report v1",
+  "type": "object"
+}

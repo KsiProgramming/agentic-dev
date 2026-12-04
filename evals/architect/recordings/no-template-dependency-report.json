@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "case": "no-template-dependency-report",
+  "provider": "copilot",
+  "model": "gpt-6-luna",
+  "recorded_at": "2026-12-04T12:30:32.643160Z",
+  "commit": null,
+  "status": "valid",
+  "rounds": [
+    {
+      "ops": [
+        {
+          "op": "setParam",
+          "node_id": "sequence_1",
+          "path": "rationale",
+          "value": "Runs one focused, read-only dependency review and returns the requested upgrade priorities."
+        },
+        {
+          "op": "setParam",
+          "node_id": "agent_1",
+          "path": "role",
+          "value": "Read-only Python Dependency Reviewer"
+        },
+        {
+          "op": "setParam",
+          "node_id": "agent_1",
+          "path": "instructions",
+          "value": "Inspect the repository's dependency declarations and lock/constraint files (including pyproject.toml and any requirements or setup files) using the available repository tools. Run scan.dependencies for dependency findings. Report dependencies explicitly pinned to versions that are old, identifying the pinned version and the evidence for calling it old; distinguish exact pins from version ranges and do not treat a vulnerable-dependency scan as proof of staleness. Prioritize upgrades first by security issues, end-of-life/deprecation, compatibility or support risk, then age and upgrade impact. Give concise reasons and note any uncertainty when the available repository or scanner evidence cannot establish current release/support status. Make no repository changes."
+        },
+        {
+          "op": "setParam",
+          "node_id": "agent_1",
+          "path": "tools",
+          "value": [
+            "repo.list_files",
+            "repo.read_file",
+            "repo.search",
+            "scan.dependencies"
+          ]
+        },
+        {
+          "op": "setParam",
+          "node_id": "agent_1",
+          "path": "rationale",
+          "value": "Reads dependency metadata and scanner findings, then reports evidence-backed stale pins and upgrade order without writing files."
+        }
+      ],
+      "from_template": null
+    }
+  ],
+  "usage": {
+    "input_tokens": 15,
+    "output_tokens": 1983,
+    "cost_usd": 0.002236
+  },
+  "seconds": 21.92
+}
