@@ -208,6 +208,8 @@ async def _replay(args: argparse.Namespace) -> int:
     if baseline is None:
         print("Architect eval: no baseline.json to compare with; nothing to check")
         return 0
+    chosen = {c.id for c in cases}
+    baseline = baseline.model_copy(update={"cases": [c for c in baseline.cases if c.id in chosen]})
     found = regressions(report, baseline)
     for line in found:
         print(f"Architect eval regression: {line}", file=sys.stderr)
@@ -266,6 +268,13 @@ async def _live(args: argparse.Namespace) -> int:
     write_recordings(out / "recordings", recordings)
     print(f"report and recordings written to {out}")
     if args.update_baseline:
+        if len(cases) != len(load_cases(root)):
+            print(
+                "not updating the baseline: --cases selected a subset, and the baseline "
+                "must hold the whole set",
+                file=sys.stderr,
+            )
+            return 1
         write_json(root / "baseline.json", report)
         write_recordings(root / "recordings", recordings)
         print(f"baseline and recordings written to {root}")
