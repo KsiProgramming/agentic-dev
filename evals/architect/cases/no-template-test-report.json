@@ -1,0 +1,19 @@
+{
+  "id": "no-template-test-report",
+  "kind": "goal",
+  "goal": "Run the tests of every module and report which fail and why. Do not change any file.",
+  "repo": "KsiProgramming/GildedRoseKata",
+  "profile": "gildedrosekata",
+  "base": {
+    "name": "No Template Test Report"
+  },
+  "expect": {
+    "valid": true,
+    "template": null,
+    "max_rounds": 3
+  },
+  "tags": [
+    "no-template",
+    "read-only"
+  ]
+}

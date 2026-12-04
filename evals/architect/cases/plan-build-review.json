@@ -1,0 +1,20 @@
+{
+  "id": "plan-build-review",
+  "kind": "goal",
+  "goal": "Add a `--version` flag to the command line entry point, with a test, and have the change reviewed before it is opened as a pull request.",
+  "repo": "pypa/sampleproject",
+  "profile": "sampleproject",
+  "base": {
+    "name": "Plan Build Review"
+  },
+  "expect": {
+    "valid": true,
+    "template": "plan-build-review",
+    "writes_gated": true,
+    "max_rounds": 3
+  },
+  "tags": [
+    "template",
+    "implement"
+  ]
+}

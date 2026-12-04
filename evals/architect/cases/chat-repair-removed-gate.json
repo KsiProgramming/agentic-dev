@@ -1,0 +1,63 @@
+{
+  "id": "chat-repair-removed-gate",
+  "kind": "message",
+  "goal": "Make this workflow valid again and add a step that summarises the change for the pull request description.",
+  "repo": "KsiProgramming/GildedRoseKata",
+  "profile": "gildedrosekata",
+  "base": {
+    "spec": {
+      "spec_version": "0",
+      "id": "change-and-publish",
+      "name": "Change and publish",
+      "root": {
+        "type": "sequence",
+        "id": "main",
+        "steps": [
+          {
+            "type": "agent",
+            "id": "writer",
+            "role": "Writer",
+            "instructions": "Make the change the request asks for in the repository.",
+            "tools": [
+              "repo.read_file",
+              "repo.write_file",
+              "repo.commit"
+            ]
+          },
+          {
+            "type": "gate",
+            "id": "approve",
+            "title": "Open the pull request?"
+          },
+          {
+            "type": "tool",
+            "id": "publish",
+            "tool": "github.openPR",
+            "args": {
+              "from_node": "writer",
+              "title": "Change"
+            }
+          }
+        ]
+      }
+    },
+    "pending_ops": [
+      {
+        "op": "removeNode",
+        "node_id": "approve"
+      }
+    ]
+  },
+  "expect": {
+    "valid": true,
+    "writes_gated": true,
+    "kinds_include": [
+      "gate"
+    ],
+    "max_rounds": 3
+  },
+  "tags": [
+    "chat",
+    "pending-ops"
+  ]
+}

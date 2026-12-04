@@ -1,0 +1,53 @@
+{
+  "id": "chat-add-reviewer",
+  "kind": "message",
+  "goal": "Add a reviewer after the writer that reads the diff and sends the work back when it finds a problem.",
+  "repo": "pypa/sampleproject",
+  "profile": "sampleproject",
+  "base": {
+    "spec": {
+      "spec_version": "0",
+      "id": "change-and-publish",
+      "name": "Change and publish",
+      "root": {
+        "type": "sequence",
+        "id": "main",
+        "steps": [
+          {
+            "type": "agent",
+            "id": "writer",
+            "role": "Writer",
+            "instructions": "Make the change the request asks for in the repository.",
+            "tools": [
+              "repo.read_file",
+              "repo.write_file",
+              "repo.commit"
+            ]
+          },
+          {
+            "type": "gate",
+            "id": "approve",
+            "title": "Open the pull request?"
+          },
+          {
+            "type": "tool",
+            "id": "publish",
+            "tool": "github.openPR",
+            "args": {
+              "from_node": "writer",
+              "title": "Change"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "expect": {
+    "valid": true,
+    "writes_gated": true,
+    "max_rounds": 3
+  },
+  "tags": [
+    "chat"
+  ]
+}

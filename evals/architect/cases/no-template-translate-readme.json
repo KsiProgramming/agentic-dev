@@ -1,0 +1,23 @@
+{
+  "id": "no-template-translate-readme",
+  "kind": "goal",
+  "goal": "Translate the README into French as README.fr.md, have a second agent check the translation, and open a pull request after a person approves.",
+  "repo": "KsiProgramming/GildedRoseKata",
+  "profile": "gildedrosekata",
+  "base": {
+    "name": "No Template Translate Readme"
+  },
+  "expect": {
+    "valid": true,
+    "template": null,
+    "writes_gated": true,
+    "kinds_include": [
+      "gate"
+    ],
+    "max_rounds": 3
+  },
+  "tags": [
+    "no-template",
+    "write"
+  ]
+}

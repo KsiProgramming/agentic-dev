@@ -1,0 +1,21 @@
+{
+  "id": "build-from-jira",
+  "kind": "goal",
+  "goal": "Take a Jira issue, write a specification for it, plan the work, build it and open a pull request after a person approves.",
+  "repo": "KsiProgramming/GildedRoseKata",
+  "profile": "gildedrosekata",
+  "base": {
+    "name": "Build From Jira"
+  },
+  "expect": {
+    "valid": true,
+    "template": "sdd",
+    "writes_gated": true,
+    "max_rounds": 3
+  },
+  "tags": [
+    "template",
+    "implement",
+    "jira"
+  ]
+}

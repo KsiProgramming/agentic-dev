@@ -78,6 +78,12 @@ from agentic_store.architect_drafts import (
     template_start,
     template_start_in,
 )
+from agentic_store.architect_metrics import (
+    calibration_data,
+    draft_records,
+    draft_run_outcomes,
+    turn_decisions,
+)
 from agentic_store.artifacts import (
     PostgresArtifactStore,
     StoredArtifact,
@@ -572,6 +578,7 @@ __all__ = [
     "audit_review_ignored",
     "bind_thread",
     "build_record",
+    "calibration_data",
     "cancel_reason",
     "cancel_requested",
     "check_workflow",
@@ -598,6 +605,8 @@ __all__ = [
     "dequeue_job",
     "dequeue_run",
     "draft_cancel_requested",
+    "draft_records",
+    "draft_run_outcomes",
     "drop_old_bundles",
     "earlier_turns",
     "enqueue_draft",
@@ -743,6 +752,7 @@ __all__ = [
     "template_start",
     "template_start_in",
     "trigger_matches",
+    "turn_decisions",
     "update_jira_trigger",
     "update_workflow",
     "waiting_run_ids",
