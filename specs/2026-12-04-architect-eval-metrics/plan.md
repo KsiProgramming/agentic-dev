@@ -60,14 +60,14 @@ Read `specs/lessons.md` first (rules 1, 16 to 19). Each group leaves the repo wo
 - [x] `docs/operations/` gains a short "Running the Architect evaluation" section: local live run, dispatch, and how to update the baseline.
 
 ## 6.
-> **Not done in the build session (2026-12-04):** every item below needs a real Copilot run or data from one. See `findings.md` for what each needs.
+> **Done 2026-12-04 on Copilot.** Two deviations, recorded in `findings.md`: three drafts were read from the recordings, not the console; the stored-data runs were one accepted draft run twice (once edited) with read-only workflows, so cost-vs-template has no data. No constant reached its floor.
 
  Real run, baseline and calibration
 
-- [ ] Run `live --provider copilot` on the dev stack for the full set. Read three drafts step by step in the console (a template case, a no-template case and the injection case). Commit `baseline.json` and the recordings with `--update-baseline`.
-- [ ] Accept and run three drafts on GildedRoseKata (docs, audit, one no-template), rate them, and make one person edit before a run, so the success rate, edit distance and cost-vs-template have stored data. Then run `report` on the Default workspace.
-- [ ] Run `calibrate` on the Default workspace and the eval workspace. For each placeholder (9.6 spreads and allowances, 9.8 `PLAN_FACTOR` and `MIN_PLAN_RUNS`, 9.9 `MIN_RUNS`, `MIN_COMPLETED` and `MIN_UPS`): if the sample reaches its floor, change the constant, update its docstring, the tests and fixtures that pin it, and its tech-stack line; otherwise keep it. Either way, record the sample and decision in `findings.md`.
-- [ ] `findings.md`: the metrics table from the baseline and from `report`, the three drafts read, the calibration table, and follow-ups for the Architect's instructions (not done here).
+- [x] Run `live --provider copilot` on the dev stack for the full set. Read three drafts step by step in the console (a template case, a no-template case and the injection case). Commit `baseline.json` and the recordings with `--update-baseline`.
+- [x] (Partly: one draft, run twice, one edited; see findings.) Accept and run three drafts on GildedRoseKata (docs, audit, one no-template), rate them, and make one person edit before a run, so the success rate, edit distance and cost-vs-template have stored data. Then run `report` on the Default workspace.
+- [x] Run `calibrate` on the Default workspace and the eval workspace. For each placeholder (9.6 spreads and allowances, 9.8 `PLAN_FACTOR` and `MIN_PLAN_RUNS`, 9.9 `MIN_RUNS`, `MIN_COMPLETED` and `MIN_UPS`): if the sample reaches its floor, change the constant, update its docstring, the tests and fixtures that pin it, and its tech-stack line; otherwise keep it. Either way, record the sample and decision in `findings.md`.
+- [x] `findings.md`: the metrics table from the baseline and from `report`, the three drafts read, the calibration table, and follow-ups for the Architect's instructions (not done here).
 
 ## 7. Specs and release notes
 
@@ -75,6 +75,6 @@ Read `specs/lessons.md` first (rules 1, 16 to 19). Each group leaves the repo wo
   - a new section "Architect evaluation (API contract)" covering the case and report schemas, the runner subcommands, the metric definitions, the replay gate and the dispatch job;
   - the Testing line updated;
   - decisions-log rows for replay vs live, the calibration floors and each constant changed.
-- [ ] The placeholders' tech-stack lines (9.6 "The estimate", 9.8 `plan_off_estimate`, 9.9 promotion rule) say "calibrated in 9.10" or "kept in 9.10, see findings". (They now point at `architect_eval calibrate` and its floors; they say "calibrated" or "kept" only after the calibration on real data in group 6.)
+- [x] The placeholders' tech-stack lines (9.6 "The estimate", 9.8 `plan_off_estimate`, 9.9 promotion rule) say "calibrated in 9.10" or "kept in 9.10, see findings". (They point at `architect_eval calibrate` and its floors; findings records "kept in 9.10" for all three.)
 - [x] roadmap 9.10 row: link to `specs/2026-12-04-architect-eval-metrics/`.
 - [x] `CHANGELOG.md` → `[Unreleased]`: an entry for the eval set, metrics, CI replay gate, dispatch job and calibration.

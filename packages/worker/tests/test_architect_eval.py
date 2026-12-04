@@ -168,6 +168,17 @@ async def test_a_recording_with_no_rounds_keeps_its_recorded_status(
     assert (report.cases[0].status, report.cases[0].rounds) == ("no_proposal", 0)
 
 
+async def test_a_draft_that_failed_live_stays_failed_in_a_replay(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    report = await replay(
+        sessions, [case_of()], {"docs": recording("docs", BAD, BAD, status="failed")}
+    )
+
+    assert report.cases[0].status == "failed"
+    assert report.metrics.first_time_valid.n == 0
+
+
 async def test_a_template_and_a_stored_base_replay_through_the_real_tool(
     sessions: async_sessionmaker[AsyncSession],
 ) -> None:

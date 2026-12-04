@@ -212,14 +212,15 @@ async def replay_case(
     recording: Recording,
 ) -> CaseResult:
     """Feed `recording`'s batches to today's code and check the case's `expect` on what comes
-    out. A recording with no rounds has nothing to replay: it keeps its recorded status. A base
+    out. A recording with no rounds, or one that ended `failed` (the provider failed or timed out,
+    which today's code cannot change), has nothing to replay: it keeps its recorded status. A base
     that can no longer be opened is a `failed` draft."""
     usage = ArchitectUsage(
         input_tokens=recording.usage.input_tokens,
         output_tokens=recording.usage.output_tokens,
         cost_usd=recording.usage.cost_usd,
     )
-    if not recording.rounds:
+    if not recording.rounds or recording.status == "failed":
         draft = ArchitectDraft(
             status=cast(DraftStatus, recording.status), base=ArchitectBase(), usage=usage
         )

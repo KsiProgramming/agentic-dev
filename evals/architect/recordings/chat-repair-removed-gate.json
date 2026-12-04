@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "case": "chat-repair-removed-gate",
+  "provider": "copilot",
+  "model": "gpt-6-luna",
+  "recorded_at": "2026-12-04T12:28:48.482666Z",
+  "commit": null,
+  "status": "valid",
+  "rounds": [
+    {
+      "ops": [
+        {
+          "op": "addNode",
+          "at": {
+            "after": "writer"
+          },
+          "node": {
+            "id": "summarize_change",
+            "type": "agent",
+            "role": "Pull request summarizer",
+            "instructions": "Review the change made by the preceding writer and its actual diff. Write a concise, accurate summary suitable for the pull request description; do not claim changes not present in the diff.",
+            "tools": [
+              "repo.diff"
+            ],
+            "rationale": "Creates an accurate pull request description from the writer's actual change."
+          }
+        },
+        {
+          "op": "addNode",
+          "at": {
+            "after": "summarize_change"
+          },
+          "node": {
+            "id": "approve_pr",
+            "type": "gate",
+            "title": "Approve opening the pull request?",
+            "prompt": "Review the change summary and approve before publishing the pull request.",
+            "rationale": "Restores the required human approval before the pull request is published."
+          }
+        },
+        {
+          "op": "setParam",
+          "node_id": "publish",
+          "path": "args.from_node",
+          "value": "summarize_change"
+        }
+      ],
+      "from_template": null
+    },
+    {
+      "ops": [
+        {
+          "op": "addNode",
+          "at": {
+            "after": "writer"
+          },
+          "node": {
+            "id": "summarize_change",
+            "type": "agent",
+            "role": "Pull request summarizer",
+            "instructions": "Review the preceding writer's change and inspect its actual diff. Write a concise, accurate pull request description grounded in that diff; do not claim changes not present. Return the description as plain Markdown.",
+            "tools": [
+              "repo.diff"
+            ],
+            "writes": "pr-description.md",
+            "rationale": "Creates an accurate pull request description from the writer's actual change."
+          }
+        },
+        {
+          "op": "addNode",
+          "at": {
+            "after": "summarize_change"
+          },
+          "node": {
+            "id": "approve_pr",
+            "type": "gate",
+            "title": "Approve opening the pull request?",
+            "prompt": "Review the change summary and approve before publishing the pull request.",
+            "rationale": "Restores the required human approval before the pull request is published."
+          }
+        },
+        {
+          "op": "setParam",
+          "node_id": "publish",
+          "path": "args.body_from",
+          "value": "pr-description.md"
+        }
+      ],
+      "from_template": null
+    }
+  ],
+  "usage": {
+    "input_tokens": 18,
+    "output_tokens": 1831,
+    "cost_usd": 0.003171
+  },
+  "seconds": 23.85
+}

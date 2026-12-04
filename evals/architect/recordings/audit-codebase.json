@@ -1,0 +1,116 @@
+{
+  "version": 1,
+  "case": "audit-codebase",
+  "provider": "copilot",
+  "model": "mai-code-2-flash",
+  "recorded_at": "2026-12-04T12:15:30.056679Z",
+  "commit": null,
+  "status": "valid",
+  "rounds": [
+    {
+      "ops": [
+        {
+          "op": "setParam",
+          "node_id": "main",
+          "path": "rationale",
+          "value": "Coordinates a read-only audit tailored to the repository."
+        },
+        {
+          "op": "setParam",
+          "node_id": "checks",
+          "path": "rationale",
+          "value": "Runs independent repository checks in parallel for broad coverage."
+        },
+        {
+          "op": "setParam",
+          "node_id": "lint",
+          "path": "rationale",
+          "value": "Runs the configured lint scan against the C# codebase."
+        },
+        {
+          "op": "setParam",
+          "node_id": "secrets",
+          "path": "rationale",
+          "value": "Checks source and configuration for accidentally exposed secrets."
+        },
+        {
+          "op": "setParam",
+          "node_id": "dependencies",
+          "path": "rationale",
+          "value": "Identifies dependency and package risks in the .NET project."
+        },
+        {
+          "op": "setParam",
+          "node_id": "security",
+          "path": "rationale",
+          "value": "Reviews code paths and configuration for security risks."
+        },
+        {
+          "op": "setParam",
+          "node_id": "tests",
+          "path": "rationale",
+          "value": "Assesses xUnit coverage and finds missing edge-case tests."
+        },
+        {
+          "op": "setParam",
+          "node_id": "architecture",
+          "path": "rationale",
+          "value": "Reviews structure and risky design choices for maintainability."
+        },
+        {
+          "op": "setParam",
+          "node_id": "merge",
+          "path": "rationale",
+          "value": "Merges and deduplicates findings before reporting."
+        },
+        {
+          "op": "setParam",
+          "node_id": "report_path",
+          "path": "rationale",
+          "value": "Selects the appropriate audit report writer."
+        },
+        {
+          "op": "setParam",
+          "node_id": "clean_report",
+          "path": "rationale",
+          "value": "Writes the report when no fix workflow is requested."
+        },
+        {
+          "op": "setParam",
+          "node_id": "fix_first_report",
+          "path": "rationale",
+          "value": "Reserved report route for an audit with fix review enabled."
+        },
+        {
+          "op": "setParam",
+          "node_id": "standard_report",
+          "path": "rationale",
+          "value": "Produces a readable audit report from the merged findings."
+        }
+      ],
+      "from_template": {
+        "id": "audit-codebase",
+        "parameters": {
+          "checks": [
+            "lint",
+            "secrets",
+            "dependencies",
+            "security",
+            "tests",
+            "architecture"
+          ],
+          "path": ".",
+          "min_severity": "low",
+          "reviewers": 1,
+          "fix": false
+        }
+      }
+    }
+  ],
+  "usage": {
+    "input_tokens": 29293,
+    "output_tokens": 2222,
+    "cost_usd": 0.001665
+  },
+  "seconds": 61.74
+}

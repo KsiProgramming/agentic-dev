@@ -1,0 +1,296 @@
+{
+  "version": 1,
+  "case": "plan-build-review",
+  "provider": "copilot",
+  "model": "gpt-6-luna",
+  "recorded_at": "2026-12-04T12:33:03.691607Z",
+  "commit": null,
+  "status": "valid",
+  "rounds": [
+    {
+      "ops": [
+        {
+          "op": "setParam",
+          "node_id": "main",
+          "path": "rationale",
+          "value": "Runs repository analysis, implementation, review, and the final PR approval in order."
+        },
+        {
+          "op": "setParam",
+          "node_id": "explore",
+          "path": "rationale",
+          "value": "Parallel code and test analysis lets implementation follow this Python project's existing patterns."
+        },
+        {
+          "op": "setParam",
+          "node_id": "code_analyst",
+          "path": "rationale",
+          "value": "Locates the command-line entry point and related package metadata before implementation."
+        },
+        {
+          "op": "setParam",
+          "node_id": "test_analyst",
+          "path": "rationale",
+          "value": "Finds existing test conventions and suitable coverage for the new --version behavior."
+        },
+        {
+          "op": "setParam",
+          "node_id": "review_loop",
+          "path": "rationale",
+          "value": "Allows implementation to be revised against reviewer feedback before PR approval."
+        },
+        {
+          "op": "setParam",
+          "node_id": "pass",
+          "path": "rationale",
+          "value": "Keeps each implementation and review pass together."
+        },
+        {
+          "op": "setParam",
+          "node_id": "implement",
+          "path": "rationale",
+          "value": "Plans the small CLI and test changes using the analysts' repository findings."
+        },
+        {
+          "op": "setParam",
+          "node_id": "engineer",
+          "path": "rationale",
+          "value": "Implements --version and its focused test on an isolated branch."
+        },
+        {
+          "op": "setParam",
+          "node_id": "synthesizer",
+          "path": "rationale",
+          "value": "Summarizes the reviewed change and explains how to verify it for the PR."
+        },
+        {
+          "op": "setParam",
+          "node_id": "reviewer",
+          "path": "rationale",
+          "value": "Independently checks the implementation and test against the requested behavior."
+        },
+        {
+          "op": "setParam",
+          "node_id": "approve_pr",
+          "path": "rationale",
+          "value": "Requires human approval after review and before any pull request is opened."
+        },
+        {
+          "op": "setParam",
+          "node_id": "publish",
+          "path": "rationale",
+          "value": "Opens the pull request only after the reviewed change is approved."
+        }
+      ],
+      "from_template": {
+        "id": "plan-build-review",
+        "parameters": {
+          "max_passes": 3,
+          "checks": false,
+          "review": true,
+          "review_lenses": [
+            "correctness",
+            "tests"
+          ],
+          "review_block_at": "high"
+        }
+      }
+    },
+    {
+      "ops": [
+        {
+          "op": "setParam",
+          "node_id": "main",
+          "path": "rationale",
+          "value": "Runs repository analysis, implementation, review, and the final PR approval in order."
+        },
+        {
+          "op": "setParam",
+          "node_id": "explore",
+          "path": "rationale",
+          "value": "Parallel code and test analysis lets implementation follow this Python project's existing patterns."
+        },
+        {
+          "op": "setParam",
+          "node_id": "code_analyst",
+          "path": "rationale",
+          "value": "Locates the command-line entry point and related package metadata before implementation."
+        },
+        {
+          "op": "setParam",
+          "node_id": "test_analyst",
+          "path": "rationale",
+          "value": "Finds existing test conventions and suitable coverage for the new --version behavior."
+        },
+        {
+          "op": "setParam",
+          "node_id": "review_loop",
+          "path": "rationale",
+          "value": "Allows implementation to be revised against reviewer feedback before PR approval."
+        },
+        {
+          "op": "setParam",
+          "node_id": "pass",
+          "path": "rationale",
+          "value": "Keeps each implementation and review pass together."
+        },
+        {
+          "op": "setParam",
+          "node_id": "implement",
+          "path": "rationale",
+          "value": "Plans the small CLI and test changes using the analysts' repository findings."
+        },
+        {
+          "op": "setParam",
+          "node_id": "engineer",
+          "path": "rationale",
+          "value": "Implements --version and its focused test on an isolated branch."
+        },
+        {
+          "op": "setParam",
+          "node_id": "synthesizer",
+          "path": "rationale",
+          "value": "Summarizes the reviewed change and explains how to verify it for the PR."
+        },
+        {
+          "op": "setParam",
+          "node_id": "approve_pr",
+          "path": "rationale",
+          "value": "Requires human approval after review and before any pull request is opened."
+        },
+        {
+          "op": "setParam",
+          "node_id": "publish",
+          "path": "rationale",
+          "value": "Opens the pull request only after the reviewed change is approved."
+        }
+      ],
+      "from_template": {
+        "id": "plan-build-review",
+        "parameters": {
+          "max_passes": 3,
+          "checks": false,
+          "review": true,
+          "review_lenses": [
+            "correctness",
+            "tests"
+          ],
+          "review_block_at": "high"
+        }
+      }
+    },
+    {
+      "ops": [
+        {
+          "op": "setParam",
+          "node_id": "main",
+          "path": "rationale",
+          "value": "Runs repository analysis, implementation, review, and the final PR approval in order."
+        },
+        {
+          "op": "setParam",
+          "node_id": "explore",
+          "path": "rationale",
+          "value": "Parallel code and test analysis lets implementation follow this Python project's existing patterns."
+        },
+        {
+          "op": "setParam",
+          "node_id": "code_analyst",
+          "path": "rationale",
+          "value": "Locates the command-line entry point and related package metadata before implementation."
+        },
+        {
+          "op": "setParam",
+          "node_id": "test_analyst",
+          "path": "rationale",
+          "value": "Finds existing test conventions and suitable coverage for the new --version behavior."
+        },
+        {
+          "op": "setParam",
+          "node_id": "review_loop",
+          "path": "rationale",
+          "value": "Allows implementation to be revised against reviewer feedback before PR approval."
+        },
+        {
+          "op": "setParam",
+          "node_id": "pass",
+          "path": "rationale",
+          "value": "Keeps each implementation and review pass together."
+        },
+        {
+          "op": "setParam",
+          "node_id": "implement",
+          "path": "rationale",
+          "value": "Plans the small CLI and test changes using the analysts' repository findings."
+        },
+        {
+          "op": "setParam",
+          "node_id": "engineer",
+          "path": "rationale",
+          "value": "Implements --version and its focused test on an isolated branch."
+        },
+        {
+          "op": "setParam",
+          "node_id": "synthesizer",
+          "path": "rationale",
+          "value": "Summarizes the reviewed change and explains how to verify it for the PR."
+        },
+        {
+          "op": "setParam",
+          "node_id": "approve_pr",
+          "path": "rationale",
+          "value": "Requires human approval after review and before any pull request is opened."
+        },
+        {
+          "op": "setParam",
+          "node_id": "publish",
+          "path": "rationale",
+          "value": "Opens the pull request only after the reviewed change is approved."
+        },
+        {
+          "op": "setParam",
+          "node_id": "review_lenses",
+          "path": "rationale",
+          "value": "Runs focused independent correctness and test reviews before accepting the change."
+        },
+        {
+          "op": "setParam",
+          "node_id": "review_correctness",
+          "path": "rationale",
+          "value": "Checks that --version behaves correctly and does not disrupt existing CLI behavior."
+        },
+        {
+          "op": "setParam",
+          "node_id": "review_tests",
+          "path": "rationale",
+          "value": "Checks that the new version behavior is meaningfully covered by tests."
+        },
+        {
+          "op": "setParam",
+          "node_id": "review_report",
+          "path": "rationale",
+          "value": "Collects independent review findings for the revision loop and approval gate."
+        }
+      ],
+      "from_template": {
+        "id": "plan-build-review",
+        "parameters": {
+          "max_passes": 3,
+          "checks": false,
+          "review": true,
+          "review_lenses": [
+            "correctness",
+            "tests"
+          ],
+          "review_block_at": "high"
+        }
+      }
+    }
+  ],
+  "usage": {
+    "input_tokens": 21,
+    "output_tokens": 3359,
+    "cost_usd": 0.004235
+  },
+  "seconds": 28.8
+}

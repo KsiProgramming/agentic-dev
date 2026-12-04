@@ -1,0 +1,176 @@
+{
+  "version": 1,
+  "case": "chat-add-reviewer",
+  "provider": "copilot",
+  "model": "gpt-6-luna",
+  "recorded_at": "2026-12-04T12:28:24.539383Z",
+  "commit": null,
+  "status": "failed",
+  "rounds": [
+    {
+      "ops": [
+        {
+          "op": "addNode",
+          "at": {
+            "after": "writer"
+          },
+          "node": {
+            "id": "reviewer",
+            "type": "agent",
+            "role": "Code reviewer",
+            "instructions": "Read the change diff and inspect changed files as needed. Compare the work with the request and identify concrete correctness, completeness, or regression problems. Return verdict \"changes\" with actionable feedback when problems remain; otherwise return verdict \"ok\" and empty feedback.",
+            "tools": [
+              "repo.diff",
+              "repo.read_file"
+            ],
+            "output_schema": {
+              "type": "object",
+              "required": [
+                "verdict",
+                "feedback"
+              ],
+              "properties": {
+                "verdict": {
+                  "type": "string",
+                  "enum": [
+                    "ok",
+                    "changes"
+                  ]
+                },
+                "feedback": {
+                  "type": "string"
+                }
+              }
+            },
+            "rationale": "Reviews the writer's diff and returns actionable findings to guide any revision."
+          }
+        },
+        {
+          "op": "setParam",
+          "node_id": "writer",
+          "path": "instructions",
+          "value": "Make the change the request asks for in the repository. If your input includes a previous review with verdict \"changes\", address its feedback before finishing."
+        },
+        {
+          "op": "wrap",
+          "node_ids": [
+            "writer",
+            "reviewer"
+          ],
+          "with": {
+            "type": "loop",
+            "id": "review_loop"
+          }
+        },
+        {
+          "op": "setParam",
+          "node_id": "review_loop",
+          "path": "rationale",
+          "value": "Repeats the writer and reviewer until the diff has no reported problems."
+        },
+        {
+          "op": "setParam",
+          "node_id": "review_loop",
+          "path": "until",
+          "value": "results.reviewer.data.verdict == \"ok\""
+        },
+        {
+          "op": "setParam",
+          "node_id": "review_loop",
+          "path": "max_iterations",
+          "value": 3
+        }
+      ],
+      "from_template": null
+    },
+    {
+      "ops": [
+        {
+          "op": "addNode",
+          "at": {
+            "after": "writer"
+          },
+          "node": {
+            "id": "reviewer",
+            "type": "agent",
+            "role": "Code reviewer",
+            "instructions": "Read the change diff and inspect changed files as needed. Compare the work with the request and identify concrete correctness, completeness, or regression problems. Return verdict \"changes\" with actionable feedback when problems remain; otherwise return verdict \"ok\" and empty feedback.",
+            "tools": [
+              "repo.diff",
+              "repo.read_file"
+            ],
+            "output_schema": {
+              "type": "object",
+              "required": [
+                "verdict",
+                "feedback"
+              ],
+              "properties": {
+                "verdict": {
+                  "type": "string",
+                  "enum": [
+                    "ok",
+                    "changes"
+                  ]
+                },
+                "feedback": {
+                  "type": "string"
+                }
+              }
+            },
+            "rationale": "Reviews the writer's diff and returns actionable findings to guide any revision."
+          }
+        },
+        {
+          "op": "setParam",
+          "node_id": "writer",
+          "path": "instructions",
+          "value": "Make the change the request asks for in the repository. If your input includes a previous review with verdict \"changes\", address its feedback before finishing."
+        },
+        {
+          "op": "wrap",
+          "node_ids": [
+            "writer",
+            "reviewer"
+          ],
+          "with": {
+            "type": "loop",
+            "id": "review_loop",
+            "sequence_id": "review_pass"
+          }
+        },
+        {
+          "op": "setParam",
+          "node_id": "review_pass",
+          "path": "rationale",
+          "value": "Runs the writer and diff reviewer in order for each review pass."
+        },
+        {
+          "op": "setParam",
+          "node_id": "review_loop",
+          "path": "rationale",
+          "value": "Repeats the writer and reviewer until the diff has no reported problems."
+        },
+        {
+          "op": "setParam",
+          "node_id": "review_loop",
+          "path": "until",
+          "value": "results.reviewer.data.verdict == \"ok\""
+        },
+        {
+          "op": "setParam",
+          "node_id": "review_loop",
+          "path": "max_iterations",
+          "value": 3
+        }
+      ],
+      "from_template": null
+    }
+  ],
+  "usage": {
+    "input_tokens": 21,
+    "output_tokens": 4696,
+    "cost_usd": 0.004278
+  },
+  "seconds": 601.8
+}

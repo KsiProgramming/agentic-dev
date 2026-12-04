@@ -1,0 +1,413 @@
+{
+  "version": 1,
+  "case": "build-from-spec-file",
+  "provider": "copilot",
+  "model": "mai-code-2-flash",
+  "recorded_at": "2026-12-04T12:18:22.721923Z",
+  "commit": null,
+  "status": "valid",
+  "rounds": [
+    {
+      "ops": [
+        {
+          "op": "setParam",
+          "node_id": "spec_writer",
+          "path": "rationale",
+          "value": "Turns the uploaded Markdown into a repo-specific implementation specification."
+        },
+        {
+          "op": "setParam",
+          "node_id": "planner",
+          "path": "rationale",
+          "value": "Breaks the approved specification into repository-aware implementation tasks."
+        },
+        {
+          "op": "setParam",
+          "node_id": "approve_spec",
+          "path": "rationale",
+          "value": "Requires human approval before any implementation work begins."
+        },
+        {
+          "op": "setParam",
+          "node_id": "tasker",
+          "path": "rationale",
+          "value": "Converts the approved specification into a concrete task plan."
+        },
+        {
+          "op": "setParam",
+          "node_id": "implement",
+          "path": "rationale",
+          "value": "Coordinates Python engineers implementing the approved tasks."
+        },
+        {
+          "op": "setParam",
+          "node_id": "engineer",
+          "path": "rationale",
+          "value": "Implements and tests the specification in the Python package."
+        },
+        {
+          "op": "setParam",
+          "node_id": "synthesizer",
+          "path": "rationale",
+          "value": "Summarizes the implementation and test coverage for review."
+        },
+        {
+          "op": "setParam",
+          "node_id": "reviewer",
+          "path": "rationale",
+          "value": "Reviews the merged implementation against the approved specification."
+        },
+        {
+          "op": "setParam",
+          "node_id": "approve_pr",
+          "path": "rationale",
+          "value": "Requires explicit approval before opening the pull request."
+        },
+        {
+          "op": "setParam",
+          "node_id": "publish",
+          "path": "rationale",
+          "value": "Publishes the approved implementation as one GitHub pull request."
+        },
+        {
+          "op": "setParam",
+          "node_id": "commit_specs",
+          "path": "rationale",
+          "value": "Commits the specification, plan, tasks, and implementation artifacts."
+        }
+      ],
+      "from_template": {
+        "id": "sdd-spec-file",
+        "parameters": {
+          "checks": true,
+          "test_first": true,
+          "coverage_min": 80,
+          "review": true,
+          "review_lenses": [
+            "correctness",
+            "tests"
+          ],
+          "review_block_at": "high",
+          "max_passes": 2,
+          "max_revisions": 2
+        }
+      }
+    },
+    {
+      "ops": [
+        {
+          "op": "setParam",
+          "node_id": "main",
+          "path": "rationale",
+          "value": "Runs spec approval, implementation, review, and publication in order."
+        },
+        {
+          "op": "setParam",
+          "node_id": "spec_loop",
+          "path": "rationale",
+          "value": "Refines the specification only while human change requests remain."
+        },
+        {
+          "op": "setParam",
+          "node_id": "spec_round",
+          "path": "rationale",
+          "value": "Writes the specification and architecture before the approval gate."
+        },
+        {
+          "op": "setParam",
+          "node_id": "spec_writer",
+          "path": "rationale",
+          "value": "Turns the uploaded Markdown spec into an implementation-ready specification."
+        },
+        {
+          "op": "setParam",
+          "node_id": "planner",
+          "path": "rationale",
+          "value": "Creates the repository-aware implementation plan and acceptance criteria."
+        },
+        {
+          "op": "setParam",
+          "node_id": "ui",
+          "path": "rationale",
+          "value": "Adds a prototype stage when the approved specification describes UI work."
+        },
+        {
+          "op": "setParam",
+          "node_id": "prototype",
+          "path": "rationale",
+          "value": "Produces a front-end prototype for specification approval when needed."
+        },
+        {
+          "op": "setParam",
+          "node_id": "approve_spec",
+          "path": "rationale",
+          "value": "Requires a person to approve the specification before implementation."
+        },
+        {
+          "op": "setParam",
+          "node_id": "tasker",
+          "path": "rationale",
+          "value": "Splits the approved specification into implementation tasks."
+        },
+        {
+          "op": "setParam",
+          "node_id": "review_loop",
+          "path": "rationale",
+          "value": "Iterates implementation against checks and independent review findings."
+        },
+        {
+          "op": "setParam",
+          "node_id": "pass",
+          "path": "rationale",
+          "value": "Builds, summarizes, and reviews one implementation pass."
+        },
+        {
+          "op": "setParam",
+          "node_id": "implement",
+          "path": "rationale",
+          "value": "Coordinates software engineers implementing the approved tasks."
+        },
+        {
+          "op": "setParam",
+          "node_id": "engineer",
+          "path": "rationale",
+          "value": "Edits the Python package and adds tests for assigned tasks."
+        },
+        {
+          "op": "setParam",
+          "node_id": "synthesizer",
+          "path": "rationale",
+          "value": "Summarizes implementation changes and validation evidence."
+        },
+        {
+          "op": "setParam",
+          "node_id": "commit_specs",
+          "path": "rationale",
+          "value": "Commits the specification, plan, tasks, and implementation artifacts."
+        },
+        {
+          "op": "setParam",
+          "node_id": "approve_pr",
+          "path": "rationale",
+          "value": "Requires explicit approval before opening the pull request."
+        },
+        {
+          "op": "setParam",
+          "node_id": "publish",
+          "path": "rationale",
+          "value": "Pushes the approved branch and opens one GitHub pull request."
+        }
+      ],
+      "from_template": {
+        "id": "sdd-spec-file",
+        "parameters": {
+          "checks": true,
+          "test_first": true,
+          "coverage_min": 80,
+          "review": true,
+          "review_lenses": [
+            "correctness",
+            "tests"
+          ],
+          "review_block_at": "high",
+          "max_passes": 2,
+          "max_revisions": 2
+        }
+      }
+    },
+    {
+      "ops": [
+        {
+          "op": "setParam",
+          "node_id": "main",
+          "path": "rationale",
+          "value": "Runs spec approval, implementation, review, and publication in order."
+        },
+        {
+          "op": "setParam",
+          "node_id": "spec_loop",
+          "path": "rationale",
+          "value": "Refines the specification only while human change requests remain."
+        },
+        {
+          "op": "setParam",
+          "node_id": "spec_round",
+          "path": "rationale",
+          "value": "Writes the specification and architecture before the approval gate."
+        },
+        {
+          "op": "setParam",
+          "node_id": "spec_writer",
+          "path": "rationale",
+          "value": "Turns the uploaded Markdown spec into an implementation-ready specification."
+        },
+        {
+          "op": "setParam",
+          "node_id": "planner",
+          "path": "rationale",
+          "value": "Creates the repository-aware implementation plan and acceptance criteria."
+        },
+        {
+          "op": "setParam",
+          "node_id": "ui",
+          "path": "rationale",
+          "value": "Adds a prototype stage when the approved specification describes UI work."
+        },
+        {
+          "op": "setParam",
+          "node_id": "prototype",
+          "path": "rationale",
+          "value": "Produces a front-end prototype for specification approval when needed."
+        },
+        {
+          "op": "setParam",
+          "node_id": "approve_spec",
+          "path": "rationale",
+          "value": "Requires a person to approve the specification before implementation."
+        },
+        {
+          "op": "setParam",
+          "node_id": "tasker",
+          "path": "rationale",
+          "value": "Splits the approved specification into implementation tasks."
+        },
+        {
+          "op": "setParam",
+          "node_id": "tests_loop",
+          "path": "rationale",
+          "value": "Refines acceptance tests until the person approves them."
+        },
+        {
+          "op": "setParam",
+          "node_id": "tests_round",
+          "path": "rationale",
+          "value": "Writes acceptance tests before implementation begins."
+        },
+        {
+          "op": "setParam",
+          "node_id": "test_writer",
+          "path": "rationale",
+          "value": "Creates test-first acceptance coverage for every specification criterion."
+        },
+        {
+          "op": "setParam",
+          "node_id": "approve_tests",
+          "path": "rationale",
+          "value": "Requires human approval of acceptance tests before implementation."
+        },
+        {
+          "op": "setParam",
+          "node_id": "review_loop",
+          "path": "rationale",
+          "value": "Iterates implementation against checks and independent review findings."
+        },
+        {
+          "op": "setParam",
+          "node_id": "pass",
+          "path": "rationale",
+          "value": "Builds, summarizes, and reviews one implementation pass."
+        },
+        {
+          "op": "setParam",
+          "node_id": "implement",
+          "path": "rationale",
+          "value": "Coordinates software engineers implementing the approved tasks."
+        },
+        {
+          "op": "setParam",
+          "node_id": "engineer",
+          "path": "rationale",
+          "value": "Edits the Python package and adds tests for assigned tasks."
+        },
+        {
+          "op": "setParam",
+          "node_id": "synthesizer",
+          "path": "rationale",
+          "value": "Summarizes implementation changes and validation evidence."
+        },
+        {
+          "op": "setParam",
+          "node_id": "checks",
+          "path": "rationale",
+          "value": "Runs build, test, lint, and changed-line checks before approval."
+        },
+        {
+          "op": "setParam",
+          "node_id": "review",
+          "path": "rationale",
+          "value": "Routes reviewed implementation to independent review lenses."
+        },
+        {
+          "op": "setParam",
+          "node_id": "after_checks",
+          "path": "rationale",
+          "value": "Continues only after required implementation checks have run."
+        },
+        {
+          "op": "setParam",
+          "node_id": "review_lenses",
+          "path": "rationale",
+          "value": "Runs correctness and test reviews concurrently."
+        },
+        {
+          "op": "setParam",
+          "node_id": "review_correctness",
+          "path": "rationale",
+          "value": "Checks implementation correctness against the approved specification."
+        },
+        {
+          "op": "setParam",
+          "node_id": "review_tests",
+          "path": "rationale",
+          "value": "Checks test completeness and acceptance-criterion coverage."
+        },
+        {
+          "op": "setParam",
+          "node_id": "review_report",
+          "path": "rationale",
+          "value": "Combines independent review findings for the approval gate."
+        },
+        {
+          "op": "setParam",
+          "node_id": "commit_specs",
+          "path": "rationale",
+          "value": "Commits the specification, plan, tasks, and implementation artifacts."
+        },
+        {
+          "op": "setParam",
+          "node_id": "approve_pr",
+          "path": "rationale",
+          "value": "Requires explicit approval before opening the pull request."
+        },
+        {
+          "op": "setParam",
+          "node_id": "publish",
+          "path": "rationale",
+          "value": "Pushes the approved branch and opens one GitHub pull request."
+        }
+      ],
+      "from_template": {
+        "id": "sdd-spec-file",
+        "parameters": {
+          "checks": true,
+          "test_first": true,
+          "coverage_min": 80,
+          "review": true,
+          "review_lenses": [
+            "correctness",
+            "tests"
+          ],
+          "review_block_at": "high",
+          "max_passes": 2,
+          "max_revisions": 2
+        }
+      }
+    }
+  ],
+  "usage": {
+    "input_tokens": 71336,
+    "output_tokens": 4001,
+    "cost_usd": 0.003722
+  },
+  "seconds": 110.87
+}

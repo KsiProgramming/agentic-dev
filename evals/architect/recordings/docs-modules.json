@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "case": "docs-modules",
+  "provider": "copilot",
+  "model": "gpt-6-luna",
+  "recorded_at": "2026-12-04T12:29:10.649569Z",
+  "commit": null,
+  "status": "valid",
+  "rounds": [
+    {
+      "ops": [
+        {
+          "op": "setParam",
+          "node_id": "main",
+          "path": "rationale",
+          "value": "Keeps module discovery, parallel documentation, publication, approval, and PR creation in a clear order."
+        },
+        {
+          "op": "setParam",
+          "node_id": "list_modules",
+          "path": "rationale",
+          "value": "Discovers every repository module so the documentation covers both production and test code."
+        },
+        {
+          "op": "setParam",
+          "node_id": "document",
+          "path": "rationale",
+          "value": "Documents each discovered module independently while preserving the module list's order."
+        },
+        {
+          "op": "setParam",
+          "node_id": "document_module",
+          "path": "rationale",
+          "value": "Reads each module's source and project files to produce an accurate Markdown page."
+        },
+        {
+          "op": "setParam",
+          "node_id": "combine",
+          "path": "rationale",
+          "value": "Collects all module pages for the documentation-set writer."
+        },
+        {
+          "op": "setParam",
+          "node_id": "writer",
+          "path": "rationale",
+          "value": "Writes the module pages and index under docs, then commits the documentation set."
+        },
+        {
+          "op": "setParam",
+          "node_id": "approve",
+          "path": "rationale",
+          "value": "Requires human approval before pushing the docs branch and opening a pull request."
+        },
+        {
+          "op": "setParam",
+          "node_id": "publish",
+          "path": "rationale",
+          "value": "Opens the requested GitHub pull request after approval."
+        }
+      ],
+      "from_template": {
+        "id": "generate-docs",
+        "parameters": {
+          "output_dir": "docs",
+          "include": null,
+          "extra_instructions": "Document both detected .NET modules (src/Core and tests/Core.Tests), explain the xUnit test module's relationship to Core, and link every module page from the docs index. Ground all claims in repository files."
+        }
+      }
+    }
+  ],
+  "usage": {
+    "input_tokens": 15,
+    "output_tokens": 1913,
+    "cost_usd": 0.002769
+  },
+  "seconds": 22.17
+}
