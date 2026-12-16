@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from agentic_runtime import AgentEvent, agent_event_adapter
 from agentic_store import WorkflowNotFoundError, list_github_user_connections
 from agentic_tools.architect import DraftBase
-from agentic_worker.architect import ArchitectDraft, propose_ops
+from agentic_worker.architect import ArchitectDraft, GoalFile, propose_ops
 from agentic_worker.main import (
     WorkerSettings,
     build_github_user,
@@ -129,9 +129,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--model", help="a model, instead of the default")
     parser.add_argument("--out", type=Path, required=True, help="the JSONL transcript to write")
     parser.add_argument("--draft-out", type=Path, help="the ArchitectDraft to write, as JSON")
-    goal = parser.add_mutually_exclusive_group(required=True)
+    goal = parser.add_mutually_exclusive_group()
     goal.add_argument("--goal")
-    goal.add_argument("--goal-file", type=Path)
+    goal.add_argument("--goal-file", type=Path, help="a text file holding the goal")
+    parser.add_argument(
+        "--goal-file-md",
+        type=Path,
+        help="a Markdown file that is the goal (9.11), sent as an upload goal file; "
+        "--goal or --goal-file may add a line saying what to do with it",
+    )
     base = parser.add_mutually_exclusive_group(required=True)
     base.add_argument("--name", help="a new workflow of this name, from a blank spec")
     base.add_argument("--workflow", help="an existing workflow to edit")
@@ -139,12 +145,41 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     args = parser.parse_args(argv)
     if args.base_version is not None and args.workflow is None:
         parser.error("--base-version goes with --workflow")
+    if args.goal is None and args.goal_file is None and args.goal_file_md is None:
+        parser.error("give --goal, --goal-file or --goal-file-md")
     return args
+
+
+MAX_GOAL_FILE_BYTES = 64 * 1024
+"""The most of a goal file a draft takes, as the API's (9.11)."""
+
+
+def read_goal_file(path: Path) -> GoalFile:
+    """The Markdown file at `path` as an upload goal file. Raises `SystemExit` with a fixed text
+    when it is not Markdown, not UTF-8, empty or over 64 KB, as the API refuses it."""
+    if path.suffix.lower() not in (".md", ".markdown"):
+        raise SystemExit(f"{path.name} is not a Markdown file (.md)")
+    try:
+        text = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        raise SystemExit(f"{path.name} is not UTF-8 text") from None
+    if not text.strip():
+        raise SystemExit(f"{path.name} is empty")
+    if len(text.encode()) > MAX_GOAL_FILE_BYTES:
+        raise SystemExit(f"{path.name} is over {MAX_GOAL_FILE_BYTES // 1024} KB")
+    return GoalFile(name=path.name, source="upload", text=text)
 
 
 async def _main(args: argparse.Namespace) -> int:
     settings = WorkerSettings()
-    goal = args.goal if args.goal is not None else args.goal_file.read_text(encoding="utf-8")
+    goal = (
+        args.goal
+        if args.goal is not None
+        else args.goal_file.read_text(encoding="utf-8")
+        if args.goal_file is not None
+        else ""
+    )
+    goal_file = read_goal_file(args.goal_file_md) if args.goal_file_md is not None else None
     base = DraftBase(name=args.name, workflow_id=args.workflow, base_version=args.base_version)
     db = create_async_engine(settings.database_url)
     sessions = async_sessionmaker(db, expire_on_commit=False)
@@ -175,6 +210,7 @@ async def _main(args: argparse.Namespace) -> int:
                 model=args.model,
                 connection=connection,
                 on_event=write,
+                goal_file=goal_file,
             )
     except WorkflowNotFoundError:
         raise SystemExit(
