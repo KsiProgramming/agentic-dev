@@ -11,6 +11,7 @@ from mcp import Client
 from pydantic import JsonValue, TypeAdapter
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from agentic_engine.architect_goal_file import outline
 from agentic_engine.nodes import blank_spec
 from agentic_engine.spec import GraphOp
 from agentic_engine.tool_manifests import ARCHITECT_TOOLS
@@ -400,3 +401,80 @@ async def test_a_node_the_base_already_had_needs_no_rationale(
 
 def test_the_reference_names_the_rationale() -> None:
     assert "rationale" in OPS_REFERENCE and "200 characters" in OPS_REFERENCE
+
+
+# 9.11: a draft with a goal file cites its sections.
+OUTLINE = outline("# Spec\n\n## Goals\n\n## Tests\n", "spec.md")
+
+
+def cited(node_id: str, section: str) -> dict[str, JsonValue]:
+    return explained(node_id, rationale=f"{section}: why {node_id}.")
+
+
+async def test_a_rationale_without_a_citation_fails_its_round_and_the_cited_batch_passes(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    workspace_id = await new_workspace(sessions)
+    draft = await blank(sessions, workspace_id)
+    draft.goal_outline = OUTLINE
+    cited_ops: Ops = [
+        {"op": "addNode", "node": cited("review", "§1.2"), "at": {"after": "agent_1"}},
+        {"op": "removeNode", "node_id": "agent_1"},
+    ]
+
+    _, first = await propose(sessions, workspace_id, draft, GOOD)
+    _, unknown = await propose(
+        sessions,
+        workspace_id,
+        draft,
+        [{"op": "addNode", "node": cited("review", "§7"), "at": {"after": "agent_1"}}, GOOD[1]],
+    )
+    _, third = await propose(sessions, workspace_id, draft, cited_ops)
+
+    assert first == fixture("propose-missing-citation.json")
+    assert [i["code"] for i in unknown["issues"]] == ["unknown_section"]
+    assert (third["valid"], third["round"]) == (True, 3)
+    assert draft.rounds[0]["issue_codes"] == ["missing_citation"]
+
+
+async def test_no_outline_means_no_citation_check(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    workspace_id = await new_workspace(sessions)
+    draft = await blank(sessions, workspace_id)
+
+    _, answer = await propose(sessions, workspace_id, draft, GOOD)
+
+    assert answer["valid"] is True
+
+
+async def test_every_node_of_a_template_draft_is_checked_for_a_citation(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    workspace_id = await new_workspace(sessions)
+    draft = await blank(sessions, workspace_id)
+    draft.goal_outline = OUTLINE
+
+    _, answer = await propose(
+        sessions, workspace_id, draft, [], from_template={"id": "generate-docs"}
+    )
+
+    codes = {i["code"] for i in answer["issues"]}
+    assert "missing_rationale" in codes  # the template's own nodes have none, and `require_all`
+
+
+async def test_the_description_of_propose_ops_says_how_to_cite_when_there_is_a_file(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    workspace_id = await new_workspace(sessions)
+    plain = await blank(sessions, workspace_id)
+    filed = await blank(sessions, workspace_id)
+    filed.goal_outline = OUTLINE
+
+    async def description(draft: DraftSession) -> str:
+        async with Client(build_architect_server(sessions, workspace_id, draft)) as client:
+            tools = (await client.list_tools()).tools
+        return next(t.description or "" for t in tools if t.name == "propose_ops")
+
+    assert "goal file" not in await description(plain)
+    assert "§2.1, §3:" in await description(filed)
