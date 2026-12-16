@@ -30,7 +30,7 @@ function Goal({ draft }: { draft: DraftRow }) {
         href={draftHref(draft)}
         className="line-clamp-2 font-medium break-words hover:underline"
       >
-        {draft.goal}
+        {draft.goal.trim() || (draft.goal_file ? `From ${draft.goal_file.name}` : draft.goal)}
       </Link>
       {draft.accepted_workflow_id ? (
         <span className="text-caption text-foreground-secondary">

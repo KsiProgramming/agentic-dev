@@ -29,6 +29,8 @@ const WS = DEFAULT_WORKSPACE_ID;
 const CREATE = `POST /architect/drafts?workspace_id=${WS}`;
 const DRAFT_ID = "0b7a1c9e-4d2f-4a6b-8c3d-5e6f7a8b9c0d";
 const FORM = {
+  source: "describe" as const,
+  file: { source: "upload" as const, name: "", size: 0, content: "", path: "" },
   goal: "Document it",
   repo: "acme/api",
   mode: "new" as const,
@@ -249,4 +251,125 @@ test("an unexpected failure is an alert above the footer", async () => {
   fireEvent.click(sheet.getByRole("button", { name: "Draft workflow" }));
 
   expect(await sheet.findByText("Boom")).toBeDefined();
+});
+
+describe("a goal from a file (9.11)", () => {
+  const UPLOADED = {
+    source: "upload" as const,
+    name: "spec.md",
+    size: 12,
+    content: "# Spec\n",
+    path: "",
+  };
+  const FILE_FORM = { ...FORM, source: "file" as const, goal: "", file: UPLOADED };
+
+  test("the file stands for the goal: a line is optional, the file is not", () => {
+    expect(goalProblems(FILE_FORM)).toEqual({});
+    expect(goalProblems({ ...FILE_FORM, file: { ...UPLOADED, name: "" } }).file).toMatch(/Pick/);
+    expect(goalProblems({ ...FILE_FORM, file: { ...UPLOADED, size: 64 * 1024 + 1 } }).file).toMatch(
+      /over 64 KB/,
+    );
+    expect(goalProblems({ ...FILE_FORM, goal: "x".repeat(MAX_GOAL_CHARS + 1) }).goal).toMatch(
+      /at most/,
+    );
+    // Describing still needs the goal, whatever file was picked and left.
+    expect(goalProblems({ ...FORM, goal: "", file: UPLOADED }).goal).toMatch(/Describe/);
+  });
+
+  test("the request carries the file as an upload or a repo path", () => {
+    expect(draftRequest(FILE_FORM, "claude", "").goal_file).toEqual({
+      source: "upload",
+      name: "spec.md",
+      content: "# Spec\n",
+    });
+    const repo = {
+      ...FILE_FORM,
+      file: { ...UPLOADED, source: "repo" as const, path: " docs/a.md " },
+    };
+    expect(draftRequest(repo, "claude", "").goal_file).toEqual({
+      source: "repo",
+      path: "docs/a.md",
+    });
+    expect(draftRequest(FORM, "claude", "").goal_file).toBeUndefined();
+  });
+
+  test("its refusals belong on the file field, and a file cannot be built by hand", () => {
+    for (const code of [
+      "spec_file_invalid",
+      "goal_file_too_large",
+      "path_invalid",
+      "path_not_found",
+      "not_a_file",
+      "github_not_connected",
+    ]) {
+      expect(fieldOfRefusal(code)).toBe("file");
+    }
+    expect(effectiveLaunch({ launch: "manual", mode: "new", source: "file" }, false)).toBe(
+      "review",
+    );
+    expect(effectiveLaunch({ launch: "manual", mode: "new", source: "describe" }, false)).toBe(
+      "manual",
+    );
+  });
+
+  test("From a file asks for the file and sends a path from the repo with no goal line", async () => {
+    let body: Record<string, unknown> = {};
+    stubApi(
+      routes({
+        [CREATE]: async (request) => {
+          body = (await request.json()) as typeof body;
+          return json(202, { id: DRAFT_ID });
+        },
+      }),
+    );
+    const { sheet, navigate } = show();
+
+    fireEvent.mouseDown(sheet.getByRole("tab", { name: "From a file" }));
+    fireEvent.click(sheet.getByRole("tab", { name: "From a file" }));
+    fireEvent.change(sheet.getByLabelText("Repository"), { target: { value: "acme/api" } });
+    fireEvent.change(sheet.getByLabelText("Name"), { target: { value: "Docs flow" } });
+    expect(sheet.queryByRole("tab", { name: "Build it yourself" })).toBeNull();
+    fireEvent.click(sheet.getByRole("button", { name: "Draft workflow" }));
+    expect(await sheet.findByText("Pick a Markdown file.")).toBeDefined();
+
+    fireEvent.mouseDown(sheet.getByRole("tab", { name: "From the repo" }));
+    fireEvent.click(sheet.getByRole("tab", { name: "From the repo" }));
+    fireEvent.change(sheet.getByLabelText("Goal file: path in the repository"), {
+      target: { value: "docs/spec.md" },
+    });
+    fireEvent.click(sheet.getByRole("button", { name: "Draft workflow" }));
+
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith(`/workflows/drafts/${DRAFT_ID}`));
+    expect(body.goal).toBe("");
+    expect(body.goal_file).toEqual({ source: "repo", path: "docs/spec.md" });
+  });
+
+  test("a path the API cannot find is shown on the file field", async () => {
+    stubApi(
+      routes({
+        [CREATE]: () =>
+          json(422, {
+            detail: { code: "path_not_found", message: "docs/spec.md is not in acme/api" },
+          }),
+      }),
+    );
+    const { sheet, navigate } = show();
+
+    fireEvent.mouseDown(sheet.getByRole("tab", { name: "From a file" }));
+    fireEvent.click(sheet.getByRole("tab", { name: "From a file" }));
+    fireEvent.change(sheet.getByLabelText("Repository"), { target: { value: "acme/api" } });
+    fireEvent.change(sheet.getByLabelText("Name"), { target: { value: "Docs flow" } });
+    fireEvent.mouseDown(sheet.getByRole("tab", { name: "From the repo" }));
+    fireEvent.click(sheet.getByRole("tab", { name: "From the repo" }));
+    fireEvent.change(sheet.getByLabelText("Goal file: path in the repository"), {
+      target: { value: "docs/spec.md" },
+    });
+    fireEvent.click(sheet.getByRole("button", { name: "Draft workflow" }));
+
+    expect(await sheet.findByText("docs/spec.md is not in acme/api")).toBeDefined();
+    expect(
+      sheet.getByLabelText("Goal file: path in the repository").getAttribute("aria-invalid"),
+    ).toBe("true");
+    expect(navigate).not.toHaveBeenCalled();
+  });
 });

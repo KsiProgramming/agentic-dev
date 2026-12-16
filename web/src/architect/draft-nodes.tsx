@@ -1,4 +1,5 @@
-import type { Draft } from "./api";
+import type { Draft, GoalSection } from "./api";
+import { citedSections, withoutCitations } from "./goal-file";
 
 type Json = Draft["ops"][number][string];
 type JsonObject = { [key: string]: Json };
@@ -79,32 +80,58 @@ export function draftNodes(draft: Pick<Draft, "spec" | "ops">): DraftNode[] {
 
 /** The nodes of a draft with the reason each is there. The reason is written by a model from the
  * repo's content, so it is shown as text and never as markup. */
-export function DraftNodes({ draft }: { draft: Pick<Draft, "spec" | "ops"> }) {
+export function DraftNodes({
+  draft,
+  outline = [],
+}: {
+  draft: Pick<Draft, "spec" | "ops">;
+  /** The goal file's sections (9.11), when the draft has one: a node's `§n` citations are shown
+   * as the sections' titles before its reason. */
+  outline?: readonly GoalSection[];
+}) {
   const nodes = draftNodes(draft);
   if (nodes.length === 0) return null;
   return (
     <ol aria-label="Steps of the draft" className="flex flex-col divide-y divide-divider">
-      {nodes.map((node) => (
-        <li
-          key={`${node.depth}-${node.id}`}
-          data-testid="draft-node"
-          data-added={node.added || undefined}
-          // Indented by depth (a nested node sits under its container).
-          style={{ paddingLeft: `${node.depth * 1.25}rem` }}
-          className="flex flex-col gap-0.5 py-2.5"
-        >
-          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="font-mono text-caption font-medium">{node.id}</span>
-            <span className="text-caption text-muted-foreground">{node.kind}</span>
-            {node.added ? (
-              <span className="text-caption font-medium text-foreground-secondary">· added</span>
+      {nodes.map((node) => {
+        const cited = outline.length > 0 ? citedSections(node.rationale, outline) : [];
+        return (
+          <li
+            key={`${node.depth}-${node.id}`}
+            data-testid="draft-node"
+            data-added={node.added || undefined}
+            // Indented by depth (a nested node sits under its container).
+            style={{ paddingLeft: `${node.depth * 1.25}rem` }}
+            className="flex flex-col gap-0.5 py-2.5"
+          >
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <span className="font-mono text-caption font-medium">{node.id}</span>
+              <span className="text-caption text-muted-foreground">{node.kind}</span>
+              {node.added ? (
+                <span className="text-caption font-medium text-foreground-secondary">· added</span>
+              ) : null}
+            </div>
+            {cited.length > 0 ? (
+              <p
+                data-testid="draft-node-sections"
+                className="flex flex-wrap gap-x-3 text-meta font-medium text-foreground-secondary"
+              >
+                {cited.map((section) => (
+                  <span key={section.id}>
+                    {section.id}
+                    {section.title ? ` ${section.title}` : ""}
+                  </span>
+                ))}
+              </p>
             ) : null}
-          </div>
-          {node.rationale ? (
-            <p className="max-w-prose text-meta text-foreground-secondary">{node.rationale}</p>
-          ) : null}
-        </li>
-      ))}
+            {node.rationale ? (
+              <p className="max-w-prose text-meta text-foreground-secondary">
+                {cited.length > 0 ? withoutCitations(node.rationale) : node.rationale}
+              </p>
+            ) : null}
+          </li>
+        );
+      })}
     </ol>
   );
 }

@@ -4,6 +4,7 @@ import {
   CircleAlertIcon,
   LoaderCircleIcon,
   MessageSquarePlusIcon,
+  PaperclipIcon,
   SendIcon,
   SparklesIcon,
   SquareIcon,
@@ -35,6 +36,11 @@ import { cn } from "@/lib/utils";
 import { AgentMessage } from "@/runs/console/agent-message";
 import { ProviderChoice, copilotOptions, type RunProvider } from "@/runs/new-run/provider-choice";
 import { useReadiness } from "@/runs/new-run/readiness";
+import {
+  EMPTY_SPEC_FILE,
+  SpecFileControl,
+  type SpecFileValues,
+} from "@/runs/new-run/spec-file-field";
 import { RepoCombobox } from "@/runs/new-run/repo-combobox";
 import { useDefaultProvider } from "@/runs/new-run/use-default-provider";
 import type { Edit } from "@/workflows/edits";
@@ -53,6 +59,7 @@ import {
   type Change,
 } from "./changes";
 import { toolLabel } from "./draft-activity";
+import { MAX_GOAL_FILE_BYTES, goalFileError, toGoalFile } from "./goal-file-form";
 import { ChangeList, ChangeRow } from "./proposal-block";
 import { badgeOfDraft, outcomeText } from "./status";
 import {
@@ -63,6 +70,7 @@ import {
   useStopTurn,
   useThread,
   useThreads,
+  type Ask,
   type AskTarget,
   type ThreadMode,
   type GraphOpJson,
@@ -254,13 +262,18 @@ export function ArchitectChat({
     decide.mutate({ turn, decision: decisionOf(picks, changes) });
   }
 
-  async function send(message: string, target: AskTarget): Promise<boolean> {
+  async function send(
+    message: string,
+    target: AskTarget,
+    goalFile?: Ask["goalFile"],
+  ): Promise<boolean> {
     setSendError(null);
     try {
       const turn = await ask.mutateAsync({
         message,
         base: { baseVersion, pendingOps: pendingOps as unknown as GraphOpJson[] },
         target,
+        goalFile,
       });
       setPicked(turn.thread_id);
       setFresh(false);
@@ -292,6 +305,12 @@ export function ArchitectChat({
             <span data-testid="thread-mode">{manual ? "Suggest only" : "Propose changes"}</span> ·{" "}
             {turns.length} {turns.length === 1 ? "turn" : "turns"} ·{" "}
             <span className="font-mono">{thread.data?.repo}</span>
+            {thread.data?.goal_file ? (
+              <>
+                {" "}
+                · File <span data-testid="thread-file">{thread.data.goal_file.name}</span>
+              </>
+            ) : null}
           </span>
           <Button
             type="button"
@@ -365,12 +384,13 @@ export function ArchitectChat({
           live={live}
           sending={ask.isPending}
           error={sendError}
-          onSend={(message, repo) =>
+          onSend={(message, repo, goalFile) =>
             send(
               message,
               hasThread && lastId
                 ? { kind: "thread", lastTurnId: lastId }
                 : { kind: "new", ...repo! },
+              goalFile,
             )
           }
         />
@@ -683,9 +703,14 @@ function Composer({
       provider: RunProvider;
       copilotConnectionId?: string;
     },
+    goalFile?: Ask["goalFile"],
   ) => Promise<boolean>;
 }) {
   const ids = { message: useId(), repo: useId(), mode: useId() };
+  // A file attached to this message (9.11): the same field as the goal sheet's.
+  const [attaching, setAttaching] = useState(false);
+  const [file, setFile] = useState<SpecFileValues>(EMPTY_SPEC_FILE);
+  const [fileProblem, setFileProblem] = useState<string | null>(null);
   const [message, setMessage] = useState(initialMessage ?? "");
   const [repo, setRepo] = useState(initialRepo ?? "");
   const [mode, setMode] = useState<ThreadMode>(initialMode);
@@ -719,6 +744,9 @@ function Composer({
       setProblem("Pick a repository, as owner/name.");
       return;
     }
+    const attachProblem = attaching ? goalFileError(file) : null;
+    setFileProblem(attachProblem);
+    if (attachProblem) return;
     setProblem(null);
     const sent = await onSend(
       text,
@@ -730,8 +758,14 @@ function Composer({
             copilotConnectionId: provider === "copilot" ? connectionId || undefined : undefined,
           }
         : undefined,
+      attaching ? toGoalFile(file) : undefined,
     );
-    if (sent) setMessage("");
+    if (sent) {
+      setMessage("");
+      setAttaching(false);
+      setFile(EMPTY_SPEC_FILE);
+      setFileProblem(null);
+    }
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -842,7 +876,31 @@ function Composer({
           )}
         </FieldDescription>
       </Field>
-      <div className="flex justify-end">
+      {attaching ? (
+        <SpecFileControl
+          value={file}
+          onChange={setFile}
+          error={fileProblem}
+          label="Attached file"
+          description={`A Markdown file, up to ${MAX_GOAL_FILE_BYTES / 1024} KB. It stays in effect for the next messages.`}
+          example="docs/spec.md"
+          maxBytes={MAX_GOAL_FILE_BYTES}
+          repoHelp="Read from the repository's default branch when you send."
+          disabled={busy}
+        />
+      ) : null}
+      <div className="flex justify-end gap-2">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={busy}
+          aria-pressed={attaching}
+          onClick={() => setAttaching((on) => !on)}
+        >
+          <PaperclipIcon aria-hidden="true" data-icon="inline-start" />
+          {attaching ? "Remove the file" : "Attach a file"}
+        </Button>
         <Button type="submit" size="sm" disabled={busy}>
           {sending ? (
             <LoaderCircleIcon

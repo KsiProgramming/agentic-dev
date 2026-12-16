@@ -25,6 +25,11 @@ import { FieldMessage } from "@/forms/schema-form/schema-fields";
 import { MD_UP, useMediaQuery } from "@/lib/use-media-query";
 import { BUDGET_MAX_USD, BUDGET_MIN_USD, parseBudget } from "@/runs/budget";
 import { ProviderChoice, copilotOptions, type RunProvider } from "@/runs/new-run/provider-choice";
+import {
+  EMPTY_SPEC_FILE,
+  SpecFileControl,
+  type SpecFileValues,
+} from "@/runs/new-run/spec-file-field";
 import { useReadiness } from "@/runs/new-run/readiness";
 import { RepoCombobox } from "@/runs/new-run/repo-combobox";
 import { useDefaultProvider } from "@/runs/new-run/use-default-provider";
@@ -32,6 +37,7 @@ import { useCreateBlankWorkflow, useWorkflows } from "@/workflows/api";
 import { WORKFLOW_ID, slugify } from "@/workflows/new-workflow";
 
 import { useCreateDraft, type DraftCreate } from "./api";
+import { MAX_GOAL_FILE_BYTES, goalFileError, toGoalFile } from "./goal-file-form";
 import { stashHandoff } from "./handoff";
 
 /** The longest goal the API takes (`MAX_GOAL_CHARS`). */
@@ -44,10 +50,15 @@ export type BaseMode = "new" | "edit";
  * starts the run (Autonomous), or the person builds it themselves and the Architect only suggests
  * (Manual). */
 export type LaunchMode = "review" | "run" | "manual";
-export type GoalField = "goal" | "repo" | "name" | "workflow" | "budget" | "mode";
+/** What the goal is (9.11): described in words, or a Markdown file with an optional line. */
+export type GoalSource = "describe" | "file";
+export type GoalField = "goal" | "repo" | "name" | "workflow" | "budget" | "mode" | "file";
 export type GoalErrors = Partial<Record<GoalField, string>>;
 
 export interface GoalForm {
+  source: GoalSource;
+  /** The goal file, when `source` is `file`. */
+  file: SpecFileValues;
   goal: string;
   repo: string;
   mode: BaseMode;
@@ -61,9 +72,12 @@ export interface GoalForm {
 /** Draft and run is offered only when the workspace allows it and the base is a new workflow:
  * Autonomous never edits a workflow a person approved. Otherwise the choice falls back to review. */
 export function effectiveLaunch(
-  form: Pick<GoalForm, "launch" | "mode">,
+  form: Pick<GoalForm, "launch" | "mode"> & { source?: GoalSource },
   allowAutonomous: boolean,
 ): LaunchMode {
+  // Build it yourself opens a conversation with the goal in its composer: a file is attached
+  // there, so a goal that is a file is drafted instead.
+  if (form.launch === "manual" && form.source === "file") return "review";
   return form.launch === "run" && !(allowAutonomous && form.mode === "new")
     ? "review"
     : form.launch;
@@ -73,7 +87,11 @@ export function effectiveLaunch(
 export function goalProblems(form: GoalForm): GoalErrors {
   const found: GoalErrors = {};
   const goal = form.goal.trim();
-  if (!goal) found.goal = "Describe what the workflow should do.";
+  if (form.source === "file") {
+    const problem = goalFileError(form.file);
+    if (problem) found.file = problem;
+  }
+  if (!goal && form.source === "describe") found.goal = "Describe what the workflow should do.";
   else if (goal.length > MAX_GOAL_CHARS) {
     found.goal = `The goal is ${goal.length} characters; at most ${MAX_GOAL_CHARS}.`;
   }
@@ -104,6 +122,7 @@ export function draftRequest(
     provider,
     mode: form.launch === "run" ? "autonomous" : "assisted",
   };
+  if (form.source === "file") request.goal_file = toGoalFile(form.file);
   if (form.launch === "run") request.budget_usd = parseBudget(form.budget);
   if (provider === "copilot" && copilotConnectionId) {
     request.copilot_connection_id = copilotConnectionId;
@@ -122,6 +141,13 @@ export function fieldOfRefusal(code: string | null): GoalField | "provider" | nu
     case "goal_empty":
     case "goal_too_long":
       return "goal";
+    case "spec_file_invalid":
+    case "goal_file_too_large":
+    case "path_invalid":
+    case "path_not_found":
+    case "not_a_file":
+    case "github_not_connected":
+      return "file";
     case "repo_invalid":
     case "repo_not_reachable":
       return "repo";
@@ -204,6 +230,8 @@ function SheetBody({
   const blank = useCreateBlankWorkflow(workspaceId, baseUrl);
   const policy = usePolicy({ workspaceId, baseUrl });
   const [form, setForm] = useState<GoalForm>({
+    source: "describe",
+    file: EMPTY_SPEC_FILE,
     goal: "",
     repo: "",
     mode: "new",
@@ -294,11 +322,40 @@ function SheetBody({
         noValidate
         className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4"
       >
+        <Tabs
+          value={form.source}
+          onValueChange={(source) => set("source", source as GoalSource)}
+          className="gap-3"
+        >
+          <TabsList aria-label="How to give the goal" className="w-full">
+            <TabsTrigger value="describe" disabled={pending} aria-controls={undefined}>
+              Describe
+            </TabsTrigger>
+            <TabsTrigger value="file" disabled={pending} aria-controls={undefined}>
+              From a file
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+        {form.source === "file" ? (
+          <SpecFileControl
+            value={form.file}
+            onChange={(file) => set("file", file)}
+            error={errors.file}
+            label="Goal file"
+            description={`A Markdown spec, RFC or README section, up to ${MAX_GOAL_FILE_BYTES / 1024} KB.`}
+            example="docs/spec.md"
+            maxBytes={MAX_GOAL_FILE_BYTES}
+            repoHelp="Read from the repository's default branch when the draft starts."
+            disabled={pending}
+          />
+        ) : null}
         <Field data-invalid={errors.goal ? true : undefined}>
-          <FieldLabel htmlFor={ids.goal}>Goal</FieldLabel>
+          <FieldLabel htmlFor={ids.goal}>
+            {form.source === "file" ? "What to do with it (optional)" : "Goal"}
+          </FieldLabel>
           <Textarea
             id={ids.goal}
-            rows={5}
+            rows={form.source === "file" ? 2 : 5}
             value={form.goal}
             disabled={pending}
             placeholder="Document the repo and open a PR after my approval"
@@ -310,7 +367,9 @@ function SheetBody({
             <FieldMessage id={`${ids.goal}-error`}>{errors.goal}</FieldMessage>
           ) : (
             <FieldDescription id={`${ids.goal}-help`}>
-              In plain language.{" "}
+              {form.source === "file"
+                ? "A short line, if the file alone is not enough."
+                : "In plain language."}{" "}
               <span className="tabular-nums">
                 {form.goal.trim().length} / {MAX_GOAL_CHARS}
               </span>
@@ -432,9 +491,11 @@ function SheetBody({
                   Draft and run
                 </TabsTrigger>
               ) : null}
-              <TabsTrigger value="manual" disabled={pending} aria-controls={undefined}>
-                Build it yourself
-              </TabsTrigger>
+              {form.source === "describe" ? (
+                <TabsTrigger value="manual" disabled={pending} aria-controls={undefined}>
+                  Build it yourself
+                </TabsTrigger>
+              ) : null}
             </TabsList>
           </Tabs>
           {errors.mode ? (
