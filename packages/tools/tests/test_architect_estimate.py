@@ -97,6 +97,7 @@ async def finished_run(
     usd: float = 0.4,
     active_ms: int = 60_000,
     text: str = "Document the repo",
+    second: int = 0,  # a search lists the newest first, so a test that cares sets this apart
 ) -> UUID:
     run_id = await create_run(
         sessions, small_spec(), text, workspace_id=workspace_id, template_id=template_id
@@ -109,7 +110,7 @@ async def finished_run(
                 status=status,
                 estimated_usd=usd,
                 active_ms=active_ms,
-                created_at=datetime(2026, 12, 1, tzinfo=UTC),
+                created_at=datetime(2026, 12, 1, tzinfo=UTC) + timedelta(seconds=second),
                 repo={"url": "https://github.com/acme/api"},
             )
         )
@@ -222,7 +223,7 @@ async def test_runs_come_back_with_their_figures_and_a_summary(
 ) -> None:
     workspace_id = await new_workspace(sessions)
     await finished_run(sessions, workspace_id, "generate-docs", text="x" * 400)
-    await finished_run(sessions, workspace_id, "audit-codebase", status="failed")
+    await finished_run(sessions, workspace_id, "audit-codebase", status="failed", second=1)
     await finished_run(sessions, workspace_id, "generate-docs", status="running")
     await finished_run(sessions, await new_workspace(sessions), "generate-docs")
 

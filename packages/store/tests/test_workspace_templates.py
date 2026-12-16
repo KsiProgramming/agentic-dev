@@ -225,9 +225,9 @@ async def test_the_audit_holds_the_value_and_never_the_note(
     async with sessions() as session:
         rows = list(
             await session.scalars(
-                select(AuditEvent).where(
-                    AuditEvent.run_id == run_id, AuditEvent.action.startswith("run.rat")
-                )
+                select(AuditEvent)
+                .where(AuditEvent.run_id == run_id, AuditEvent.action.startswith("run.rat"))
+                .order_by(AuditEvent.id)
             )
         )
     assert [(r.action, r.details) for r in rows] == [
