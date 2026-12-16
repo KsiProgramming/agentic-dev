@@ -114,6 +114,9 @@ class Integrator(BranchIntegrator):
     async def start_tasks(self, orchestrator_id: str, keys: Sequence[str]) -> None:
         pass
 
+    async def log(self, node_id: str, limit: int) -> list[str]:
+        return []
+
     async def start_writer(
         self, node_id: str, source: str, *, orchestrator: bool = False
     ) -> StartedBranch:
@@ -268,8 +271,8 @@ async def test_the_implementer_starts_from_the_approved_tests_and_is_told_what_i
     assert protected["frozen"] == TESTS
     assert (protected["frozen_from"], protected["gate"]) == ("test_writer", "approve_tests")
     assert (
-        "**/conftest.py" in protected["patterns"]
-        and ".github/workflows/**" in protected["patterns"]
+        "**/conftest.py" in protected["patterns"]  # pyright: ignore[reportOperatorIssue]
+        and ".github/workflows/**" in protected["patterns"]  # pyright: ignore[reportOperatorIssue]
     )
     # The test writer is told the platform's list too, and has nothing frozen.
     first = run.request("test_writer").context
@@ -472,7 +475,7 @@ async def test_the_gate_shows_the_started_writers_files_once_and_marks_the_prote
     shown = run.events("gate_waiting")[-1].payload["changes"]
     assert isinstance(shown, list)
     by_path = {c["path"]: c for c in shown}  # type: ignore[index]
-    assert set(by_path) == {*TESTS, "src/cart.py", ".github/workflows/ci.yml"}
-    assert by_path["tests/test_cart.py"]["rule"] == "frozen"
-    assert by_path[".github/workflows/ci.yml"]["rule"] == "default"
-    assert "protected" not in by_path["src/cart.py"]
+    assert set(by_path) == {*TESTS, "src/cart.py", ".github/workflows/ci.yml"}  # pyright: ignore[reportUnknownArgumentType]
+    assert by_path["tests/test_cart.py"]["rule"] == "frozen"  # pyright: ignore[reportArgumentType, reportCallIssue, reportIndexIssue, reportOptionalSubscript]
+    assert by_path[".github/workflows/ci.yml"]["rule"] == "default"  # pyright: ignore[reportArgumentType, reportCallIssue, reportIndexIssue, reportOptionalSubscript]
+    assert "protected" not in by_path["src/cart.py"]  # pyright: ignore[reportOperatorIssue]

@@ -221,7 +221,7 @@ async def test_with_no_round_left_nothing_goes_back(
         )
         assert row is not None
         shown = dict(row.payload)
-        shown["review"] = {**shown["review"], "rounds_left": 0}
+        shown["review"] = {**shown["review"], "rounds_left": 0}  # pyright: ignore[reportGeneralTypeIssues]
         row.payload = shown
 
     with pytest.raises(NoRoundsLeftError):

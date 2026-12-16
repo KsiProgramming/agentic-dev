@@ -120,7 +120,7 @@ def test_the_summary_prints_each_nodes_rationale_under_the_rounds() -> None:
     draft = ArchitectDraft(
         status="valid",
         base=ArchitectBase(name="Docs"),
-        spec={
+        spec={  # pyright: ignore[reportArgumentType]
             "root": {
                 "type": "sequence",
                 "id": "main",

@@ -1743,7 +1743,11 @@ async def test_a_run_calls_a_stored_workflow_at_the_version_it_names(
     assert set(copies) == {"child@1"}
     assert copies["child@1"]["root"]["steps"][0]["role"] == "First"
     # The spec kept is the one written: the call, not the workflow it calls.
-    assert written["root"]["steps"][1] == {**call("run_child", "child", 1), "input": None}
+    assert written["root"]["steps"][1] == {
+        **call("run_child", "child", 1),
+        "input": None,
+        "rationale": None,
+    }
     assert detail["calls"]["run_child"]["workflow"] == {
         "id": "child",
         "version": 1,

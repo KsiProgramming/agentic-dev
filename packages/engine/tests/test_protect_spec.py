@@ -4,8 +4,9 @@ and an actionable message."""
 from typing import Any
 
 from agentic_engine.policy import PLATFORM_POLICY
-from agentic_engine.protect import ANALYZER_CONFIG_GLOBS, PLATFORM_GLOBS, platform_rule
+from agentic_engine.protect import PLATFORM_GLOBS, platform_rule
 from agentic_engine.spec import ValidationIssue, validate_workflow
+from agentic_runtime.paths import ANALYZER_CONFIG_GLOBS
 
 WRITE = ["repo.read_file", "repo.write_file", "repo.commit"]
 

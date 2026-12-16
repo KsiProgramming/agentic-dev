@@ -106,8 +106,8 @@ async def call(sandbox: Sandbox, run_id: UUID, **arguments: Any) -> dict[str, An
             "test", {"node": "writer", "ecosystems": ["node"], **arguments}
         )
     assert not result.is_error, result.content
-    (check,) = (result.structured_content or {})["checks"]
-    return check
+    (check,) = (result.structured_content or {})["checks"]  # pyright: ignore[reportUnknownVariableType]
+    return check  # pyright: ignore[reportUnknownVariableType]
 
 
 @pytest.fixture(scope="module")

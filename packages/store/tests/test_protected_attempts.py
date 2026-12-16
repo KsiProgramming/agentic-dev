@@ -81,18 +81,18 @@ async def test_each_refusal_is_counted_on_the_run_and_listed_at_the_gate(
 async def _last_seq(sessions: async_sessionmaker[AsyncSession], run_id) -> int:  # type: ignore[no-untyped-def]
     from agentic_store import max_event_seq
 
-    return await max_event_seq(sessions, run_id)
+    return await max_event_seq(sessions, run_id)  # pyright: ignore[reportUnknownArgumentType]
 
 
 async def _emit(sessions, run_id, seq, node, path, kind) -> None:  # type: ignore[no-untyped-def]
     from datetime import UTC, datetime
 
-    await PostgresEventSink(sessions).emit(
+    await PostgresEventSink(sessions).emit(  # pyright: ignore[reportUnknownArgumentType]
         RunEvent(
-            run_id=run_id,
-            seq=seq,
+            run_id=run_id,  # pyright: ignore[reportUnknownArgumentType]
+            seq=seq,  # pyright: ignore[reportUnknownArgumentType]
             type=PROTECTED_PATH_REFUSED,
-            node_id=node,
+            node_id=node,  # pyright: ignore[reportUnknownArgumentType]
             payload={"tool": "repo.write_file", "path": path, "rule": {"kind": kind}},
             created_at=datetime.now(UTC),
         )

@@ -23,7 +23,7 @@ async def test_an_agent_that_asks_for_it_reads_the_same_missing_file_again_and_a
     calls = [e async for e in runtime().start(request) if isinstance(e, ToolCall)]
 
     assert len(calls) == 30
-    assert {c.arguments["path"] for c in calls} == {MISSING_PATH}
+    assert {c.arguments["path"] for c in calls} == {MISSING_PATH}  # pyright: ignore[reportUnhashable]
 
 
 async def test_told_why_it_was_paused_the_agent_stops_and_answers() -> None:

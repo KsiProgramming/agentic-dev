@@ -195,11 +195,18 @@ def _free_id(taken: set[str], wanted: str) -> str:
 def _ids(value: Any) -> set[str]:
     """The ids of the nodes (objects with a `type` and an `id`) in a decoded spec."""
     if isinstance(value, list):
-        return set().union(*(_ids(v) for v in cast(list[Any], value))) if value else set()
+        found: set[str] = set()
+        for v in cast(list[Any], value):
+            found |= _ids(v)
+        return found
     if isinstance(value, dict):
         node = cast(dict[str, Any], value)
-        own = {node["id"]} if "type" in node and isinstance(node.get("id"), str) else set()
-        return own.union(*(_ids(v) for v in node.values())) if node else own
+        own: set[str] = (
+            {node["id"]} if "type" in node and isinstance(node.get("id"), str) else set()
+        )
+        for v in node.values():
+            own |= _ids(v)
+        return own
     return set()
 
 

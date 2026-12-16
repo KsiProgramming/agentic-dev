@@ -23,6 +23,7 @@ decision.
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import cast
 from uuid import UUID
 
 from pydantic import JsonValue, TypeAdapter, ValidationError
@@ -703,7 +704,10 @@ async def pending_adaptation(
         if last is None or last.node_id is None:
             return None
         shown = last.payload.get("adaptation")
-        if not isinstance(shown, dict) or not isinstance(shown.get("draft_id"), str):
+        if not isinstance(shown, dict):
+            return None
+        draft_id = cast(dict[str, JsonValue], shown).get("draft_id")
+        if not isinstance(draft_id, str):
             return None
         applied = await session.scalar(
             select(RunEventRow.seq)
@@ -724,7 +728,7 @@ async def pending_adaptation(
             .order_by(RunEventRow.seq.desc())
             .limit(1)
         )
-        adaptation_id = UUID(str(shown["draft_id"]))
+        adaptation_id = UUID(draft_id)
         row = await session.scalar(
             select(RunSpecRevision).where(
                 RunSpecRevision.run_id == run_id, RunSpecRevision.adaptation_id == adaptation_id

@@ -182,7 +182,7 @@ async def test_a_failed_step_is_retried_on_a_parameter_tweak_the_architect_propo
     assert revision == 2
     run = await get_run(sessions, run_id)
     assert run is not None and (run.adaptations, run.spec_revision) == (1, 2)
-    assert run.spec.root.steps[0].instructions == "Go, carefully."  # pyright: ignore[reportAttributeAccessIssue]
+    assert run.spec.root.steps[0].instructions == "Go, carefully."  # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]
     # the Architect saw the checkpoint as data and had only its four tools
     [asked] = stage.asked("architect")
     assert asked.tools == ADAPT_TOOL_LIST
@@ -204,10 +204,10 @@ async def test_a_structural_proposal_waits_and_a_person_s_approval_applies_it_in
         assert run is not None and run.status == "waiting"
         events = await list_run_events(sessions, run_id)
         waiting = next(e for e in events if e.type == "gate_waiting")
-        assert waiting.payload["adaptation"]["class"] == "structural"  # pyright: ignore[reportIndexIssue]
+        assert waiting.payload["adaptation"]["class"] == "structural"  # pyright: ignore[reportArgumentType, reportCallIssue, reportIndexIssue, reportOptionalSubscript]
         assert "adaptation_decided" not in types(events)
 
-        draft_id = waiting.payload["adaptation"]["draft_id"]  # pyright: ignore[reportIndexIssue]
+        draft_id = waiting.payload["adaptation"]["draft_id"]  # pyright: ignore[reportArgumentType, reportCallIssue, reportIndexIssue, reportOptionalSubscript, reportUnknownVariableType]
         proposed = next(e for e in events if e.type == "adaptation_proposed")
         ops = proposed.payload["ops"]
         _, before = await current_spec(sessions, run_id)
@@ -216,7 +216,7 @@ async def test_a_structural_proposal_waits_and_a_person_s_approval_applies_it_in
         from pydantic import TypeAdapter
 
         from agentic_engine.spec import GraphOp, apply_graph_ops
-        from agentic_store import StoredDraft  # noqa: F401
+        from agentic_store import StoredDraft  # noqa: F401  # pyright: ignore[reportUnusedImport]
 
         graph_ops = TypeAdapter(list[GraphOp]).validate_python(ops)
         after = dict(apply_graph_ops(before, graph_ops).spec)
@@ -225,7 +225,7 @@ async def test_a_structural_proposal_waits_and_a_person_s_approval_applies_it_in
             run_id,
             "a",
             GateDecision(decision="approve", selection=["0", "1"]),
-            PendingRevision(after, list(ops), 1, UUID(draft_id)),  # pyright: ignore[reportArgumentType]
+            PendingRevision(after, list(ops), 1, UUID(draft_id)),  # pyright: ignore[reportArgumentType, reportUnknownArgumentType]
         )
         assert (await pending_adaptation(sessions, run_id)) is not None
         await submit_run(sessions, redis_url, run_id)
@@ -296,7 +296,7 @@ async def test_a_change_the_run_cannot_take_in_place_is_not_a_valid_proposal(
 ) -> None:
     """The Architect is told `not_in_place` and, out of rounds, the checkpoint is skipped."""
     before = {"op": "addNode", "node": {**ADD["node"], "id": "z"}, "at": {"before": "a"}}  # type: ignore[index]
-    stage = Stage({"a": [BOOM]}, propose(before, before, before))
+    stage = Stage({"a": [BOOM]}, propose(before, before, before))  # pyright: ignore[reportUnknownArgumentType]
     run_id = await a_run(sessions)
     async with worker(postgres_url, redis_url, make_runtime=stage):
         await submit_run(sessions, redis_url, run_id)

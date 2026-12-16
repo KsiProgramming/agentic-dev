@@ -185,4 +185,4 @@ def test_the_starter_agent_of_a_blank_spec_is_replaced_in_one_batch() -> None:
 
     spec = apply_graph_ops(blank, ops).spec
 
-    assert [s["id"] for s in spec["root"]["steps"]] == ["write"]  # pyright: ignore[reportIndexIssue]
+    assert [s["id"] for s in spec["root"]["steps"]] == ["write"]  # pyright: ignore[reportIndexIssue, reportUnknownVariableType]

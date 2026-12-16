@@ -66,6 +66,7 @@ async def test_the_tools_a_kind_may_be_granted_carry_their_legs() -> None:
         "repo.search",
         "repo.list_modules",
         "repo.diff",
+        "repo.profile",
     }
     assert by_kind["gate"]["tools"] == []
     assert by_kind["sequence"]["tools"] == []

@@ -106,10 +106,10 @@ async def test_a_revision_becomes_the_runs_spec_and_the_original_stays_readable(
     run = await get_run(sessions, run_id)
     assert run is not None
     assert (run.spec_revision, run.adaptations) == (2, 1)
-    steps = run.spec.root.steps  # pyright: ignore[reportAttributeAccessIssue]
-    assert steps[1].instructions == "Try harder."
+    steps = run.spec.root.steps  # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType, reportUnknownVariableType]
+    assert steps[1].instructions == "Try harder."  # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType]
     first, second = await list_revisions(sessions, DEFAULT_WORKSPACE_ID, run_id)
-    assert first.spec["root"]["steps"][1]["instructions"] == "Go."  # pyright: ignore[reportIndexIssue]
+    assert first.spec["root"]["steps"][1]["instructions"] == "Go."  # pyright: ignore[reportArgumentType, reportCallIssue, reportIndexIssue, reportOptionalSubscript]
     assert second.spec == new
 
 
@@ -228,7 +228,7 @@ async def waiting_run(sessions: async_sessionmaker[AsyncSession]) -> tuple[UUID,
     sink = PostgresEventSink(sessions)
     seq = await max_event_seq(sessions, run_id)
     now = await _now(sessions)
-    events = [
+    events = [  # pyright: ignore[reportUnknownVariableType]
         ("run_started", None, {}),
         (
             "checkpoint_reached",
@@ -240,14 +240,14 @@ async def waiting_run(sessions: async_sessionmaker[AsyncSession]) -> tuple[UUID,
             "b",
             {
                 "title": "The Architect proposes a change",
-                "expires_at": (now + timedelta(hours=1)).isoformat(),
+                "expires_at": (now + timedelta(hours=1)).isoformat(),  # pyright: ignore[reportOptionalOperand, reportUnknownMemberType]
                 "adaptation": {"draft_id": str(draft.id), "class": "structural"},
             },
         ),
     ]
-    for i, (kind, node, payload) in enumerate(events, start=seq + 1):
+    for i, (kind, node, payload) in enumerate(events, start=seq + 1):  # pyright: ignore[reportUnknownArgumentType, reportUnknownVariableType]
         await sink.emit(
-            RunEvent(run_id=run_id, seq=i, type=kind, node_id=node, payload=payload, created_at=now)
+            RunEvent(run_id=run_id, seq=i, type=kind, node_id=node, payload=payload, created_at=now)  # pyright: ignore[reportArgumentType]
         )
     return run_id, draft.id
 
@@ -295,7 +295,7 @@ async def test_approving_adds_the_revision_with_the_decision_and_queues_the_run(
     assert found.decision.selection == ["0"]
     assert found.revision is not None and found.revision.revision == 2
     assert found.before_spec is not None
-    assert found.before_spec["root"]["steps"][1]["instructions"] == "Go."  # pyright: ignore[reportIndexIssue]
+    assert found.before_spec["root"]["steps"][1]["instructions"] == "Go."  # pyright: ignore[reportArgumentType, reportCallIssue, reportIndexIssue, reportOptionalSubscript]
 
 
 async def test_rejecting_adds_no_revision(sessions: async_sessionmaker[AsyncSession]) -> None:

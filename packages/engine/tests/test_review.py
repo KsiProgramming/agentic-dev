@@ -2,7 +2,7 @@
 *receives* (its input, tools, context and where its reads go), not only the graph's shape."""
 
 import json
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
 import pytest
@@ -33,7 +33,7 @@ LENS_IDS = ("correctness", "security", "performance")
 def finding(severity: str, category: str, path: str = "src/sum.py", line: int = 2) -> Finding:
     return Finding(
         tool="agent", rule="r", severity=severity,  # type: ignore[arg-type]
-        category=category, path=path, line=line, message="Look.",
+        category=category, path=path, line=line, message="Look.",  # type: ignore[arg-type]
     )  # fmt: skip
 
 
@@ -169,7 +169,9 @@ async def test_of_names_the_reviewed_writer() -> None:
 
     await run.run()
 
-    assert run.started("review_correctness").payload["review"]["of"] == "writer"  # type: ignore[index]
+    assert (
+        cast(dict[str, Any], run.started("review_correctness").payload["review"])["of"] == "writer"
+    )  # type: ignore[index]
 
 
 async def test_the_merged_report_has_every_lens_finding_once() -> None:
@@ -250,7 +252,9 @@ async def test_a_stored_composite_called_by_a_subflow_reviews_the_callers_writer
     result = await run.run()
 
     assert result.status == "completed"
-    assert run.started("review_correctness").payload["review"]["of"] == "writer"
+    assert (
+        cast(dict[str, Any], run.started("review_correctness").payload["review"])["of"] == "writer"
+    )
     assert run.readable.review_of("review_security") == "writer"
     assert "## Change\n\nwriter changed 1 file" in run.request("review_security").input
 

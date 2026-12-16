@@ -242,7 +242,7 @@ async def adapt_at_checkpoint(
         run_name=before.name,
         goal=sentence,
         repo=repo_name(run),
-        checkpoint={**checkpoint.payload(), "open": sorted(open_ids)},
+        checkpoint={**checkpoint.payload(), "open": list[JsonValue](sorted(open_ids))},
         provider=run.provider,
         model=None,
         copilot_connection_id=run.copilot_connection_id,
@@ -319,7 +319,7 @@ async def adapt_at_checkpoint(
         "adaptation_id": str(adaptation_id),
         "class": kind,
         "auto": kind == "params",
-        "ops": outcome.ops,
+        "ops": list[JsonValue](outcome.ops),
         "op_count": len(ops),
         "summary": outcome.final_text[:1000],
     }

@@ -20,9 +20,9 @@ from agentic_engine.templates import (
 )
 
 BUILDERS: dict[str, Any] = {
-    "sdd-jira": lambda **kw: build_sdd_spec(SddParams(**kw)),
-    "sdd-file": lambda **kw: build_sdd_file_spec(SddFileParams(**kw)),
-    "plan-build-review": lambda **kw: build_plan_build_review_spec(PlanBuildReviewParams(**kw)),
+    "sdd-jira": lambda **kw: build_sdd_spec(SddParams(**kw)),  # pyright: ignore[reportUnknownArgumentType, reportUnknownLambdaType]
+    "sdd-file": lambda **kw: build_sdd_file_spec(SddFileParams(**kw)),  # pyright: ignore[reportUnknownArgumentType, reportUnknownLambdaType]
+    "plan-build-review": lambda **kw: build_plan_build_review_spec(PlanBuildReviewParams(**kw)),  # pyright: ignore[reportUnknownArgumentType, reportUnknownLambdaType]
 }
 LENS_IDS = tuple(f"review_{lens}" for lens in LENSES)
 OPTIONS: list[dict[str, Any]] = [

@@ -19,7 +19,7 @@ from typing import Final
 from uuid import UUID
 
 from pydantic import JsonValue
-from sqlalchemy import Integer, Numeric, cast, func, select
+from sqlalchemy import ColumnElement, Integer, Numeric, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_engine.estimate import NodeBaseline
@@ -101,7 +101,7 @@ async def baselines_in(
     ).all()
     if len(ids) < min_runs:
         return None
-    spent = cast(RunEventRow.payload["estimated_usd"].astext, Numeric)
+    spent: ColumnElement[Decimal] = cast(RunEventRow.payload["estimated_usd"].astext, Numeric)
     costs = {
         (run_id, node): total or Decimal(0)
         for run_id, node, total in (
