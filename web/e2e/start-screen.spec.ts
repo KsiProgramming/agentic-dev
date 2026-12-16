@@ -17,7 +17,9 @@ test("a blank canvas becomes a saved workflow without any JSON", async ({ page, 
   await sheet.getByLabel("Name").fill(name);
   await expect(sheet.getByLabel("Id")).toHaveValue(id);
   await expect(sheet.getByRole("radio", { name: /Claude/ })).toBeChecked();
-  await expect(sheet.getByRole("radio", { name: /GitHub Copilot/ })).toBeDisabled();
+  // Copilot is a row to choose like Claude (a run says at start whether it is connected).
+  await expect(sheet.getByRole("radio", { name: /GitHub Copilot/ })).toBeEnabled();
+  await expect(sheet.getByRole("radio", { name: /GitHub Copilot/ })).not.toBeChecked();
   await sheet.getByRole("button", { name: "Create workflow" }).click();
 
   await expect(page).toHaveURL(new RegExp(`/workflows/${id}\\?node=agent_1$`));

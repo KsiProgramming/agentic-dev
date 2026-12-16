@@ -173,6 +173,13 @@ async def stream(
             yield time.monotonic(), frame
 
 
+@pytest.fixture(autouse=True)
+def quick_recheck(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A stream rechecks the log every `RECHECK_S` if a wake-up is missed (15 s in production,
+    longer than these tests wait): under load a missed wake would fail a live-stream test."""
+    monkeypatch.setattr(routes, "RECHECK_S", 1.0)
+
+
 async def collect(client: httpx.AsyncClient, run_id: UUID, **kwargs: Any) -> list[Frame]:
     async with asyncio.timeout(15):
         return [frame async for _, frame in stream(client, run_id, **kwargs)]
