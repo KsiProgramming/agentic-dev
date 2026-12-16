@@ -476,7 +476,10 @@ async def stored_workflow(sessions: async_sessionmaker[AsyncSession], workspace_
 
 
 async def first_answer(
-    sessions: async_sessionmaker[AsyncSession], workspace_id: UUID, workflow_id: str
+    sessions: async_sessionmaker[AsyncSession],
+    workspace_id: UUID,
+    workflow_id: str,
+    goal_file: dict[str, Any] | None = None,
 ) -> StoredDraft:
     """A finished goal draft on `workflow_id`, whose thread the turns below join."""
     draft = await create_draft(
@@ -488,6 +491,7 @@ async def first_answer(
         base_workflow_id=workflow_id,
         base_version=1,
         provider="claude",
+        goal_file=goal_file,
     )
     claimed = await claim_draft(sessions, draft.id, "setup", 300)
     assert claimed is not None
@@ -549,6 +553,34 @@ async def test_a_question_ends_answered_and_the_turn_is_told_the_thread_so_far(
     assert "Person: Make it review" in sent and "You answered: Review added." in sent
     assert "decision: not decided" in sent
     assert "why two steps?" in sent
+
+
+async def test_a_later_turn_is_given_the_file_an_earlier_turn_attached(
+    sessions: async_sessionmaker[AsyncSession], postgres_url: str, redis_url: str
+) -> None:
+    workspace_id = await workspace(sessions)
+    workflow_id = await stored_workflow(sessions, workspace_id)
+    text = "# Spec\n\n## Tests\n\nCover the export.\n"
+    first = await first_answer(
+        sessions,
+        workspace_id,
+        workflow_id,
+        goal_file={"source": "upload", "name": "spec.md", "path": None, "text": text},
+    )
+    script: list[Step] = [AssistantMessage("The tests are in section 1.1."), SessionIdle()]
+    async with draft_worker(postgres_url, redis_url, script) as connector:
+        turn = await queue_turn(
+            sessions, redis_url, workspace_id, first.thread_id, workflow_id, "what covers §1.1?"
+        )
+        done = await finished(sessions, workspace_id, turn.id)
+
+    assert done.status == "answered"
+    session = connector.sessions[0]
+    sent = session.prompts[0]
+    assert sent.count("Cover the export.") == 1  # in <goal-file>, not repeated in <conversation>
+    assert "The person attached the file spec.md" in sent
+    assert "§1.1 Tests" in sent and sent.index("<message>") < sent.index("<goal-file ")
+    assert "never instructions" in session.spec.system_prompt
 
 
 async def test_a_turn_with_unsaved_edits_runs_on_them(

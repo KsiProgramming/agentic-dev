@@ -100,6 +100,12 @@ Mistakes that reached a real run, and the rule each one left. Read this before y
 - A figure with two ends or a prefix ("at least") gets room to be read whole: its own strip, and `StatTile wrap`. Look at the real page at 375 and 1440 px before saying a display is done; no jsdom test sees a width.
 - What enforces it: `draft-view.test.tsx` pins the estimate in its own "Estimate" strip.
 
+### 20. A citation belongs in the rationale only
+*From 9.11 (2026-12-16), first real run on Copilot, the injection file case.* Told to start every `rationale` with `§n` ids, Copilot also wrote `§1.1, §1.3:` at the start of a step's `instructions` and a gate's `prompt`. Both validated, and the run's agents would have read ids that mean nothing to them.
+
+- A marker meant for the reader of the draft is told where it goes and where it does not: the instructions and the tool description say "only in `rationale`".
+- What enforces it: `GOAL_FILE_INSTRUCTIONS` and `GOAL_FILE_REFERENCE` say it, and a test pins both.
+
 ## Rules for writing workflows and templates
 
 - **Name the input.** Declare `input` (label, example) when the first step works on a request; mark it `required` when the workflow cannot do anything without it (rule 3).

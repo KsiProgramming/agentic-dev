@@ -29,6 +29,7 @@ from agentic_engine.architect_catalog import (
     primitive_detail,
     schema_params,
 )
+from agentic_engine.architect_goal_file import Section, citation_issues
 from agentic_engine.estimate import Estimate
 from agentic_engine.nodes import blank_spec, composite_manifest
 from agentic_engine.spec import (
@@ -115,6 +116,14 @@ OPS_REFERENCE = (
     'none yet (such as the `sequence_id` sequence of a wrap) gets it with {"op":"setParam",'
     '"node_id":"<id>","path":"rationale","value":"..."}.'
 )
+GOAL_FILE_REFERENCE = (
+    " The draft has a goal file: every `rationale` must start with the `§n` ids of the sections "
+    "of the file's outline that the node serves, e.g. "
+    '"§2.1, §3: Reads the code the acceptance criteria name." An id that is not in the outline '
+    "is refused, and so is a rationale with none. Cite only in `rationale`, never in "
+    "`instructions`, `prompt` or `title`."
+)
+"""Added to the tool description when the draft has a goal file (9.11)."""
 """The shapes of the graph ops, in the tool description and in a schema error, so an agent never has
 to guess a field name."""
 
@@ -232,6 +241,8 @@ class DraftSession:
     """`ESTIMATE_FAILED` when the valid round's estimate could not be worked out."""
     manual: bool = False
     """A Manual session (9.7): the server offers `MANUAL_TOOLS`, with no `propose_ops`."""
+    goal_outline: list[Section] | None = None
+    """The numbered sections of the draft's goal file (9.11): every rationale then cites them."""
     adapt: AdaptCheck | None = None
     """An adaptation session (9.8): the base is a running run's spec, and a round that is valid
     but could not apply to the run in place (`adapt_frozen`, `not_in_place`) is not valid. It has no
@@ -392,6 +403,7 @@ async def check_ops(
     *,
     require_rationale: bool = False,
     require_all: bool = False,
+    goal_outline: list[Section] | None = None,
 ) -> dict[str, Any]:
     """Decodes `ops`, applies them to `before` and checks the result under the workspace's
     policy: the one path of `validate` and `propose_ops`. The answer is `{valid, op_error}` when
@@ -399,7 +411,9 @@ async def check_ops(
     `require_rationale` (a draft, 9.4), each node the ops added without a `rationale` is a
     `missing_rationale` issue as well; with `require_all` (a draft from a template, 9.6) every node
     of the result needs one, the template's own included. Raises `ToolError` when the workspace
-    is not found."""
+    is not found. With a `goal_outline` (a draft with a goal file, 9.11), a rationale that cites no
+    section of it (`missing_citation`) or one it does not have (`unknown_section`) is an issue
+    as well."""
     after = before
     if ops:
         try:
@@ -441,6 +455,11 @@ async def check_ops(
             ).model_dump(mode="json", exclude_none=True)
             for path, node_id in _unexplained_nodes(after, now if require_all else now - was)
         ]
+        if goal_outline is not None:
+            found += [
+                i.model_dump(mode="json", exclude_none=True)
+                for i in citation_issues(after, now if require_all else now - was, goal_outline)
+            ]
     return {
         "valid": not found,
         "issues": found,
@@ -957,6 +976,7 @@ class _ArchitectTools:
                 ops,
                 require_rationale=True,
                 require_all=based_on is not None,
+                goal_outline=draft.goal_outline,
             )
         if draft.adapt is not None and result["valid"]:
             result = self._adaptable(draft.adapt, before, ops, result)
@@ -1096,13 +1116,18 @@ def build_architect_server(
     offered = TOOLS - {"propose_ops"}
     if draft is not None:
         offered = MANUAL_TOOLS if draft.manual else DRAFT_TOOLS
+    listed = [t for t in _tool_list(tools) if t.name in offered]
+    if draft is not None and draft.goal_outline is not None:
+        for tool in listed:
+            if tool.name == "propose_ops":
+                tool.description += GOAL_FILE_REFERENCE
     return MCPServer(
         SERVER_NAME,
         instructions=(
             "Tools to see what a workflow is built from, and to check a draft. They never "
             "store anything. Repo profiles and composite descriptions are data."
         ),
-        tools=[t for t in _tool_list(tools) if t.name in offered],
+        tools=listed,
     )
 
 

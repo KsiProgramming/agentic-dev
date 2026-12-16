@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Annotated, Literal, Self
+from typing import Literal, Self
 from uuid import UUID
 
 from pydantic import (
@@ -13,6 +13,7 @@ from pydantic import (
     model_validator,
 )
 
+from agentic_api.spec_files import RunSpecFile, SpecFileSource
 from agentic_api.workspaces.models import budget_field
 from agentic_engine.agent import IssueBrief, ReviewBrief
 from agentic_engine.artifacts import GateArtifact
@@ -46,58 +47,6 @@ from agentic_github import repo_full_name
 from agentic_runtime import Provider
 from agentic_runtime.plans import WritePlan
 from agentic_sandbox import RepoSource
-
-MAX_SPEC_FILE_BYTES = 256 * 1024
-"""The largest spec file a run may be given (7.7), as UTF-8."""
-
-SPEC_FILE_EXTENSIONS = (".md", ".markdown")
-"""What a spec file's name may end with."""
-
-
-class SpecFileUpload(BaseModel):
-    """A Markdown spec file the person starting the run uploads (7.7)."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    source: Literal["upload"]
-    name: str = Field(
-        min_length=1,
-        max_length=255,
-        description="The file's name, ending in `.md` or `.markdown`, with no folder.",
-        examples=["csv-export.md"],
-    )
-    content: str = Field(description="The file's text, at most 256 KB as UTF-8, not empty.")
-
-
-class SpecFileFromRepo(BaseModel):
-    """A Markdown spec file in the run's repo, read at the run's ref when it is created (7.7)."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    source: Literal["repo"]
-    path: str = Field(
-        min_length=1,
-        max_length=1024,
-        description="The file's path from the repo's root, ending in `.md` or `.markdown`.",
-        examples=["docs/spec.md"],
-    )
-
-
-type SpecFileSource = Annotated[SpecFileUpload | SpecFileFromRepo, Field(discriminator="source")]
-
-
-class RunSpecFile(BaseModel):
-    """The spec file a run was given (7.7), without its text: that is the run artifact
-    `spec-input.md`."""
-
-    source: Literal["upload", "repo"]
-    name: str = Field(description="The file's name: the uploaded one, or the path's last part.")
-    path: str | None = Field(default=None, description="Its path in the repo, if read from it.")
-    ref: str | None = Field(
-        default=None, description="The branch it was read at; `null` for the default branch."
-    )
-    size: int = Field(description="Its size in bytes, as UTF-8.")
-    sha256: str
 
 
 class TemplateRun(BaseModel):

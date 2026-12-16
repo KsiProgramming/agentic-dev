@@ -110,3 +110,33 @@ test("a failed load says so and retries", async () => {
 
   expect(await screen.findByRole("table", { name: "Drafts" })).toBeDefined();
 });
+
+test("a draft made from a file is listed by its name when it has no goal line", async () => {
+  const file = {
+    source: "upload" as const,
+    name: "export.md",
+    path: null,
+    ref: null,
+    size: 3,
+    sha256: "a".repeat(64),
+  };
+  stubApi({
+    [LIST]: () =>
+      json(200, {
+        items: [
+          { ...ROW, goal: "", goal_file: file },
+          { ...ROW, id: "1c8b2d0f-5e3a-4b7c-9d4e-6f7a8b9c0d1e", goal: "Plan it", goal_file: file },
+        ],
+        next_cursor: null,
+      }),
+  });
+  show();
+
+  // The table and the cards below `md` both render; the stylesheet hides one.
+  const links = await screen.findAllByRole("link", { name: "From export.md" });
+  expect(links.map((l) => l.getAttribute("href"))).toEqual([
+    `/workflows/drafts/${ROW.id}`,
+    `/workflows/drafts/${ROW.id}`,
+  ]);
+  expect(screen.getAllByRole("link", { name: "Plan it" }).length).toBe(2);
+});

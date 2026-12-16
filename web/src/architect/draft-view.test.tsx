@@ -432,3 +432,96 @@ test("an edit draft names the workflow it changes and not a template", async () 
   await screen.findByText(/Changes/);
   expect(screen.queryByTestId("draft-based-on")).toBeNull();
 });
+
+// --- 9.11: a draft from a Markdown file ----------------------------------------------------------
+
+const GOAL_FILE = `GET /architect/drafts/${ID}/goal-file?${Q}`;
+const FILE = {
+  source: "upload" as const,
+  name: "export.md",
+  path: null,
+  ref: null,
+  size: 40,
+  sha256: "a".repeat(64),
+};
+const FILED: Partial<Draft> = {
+  goal: "",
+  goal_file: FILE,
+  outline: [
+    { id: "§1", level: 1, title: "Export", start_line: 1, end_line: 6 },
+    { id: "§1.1", level: 2, title: "Goals", start_line: 3, end_line: 6 },
+  ],
+  spec: {
+    root: {
+      type: "sequence",
+      id: "sequence_1",
+      steps: [{ type: "agent", id: "write", rationale: "§1.1: Writes what the goals ask." }],
+    },
+  },
+};
+
+test("a draft from a file is titled by it, names it in the header and shows each node's sections", async () => {
+  stubApi(routes(FILED));
+  show();
+
+  expect(await screen.findByRole("heading", { level: 1, name: "From export.md" })).toBeDefined();
+  expect(screen.getByTestId("draft-goal-file").textContent).toContain("export.md");
+  const node = screen.getAllByTestId("draft-node").find((n) => within(n).queryByText("write"))!;
+  expect(within(node).getByTestId("draft-node-sections").textContent).toBe("§1.1 Goals");
+});
+
+test("the goal file is read only when its disclosure opens, and shown as sanitised Markdown", async () => {
+  const fetch = stubApi(
+    routes(FILED, {
+      [GOAL_FILE]: () =>
+        json(200, {
+          file: FILE,
+          text: "# Export\n\nAdmins <script>alert(1)</script> export orders.\n\n![x](http://evil/x.png)\n",
+        }),
+    }),
+  );
+  const { container } = show();
+
+  const trigger = await screen.findByRole("button", { name: /Goal file/ });
+  expect(fetch.mock.calls.some(([r]) => r.url.includes("/goal-file"))).toBe(false);
+  fireEvent.click(trigger);
+
+  expect(await screen.findByText(/export orders/)).toBeDefined();
+  expect(container.querySelector("script")).toBeNull();
+  expect(container.querySelector("img")).toBeNull();
+  expect(fetch.mock.calls.filter(([r]) => r.url.includes("/goal-file"))).toHaveLength(1);
+});
+
+test("a goal file that cannot be read shows an error with Retry", async () => {
+  let fail = true;
+  stubApi(
+    routes(FILED, {
+      [GOAL_FILE]: () =>
+        fail
+          ? json(500, { detail: "Boom" })
+          : json(200, { file: FILE, text: "# Export\n\nBack again.\n" }),
+    }),
+  );
+  show();
+
+  fireEvent.click(await screen.findByRole("button", { name: /Goal file/ }));
+  const retry = await screen.findByRole("button", { name: "Retry" });
+  fail = false;
+  fireEvent.click(retry);
+
+  expect(await screen.findByText("Back again.")).toBeDefined();
+});
+
+test("a draft with a goal line keeps it as its title, and one with no file has no disclosure", async () => {
+  stubApi(routes({ goal_file: FILE, goal: "Plan the work" }));
+  show();
+  expect(await screen.findByRole("heading", { level: 1, name: "Plan the work" })).toBeDefined();
+});
+
+test("a draft without a goal file shows no Goal file section", async () => {
+  stubApi(routes({}));
+  show();
+  await screen.findByRole("heading", { level: 1, name: "Document the public API" });
+  expect(screen.queryByTestId("goal-file")).toBeNull();
+  expect(screen.queryByTestId("draft-goal-file")).toBeNull();
+});

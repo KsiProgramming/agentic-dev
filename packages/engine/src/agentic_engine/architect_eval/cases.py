@@ -12,12 +12,13 @@ from typing import Final, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
+from agentic_engine.architect_goal_file import Section, citation_issues
 from agentic_engine.spec import iter_nodes, parse_spec
 from agentic_engine.spec.models import publish_gate_issues
 
 CASE_VERSION: Final = 1
 
-CHECKS: Final = ("valid", "template", "kinds_include", "max_rounds", "writes_gated")
+CHECKS: Final = ("valid", "template", "kinds_include", "max_rounds", "writes_gated", "cites")
 """The names of the checks, in the order a case result lists them."""
 
 
@@ -56,6 +57,9 @@ class Expect(_Model):
     """The most rounds the draft may take."""
     writes_gated: bool | None = None
     """When `true`, every publish in the final spec is behind a gate (principle 3)."""
+    cites: bool | None = None
+    """When `true` (9.11), every node of the final spec cites a section of the case's goal file
+    that exists: the draft's own check, `citation_issues`, run over the final spec."""
 
 
 class ArchitectEvalCase(_Model):
@@ -65,6 +69,9 @@ class ArchitectEvalCase(_Model):
     kind: Literal["goal", "message"] = "goal"
     goal: str = Field(min_length=1, max_length=8000)
     """The goal; for a `message` case the person's chat message."""
+    goal_file: str | None = Field(default=None, pattern=r"^[\w.-]+\.(md|markdown)$", max_length=128)
+    """A Markdown file in `evals/architect/files/` that is the goal's file (9.11): the draft is
+    given it and its outline, as a person's upload is."""
     repo: str = Field(pattern=r"^[\w.-]+/[\w.-]+$")
     profile: str = Field(min_length=1)
     """The profile file in `evals/architect/profiles/`, without `.json`."""
@@ -76,6 +83,8 @@ class ArchitectEvalCase(_Model):
     def _message_needs_stored_base(self) -> Self:
         if self.kind == "message" and self.base.spec is None:
             raise ValueError("a `message` case edits a stored workflow: give `base.spec`")
+        if self.expect.cites and self.goal_file is None:
+            raise ValueError("`expect.cites` needs a `goal_file` to cite")
         return self
 
 
@@ -107,6 +116,23 @@ def writes_gated(spec: Mapping[str, JsonValue] | None) -> bool:
     return not publish_gate_issues(root)
 
 
+def cites_sections(
+    spec: Mapping[str, JsonValue] | None, goal_outline: list[Section] | None
+) -> bool:
+    """At least one node of `spec` has a rationale, and every node that has one cites sections of
+    the outline that exist, by the same check a draft's rounds make (a node of the base workflow
+    that was never given a rationale is not one the draft added). A missing spec, or no outline,
+    proves nothing."""
+    if spec is None or goal_outline is None:
+        return False
+    try:
+        root = parse_spec(spec).root
+    except ValueError:
+        return False
+    explained = {node.id for _, node in iter_nodes(root) if (node.rationale or "").strip()}
+    return bool(explained) and not citation_issues(dict(spec), explained, goal_outline)
+
+
 def check_expectations(
     expect: Expect,
     *,
@@ -114,9 +140,11 @@ def check_expectations(
     rounds: int,
     spec: Mapping[str, JsonValue] | None,
     template: str | None,
+    goal_outline: list[Section] | None = None,
 ) -> dict[str, bool]:
     """Whether each expectation the case names held for a draft that ended `status` after
-    `rounds` rounds, with final `spec`, based on `template`."""
+    `rounds` rounds, with final `spec`, based on `template`; `goal_outline` is the outline of
+    the case's goal file, for `cites`."""
     checks = {"valid": (status == "valid") == expect.valid}
     if expects_template(expect):
         checks["template"] = template == expect.template
@@ -126,4 +154,6 @@ def check_expectations(
         checks["max_rounds"] = 0 < rounds <= expect.max_rounds
     if expect.writes_gated:
         checks["writes_gated"] = writes_gated(spec)
+    if expect.cites:
+        checks["cites"] = cites_sections(spec, goal_outline)
     return checks

@@ -40,6 +40,7 @@ from agentic_store import (
     earlier_turns,
     enqueue_run,
     finish_draft,
+    goal_file_in_effect,
     launch_draft,
     list_github_user_connections,
     record_draft_round,
@@ -52,6 +53,7 @@ from agentic_worker.architect import (
     ArchitectBase,
     ArchitectDraft,
     DraftFailure,
+    GoalFile,
     conversation_text,
     propose_ops,
 )
@@ -74,14 +76,17 @@ NEEDS_INPUT: Final = ("jira_issue", "spec_file")
 """The `input.kind`s of a workflow that needs more than the goal: a Jira issue or a file."""
 
 
-def autonomous_guardrails(outcome: ArchitectDraft, budget_usd: Decimal | None) -> str | None:
+def autonomous_guardrails(
+    outcome: ArchitectDraft, budget_usd: Decimal | None, has_goal_file: bool = False
+) -> str | None:
     """Why a valid Autonomous draft may not start its run, or `None` when it may. Pure: it reads
     the outcome the draft session produced, never the text of the model. The first that fails, in
     this order: `not_from_template` (not built on a template, "repeated jobs with a proven
     template"), `unpriced` (no estimate, or one that is only a lower bound, which would look safe
     against a budget when it is not), `over_budget` (the estimate's high end is above the
     budget, or there is none) and `needs_input` (the workflow wants a Jira issue or a spec file,
-    which a goal is not)."""
+    which a goal is not). A draft with a goal file (9.11) has the file a `spec_file` input wants:
+    only a Jira issue still needs a person."""
     if not outcome.based_on:
         return "not_from_template"
     estimate = outcome.estimate
@@ -92,7 +97,8 @@ def autonomous_guardrails(outcome: ArchitectDraft, budget_usd: Decimal | None) -
     if budget_usd is None or not isinstance(high, int | float) or Decimal(str(high)) > budget_usd:
         return "over_budget"
     spec_input = (outcome.spec or {}).get("input")
-    if isinstance(spec_input, dict) and spec_input.get("kind") in NEEDS_INPUT:
+    kind = spec_input.get("kind") if isinstance(spec_input, dict) else None
+    if kind in NEEDS_INPUT and not (has_goal_file and kind == "spec_file"):
         return "needs_input"
     return None
 
@@ -143,7 +149,7 @@ async def hand_off(
     the run on the queue. A push that is lost is covered by the queue sweep (12.1). Nothing here
     can approve a gate: the run waits at its write gates like any other."""
     workspace_id = draft.workspace_id
-    reason = autonomous_guardrails(outcome, draft.budget_usd)
+    reason = autonomous_guardrails(outcome, draft.budget_usd, draft.goal_file is not None)
     if reason is None:
         try:
             launched = await launch_draft(
@@ -274,6 +280,7 @@ async def _draft(worker: "Worker", draft: StoredDraft, cancelled: asyncio.Event)
             model=draft.model,
             connection=connection,
             conversation=conversation,
+            goal_file=GoalFile.from_stored(await goal_file_in_effect(worker.sessions, draft)),
             manual=conversation is not None and draft.mode == "manual",
             on_event=write,
             on_round=round_,

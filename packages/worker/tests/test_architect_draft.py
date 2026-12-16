@@ -1,5 +1,6 @@
 """The Architect command line (9.3): its arguments, the connection it picks and what it prints."""
 
+from pathlib import Path
 from typing import Any, cast
 from uuid import uuid4
 
@@ -8,7 +9,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_store import create_workspace
 from agentic_worker.architect import ArchitectBase, ArchitectDraft, ArchitectRound
-from agentic_worker.architect_draft import parse_args, pick_connection, summary_lines
+from agentic_worker.architect_draft import (
+    parse_args,
+    pick_connection,
+    read_goal_file,
+    summary_lines,
+)
 
 BASE = ["--workspace", str(uuid4()), "--repo", "a/b", "--out", "x.jsonl"]
 
@@ -30,6 +36,30 @@ def test_the_cli_needs_a_goal_and_exactly_one_base() -> None:
     ):
         with pytest.raises(SystemExit):
             parse_args(argv)
+
+
+def test_a_markdown_goal_file_stands_for_the_goal(tmp_path: Path) -> None:
+    args = parse_args([*BASE, "--goal-file-md", "spec.md", "--name", "Docs"])
+    assert (args.goal, args.goal_file, str(args.goal_file_md)) == (None, None, "spec.md")
+    both = parse_args([*BASE, "--goal-file-md", "spec.md", "--goal", "Build it", "--name", "Docs"])
+    assert both.goal == "Build it"
+
+    spec = tmp_path / "spec.md"
+    spec.write_text("# Spec\n", encoding="utf-8")
+    file = read_goal_file(spec)
+    assert (file.name, file.source, file.text) == ("spec.md", "upload", "# Spec\n")
+
+
+def test_a_goal_file_that_the_api_would_refuse_is_refused_here(tmp_path: Path) -> None:
+    for name, content in (
+        ("notes.txt", "x"),
+        ("empty.md", "  \n"),
+        ("big.md", "x" * (64 * 1024 + 1)),
+    ):
+        path = tmp_path / name
+        path.write_text(content, encoding="utf-8")
+        with pytest.raises(SystemExit):
+            read_goal_file(path)
 
 
 def test_the_summary_prints_each_round_then_the_status() -> None:

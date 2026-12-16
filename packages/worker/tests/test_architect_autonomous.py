@@ -125,7 +125,10 @@ async def workspace(sessions: async_sessionmaker[AsyncSession]) -> UUID:
 
 
 async def autonomous_draft(
-    sessions: async_sessionmaker[AsyncSession], workspace_id: UUID, mode: str = "autonomous"
+    sessions: async_sessionmaker[AsyncSession],
+    workspace_id: UUID,
+    mode: str = "autonomous",
+    goal_file: dict[str, JsonValue] | None = None,
 ) -> StoredDraft:
     draft = await create_draft(
         sessions,
@@ -138,6 +141,7 @@ async def autonomous_draft(
         provider="claude",
         mode=mode,
         budget_usd=Decimal("2"),
+        goal_file=goal_file,
     )
     claimed = await claim_draft(sessions, draft.id, "w1", 300)
     assert claimed is not None
@@ -289,3 +293,67 @@ async def test_a_run_whose_announcement_was_lost_is_queued_by_the_sweep(
     await asyncio.sleep(0.05)
     await requeue_stale_runs(sessions, redis, 0.01)
     assert done.run_id in await queued_runs(redis)
+
+
+# --- 9.11: a goal file is the run's spec file ----------------------------------------------------
+
+GOAL_FILE: dict[str, JsonValue] = {
+    "source": "upload",
+    "name": "export.md",
+    "path": None,
+    "ref": None,
+    "size": 12,
+    "sha256": "abc",
+    "text": "# Export\n\nDo it.\n",
+}
+SDD_BASED_ON: dict[str, JsonValue] = {"template_id": "sdd-spec-file", "parameters": {}}
+
+
+def spec_input(kind: str) -> dict[str, JsonValue]:
+    return {"id": "sdd", "input": {"kind": kind, "label": "Spec"}}
+
+
+def test_a_goal_file_is_the_spec_file_a_workflow_wants_but_not_a_jira_issue() -> None:
+    spec_file = outcome(spec=spec_input("spec_file"))
+    jira = outcome(spec=spec_input("jira_issue"))
+
+    assert autonomous_guardrails(spec_file, Decimal("2")) == "needs_input"  # no file: a person
+    assert autonomous_guardrails(spec_file, Decimal("2"), has_goal_file=True) is None
+    assert autonomous_guardrails(jira, Decimal("2"), has_goal_file=True) == "needs_input"
+
+
+async def test_a_draft_with_a_goal_file_starts_a_run_whose_spec_file_is_that_file(
+    sessions: async_sessionmaker[AsyncSession], redis: Redis, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace_id = await workspace(sessions)
+    draft = await autonomous_draft(sessions, workspace_id, goal_file=GOAL_FILE)
+
+    done = await process(
+        monkeypatch,
+        sessions,
+        draft,
+        outcome(spec=spec_input("spec_file"), based_on=SDD_BASED_ON),
+        redis,
+    )
+
+    assert (done.status, done.launch) == ("valid", {"started": True})
+    assert done.run_id is not None
+    run = await get_run(sessions, done.run_id)
+    assert run is not None and run.status == "queued"
+    assert run.spec_file == GOAL_FILE  # the same source, name, path, ref, hash and text
+    assert run.input == "export.md"  # the file's name, as in 7.7
+    assert await queued_runs(redis) == [done.run_id]
+
+
+async def test_a_jira_input_draft_with_a_goal_file_still_needs_a_person(
+    sessions: async_sessionmaker[AsyncSession], redis: Redis, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace_id = await workspace(sessions)
+    draft = await autonomous_draft(sessions, workspace_id, goal_file=GOAL_FILE)
+
+    done = await process(
+        monkeypatch, sessions, draft, outcome(spec=spec_input("jira_issue")), redis
+    )
+
+    assert done.launch == {"started": False, "reason": "needs_input"}
+    assert done.run_id is None and await queued_runs(redis) == []

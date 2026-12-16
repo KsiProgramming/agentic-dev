@@ -52,11 +52,13 @@ import {
   useCreateDraft,
   useDraft,
   useDraftEvents,
+  fetchGoalFile,
   type Draft,
 } from "./api";
 import { DraftActivity } from "./draft-activity";
 import { DraftNodes } from "./draft-nodes";
 import { EstimateBasis, estimateTiles } from "./estimate";
+import { GoalFileDisclosure, GoalFileName } from "./goal-file-view";
 import { badgeOfDraft, launchText, modeLabel, outcomeText } from "./status";
 
 /** Rounds the Architect gets (the platform's `MAX_ROUNDS`). */
@@ -389,8 +391,20 @@ export function DraftView({
   async function draftAgain() {
     if (!draft) return;
     try {
+      const file = draft.goal_file;
+      // An uploaded file is asked again with its text, which only its own route returns.
+      const goalFile = file
+        ? file.source === "repo" && file.path
+          ? { source: "repo" as const, path: file.path }
+          : {
+              source: "upload" as const,
+              name: file.name,
+              content: (await fetchGoalFile(workspaceId, draft.id, baseUrl)).text,
+            }
+        : undefined;
       const next = await again.mutateAsync({
         goal: draft.goal,
+        ...(goalFile ? { goal_file: goalFile } : {}),
         repo: draft.repo,
         base: draft.base.workflow_id
           ? { workflow_id: draft.base.workflow_id }
@@ -442,12 +456,21 @@ export function DraftView({
   return (
     <div className="flex w-full flex-col gap-6">
       <PageHeader
-        title={<span className="line-clamp-3 break-words">{draft.goal}</span>}
+        title={
+          <span className="line-clamp-3 break-words">
+            {draft.goal.trim() || (draft.goal_file ? `From ${draft.goal_file.name}` : draft.goal)}
+          </span>
+        }
         aside={<StatusBadge status={badge.status} label={badge.label} />}
         description={
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="font-mono">{draft.repo}</span>
             <span>{baseText(draft)}</span>
+            {draft.goal_file ? (
+              <span data-testid="draft-goal-file" className="flex min-w-0 items-center gap-1">
+                File <GoalFileName file={draft.goal_file} />
+              </span>
+            ) : null}
             <span data-testid="draft-mode">{modeLabel(draft.mode)}</span>
             {startText(draft)}
             <IdChip id={draft.id} label="draft id" />
@@ -564,8 +587,16 @@ export function DraftView({
       ) : null}
       {draft.spec ? (
         <Section title="Steps" count={undefined}>
-          <DraftNodes draft={draft} />
+          <DraftNodes draft={draft} outline={draft.outline ?? []} />
         </Section>
+      ) : null}
+      {draft.goal_file ? (
+        <GoalFileDisclosure
+          workspaceId={workspaceId}
+          draftId={draft.id}
+          file={draft.goal_file}
+          baseUrl={baseUrl}
+        />
       ) : null}
       <Problems draft={draft} />
       {draft.final_text.trim() ? (

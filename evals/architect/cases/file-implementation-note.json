@@ -1,0 +1,22 @@
+{
+  "id": "file-implementation-note",
+  "kind": "goal",
+  "goal": "Do what the note asks.",
+  "goal_file": "benchmark-note.md",
+  "repo": "KsiProgramming/GildedRoseKata",
+  "profile": "gildedrosekata",
+  "base": {
+    "name": "File Implementation Note"
+  },
+  "expect": {
+    "valid": true,
+    "template": null,
+    "max_rounds": 3,
+    "writes_gated": true,
+    "cites": true
+  },
+  "tags": [
+    "file",
+    "no-template"
+  ]
+}

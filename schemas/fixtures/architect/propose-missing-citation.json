@@ -1,0 +1,22 @@
+{
+  "valid": false,
+  "issues": [
+    {
+      "code": "missing_citation",
+      "path": "root.steps[0]",
+      "node_id": "review",
+      "message": "node 'review': start the rationale with the section ids it serves from the goal file's outline, e.g. \"§2.1, §3: Reads the code the acceptance criteria name.\". The sections: §1 Spec; §1.1 Goals; §1.2 Tests"
+    }
+  ],
+  "node_count": 2,
+  "added": [
+    "review"
+  ],
+  "removed": [
+    "agent_1"
+  ],
+  "round": 1,
+  "rounds_left": 2,
+  "next": "Fix every issue named above and call propose_ops again with the whole corrected batch of ops (it is applied to the base workflow, not to your last proposal).",
+  "truncated": false
+}

@@ -584,3 +584,77 @@ test("a proposal with no estimate shows none", async () => {
 
   expect(within(block).queryByTestId("proposal-estimate")).toBeNull();
 });
+
+// --- 9.11: a file attached to a message -----------------------------------------------------------
+
+test("Attach a file adds the field, sends the repo path with the message and clears it after", async () => {
+  const fetch = stubApi(
+    routes([QUESTION], { [MESSAGE.replace(ASKED, FIRST)]: () => json(202, PROPOSAL) }),
+  );
+  show();
+  const box = await screen.findByLabelText("Message to the Architect");
+
+  expect(screen.queryByLabelText("Attached file: path in the repository")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Attach a file" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "From the repo" }));
+  fireEvent.click(screen.getByRole("tab", { name: "From the repo" }));
+  fireEvent.change(screen.getByLabelText("Attached file: path in the repository"), {
+    target: { value: "docs/spec.md" },
+  });
+  fireEvent.change(box, { target: { value: "add the tests for §3" } });
+  fireEvent.keyDown(box, { key: "Enter" });
+
+  await waitFor(() =>
+    expect(fetch.mock.calls.some(([r]) => r.url.includes("/messages"))).toBe(true),
+  );
+  const call = fetch.mock.calls.find(([r]) => r.url.includes("/messages"))!;
+  expect(await call[0].clone().json()).toMatchObject({
+    message: "add the tests for §3",
+    goal_file: { source: "repo", path: "docs/spec.md" },
+  });
+  // The next message does not attach it again: the API keeps the latest file in effect.
+  await waitFor(() =>
+    expect(screen.queryByLabelText("Attached file: path in the repository")).toBeNull(),
+  );
+  expect(screen.getByRole("button", { name: "Attach a file" })).toBeDefined();
+});
+
+test("an attached file that is not Markdown is refused before anything is sent", async () => {
+  const fetch = stubApi(routes([QUESTION]));
+  show();
+  const box = await screen.findByLabelText("Message to the Architect");
+
+  fireEvent.click(screen.getByRole("button", { name: "Attach a file" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "From the repo" }));
+  fireEvent.click(screen.getByRole("tab", { name: "From the repo" }));
+  fireEvent.change(screen.getByLabelText("Attached file: path in the repository"), {
+    target: { value: "docs/notes.txt" },
+  });
+  fireEvent.change(box, { target: { value: "use it" } });
+  fireEvent.keyDown(box, { key: "Enter" });
+
+  expect(await screen.findByText("Give a Markdown file (.md).")).toBeDefined();
+  expect(fetch.mock.calls.some(([r]) => r.method === "POST")).toBe(false);
+});
+
+test("the thread header names the file in effect", async () => {
+  stubApi(
+    routes([QUESTION], {
+      [GET_THREAD]: () =>
+        json(200, {
+          ...threadOf([QUESTION]),
+          goal_file: {
+            source: "upload",
+            name: "export.md",
+            path: null,
+            ref: null,
+            size: 3,
+            sha256: "a".repeat(64),
+          },
+        }),
+    }),
+  );
+  show();
+
+  expect((await screen.findByTestId("thread-file")).textContent).toBe("export.md");
+});

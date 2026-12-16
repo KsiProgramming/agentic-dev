@@ -98,6 +98,8 @@ export interface Ask {
   message: string;
   base: TurnBase;
   target: AskTarget;
+  /** A Markdown file attached to this message (9.11); the latest one stays in effect. */
+  goalFile?: components["schemas"]["MessageIn"]["goal_file"];
 }
 
 /** `POST /architect/drafts/{id}/messages` or `POST /architect/threads`. A refusal is an `ApiError`
@@ -105,7 +107,7 @@ export interface Ask {
 export function useAsk(workspaceId: string, workflowId: string, baseUrl = apiBaseUrl()) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ message, base, target }: Ask): Promise<Draft> => {
+    mutationFn: async ({ message, base, target, goalFile }: Ask): Promise<Draft> => {
       const client = createApiClient(baseUrl);
       const turnBase = {
         workflow_id: workflowId,
@@ -117,13 +119,14 @@ export function useAsk(workspaceId: string, workflowId: string, baseUrl = apiBas
         target.kind === "thread"
           ? client.POST("/architect/drafts/{draft_id}/messages", {
               params: { path: { draft_id: target.lastTurnId }, query },
-              body: { message, base: turnBase },
+              body: { message, base: turnBase, ...(goalFile ? { goal_file: goalFile } : {}) },
             })
           : client.POST("/architect/threads", {
               params: { query },
               body: {
                 message,
                 base: turnBase,
+                ...(goalFile ? { goal_file: goalFile } : {}),
                 workflow_id: workflowId,
                 repo: target.repo,
                 mode: target.mode ?? "assisted",

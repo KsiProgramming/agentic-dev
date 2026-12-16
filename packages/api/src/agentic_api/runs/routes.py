@@ -1,6 +1,5 @@
 import asyncio
 import contextlib
-import hashlib
 import logging
 from collections.abc import AsyncIterable
 from dataclasses import dataclass
@@ -21,8 +20,6 @@ from agentic_api.github.routes import NewRepoRefused, github_app, new_repo_owner
 from agentic_api.runs.adaptation import adaptation_revision, gate_adaptation
 from agentic_api.runs.listener import RunEventListener
 from agentic_api.runs.models import (
-    MAX_SPEC_FILE_BYTES,
-    SPEC_FILE_EXTENSIONS,
     AnswerCheckResponse,
     ApprovalRequest,
     ApprovalResponse,
@@ -51,19 +48,19 @@ from agentic_api.runs.models import (
     RunRatingOut,
     RunSandbox,
     RunSmoke,
-    RunSpecFile,
     RunSpecRevisionOut,
     RunStatus,
     RunSummary,
     RunSummaryPage,
     RunUsage,
     SavedBranchChanges,
-    SpecFileUpload,
     WaitingGate,
     WorkflowRef,
     uses_github,
     uses_jira,
 )
+from agentic_api.spec_files import NO_GITHUB as _NO_GITHUB
+from agentic_api.spec_files import RunSpecFile, SpecFileError, load_spec_file
 from agentic_api.workspaces.models import to_usd
 from agentic_engine.agent import IssueBrief, ReviewBrief
 from agentic_engine.events import RUN_END_STATUS
@@ -84,8 +81,6 @@ from agentic_engine.spec.ops import OpError
 from agentic_engine.templates import wrap_with_create_repo
 from agentic_github import (
     GithubApiError,
-    InstallationNotFoundError,
-    NotAFileError,
     github_remote,
     repo_full_name,
 )
@@ -809,11 +804,6 @@ def _over_policy(error: PolicyViolationError) -> HTTPException:
     return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail.model_dump())
 
 
-_NO_GITHUB = (
-    "the workflow uses github.* tools, but the workspace has no GitHub connection; "
-    "install the GitHub App first"
-)
-
 _NO_JIRA = (
     "jira_not_connected: the workflow uses jira.* tools, but the workspace's Jira connection "
     "is missing or needs attention; connect it in Settings > Integrations"
@@ -852,88 +842,20 @@ async def _spec_file(request: Request, prepared: PreparedRun) -> dict[str, JsonV
                 "spec_file_required", f"This workflow needs a spec file: {spec.input.label}"
             )
         return None
-    path: str | None = None
-    ref: str | None = None
-    text = ""
-    if isinstance(given, SpecFileUpload):
-        name, text = given.name.strip(), given.content
-        if "/" in name or "\\" in name:
-            raise _unprocessable("spec_file_invalid", "the file's name must not name a folder")
-    else:
-        path = _repo_path(given.path)
-        name = path.rsplit("/", 1)[-1]
-        ref = prepared.repo.ref if prepared.repo is not None else None
-    if not name.lower().endswith(SPEC_FILE_EXTENSIONS):
-        raise _unprocessable("spec_file_invalid", f"{name} is not a Markdown file (.md)")
-    if path is not None:  # read only once the name is known to be Markdown
-        text = await _repo_spec_file(request, prepared, path)
-    try:
-        data = text.encode()
-    except UnicodeEncodeError:
-        raise _unprocessable("spec_file_invalid", f"{name} is not UTF-8 text") from None
-    if not text.strip():
-        raise _unprocessable("spec_file_invalid", f"{name} is empty")
-    if len(data) > MAX_SPEC_FILE_BYTES:
-        raise _unprocessable(
-            "spec_file_invalid", f"{name} is over {MAX_SPEC_FILE_BYTES // 1024} KB"
-        )
-    return {
-        "source": given.source,
-        "name": name,
-        "path": path,
-        "ref": ref,
-        "size": len(data),
-        "sha256": hashlib.sha256(data).hexdigest(),
-        "text": text,
-    }
-
-
-def _repo_path(raw: str) -> str:
-    """`raw` as a path from the repo's root (a leading `/` dropped), or `path_invalid`."""
-    path = raw.strip().lstrip("/")
-    parts = path.split("/")
-    if (
-        not path
-        or "\\" in path
-        or any(part in {"", ".", ".."} or part.lower() == ".git" for part in parts)
-    ):
-        raise _unprocessable(
-            "path_invalid",
-            f"{raw!r} is not a path in the repo; give one like docs/spec.md, with no '..'",
-        )
-    return path
-
-
-async def _repo_spec_file(request: Request, prepared: PreparedRun, path: str) -> str:
-    """The text of the spec file at `path` in the run's repo at its ref (7.7)."""
     repo = prepared.repo
-    full_name = repo_full_name(repo.url) if repo is not None else None
-    if repo is None or full_name is None:
-        raise _unprocessable(
-            "path_invalid", "a spec file from the repo needs the run's repo, on GitHub"
-        )
-    installation = await get_github_installation(_sessions(request), prepared.workspace_id)
-    if installation is None:
-        raise HTTPException(status.HTTP_409_CONFLICT, _NO_GITHUB)
-    where = f"{full_name} at {repo.ref}" if repo.ref else f"{full_name}'s default branch"
     try:
-        found = await github_app(request).file_at(installation, full_name, path, repo.ref)
-    except NotAFileError:
-        raise _unprocessable("not_a_file", f"{path} is not a file in {where}") from None
-    except (GithubApiError, InstallationNotFoundError) as e:
-        raise HTTPException(
-            status.HTTP_502_BAD_GATEWAY, f"GitHub could not be asked for {path}: {e}"
-        ) from None
-    if found is None:
-        raise _unprocessable("path_not_found", f"{path} is not in {where}")
-    if found.content is None or found.size > MAX_SPEC_FILE_BYTES:
-        raise _unprocessable(
-            "spec_file_invalid", f"{path} is over {MAX_SPEC_FILE_BYTES // 1024} KB"
+        return await load_spec_file(
+            given,
+            sessions=_sessions(request),
+            workspace_id=prepared.workspace_id,
+            github=getattr(request.app.state, "github", None),
+            full_name=repo_full_name(repo.url) if repo is not None else None,
+            ref=repo.ref if repo is not None else None,
         )
-    try:
-        return found.content.decode()
-    except UnicodeDecodeError:
-        raise _unprocessable("spec_file_invalid", f"{path} is not UTF-8 text") from None
+    except SpecFileError as e:
+        if e.status == status.HTTP_422_UNPROCESSABLE_CONTENT:
+            raise _unprocessable(e.code, e.message) from None
+        raise HTTPException(e.status, e.message) from None
 
 
 async def _manual_jira_issue(

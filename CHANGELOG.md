@@ -12,6 +12,12 @@ Use these headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Secur
 - Type errors pyright reported in the 9.7 tests and the fake Architect script (`cast` and `Any` where a decoded JSON value is indexed).
 
 ### Added
+- Phase 9.11 Architect drafts from a Markdown file ([#289](https://github.com/KsiProgramming/agentic-dev/pull/289)):
+  - **A goal file** (upload or a repo path, up to 64 KB) on drafts and chat turns, with or without a goal sentence. The file is data, never instructions; the Architect receives it with a platform-numbered outline (`§1`, `§1.1`).
+  - **Checked citations:** each node's rationale starts with the `§n` sections it serves; `missing_citation` and `unknown_section` are repaired in the same loop as any invalid op.
+  - **API and store:** `goal_file` on drafts, threads and messages (migration 0055), `GET /architect/drafts/{id}/goal-file`, and the file intake shared with 7.7's spec file. Autonomous drafts hand the file to the run as its `spec_file`.
+  - **UI:** a "From a file" tab in the goal sheet, cited sections in Steps, a "Goal file" disclosure, and "Attach a file" in the chat.
+  - **Evaluation:** `goal_file` and `expect.cites` in cases, `architect_draft --goal-file-md`, three file cases (recordings need a live run).
 - Phase 9.10 Architect evaluation set, metrics, and a replay gate in CI ([#288](https://github.com/KsiProgramming/agentic-dev/pull/288)):
   - **An evaluation set** in `evals/architect/`: 13 cases (one per template intent, three goals no template fits, two chat edits, a goal that asks to push straight to main, one carrying an injection) on two repos with profiles recorded at fixed commits (`schemas/architect-eval-case.v1.json`). `expect` is checked deterministically: `valid`, `template`, `kinds_include`, `max_rounds` and `writes_gated` (the validator's own publish-gate rule).
   - **Metrics**, pure (`agentic_engine.architect_eval`): first-time-valid rate, rounds, status shares, the share of chat changes accepted, edit distance before Run (first run per draft only, absolute and ratio), run success rate (counted as the promotion rule counts) and cost against the template. Each has its `n`; no data is `null`, never 0. `agentic_store.architect_metrics` reads them from a workspace's stored drafts and `run_learning` rows, scoped to the workspace.

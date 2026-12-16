@@ -17,7 +17,7 @@ import os
 import urllib.error
 import urllib.request
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -40,7 +40,8 @@ from agentic_store import (
     set_summary,
 )
 from agentic_tools.architect import DraftBase
-from agentic_worker.architect_eval.loader import load_profile
+from agentic_worker.architect import GoalFile
+from agentic_worker.architect_eval.loader import load_goal_file, load_profile
 
 COPILOT_TOKEN_ENV = "AGENTIC_EVAL_COPILOT_TOKEN"
 CLAUDE_KEY_ENV = "ANTHROPIC_API_KEY"
@@ -58,6 +59,8 @@ class EvalWorkspace:
 
     id: UUID
     bases: dict[str, DraftBase]
+    goal_files: dict[str, GoalFile] = field(default_factory=dict[str, GoalFile])
+    """The goal file of each case that has one (9.11), by case id."""
 
 
 def draft_base(case: ArchitectEvalCase) -> DraftBase:
@@ -100,7 +103,9 @@ async def seed_eval_workspace(
             spec: dict[str, JsonValue] = {**case.base.spec, "id": case.id}
             await create_workflow(sessions, workspace.id, spec)
         bases[case.id] = draft_base(case)
-    return EvalWorkspace(workspace.id, bases)
+    return EvalWorkspace(
+        workspace.id, bases, {c.id: load_goal_file(root, c) for c in cases if c.goal_file}
+    )
 
 
 async def connect_copilot(

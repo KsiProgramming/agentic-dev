@@ -1302,6 +1302,8 @@ type IssueCode = Literal[
     "features_without_frozen_tests",
     "features_cap_exceeded",
     "missing_rationale",
+    "missing_citation",
+    "unknown_section",
     "adapt_frozen",
     "not_in_place",
 ]

@@ -14,6 +14,11 @@ export type DraftEvent = components["schemas"]["DraftEventOut"];
  * draft built on a template starts its run; it needs a `budget_usd` or the workspace's). */
 export type DraftCreate = components["schemas"]["DraftCreate"];
 export type DraftMode = DraftCreate["mode"];
+/** The goal file of a draft (9.11) without its text, and its numbered sections. */
+export type GoalFileView = NonNullable<Draft["goal_file"]>;
+export type GoalSection = components["schemas"]["GoalSection"];
+/** The goal file with its text (`GET /architect/drafts/{id}/goal-file`). */
+export type GoalFileText = components["schemas"]["GoalFileText"];
 export type DraftStatus = Draft["status"];
 
 /** How often a queued or running draft is read again. */
@@ -100,6 +105,36 @@ export function useDraft(workspaceId: string, draftId: string, baseUrl = apiBase
     },
     refetchInterval: (query) =>
       isLive(query.state.data?.status) || awaitingLaunch(query.state.data) ? DRAFT_POLL_MS : false,
+  });
+}
+
+/** `GET /architect/drafts/{id}/goal-file`: the file a draft works from, with its text (9.11). */
+export async function fetchGoalFile(
+  workspaceId: string,
+  draftId: string,
+  baseUrl = apiBaseUrl(),
+): Promise<GoalFileText> {
+  const { data, error, response } = await call(() =>
+    createApiClient(baseUrl).GET("/architect/drafts/{draft_id}/goal-file", {
+      params: { path: { draft_id: draftId }, query: { workspace_id: workspaceId } },
+    }),
+  );
+  if (!data) throw new ApiError(response.status, error, "Could not load the goal file");
+  return data;
+}
+
+/** The goal file's text, read once `enabled` (the Goal file disclosure is open). */
+export function useGoalFile(
+  workspaceId: string,
+  draftId: string,
+  enabled: boolean,
+  baseUrl = apiBaseUrl(),
+) {
+  return useQuery({
+    queryKey: [...draftKey(workspaceId, draftId), "goal-file"] as const,
+    queryFn: () => fetchGoalFile(workspaceId, draftId, baseUrl),
+    enabled,
+    staleTime: Infinity, // a draft's file never changes
   });
 }
 
