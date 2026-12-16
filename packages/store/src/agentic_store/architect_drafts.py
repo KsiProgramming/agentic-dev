@@ -136,6 +136,7 @@ class StoredDraft:
     run_id: UUID | None = None
     run_id_adapted: UUID | None = None
     checkpoint: dict[str, JsonValue] | None = None
+    goal_file: dict[str, JsonValue] | None = None
 
 
 @dataclass(frozen=True)
@@ -203,6 +204,7 @@ def _stored(row: ArchitectDraftRow) -> StoredDraft:
         run_id=row.run_id,
         run_id_adapted=row.run_id_adapted,
         checkpoint=row.checkpoint,
+        goal_file=row.goal_file,
     )
 
 
@@ -237,6 +239,7 @@ async def create_draft(
     kind: str = "goal",
     pending_ops: Sequence[JsonValue] | None = None,
     budget_usd: Decimal | None = None,
+    goal_file: dict[str, JsonValue] | None = None,
 ) -> StoredDraft:
     """Store a `queued` draft; the caller announces its id (`enqueue_draft`). Without a
     `thread_id` the draft starts a thread of its own (bound to the workflow it edits, if any); a
@@ -258,6 +261,7 @@ async def create_draft(
         kind=kind,
         pending_ops=list(pending_ops) if pending_ops is not None else None,
         budget_usd=budget_usd,
+        **({"goal_file": goal_file} if goal_file is not None else {}),  # SQL NULL, not JSON null
     )
     async with sessions.begin() as session:
         if thread_id is None:
@@ -471,6 +475,7 @@ async def create_turn(
     base_workflow_id: str,
     base_version: int,
     pending_ops: Sequence[JsonValue] | None = None,
+    goal_file: dict[str, JsonValue] | None = None,
 ) -> StoredDraft:
     """Add a queued chat turn (`kind` `message`, its text in `goal`) to the thread, which gives it
     its provider, model, connection and repo. The thread's row is locked, so two callers cannot
@@ -505,6 +510,9 @@ async def create_turn(
             kind="message",
             pending_ops=list(pending_ops) if pending_ops is not None else None,
             thread_id=thread_id,
+            **(
+                {"goal_file": goal_file} if goal_file is not None else {}
+            ),  # SQL NULL, not JSON null
         )
         session.add(row)
         await session.flush()
@@ -528,6 +536,28 @@ async def earlier_turns(
             .order_by(ArchitectDraftRow.created_at, ArchitectDraftRow.id)
         )
         return [_stored(r) for r in rows]
+
+
+async def goal_file_in_effect(
+    sessions: async_sessionmaker[AsyncSession], draft: StoredDraft
+) -> dict[str, JsonValue] | None:
+    """The goal file a turn works from (9.11): its own, else the latest one attached to an
+    earlier turn of its thread. `None` when the thread never had one."""
+    if draft.goal_file is not None:
+        return draft.goal_file
+    async with sessions() as session:
+        return await session.scalar(
+            select(ArchitectDraftRow.goal_file)
+            .where(
+                ArchitectDraftRow.thread_id == draft.thread_id,
+                ArchitectDraftRow.workspace_id == draft.workspace_id,
+                ArchitectDraftRow.goal_file.is_not(None),
+                tuple_(ArchitectDraftRow.created_at, ArchitectDraftRow.id)
+                < tuple_(draft.created_at, draft.id),
+            )
+            .order_by(ArchitectDraftRow.created_at.desc(), ArchitectDraftRow.id.desc())
+            .limit(1)
+        )
 
 
 async def record_decision(

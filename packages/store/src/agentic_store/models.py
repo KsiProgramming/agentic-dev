@@ -691,6 +691,9 @@ class ArchitectDraftRow(Base):
     # adapts and the checkpoint (`{kind, node_id, details}`).
     run_id_adapted: Mapped[UUID | None] = mapped_column(ForeignKey("runs.id"))
     checkpoint: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
+    # 9.11: the Markdown file the draft (or the turn) was asked to work from, as a run's spec file
+    # (`{source, name, path, ref, size, sha256, text}`); the latest one in a thread stays in effect.
+    goal_file: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
 
 
 class ArchitectThreadRow(Base):
