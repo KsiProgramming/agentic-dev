@@ -327,7 +327,7 @@ function SheetBody({
           onValueChange={(source) => set("source", source as GoalSource)}
           className="gap-3"
         >
-          <TabsList aria-label="How to give the goal" className="w-full">
+          <TabsList aria-label="Describe it or use a file" className="w-full">
             <TabsTrigger value="describe" disabled={pending} aria-controls={undefined}>
               Describe
             </TabsTrigger>
