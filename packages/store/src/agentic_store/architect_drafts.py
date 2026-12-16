@@ -45,6 +45,9 @@ from agentic_store.workflows import (
 
 LIVE_DRAFT_STATUSES: Final = ("queued", "running")
 FINISHED_DRAFT_STATUSES: Final = ("valid", "invalid", "no_proposal", "answered", "failed")
+MAX_RUN_SPEC_FILE_BYTES: Final = 256 * 1024
+"""The most of a spec file a run takes (7.7); a draft's goal file (at most 64 KB) is rechecked
+against it when it becomes a run's spec file."""
 MAX_DRAFT_ATTEMPTS: Final = 2
 """A draft is claimed at most this many times: one start and one more after a lost worker."""
 
@@ -1072,10 +1075,22 @@ async def launch_draft(
         built_in = based_on is not None and not isinstance(based_on.get("workflow"), dict)
         template_id = str(based_on["template_id"]) if based_on and built_in else None
         parameters = based_on.get("parameters") if based_on and built_in else None
+        # 9.11: a workflow that wants a spec file gets the draft's goal file as its own.
+        spec_file: dict[str, JsonValue] | None = None
+        run_input = draft.goal
+        if (
+            draft.goal_file is not None
+            and spec.input is not None
+            and spec.input.kind == "spec_file"
+        ):
+            if len(str(draft.goal_file.get("text") or "").encode()) > MAX_RUN_SPEC_FILE_BYTES:
+                raise LaunchRefusedError("the goal file is over a run's 256 KB limit")
+            spec_file = draft.goal_file
+            run_input = str(draft.goal_file.get("path") or draft.goal_file.get("name") or "")
         run_id = await create_run_in(
             session,
             spec,
-            draft.goal,
+            run_input,
             RepoSource(url=f"https://github.com/{draft.repo}"),
             workspace_id,
             template_id=template_id,
@@ -1086,6 +1101,7 @@ async def launch_draft(
             copilot_connection=connection,
             provider="copilot" if draft.provider == "copilot" else "claude",
             architect_draft_id=draft.id,
+            spec_file=spec_file,
         )
         row = await session.get_one(ArchitectDraftRow, draft_id)
         row.run_id = run_id
