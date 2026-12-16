@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict
 
 from agentic_engine.architect_eval import ArchitectEvalCase, ArchitectEvalReport, Recording
 from agentic_tools.repo.profile import RepoProfile
+from agentic_worker.architect import GoalFile
 
 BASELINE: Final = "baseline.json"
 
@@ -51,6 +52,15 @@ def load_cases(root: Path, pattern: str = "*") -> list[ArchitectEvalCase]:
     """The cases whose id matches the glob `pattern`, by id."""
     cases = [_read(path, ArchitectEvalCase) for path in sorted((root / "cases").glob("*.json"))]
     return [c for c in cases if fnmatch.fnmatchcase(c.id, pattern)]
+
+
+def load_goal_file(root: Path, case: ArchitectEvalCase) -> GoalFile:
+    """The Markdown file of a case (9.11) from `evals/architect/files/`, as an upload."""
+    assert case.goal_file is not None
+    path = root / "files" / case.goal_file
+    if not path.is_file():
+        raise EvalSetError(f"case {case.id}: files/{case.goal_file} was not found")
+    return GoalFile(name=case.goal_file, source="upload", text=path.read_text(encoding="utf-8"))
 
 
 def load_profile(root: Path, name: str) -> ProfileDoc:

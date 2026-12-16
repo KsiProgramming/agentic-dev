@@ -57,6 +57,18 @@
       "additionalProperties": false,
       "description": "What a good draft satisfies. Only the checks a case names are made; `template` is checked\nwhen it is set at all, and `null` then means \"no template\".",
       "properties": {
+        "cites": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cites"
+        },
         "kinds_include": {
           "items": {
             "type": "string"
@@ -124,6 +136,7 @@
     "expect": {
       "$ref": "#/$defs/Expect",
       "default": {
+        "cites": null,
         "kinds_include": [],
         "max_rounds": null,
         "template": null,
@@ -136,6 +149,20 @@
       "minLength": 1,
       "title": "Goal",
       "type": "string"
+    },
+    "goal_file": {
+      "anyOf": [
+        {
+          "maxLength": 128,
+          "pattern": "^[\\w.-]+\\.(md|markdown)$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Goal File"
     },
     "id": {
       "pattern": "^[a-z0-9][a-z0-9-]{1,63}$",

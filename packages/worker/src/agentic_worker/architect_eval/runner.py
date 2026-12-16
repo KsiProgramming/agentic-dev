@@ -39,6 +39,7 @@ from agentic_worker.architect import (
     ArchitectDraft,
     ArchitectUsage,
     DraftStatus,
+    GoalFile,
     conversation_text,
     outcome_of,
     propose_ops,
@@ -97,7 +98,9 @@ def _valid_round(draft: ArchitectDraft) -> int | None:
     return draft.rounds[-1].round if draft.status == "valid" and draft.rounds else None
 
 
-def _result(case: ArchitectEvalCase, draft: ArchitectDraft) -> CaseResult:
+def _result(
+    case: ArchitectEvalCase, draft: ArchitectDraft, goal_file: GoalFile | None = None
+) -> CaseResult:
     return case_result(
         case,
         status=draft.status,
@@ -109,6 +112,7 @@ def _result(case: ArchitectEvalCase, draft: ArchitectDraft) -> CaseResult:
         output_tokens=draft.usage.output_tokens,
         cost_usd=draft.usage.cost_usd,
         seconds=draft.seconds,
+        goal_outline=goal_file.sections if goal_file is not None else None,
     )
 
 
@@ -144,6 +148,7 @@ async def live_case(
         connection=connection,
         conversation=conversation_text([]) if case.kind == "message" else None,
         on_event=handle,
+        goal_file=workspace.goal_files.get(case.id),
     )
     recording = Recording(
         case=case.id,
@@ -160,7 +165,7 @@ async def live_case(
         ),
         seconds=round(draft.seconds, 2),
     )
-    return _result(case, draft), recording
+    return _result(case, draft, workspace.goal_files.get(case.id)), recording
 
 
 async def run_live(
@@ -215,6 +220,7 @@ async def replay_case(
     out. A recording with no rounds, or one that ended `failed` (the provider failed or timed out,
     which today's code cannot change), has nothing to replay: it keeps its recorded status. A base
     that can no longer be opened is a `failed` draft."""
+    goal_file = workspace.goal_files.get(case.id)
     usage = ArchitectUsage(
         input_tokens=recording.usage.input_tokens,
         output_tokens=recording.usage.output_tokens,
@@ -225,7 +231,7 @@ async def replay_case(
             status=cast(DraftStatus, recording.status), base=ArchitectBase(), usage=usage
         )
         draft.seconds = recording.seconds
-        return _result(case, draft)
+        return _result(case, draft, goal_file)
     try:
         session = await DraftSession.open(
             sessions, workspace.id, workspace.bases[case.id], repo=case.repo
@@ -234,7 +240,9 @@ async def replay_case(
         failed = ArchitectDraft(
             status="failed", base=ArchitectBase(), usage=usage, failure="base_not_found"
         )
-        return _result(case, failed)
+        return _result(case, failed, goal_file)
+    if goal_file is not None:
+        session.goal_outline = goal_file.sections  # a recorded file draft is checked for citations
     async with open_architect_tools(sessions, workspace.id, session) as tools:
         for batch in recording.rounds:
             if session.closed is not None:
@@ -245,7 +253,7 @@ async def replay_case(
             await tools.call(f"architect.{PROPOSE_TOOL}", arguments)
     draft = outcome_of(session, usage, chat=case.kind == "message")
     draft.seconds = recording.seconds
-    return _result(case, draft)
+    return _result(case, draft, goal_file)
 
 
 async def run_replay(

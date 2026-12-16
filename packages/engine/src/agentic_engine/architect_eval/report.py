@@ -32,6 +32,7 @@ from agentic_engine.architect_eval.metrics import (
     success_rate,
     template_hit_rate,
 )
+from agentic_engine.architect_goal_file import Section
 
 REPORT_VERSION: Final = 1
 
@@ -102,9 +103,10 @@ def case_result(
     output_tokens: int = 0,
     cost_usd: float = 0.0,
     seconds: float = 0.0,
+    goal_outline: list[Section] | None = None,
 ) -> CaseResult:
     """The result of `case` for a draft that ended `status` (`valid_round` is the round that was
-    valid, if any), with its final `spec`."""
+    valid, if any), with its final `spec`; `goal_outline` is its goal file's outline (9.11)."""
     return CaseResult(
         id=case.id,
         status=status,
@@ -116,6 +118,7 @@ def case_result(
             rounds=rounds,
             spec=spec,
             template=template,
+            goal_outline=goal_outline,
         ),
         based_on=template,
         input_tokens=input_tokens,

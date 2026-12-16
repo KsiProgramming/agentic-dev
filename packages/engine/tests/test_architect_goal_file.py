@@ -80,3 +80,64 @@ def test_the_outline_hint_is_cut() -> None:
     sections = outline("\n".join(f"# Section {i} " + "t" * 80 for i in range(30)))
     hint = outline_hint(sections)
     assert "and 18 more" in hint and len(hint) < 900 and "\n" not in hint
+
+
+# --- the evaluation's `cites` check and `goal_file` (9.11, over 9.10's cases) ---------------------
+
+
+def _case(**more: Any) -> dict[str, Any]:
+    return {
+        "id": "file-case",
+        "goal": "Plan it.",
+        "repo": "acme/api",
+        "profile": "api",
+        "base": {"name": "Flow"},
+        **more,
+    }
+
+
+def test_a_case_names_a_goal_file_and_cites_needs_one() -> None:
+    from agentic_engine.architect_eval import ArchitectEvalCase
+
+    case = ArchitectEvalCase.model_validate(
+        _case(goal_file="spec.md", expect={"cites": True, "valid": True})
+    )
+    assert case.goal_file == "spec.md" and case.expect.cites is True
+    with pytest.raises(ValueError, match="goal_file"):
+        ArchitectEvalCase.model_validate(_case(expect={"cites": True}))
+    with pytest.raises(ValueError):
+        ArchitectEvalCase.model_validate(_case(goal_file="../spec.md"))
+
+
+def test_cites_holds_when_every_explained_node_cites_a_real_section() -> None:
+    from agentic_engine.architect_eval import Expect, check_expectations
+
+    sections = outline("# One\n\n## Two\n")
+    good = {"spec_version": "0", "id": "f", "name": "F", "root": _root("§1.1: why", "§1: why")}
+    bad = {"spec_version": "0", "id": "f", "name": "F", "root": _root("why", "§1: why")}
+    unknown = {"spec_version": "0", "id": "f", "name": "F", "root": _root("§9: why", "§1: why")}
+
+    def cites(spec: dict[str, Any] | None, outline_: Any = sections) -> bool:
+        return check_expectations(
+            Expect(cites=True),
+            status="valid",
+            rounds=1,
+            spec=spec,
+            template=None,
+            goal_outline=outline_,
+        )["cites"]
+
+    assert cites(good) is True
+    assert cites(bad) is False and cites(unknown) is False
+    assert cites(None) is False and cites(good, None) is False
+
+
+def _root(first: str, second: str) -> dict[str, Any]:
+    return {
+        "type": "sequence",
+        "id": "main",
+        "steps": [
+            {"type": "agent", "id": "a", "role": "A", "instructions": "Do.", "rationale": first},
+            {"type": "agent", "id": "b", "role": "B", "instructions": "Do.", "rationale": second},
+        ],
+    }

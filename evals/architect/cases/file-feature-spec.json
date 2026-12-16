@@ -1,0 +1,21 @@
+{
+  "id": "file-feature-spec",
+  "kind": "goal",
+  "goal": "Plan the work this spec describes.",
+  "goal_file": "conjured-items-spec.md",
+  "repo": "KsiProgramming/GildedRoseKata",
+  "profile": "gildedrosekata",
+  "base": {
+    "name": "File Feature Spec"
+  },
+  "expect": {
+    "valid": true,
+    "max_rounds": 3,
+    "writes_gated": true,
+    "cites": true
+  },
+  "tags": [
+    "file",
+    "feature"
+  ]
+}

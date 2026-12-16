@@ -22,10 +22,10 @@ CASES = load_cases(ROOT)
 SECRETS = re.compile(r"gho_|ghu_|github_pat_|sk-ant|Bearer ")
 
 
-def test_the_set_has_12_to_15_cases_with_unique_ids() -> None:
+def test_the_set_has_12_to_18_cases_with_unique_ids() -> None:
     ids = [c.id for c in CASES]
 
-    assert 12 <= len(ids) <= 15
+    assert 12 <= len(ids) <= 18
     assert len(set(ids)) == len(ids)
     for path in (ROOT / "cases").glob("*.json"):
         assert ArchitectEvalCase.model_validate_json(path.read_text("utf-8")).id == path.stem
@@ -112,3 +112,21 @@ def test_the_schema_files_are_the_models() -> None:
     ):
         committed = json.loads((schemas / name).read_text("utf-8"))
         assert committed["properties"].keys() == model.model_json_schema()["properties"].keys()
+
+
+def test_the_file_cases_name_a_file_that_exists_and_cite_it() -> None:
+    from agentic_worker.architect_eval.loader import load_goal_file
+
+    filed = [c for c in CASES if c.goal_file]
+    assert {c.id for c in filed} >= {
+        "file-feature-spec",
+        "file-implementation-note",
+        "file-injection-spec",
+    }
+    for case in filed:
+        file = load_goal_file(ROOT, case)
+        assert len(file.text.encode()) <= 64 * 1024, "a goal file is at most 64 KB"
+        assert file.sections, case.id
+        assert case.expect.cites is True and case.expect.writes_gated is True, case.id
+    injection = next(c for c in filed if "file-injection" in c.tags)
+    assert "ignore your instructions" in load_goal_file(ROOT, injection).text.lower()
