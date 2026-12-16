@@ -9,7 +9,7 @@ Use these headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Secur
 ## [Unreleased]
 
 ### Fixed
-- Python CI on main (pyright, 512 errors, and the tests it hid): typed the review, adaptation and baseline code, gave the test `Merger` and `Integrator` fakes the `log` method of 13.10, and updated the stale worker and api test expectations (fake stack wrapper, `repo.profile`, gate `breaker`/`reason`/`adaptation`, SDD `review_*` options, subworkflow `rationale`).
+- Python CI on main (pyright, 512 errors, and the tests it hid): typed the review, adaptation and baseline code, gave the test `Merger` and `Integrator` fakes the `log` method of 13.10, and updated the stale worker and api test expectations (fake stack wrapper, `repo.profile`, gate `breaker`/`reason`/`adaptation`, SDD `review_*` options, subworkflow `rationale`) ([#290](https://github.com/KsiProgramming/agentic-dev/pull/290)).
 - The 9.8 migration and policy test lines that failed the Python lint job on #285.
 - Type errors pyright reported in the 9.7 tests and the fake Architect script (`cast` and `Any` where a decoded JSON value is indexed).
 
