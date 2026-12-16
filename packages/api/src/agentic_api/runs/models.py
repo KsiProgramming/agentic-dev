@@ -13,14 +13,7 @@ from pydantic import (
     model_validator,
 )
 
-from agentic_api.spec_files import (  # noqa: F401  (re-exported: the run models' spec file)
-    MAX_SPEC_FILE_BYTES,
-    SPEC_FILE_EXTENSIONS,
-    RunSpecFile,
-    SpecFileFromRepo,
-    SpecFileSource,
-    SpecFileUpload,
-)
+from agentic_api.spec_files import RunSpecFile, SpecFileSource
 from agentic_api.workspaces.models import budget_field
 from agentic_engine.agent import IssueBrief, ReviewBrief
 from agentic_engine.artifacts import GateArtifact

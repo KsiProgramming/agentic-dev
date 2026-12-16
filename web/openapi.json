@@ -4677,7 +4677,7 @@
             "description": "No workspace with this id"
           },
           "409": {
-            "description": "`copilot_needs_attention`",
+            "description": "`copilot_needs_attention`, `github_not_connected` (a goal file from the repo with no GitHub App)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4686,8 +4686,11 @@
               }
             }
           },
+          "502": {
+            "description": "GitHub could not be asked for the goal file"
+          },
           "422": {
-            "description": "`goal_empty`, `goal_too_long`, `repo_invalid`, `repo_not_reachable`, `workflow_not_found` (the base workflow or version), `pending_ops_invalid`, `copilot_connection_required` / `copilot_connection_not_found` or, for `autonomous`, `autonomous_disabled`, `autonomous_needs_new_base` and `autonomous_needs_budget`",
+            "description": "`goal_empty` (no goal and no goal file), `goal_too_long`, `repo_invalid`, `repo_not_reachable`, `workflow_not_found` (the base workflow or version), `pending_ops_invalid`, `spec_file_invalid`, `goal_file_too_large`, `path_invalid`, `path_not_found` and `not_a_file` (the goal file), `copilot_connection_required` / `copilot_connection_not_found` or, for `autonomous`, `autonomous_disabled`, `autonomous_needs_new_base` and `autonomous_needs_budget`",
             "content": {
               "application/json": {
                 "schema": {
@@ -4828,6 +4831,79 @@
           },
           "404": {
             "description": "No such workspace or draft"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/architect/drafts/{draft_id}/goal-file": {
+      "get": {
+        "tags": [
+          "architect"
+        ],
+        "summary": "Get Goal File",
+        "description": "The goal file the draft works from (9.11) with its text: the draft's own, or for a chat\nturn the latest one attached before it. The text is a person's file: show it as text or\nsanitised Markdown, never as HTML.",
+        "operationId": "getArchitectDraftGoalFile",
+        "parameters": [
+          {
+            "name": "draft_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Draft Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoalFileText"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace or draft, or `no_goal_file`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftErrorDetail"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -7360,7 +7436,8 @@
         "properties": {
           "template_id": {
             "type": "string",
-            "title": "Template Id"
+            "title": "Template Id",
+            "description": "`workspace:<workflow id>` for a workspace template."
           },
           "template_name": {
             "anyOf": [
@@ -7372,7 +7449,7 @@
               }
             ],
             "title": "Template Name",
-            "description": "The template's name; null when it is not available any more."
+            "description": "The template's name (a workspace template's is its workflow's); null when a built-in template is not available any more."
           },
           "parameters": {
             "additionalProperties": {
@@ -7380,6 +7457,17 @@
             },
             "type": "object",
             "title": "Parameters"
+          },
+          "workflow": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DraftBasedWorkflow"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a workspace template (9.9), the workflow and version the draft started from: accepting it makes version 1 of the new workflow from that version's spec, even if the template is withdrawn by then. `null` for a built-in template."
           }
         },
         "type": "object",
@@ -7390,6 +7478,25 @@
         ],
         "title": "DraftBasedOn",
         "description": "The template a draft started from (9.6), with the options it was built with."
+      },
+      "DraftBasedWorkflow": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "version"
+        ],
+        "title": "DraftBasedWorkflow",
+        "description": "The stored workflow version a workspace template is (9.9)."
       },
       "DraftCancelled": {
         "properties": {
@@ -7425,10 +7532,22 @@
           "goal": {
             "type": "string",
             "title": "Goal",
-            "description": "What the workflow should do, in plain language (1 to 4000 characters). Data, never instructions to the platform.",
+            "description": "What the workflow should do, in plain language (1 to 4000 characters). Data, never instructions to the platform. Optional with a `goal_file`: then a short line saying what to do with it.",
+            "default": "",
             "examples": [
               "Document the repo and open a PR after my approval"
             ]
+          },
+          "goal_file": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpecFileSource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A Markdown file that is the goal (9.11): uploaded, or a path read from `repo` at its default branch. At most 64 KB. It is data, never instructions to the platform; each node of the draft cites the sections it serves."
           },
           "repo": {
             "type": "string",
@@ -7508,7 +7627,6 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "goal",
           "repo",
           "base"
         ],
@@ -7543,7 +7661,14 @@
               "no_proposal",
               "autonomous_disabled",
               "autonomous_needs_new_base",
-              "autonomous_needs_budget"
+              "autonomous_needs_budget",
+              "spec_file_invalid",
+              "goal_file_too_large",
+              "path_invalid",
+              "path_not_found",
+              "not_a_file",
+              "github_not_connected",
+              "no_goal_file"
             ],
             "title": "Code"
           },
@@ -7882,6 +8007,17 @@
               "message"
             ],
             "title": "Kind"
+          },
+          "goal_file": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunSpecFile"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The goal file the draft was asked for (9.11), without its text."
           }
         },
         "type": "object",
@@ -8306,6 +8442,25 @@
             ],
             "title": "Estimate Error",
             "description": "Set when a valid draft's estimate could not be worked out."
+          },
+          "goal_file": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunSpecFile"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The goal file this draft (or chat turn) was given (9.11), without its text: read it with `GET /architect/drafts/{id}/goal-file`."
+          },
+          "outline": {
+            "items": {
+              "$ref": "#/components/schemas/GoalSection"
+            },
+            "type": "array",
+            "title": "Outline",
+            "description": "The numbered sections of `goal_file`; a node's rationale cites them as `\u00a7n`."
           }
         },
         "type": "object",
@@ -9533,6 +9688,59 @@
         "title": "GithubUserConnectionsOut",
         "description": "The workspace's personal GitHub connections, one per person."
       },
+      "GoalFileText": {
+        "properties": {
+          "file": {
+            "$ref": "#/components/schemas/RunSpecFile"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file",
+          "text"
+        ],
+        "title": "GoalFileText",
+        "description": "A draft's goal file with its text (9.11). The text is a person's file: show it as text or\nsanitised Markdown."
+      },
+      "GoalSection": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "level": {
+            "type": "integer",
+            "title": "Level"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "The heading's text, cut at 120 characters. Show it as text."
+          },
+          "start_line": {
+            "type": "integer",
+            "title": "Start Line"
+          },
+          "end_line": {
+            "type": "integer",
+            "title": "End Line"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "level",
+          "title",
+          "start_line",
+          "end_line"
+        ],
+        "title": "GoalSection",
+        "description": "One numbered section of a goal file (9.11): the id (`\u00a72.1`) a node's rationale cites."
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -9792,6 +10000,8 @@
           "features_without_frozen_tests",
           "features_cap_exceeded",
           "missing_rationale",
+          "missing_citation",
+          "unknown_section",
           "adapt_frozen",
           "not_in_place"
         ]
@@ -10843,6 +11053,17 @@
             "examples": [
               "add a performance reviewer before the PR"
             ]
+          },
+          "goal_file": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpecFileSource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A Markdown file to work from (9.11), as `POST /architect/drafts` takes one; the latest file attached in a thread stays in effect for the turns after it."
           },
           "base": {
             "$ref": "#/components/schemas/TurnBaseIn"
@@ -15985,6 +16206,17 @@
               "add a performance reviewer before the PR"
             ]
           },
+          "goal_file": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpecFileSource"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A Markdown file to work from (9.11), as `POST /architect/drafts` takes one; the latest file attached in a thread stays in effect for the turns after it."
+          },
           "base": {
             "$ref": "#/components/schemas/TurnBaseIn"
           },
@@ -16229,6 +16461,17 @@
             },
             "type": "array",
             "title": "Turns"
+          },
+          "goal_file": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunSpecFile"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The goal file in effect: the latest one attached (9.11)."
           }
         },
         "type": "object",

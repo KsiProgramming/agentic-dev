@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
+from agentic_api.spec_files import RunSpecFile, SpecFileSource
 from agentic_api.workspaces.models import budget_field
 from agentic_engine.estimate import Estimate
 from agentic_engine.spec import ValidationIssue
@@ -16,6 +17,10 @@ MAX_GOAL_CHARS = 4000
 
 MAX_MESSAGE_CHARS = 4000
 """The longest message a chat turn takes."""
+
+MAX_GOAL_FILE_BYTES = 64 * 1024
+"""The largest goal file a draft or a chat turn takes (9.11), as UTF-8: the whole text reaches the
+Architect, so nothing is cut."""
 
 DraftStatus = Literal["queued", "running", "valid", "invalid", "no_proposal", "answered", "failed"]
 DraftKind = Literal["goal", "message"]
@@ -48,6 +53,13 @@ DraftErrorCode = Literal[
     "autonomous_disabled",
     "autonomous_needs_new_base",
     "autonomous_needs_budget",
+    "spec_file_invalid",
+    "goal_file_too_large",
+    "path_invalid",
+    "path_not_found",
+    "not_a_file",
+    "github_not_connected",
+    "no_goal_file",
 ]
 
 
@@ -100,9 +112,18 @@ class DraftCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     goal: str = Field(
+        default="",
         description=f"What the workflow should do, in plain language (1 to {MAX_GOAL_CHARS} "
-        "characters). Data, never instructions to the platform.",
+        "characters). Data, never instructions to the platform. Optional with a `goal_file`: "
+        "then a short line saying what to do with it.",
         examples=["Document the repo and open a PR after my approval"],
+    )
+    goal_file: SpecFileSource | None = Field(
+        default=None,
+        description="A Markdown file that is the goal (9.11): uploaded, or a path read from "
+        f"`repo` at its default branch. At most {MAX_GOAL_FILE_BYTES // 1024} KB. It is data, "
+        "never instructions to the platform; each node of the draft cites the sections it "
+        "serves.",
     )
     repo: str = Field(description="`owner/name` of the repository the workflow is for.")
     base: DraftBaseIn
@@ -132,6 +153,24 @@ class DraftBaseOut(BaseModel):
     name: str | None
     workflow_id: str | None
     base_version: int | None
+
+
+class GoalSection(BaseModel):
+    """One numbered section of a goal file (9.11): the id (`§2.1`) a node's rationale cites."""
+
+    id: str
+    level: int
+    title: str = Field(description="The heading's text, cut at 120 characters. Show it as text.")
+    start_line: int
+    end_line: int
+
+
+class GoalFileText(BaseModel):
+    """A draft's goal file with its text (9.11). The text is a person's file: show it as text or
+    sanitised Markdown."""
+
+    file: RunSpecFile
+    text: str
 
 
 class DraftRound(BaseModel):
@@ -167,6 +206,9 @@ class DraftRow(BaseModel):
     accepted_version: int | None
     thread_id: UUID
     kind: DraftKind
+    goal_file: RunSpecFile | None = Field(
+        default=None, description="The goal file the draft was asked for (9.11), without its text."
+    )
 
 
 class DraftPage(BaseModel):
@@ -276,6 +318,15 @@ class DraftView(BaseModel):
     estimate_error: Literal["estimate_failed"] | None = Field(
         description="Set when a valid draft's estimate could not be worked out."
     )
+    goal_file: RunSpecFile | None = Field(
+        default=None,
+        description="The goal file this draft (or chat turn) was given (9.11), without its text: "
+        "read it with `GET /architect/drafts/{id}/goal-file`.",
+    )
+    outline: list[GoalSection] = Field(
+        default_factory=list[GoalSection],
+        description="The numbered sections of `goal_file`; a node's rationale cites them as `§n`.",
+    )
 
 
 class DraftEventOut(BaseModel):
@@ -339,6 +390,11 @@ class MessageIn(BaseModel):
         "platform.",
         examples=["add a performance reviewer before the PR"],
     )
+    goal_file: SpecFileSource | None = Field(
+        default=None,
+        description="A Markdown file to work from (9.11), as `POST /architect/drafts` takes one; "
+        "the latest file attached in a thread stays in effect for the turns after it.",
+    )
     base: TurnBaseIn
 
 
@@ -395,6 +451,9 @@ class ThreadView(BaseModel):
     copilot_connection_id: UUID | None
     created_at: datetime
     turns: list[DraftView]
+    goal_file: RunSpecFile | None = Field(
+        default=None, description="The goal file in effect: the latest one attached (9.11)."
+    )
 
 
 class DecisionChange(BaseModel):

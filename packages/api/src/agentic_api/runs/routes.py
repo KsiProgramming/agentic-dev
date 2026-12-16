@@ -48,7 +48,6 @@ from agentic_api.runs.models import (
     RunRatingOut,
     RunSandbox,
     RunSmoke,
-    RunSpecFile,
     RunSpecRevisionOut,
     RunStatus,
     RunSummary,
@@ -61,7 +60,7 @@ from agentic_api.runs.models import (
     uses_jira,
 )
 from agentic_api.spec_files import NO_GITHUB as _NO_GITHUB
-from agentic_api.spec_files import SpecFileError, load_spec_file
+from agentic_api.spec_files import RunSpecFile, SpecFileError, load_spec_file
 from agentic_api.workspaces.models import to_usd
 from agentic_engine.agent import IssueBrief, ReviewBrief
 from agentic_engine.events import RUN_END_STATUS

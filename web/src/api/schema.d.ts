@@ -1397,6 +1397,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/architect/drafts/{draft_id}/goal-file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Goal File
+         * @description The goal file the draft works from (9.11) with its text: the draft's own, or for a chat
+         *     turn the latest one attached before it. The text is a person's file: show it as text or
+         *     sanitised Markdown, never as HTML.
+         */
+        get: operations["getArchitectDraftGoalFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/architect/drafts/{draft_id}/events": {
         parameters: {
             query?: never;
@@ -2327,17 +2349,32 @@ export interface components {
          * @description The template a draft started from (9.6), with the options it was built with.
          */
         DraftBasedOn: {
-            /** Template Id */
+            /**
+             * Template Id
+             * @description `workspace:<workflow id>` for a workspace template.
+             */
             template_id: string;
             /**
              * Template Name
-             * @description The template's name; null when it is not available any more.
+             * @description The template's name (a workspace template's is its workflow's); null when a built-in template is not available any more.
              */
             template_name: string | null;
             /** Parameters */
             parameters: {
                 [key: string]: components["schemas"]["JsonValue"];
             };
+            /** @description For a workspace template (9.9), the workflow and version the draft started from: accepting it makes version 1 of the new workflow from that version's spec, even if the template is withdrawn by then. `null` for a built-in template. */
+            workflow?: components["schemas"]["DraftBasedWorkflow"] | null;
+        };
+        /**
+         * DraftBasedWorkflow
+         * @description The stored workflow version a workspace template is (9.9).
+         */
+        DraftBasedWorkflow: {
+            /** Id */
+            id: string;
+            /** Version */
+            version: number;
         };
         /** DraftCancelled */
         DraftCancelled: {
@@ -2361,10 +2398,13 @@ export interface components {
         DraftCreate: {
             /**
              * Goal
-             * @description What the workflow should do, in plain language (1 to 4000 characters). Data, never instructions to the platform.
+             * @description What the workflow should do, in plain language (1 to 4000 characters). Data, never instructions to the platform. Optional with a `goal_file`: then a short line saying what to do with it.
+             * @default
              * @example Document the repo and open a PR after my approval
              */
             goal: string;
+            /** @description A Markdown file that is the goal (9.11): uploaded, or a path read from `repo` at its default branch. At most 64 KB. It is data, never instructions to the platform; each node of the draft cites the sections it serves. */
+            goal_file?: components["schemas"]["SpecFileSource"] | null;
             /**
              * Repo
              * @description `owner/name` of the repository the workflow is for.
@@ -2408,7 +2448,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "goal_empty" | "goal_too_long" | "repo_invalid" | "repo_not_reachable" | "workflow_not_found" | "copilot_connection_required" | "copilot_connection_not_found" | "copilot_needs_attention" | "draft_finished" | "draft_not_valid" | "draft_already_accepted" | "draft_no_longer_valid" | "version_conflict" | "workflow_exists" | "message_empty" | "message_too_long" | "pending_ops_invalid" | "turn_in_progress" | "thread_other_workflow" | "decision_recorded" | "no_proposal" | "autonomous_disabled" | "autonomous_needs_new_base" | "autonomous_needs_budget";
+            code: "goal_empty" | "goal_too_long" | "repo_invalid" | "repo_not_reachable" | "workflow_not_found" | "copilot_connection_required" | "copilot_connection_not_found" | "copilot_needs_attention" | "draft_finished" | "draft_not_valid" | "draft_already_accepted" | "draft_no_longer_valid" | "version_conflict" | "workflow_exists" | "message_empty" | "message_too_long" | "pending_ops_invalid" | "turn_in_progress" | "thread_other_workflow" | "decision_recorded" | "no_proposal" | "autonomous_disabled" | "autonomous_needs_new_base" | "autonomous_needs_budget" | "spec_file_invalid" | "goal_file_too_large" | "path_invalid" | "path_not_found" | "not_a_file" | "github_not_connected" | "no_goal_file";
             /** Message */
             message: string;
             /** Issues */
@@ -2539,6 +2579,8 @@ export interface components {
              * @enum {string}
              */
             kind: "goal" | "message";
+            /** @description The goal file the draft was asked for (9.11), without its text. */
+            goal_file?: components["schemas"]["RunSpecFile"] | null;
         };
         /** DraftRunRef */
         DraftRunRef: {
@@ -2686,6 +2728,13 @@ export interface components {
              * @description Set when a valid draft's estimate could not be worked out.
              */
             estimate_error: "estimate_failed" | null;
+            /** @description The goal file this draft (or chat turn) was given (9.11), without its text: read it with `GET /architect/drafts/{id}/goal-file`. */
+            goal_file?: components["schemas"]["RunSpecFile"] | null;
+            /**
+             * Outline
+             * @description The numbered sections of `goal_file`; a node's rationale cites them as `§n`.
+             */
+            outline?: components["schemas"]["GoalSection"][];
         };
         /** @enum {string} */
         EditErrorCode: "edit_not_allowed" | "edits_with_reject" | "edit_too_large" | "duplicate_edit";
@@ -3355,6 +3404,35 @@ export interface components {
             /** Connections */
             connections: components["schemas"]["GithubUserConnectionOut"][];
         };
+        /**
+         * GoalFileText
+         * @description A draft's goal file with its text (9.11). The text is a person's file: show it as text or
+         *     sanitised Markdown.
+         */
+        GoalFileText: {
+            file: components["schemas"]["RunSpecFile"];
+            /** Text */
+            text: string;
+        };
+        /**
+         * GoalSection
+         * @description One numbered section of a goal file (9.11): the id (`§2.1`) a node's rationale cites.
+         */
+        GoalSection: {
+            /** Id */
+            id: string;
+            /** Level */
+            level: number;
+            /**
+             * Title
+             * @description The heading's text, cut at 120 characters. Show it as text.
+             */
+            title: string;
+            /** Start Line */
+            start_line: number;
+            /** End Line */
+            end_line: number;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -3464,7 +3542,7 @@ export interface components {
             description: string;
         };
         /** @enum {string} */
-        IssueCode: "schema" | "id_mismatch" | "duplicate_node_id" | "invalid_expression" | "not_allowed_in_loop" | "not_allowed_in_map" | "not_allowed_in_parallel" | "reference" | "publish_not_tool_node" | "publish_without_gate" | "create_not_tool_node" | "create_without_gate" | "create_not_first" | "unknown_tool" | "policy_limit" | "budget_unpriced_model" | "invalid_schema" | "port_mismatch" | "artifact_unknown" | "artifact_conflict" | "invalid_vote" | "invalid_router" | "not_allowed_in_orchestrator" | "subflow_unknown" | "subflow_cycle" | "subflow_unpublished" | "invalid_gate" | "jira_write_not_tool_node" | "jira_write_without_gate" | "jira_write_not_shown" | "on_review_invalid" | "copilot_connection_required" | "no_writer_before" | "tool_node_only" | "evidence_not_in_loop" | "evidence_unknown_writer" | "invalid_evidence" | "invalid_protect" | "allow_unknown_writer" | "protected_change_without_gate" | "start_from_unknown_writer" | "start_from_without_gate" | "start_from_not_allowed" | "invalid_review" | "review_unknown_writer" | "review_not_in_loop" | "invalid_gate_review" | "breakers_out_of_range" | "paths_without_writes" | "invalid_paths" | "lethal_trifecta" | "features_invalid" | "features_without_frozen_tests" | "features_cap_exceeded" | "missing_rationale" | "adapt_frozen" | "not_in_place";
+        IssueCode: "schema" | "id_mismatch" | "duplicate_node_id" | "invalid_expression" | "not_allowed_in_loop" | "not_allowed_in_map" | "not_allowed_in_parallel" | "reference" | "publish_not_tool_node" | "publish_without_gate" | "create_not_tool_node" | "create_without_gate" | "create_not_first" | "unknown_tool" | "policy_limit" | "budget_unpriced_model" | "invalid_schema" | "port_mismatch" | "artifact_unknown" | "artifact_conflict" | "invalid_vote" | "invalid_router" | "not_allowed_in_orchestrator" | "subflow_unknown" | "subflow_cycle" | "subflow_unpublished" | "invalid_gate" | "jira_write_not_tool_node" | "jira_write_without_gate" | "jira_write_not_shown" | "on_review_invalid" | "copilot_connection_required" | "no_writer_before" | "tool_node_only" | "evidence_not_in_loop" | "evidence_unknown_writer" | "invalid_evidence" | "invalid_protect" | "allow_unknown_writer" | "protected_change_without_gate" | "start_from_unknown_writer" | "start_from_without_gate" | "start_from_not_allowed" | "invalid_review" | "review_unknown_writer" | "review_not_in_loop" | "invalid_gate_review" | "breakers_out_of_range" | "paths_without_writes" | "invalid_paths" | "lethal_trifecta" | "features_invalid" | "features_without_frozen_tests" | "features_cap_exceeded" | "missing_rationale" | "missing_citation" | "unknown_section" | "adapt_frozen" | "not_in_place";
         /**
          * JiraConnectionOut
          * @description The workspace's Jira connection. Its tokens are never returned.
@@ -3868,6 +3946,8 @@ export interface components {
              * @example add a performance reviewer before the PR
              */
             message: string;
+            /** @description A Markdown file to work from (9.11), as `POST /architect/drafts` takes one; the latest file attached in a thread stays in effect for the turns after it. */
+            goal_file?: components["schemas"]["SpecFileSource"] | null;
             base: components["schemas"]["TurnBaseIn"];
         };
         /** ModelPricingOut */
@@ -6215,6 +6295,8 @@ export interface components {
              * @example add a performance reviewer before the PR
              */
             message: string;
+            /** @description A Markdown file to work from (9.11), as `POST /architect/drafts` takes one; the latest file attached in a thread stays in effect for the turns after it. */
+            goal_file?: components["schemas"]["SpecFileSource"] | null;
             base: components["schemas"]["TurnBaseIn"];
             /** Workflow Id */
             workflow_id: string;
@@ -6317,6 +6399,8 @@ export interface components {
             created_at: string;
             /** Turns */
             turns: components["schemas"]["DraftView"][];
+            /** @description The goal file in effect: the latest one attached (9.11). */
+            goal_file?: components["schemas"]["RunSpecFile"] | null;
         };
         /**
          * ToolManifest
@@ -10354,7 +10438,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `copilot_needs_attention` */
+            /** @description `copilot_needs_attention`, `github_not_connected` (a goal file from the repo with no GitHub App) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10363,7 +10447,7 @@ export interface operations {
                     "application/json": components["schemas"]["DraftErrorDetail"];
                 };
             };
-            /** @description `goal_empty`, `goal_too_long`, `repo_invalid`, `repo_not_reachable`, `workflow_not_found` (the base workflow or version), `pending_ops_invalid`, `copilot_connection_required` / `copilot_connection_not_found` or, for `autonomous`, `autonomous_disabled`, `autonomous_needs_new_base` and `autonomous_needs_budget` */
+            /** @description `goal_empty` (no goal and no goal file), `goal_too_long`, `repo_invalid`, `repo_not_reachable`, `workflow_not_found` (the base workflow or version), `pending_ops_invalid`, `spec_file_invalid`, `goal_file_too_large`, `path_invalid`, `path_not_found` and `not_a_file` (the goal file), `copilot_connection_required` / `copilot_connection_not_found` or, for `autonomous`, `autonomous_disabled`, `autonomous_needs_new_base` and `autonomous_needs_budget` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -10371,6 +10455,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["DraftErrorDetail"];
                 };
+            };
+            /** @description GitHub could not be asked for the goal file */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -10403,6 +10494,49 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getArchitectDraftGoalFile: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoalFileText"];
+                };
+            };
+            /** @description No such workspace or draft, or `no_goal_file` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftErrorDetail"];
+                };
             };
             /** @description Validation Error */
             422: {

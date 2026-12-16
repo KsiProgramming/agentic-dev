@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_api.architect.models import (
     MAX_GOAL_CHARS,
+    MAX_GOAL_FILE_BYTES,
     MAX_MESSAGE_CHARS,
     DecisionIn,
     DecisionView,
@@ -41,6 +42,8 @@ from agentic_api.architect.models import (
     DraftRunRef,
     DraftUsage,
     DraftView,
+    GoalFileText,
+    GoalSection,
     MessageIn,
     ThreadIn,
     ThreadList,
@@ -48,7 +51,15 @@ from agentic_api.architect.models import (
     ThreadView,
 )
 from agentic_api.runs.routes import existing_workspace
+from agentic_api.spec_files import (
+    NO_GITHUB_FOR_FILE,
+    RunSpecFile,
+    SpecFileError,
+    SpecFileSource,
+    load_spec_file,
+)
 from agentic_api.workspaces.models import to_usd
+from agentic_engine.architect_goal_file import outline
 from agentic_engine.estimate import Estimate
 from agentic_engine.nodes import blank_spec
 from agentic_engine.spec import GraphOp, OpError, ValidationIssue, apply_graph_ops
@@ -83,6 +94,7 @@ from agentic_store import (
     get_provider_settings,
     get_thread,
     get_workflow_version,
+    goal_file_in_effect,
     list_draft_events,
     list_drafts,
     list_threads,
@@ -143,6 +155,22 @@ def _active_ms(draft: StoredDraft) -> int | None:
     return max(0, round((end - draft.started_at).total_seconds() * 1000))
 
 
+def _file_view(raw: dict[str, JsonValue] | None) -> RunSpecFile | None:
+    """A stored goal file without its text."""
+    if raw is None:
+        return None
+    return RunSpecFile.model_validate({k: v for k, v in raw.items() if k != "text"})
+
+
+def _outline(raw: dict[str, JsonValue] | None) -> list[GoalSection]:
+    if raw is None:
+        return []
+    return [
+        GoalSection.model_validate(s.as_dict())
+        for s in outline(str(raw.get("text") or ""), str(raw.get("name") or ""))
+    ]
+
+
 def _row(draft: StoredDraft) -> DraftRow:
     result = _result(draft)
     usage = _usage(result)
@@ -160,6 +188,7 @@ def _row(draft: StoredDraft) -> DraftRow:
         accepted_version=draft.accepted_version,
         thread_id=draft.thread_id,
         kind=cast(Any, draft.kind),
+        goal_file=_file_view(draft.goal_file),
     )
 
 
@@ -246,6 +275,8 @@ def _view(draft: StoredDraft) -> DraftView:
         estimate=_estimate(result.get("estimate")),
         estimate_before=_estimate(result.get("estimate_before")),
         estimate_error=result.get("estimate_error"),
+        goal_file=_file_view(draft.goal_file),
+        outline=_outline(draft.goal_file),
     )
 
 
@@ -299,6 +330,35 @@ def _check_pending(spec: dict[str, object], pending: list[dict[str, JsonValue]] 
         raise _unprocessable(
             "pending_ops_invalid", f"the unsaved edits do not apply: {e.message}"
         ) from e
+
+
+async def _goal_file(
+    request: Request, workspace_id: UUID, repo: str, given: SpecFileSource | None
+) -> dict[str, JsonValue] | None:
+    """The checked goal file of a draft or a chat turn (9.11), or `None` without one: uploaded,
+    or read from `repo` at its default branch through the GitHub App, at most
+    `MAX_GOAL_FILE_BYTES`. The refusals are 7.7's codes, plus `goal_file_too_large`, `409`
+    `github_not_connected` and `502` when GitHub cannot be asked."""
+    if given is None:
+        return None
+    try:
+        return await load_spec_file(
+            given,
+            sessions=_sessions(request),
+            workspace_id=workspace_id,
+            github=request.app.state.github,
+            full_name=repo,
+            ref=None,
+            max_bytes=MAX_GOAL_FILE_BYTES,
+            too_large_code="goal_file_too_large",
+            no_github=NO_GITHUB_FOR_FILE,
+        )
+    except SpecFileError as e:
+        if e.status == status.HTTP_422_UNPROCESSABLE_CONTENT:
+            raise _unprocessable(cast(Any, e.code), e.message) from None
+        if e.status == status.HTTP_409_CONFLICT:
+            raise _conflict("github_not_connected", e.message) from None
+        raise HTTPException(e.status, e.message) from None
 
 
 async def _autonomous_budget(
@@ -373,11 +433,18 @@ async def _provider(
     operation_id="createArchitectDraft",
     responses={
         404: {"description": "No workspace with this id"},
-        409: {"model": DraftErrorDetail, "description": "`copilot_needs_attention`"},
+        409: {
+            "model": DraftErrorDetail,
+            "description": "`copilot_needs_attention`, `github_not_connected` (a goal file from "
+            "the repo with no GitHub App)",
+        },
+        502: {"description": "GitHub could not be asked for the goal file"},
         422: {
             "model": DraftErrorDetail,
-            "description": "`goal_empty`, `goal_too_long`, `repo_invalid`, `repo_not_reachable`, "
-            "`workflow_not_found` (the base workflow or version), `pending_ops_invalid`, "
+            "description": "`goal_empty` (no goal and no goal file), `goal_too_long`, "
+            "`repo_invalid`, `repo_not_reachable`, `workflow_not_found` (the base workflow or "
+            "version), `pending_ops_invalid`, `spec_file_invalid`, `goal_file_too_large`, "
+            "`path_invalid`, `path_not_found` and `not_a_file` (the goal file), "
             "`copilot_connection_required` / `copilot_connection_not_found` or, for `autonomous`, "
             "`autonomous_disabled`, `autonomous_needs_new_base` and `autonomous_needs_budget`",
         },
@@ -391,7 +458,7 @@ async def create(body: DraftCreate, request: Request, workspace_id: Workspace) -
     for Copilot it needs a personal connection (`copilot_connection_id`). A base that is a stored
     workflow is fixed at its version now (`base.base_version`, the latest when unset)."""
     goal = body.goal.strip()
-    if not goal:
+    if not goal and body.goal_file is None:
         raise _unprocessable("goal_empty", "describe what the workflow should do")
     if len(goal) > MAX_GOAL_CHARS:
         raise _unprocessable(
@@ -418,6 +485,7 @@ async def create(body: DraftCreate, request: Request, workspace_id: Workspace) -
         base_version = stored.version
         _check_pending(dict(stored.spec), body.base.pending_ops)
     provider, connection_id = await _provider(request, workspace_id, body)
+    goal_file = await _goal_file(request, workspace_id, body.repo, body.goal_file)
     draft = await create_draft(
         sessions,
         workspace_id,
@@ -432,6 +500,7 @@ async def create(body: DraftCreate, request: Request, workspace_id: Workspace) -
         mode=body.mode,
         pending_ops=body.base.pending_ops,
         budget_usd=budget,
+        goal_file=goal_file,
     )
     redis: Redis = request.app.state.redis
     await enqueue_draft(redis, draft.id)
@@ -475,6 +544,33 @@ async def get(draft_id: UUID, request: Request, workspace_id: Workspace) -> Draf
     `rationale`), the issues of the last round, what it cost, and what it became once accepted.
     While it runs, `rounds` grows as each proposal is checked."""
     return _view(await _draft(request, workspace_id, draft_id))
+
+
+@router.get(
+    "/{draft_id}/goal-file",
+    operation_id="getArchitectDraftGoalFile",
+    responses={
+        404: {
+            "model": DraftErrorDetail,
+            "description": "No such workspace or draft, or `no_goal_file`",
+        }
+    },
+)
+async def get_goal_file(draft_id: UUID, request: Request, workspace_id: Workspace) -> GoalFileText:
+    """The goal file the draft works from (9.11) with its text: the draft's own, or for a chat
+    turn the latest one attached before it. The text is a person's file: show it as text or
+    sanitised Markdown, never as HTML."""
+    draft = await _draft(request, workspace_id, draft_id)
+    found = await goal_file_in_effect(_sessions(request), draft)
+    file = _file_view(found)
+    if found is None or file is None:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND,
+            DraftErrorDetail(code="no_goal_file", message="the draft has no goal file").model_dump(
+                mode="json", exclude_none=True
+            ),
+        )
+    return GoalFileText(file=file, text=str(found.get("text") or ""))
 
 
 @router.get(
@@ -532,7 +628,7 @@ async def cancel(draft_id: UUID, request: Request, workspace_id: Workspace) -> D
 
 
 async def _start_turn(
-    request: Request, workspace_id: UUID, thread_id: UUID, body: MessageIn
+    request: Request, workspace_id: UUID, thread_id: UUID, body: MessageIn, repo: str
 ) -> DraftView:
     """Validate the message and its base, add the turn to the thread and queue it."""
     message = body.message.strip()
@@ -555,6 +651,7 @@ async def _start_turn(
             "workspace",
         ) from None
     _check_pending(dict(stored.spec), body.base.pending_ops)
+    goal_file = await _goal_file(request, workspace_id, repo, body.goal_file)
     try:
         turn = await create_turn(
             sessions,
@@ -564,6 +661,7 @@ async def _start_turn(
             base_workflow_id=body.base.workflow_id,
             base_version=stored.version,
             pending_ops=body.base.pending_ops,
+            goal_file=goal_file,
         )
     except ThreadNotFoundError as e:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"thread {thread_id} not found") from e
@@ -606,7 +704,7 @@ async def send_message(
     may answer only (status `answered`) or propose ops; nothing changes until a person accepts
     them on the canvas. One turn runs at a time (`turn_in_progress`)."""
     draft = await _draft(request, workspace_id, draft_id)
-    return await _start_turn(request, workspace_id, draft.thread_id, body)
+    return await _start_turn(request, workspace_id, draft.thread_id, body, draft.repo)
 
 
 @router.post(
@@ -679,7 +777,7 @@ async def start_thread(body: ThreadIn, request: Request, workspace_id: Workspace
         copilot_connection_id=connection_id,
         mode="manual" if body.mode == "manual" else "assisted",
     )
-    return await _start_turn(request, workspace_id, thread.id, body)
+    return await _start_turn(request, workspace_id, thread.id, body, body.repo)
 
 
 @threads_router.get(
@@ -733,6 +831,9 @@ async def get_one_thread(thread_id: UUID, request: Request, workspace_id: Worksp
         copilot_connection_id=thread.copilot_connection_id,
         created_at=thread.created_at,
         turns=[_view(t) for t in turns],
+        goal_file=next(
+            (_file_view(t.goal_file) for t in reversed(turns) if t.goal_file is not None), None
+        ),
     )
 
 
