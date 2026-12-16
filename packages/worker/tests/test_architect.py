@@ -1035,3 +1035,12 @@ async def test_a_draft_without_a_file_checks_no_citations(
     draft, _ = await run(sessions, await workspace(sessions), [propose_step(GOOD, "c1"), *TAIL])
 
     assert draft.status == "valid" and draft.rounds[0].issue_codes == []
+
+
+def test_goal_file_citations_are_told_to_stay_in_the_rationale() -> None:
+    """Lessons 20: a real run copied `§` ids into a step's instructions and a gate's prompt."""
+    from agentic_tools.architect.server import GOAL_FILE_REFERENCE
+    from agentic_worker.architect import GOAL_FILE_INSTRUCTIONS
+
+    assert "never write a `§` id in a node's `instructions`" in GOAL_FILE_INSTRUCTIONS
+    assert "never in `instructions`" in GOAL_FILE_REFERENCE

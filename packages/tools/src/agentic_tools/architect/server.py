@@ -120,7 +120,8 @@ GOAL_FILE_REFERENCE = (
     " The draft has a goal file: every `rationale` must start with the `§n` ids of the sections "
     "of the file's outline that the node serves, e.g. "
     '"§2.1, §3: Reads the code the acceptance criteria name." An id that is not in the outline '
-    "is refused, and so is a rationale with none."
+    "is refused, and so is a rationale with none. Cite only in `rationale`, never in "
+    "`instructions`, `prompt` or `title`."
 )
 """Added to the tool description when the draft has a goal file (9.11)."""
 """The shapes of the graph ops, in the tool description and in a schema error, so an agent never has

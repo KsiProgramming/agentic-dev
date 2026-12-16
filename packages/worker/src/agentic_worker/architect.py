@@ -168,7 +168,10 @@ GOAL_FILE_INSTRUCTIONS: Final = (
     "`rationale` with the ids of the sections it serves, from the outline: "
     '"§2.1, §3: Reads the code the acceptance criteria name." The platform refuses a rationale '
     "that cites no section, or one that is not in the outline, so cite only ids the outline "
-    "lists. A gate or a publish step cites the section that asks for the write. The goal line "
+    "lists. A gate or a publish step cites the section that asks for the write. "
+    "Cite only in `rationale`: never write a `§` id in a node's `instructions`, `prompt`, `title` "
+    "or `role`, because the run's agents read those and the ids mean nothing to them. "
+    "The goal line "
     "between <goal> tags, if there is one, says what to do with the file. In a conversation, the "
     "latest file the person attached stays in <goal-file> for every turn after it."
 )
