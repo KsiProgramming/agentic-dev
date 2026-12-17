@@ -9,6 +9,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 
 import { changeSets, useRunChanges, type ChangeSet } from "../use-run-changes";
+import { CommitsList } from "./commits-list";
 import { GateReviewSheet } from "./gate-review-sheet";
 
 /** How a change set is named in the picker: its key, and what kind of branch it is. */
@@ -126,6 +127,7 @@ export function RunChangesSheet({
                 files they changed are kept.
               </p>
             ) : null}
+            <CommitsList commits={current.commitLog} runId={runId} />
           </div>
         ) : undefined
       }

@@ -8,6 +8,12 @@ Use these headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Secur
 
 ## [Unreleased]
 
+### Added
+- Phase 14.1 Commit trailers (PR to come):
+  - **Trailers on every platform commit:** `Agentic-Run`, `Agentic-Workflow` (`<id>@v<n>`, `<template>@template` or `inline`) and `Agentic-Node` end a writer's commit, an approver's edit at a gate (with `Edited-by`) and an integration merge. Ids only, composed in Python by one helper; an agent's own `Agentic-*` lines are removed.
+  - **Pull request body and follow-ups:** `openPR` appends a provenance section and a trailer block (trimmed to GitHub's 65,536 characters, the same in `plan`), so a squash merge using the pull request's description keeps them; a follow-up's comment lists the trailers of what it pushed.
+  - **Console:** each saved version records its commits (`run_branches.commit_log`, migration 0056, `commit_log` on `GET /runs/{id}/changes`); the changes sheet has a Commits list; `⌘K` opens a run from a pasted `Agentic-Run:` line or trailer block.
+
 ### Fixed
 - Python CI on main (pyright, 512 errors, and the tests it hid): typed the review, adaptation and baseline code, gave the test `Merger` and `Integrator` fakes the `log` method of 13.10, and updated the stale worker and api test expectations (fake stack wrapper, `repo.profile` in the tools list, an unordered audit and run search, the scan base-config tests that wrote into the root-owned sandbox checkout, gate `breaker`/`reason`/`adaptation`, SDD `review_*` options, subworkflow `rationale`; the stack's fake agent now answers the repo-profile summary at once instead of echoing it past its 90 s timeout, which stalled the first step of every run and failed the breaker and write-plans e2e specs; the console now listens for the six engine events its stream list lacked (`write_checked` and five more), so the write check shows on a step; e2e a11y checks wait for dialogs to finish animating; stale e2e mocks and the Copilot radio assertion) ([#290](https://github.com/KsiProgramming/agentic-dev/pull/290)).
 - The 9.8 migration and policy test lines that failed the Python lint job on #285.

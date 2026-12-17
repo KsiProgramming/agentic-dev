@@ -43,6 +43,7 @@ function branch(
     })),
     changes_error: null,
     bundle_removed_at: null,
+    commit_log: null,
     ...more,
   };
 }
@@ -154,6 +155,49 @@ describe("what the writers changed (12.3)", () => {
     const sheet = await screen.findByTestId("gate-review");
     expect(await within(sheet).findAllByText("NOTES.md")).not.toHaveLength(0);
     expect(within(sheet).getByText(/Its saved commits were removed/)).toBeTruthy();
+  });
+
+  it("list each commit with its step, and say so when a version has none recorded", async () => {
+    const hostile = "Add <img src=x onerror=alert(1)> notes";
+    stubApi({
+      [CHANGES]: () =>
+        json(200, [
+          branch("writer", "writer", ["NOTES.md"], {
+            commit_log: [
+              {
+                sha: "a".repeat(40),
+                subject: hostile,
+                trailers: [
+                  { key: "Agentic-Run", value: "9f8e7d6c-1111-4222-8333-444455556666" },
+                  { key: "Agentic-Node", value: "writer" },
+                  { key: "Edited-by", value: "reviewer" },
+                ],
+              },
+            ],
+          }),
+          branch("zeta", "writer", ["B.md"]),
+        ]),
+    });
+    show(kept());
+
+    fireEvent.click(screen.getByRole("button", { name: "View changes" }));
+
+    const list = await screen.findByTestId("commits-list");
+    expect(within(list).getByText(hostile)).toBeTruthy();
+    expect(list.querySelector("img")).toBeNull();
+    expect(within(list).getByRole("link", { name: "writer" }).getAttribute("href")).toBe(
+      `/runs/${RUN}?step=writer`,
+    );
+    expect(within(list).getByText("Edited at the gate")).toBeTruthy();
+    expect(within(list).getByRole("link", { name: "Run 9f8e7d6c" })).toBeTruthy();
+    expect(within(list).getByText(/Agentic-Node: writer/)).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Writer"), { target: { value: "writer:zeta" } });
+    expect(
+      within(await screen.findByTestId("commits-list")).getByText(
+        "No commits saved for this version.",
+      ),
+    ).toBeTruthy();
   });
 
   it("say so when no writer changed a file", async () => {

@@ -170,6 +170,16 @@ Safety properties of the push:
 - The push may only **create** the branch (or find it already at the same commit, for a retried node). It cannot force-push or touch another branch.
 - Error messages carry git's reason, never the token.
 
+**Reading where a commit came from (14.1).** Every commit the platform makes ends with three trailers, and the pull request body ends with the same block:
+
+```
+Agentic-Run: 1a2b3c4d-5e6f-4a1b-8c2d-0123456789ab
+Agentic-Workflow: build@v3
+Agentic-Node: writer
+```
+
+`git log --format='%h %s%n%(trailers)'` on the pull request's branch lists them. They hold ids only: the run (paste the `Agentic-Run` line into `⌘K` to open it), the workflow and its version (`<template>@template` for a built-in template, `inline` for a spec posted to the API) and the node that made the commit; an approver's edit at a gate also has `Edited-by: reviewer`. Lines an agent writes that start with `Agentic-` are dropped, so these are the platform's alone. To keep them when you squash-merge, choose **Pull request title and description** as the squash commit message in the repository's settings: GitHub's default message (the list of commit messages) drops trailers, while the pull request body keeps its block.
+
 **New repositories** (`github.createRepo`): the gated node creates an organisation repo with GitHub's `auto_init`, the attempt ends `suspended`, and the worker immediately starts a new attempt that clones the new repo through the normal path.
 
 ---
