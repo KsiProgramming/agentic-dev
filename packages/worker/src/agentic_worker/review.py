@@ -18,6 +18,7 @@ from agentic_sandbox import Sandbox, SandboxError, Worktree, branch_name
 from agentic_sandbox.review import (
     BranchNotFoundError,
     ChangedFile,
+    Provenance,
     branch_changes,
     commit_files,
     read_blobs,
@@ -38,7 +39,9 @@ class SandboxGateReview:
         run_id: UUID,
         writers: Collection[str],
         task_writers: Collection[str] = (),
+        workflow: str | None = None,
     ) -> None:
+        self._workflow = workflow  # the run's `Agentic-Workflow` ref (14.1)
         self._sandbox = sandbox
         self._run_id = run_id
         self._writers = writers
@@ -71,11 +74,17 @@ class SandboxGateReview:
     async def apply(self, gate_id: str, edits: Sequence[FileEdit]) -> dict[str, str]:
         """Commit `edits` in their writers' worktrees: one commit `Edit at gate <gate_id>` per
         writer, or none for a writer whose files already hold them."""
-        return await self.commit(edits, f"Edit at gate {gate_id}\n\n{EDITED_BY}")
+        return await self._commit(edits, f"Edit at gate {gate_id}\n\n{EDITED_BY}", gate_id)
 
     async def commit(self, edits: Sequence[FileEdit], message: str) -> dict[str, str]:
         """Commit `edits` in their writers' worktrees with `message`: one commit per writer, or
-        none for a writer whose files already hold them; each writer's tip either way."""
+        none for a writer whose files already hold them; each writer's tip either way. The
+        trailers name the writer's key as the node."""
+        return await self._commit(edits, message, None)
+
+    async def _commit(
+        self, edits: Sequence[FileEdit], message: str, node: str | None
+    ) -> dict[str, str]:
         by_writer: dict[str, list[tuple[str, bytes]]] = {}
         for edit in edits:
             if not self._is_writer(edit.node_id):
@@ -85,7 +94,12 @@ class SandboxGateReview:
         for node_id, files in by_writer.items():
             tree = Worktree.of(self._sandbox, self._run_id, node_id)
             try:
-                commits[node_id] = await commit_files(tree, files, message)
+                provenance = (
+                    Provenance(self._run_id, self._workflow, node or node_id)
+                    if self._workflow
+                    else None
+                )
+                commits[node_id] = await commit_files(tree, files, message, provenance)
             except SandboxError as e:
                 raise GateReviewError(str(e)) from e
         return commits

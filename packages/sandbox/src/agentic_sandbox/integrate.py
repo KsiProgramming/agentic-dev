@@ -25,6 +25,7 @@ from uuid import UUID
 
 from agentic_sandbox.errors import SandboxError
 from agentic_sandbox.protocol import Sandbox
+from agentic_sandbox.provenance import Provenance, with_trailers
 from agentic_sandbox.worktree import AGENT_IDENTITY, GIT_SAFETY, Worktree, add_worktree
 
 _WRONG_BRANCH = 9
@@ -108,18 +109,26 @@ class IntegrationOutcome:
 
 
 async def integrate_branches(
-    sandbox: Sandbox, run_id: UUID, target: str, sources: Sequence[MergeSource]
+    sandbox: Sandbox,
+    run_id: UUID,
+    target: str,
+    sources: Sequence[MergeSource],
+    workflow: str | None = None,
 ) -> IntegrationOutcome:
     """Merge the branches of `sources`, in order, into `agent/<run_id>/<target>` (made from the
     clone's `HEAD` if it does not exist). `sandbox` is the run's sandbox, not a worktree. Raises
-    `SandboxError` if git fails other than by a conflict."""
+    `SandboxError` if git fails other than by a conflict. With `workflow` (14.1, the run's
+    `Agentic-Workflow` ref) each merge commit ends with the run's trailers, the node being
+    `target`, the orchestrator."""
     tree = Worktree.of(sandbox, run_id, target)
+    provenance = Provenance(run_id, workflow, target) if workflow else None
     args: list[str] = []
     for source in sources:
         branch = Worktree.of(sandbox, run_id, source.key).branch
         if "\0" in source.message:
             raise ValueError("a merge message cannot hold a NUL")
-        args += [branch, source.message]
+        message = with_trailers(source.message, provenance) if provenance else source.message
+        args += [branch, message]
     argv = [
         "sh", "-c", _INTEGRATE_SCRIPT, "integrate_branches",
         tree.branch, tree.path, sandbox.workdir, *AGENT_IDENTITY, *args,

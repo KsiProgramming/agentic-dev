@@ -1146,8 +1146,8 @@ async def _attempt(
             # Entered after the sandbox, so the MCP clients close before the sandbox is destroyed.
             writers = writer_node_ids(run.spec.root, WRITE_TOOL_NAMES)
             tasked = task_writer_orchestrators(run.spec.root, WRITE_TOOL_NAMES)
-            review = SandboxGateReview(sandbox, run.id, writers, tasked)
-            integrator = SandboxIntegrator(sandbox, run.id)
+            review = SandboxGateReview(sandbox, run.id, writers, tasked, run.workflow_ref)
+            integrator = SandboxIntegrator(sandbox, run.id, run.workflow_ref)
             saver = SandboxBranchSaver(sandbox, worker.sessions, run.id, tasked)
             if keeper is not None:
                 keeper.saver = saver

@@ -179,3 +179,27 @@ async def test_the_integrator_reports_conflicts_and_wraps_git_failures(sandbox: 
     (Path(sandbox.worktrees_dir) / "other").mkdir()
     with pytest.raises(IntegrationError):
         await SandboxIntegrator(sandbox, RUN_ID).integrate("other", [])
+
+
+async def test_gate_edits_and_merges_carry_the_runs_trailers(sandbox: Sandbox) -> None:
+    """14.1: the gate's edit commit names the gate and keeps `Edited-by`; a merge names the
+    orchestrator; both name the run and its workflow."""
+    await write(sandbox, "fix.t1", "printf 'one\n' > one.md")
+    await write(sandbox, "writer", "printf 'w\n' > w.md")
+    await SandboxIntegrator(sandbox, RUN_ID, "build@v2").integrate(
+        "fix", [MergeRequest(key="fix.t1", message="Merge t1")]
+    )
+    review = SandboxGateReview(sandbox, RUN_ID, {"writer"}, {"fix"}, "build@v2")
+    await review.apply("approve", [FileEdit(node_id="writer", path="w.md", content="W\n")])
+
+    async def trailers(branch: str) -> str:
+        result = await sandbox.exec(
+            ["sh", "-c", f"git log -1 --format=%B {branch} | git interpret-trailers --parse"]
+        )
+        return result.stdout
+
+    base = f"Agentic-Run: {RUN_ID}\nAgentic-Workflow: build@v2\n"
+    assert await trailers(f"agent/{RUN_ID}/writer") == (
+        f"Edited-by: reviewer\n{base}Agentic-Node: approve\n"
+    )
+    assert await trailers(f"agent/{RUN_ID}/fix") == f"{base}Agentic-Node: fix\n"
