@@ -16,13 +16,7 @@ import { commitView, type SavedCommit } from "../commit-trailers";
  * Its loading and error states are the changes sheet's, which fetch it with the files; here
  * there is only the empty one (a version saved before 14.1 has no commits recorded).
  */
-export function CommitsList({
-  commits,
-  runId,
-}: {
-  commits: SavedCommit[] | null;
-  runId: string;
-}) {
+export function CommitsList({ commits, runId }: { commits: SavedCommit[] | null; runId: string }) {
   return (
     <section aria-label="Commits" data-testid="commits-list" className="flex flex-col gap-1">
       <h3 className="text-caption font-medium text-muted-foreground">Commits</h3>
