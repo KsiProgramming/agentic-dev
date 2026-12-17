@@ -452,3 +452,122 @@ async def test_a_follow_up_plan_whose_pull_request_moved_would_fail(
 
     assert plan.error is not None
     assert plan.error.code == "pr_head_moved"
+
+
+@pytest.fixture
+def open_provenance_tools(
+    sandbox: Sandbox, run_id: UUID, remote_url: str, github: FakeGithub
+) -> Callable[[], AbstractAsyncContextManager[RunTools]]:
+    """Like `open_tools`, for a run whose commits and pull request carry its provenance (14.1)."""
+
+    @asynccontextmanager
+    async def open_() -> AsyncGenerator[RunTools]:
+        target = GithubTarget(
+            installation_id=42,
+            full_name="acme/hello",
+            remote_url=remote_url,
+            workflow="build@v3",
+            run_url=f"https://agentic.example/runs/{run_id}",
+        )
+        async with (
+            open_repo_tools(sandbox, run_id=run_id, writers={"writer"}, workflow="build@v3") as r,
+            open_github_tools(github, target, sandbox, run_id=run_id, writers={"writer"}) as gh,
+        ):
+            yield RunTools([r, gh])
+
+    return open_
+
+
+def parse_trailers(text: str) -> list[str]:
+    done = subprocess.run(
+        ["git", "interpret-trailers", "--parse"], input=text, capture_output=True, text=True
+    )
+    return done.stdout.splitlines()
+
+
+async def test_the_body_ends_with_the_runs_trailer_block(
+    open_provenance_tools: OpenTools, run_id: UUID, github: FakeGithub
+) -> None:
+    async with open_provenance_tools() as tools:
+        await write_and_commit(tools)
+        output = await open_pr(tools, body="Please review.")
+
+    assert not output.is_error, output.text
+    body = github.opened[0]["body"]
+    assert body.startswith("Please review.\n\nOpened by agentic-dev run [")
+    assert f"(https://agentic.example/runs/{run_id})" in body
+    assert parse_trailers(body) == [
+        f"Agentic-Run: {run_id}",
+        "Agentic-Workflow: build@v3",
+        "Agentic-Node: writer",
+    ]
+    assert output.data is not None and output.data["body"] == body
+
+
+async def test_a_long_body_is_trimmed_and_the_block_survives(
+    open_provenance_tools: OpenTools, github: FakeGithub
+) -> None:
+    async with open_provenance_tools() as tools:
+        await write_and_commit(tools)
+        await open_pr(tools, body="x" * 65536)
+
+    body = github.opened[0]["body"]
+    assert len(body) <= 65536
+    assert parse_trailers(body)[-1] == "Agentic-Node: writer"
+
+
+async def test_the_plan_shows_the_body_the_real_call_posts(
+    open_provenance_tools: OpenTools, github: FakeGithub
+) -> None:
+    async with open_provenance_tools() as tools:
+        await write_and_commit(tools)
+        plan = plan_data(await open_pr(tools, body="Please review.", plan=True))
+        real = await open_pr(tools, body="Please review.", expect=plan.expect)
+
+    assert real.data is not None
+    assert plan.body == github.opened[0]["body"]
+    assert "Agentic-Node: writer" in (plan.body or "")
+    assert compare(plan, real.data) == []
+
+
+async def test_a_follow_ups_comment_lists_the_trailers_of_what_it_pushed(
+    open_tools: OpenTools,
+    sandbox: Sandbox,
+    run_id: UUID,
+    remote_url: str,
+    github: FakeGithub,
+) -> None:
+    branch = f"agent/{run_id}/writer"
+    async with open_tools() as tools:
+        await write_and_commit(tools)
+        first = await open_pr(tools)
+    assert first.data is not None
+    review = PullRequestTarget(
+        number=1,
+        url="https://github.com/acme/hello/pull/1",
+        head_branch=branch,
+        after_sha=str(first.data["commit"]),
+        author="alice",
+    )
+    target = GithubTarget(
+        installation_id=42,
+        full_name="acme/hello",
+        remote_url=remote_url,
+        review=review,
+        workflow="build@v3",
+    )
+
+    async with (
+        open_repo_tools(sandbox, run_id=run_id, writers={"writer"}, workflow="build@v3") as repo,
+        open_github_tools(github, target, sandbox, run_id=run_id, writers={"writer"}) as gh,
+    ):
+        tools = RunTools([repo, gh])
+        await commit_more(tools)
+        plan = plan_data(await open_pr(tools, plan=True))
+        output = await open_pr(tools, expect=plan.expect)
+
+    assert not output.is_error, output.text
+    (_, _, comment) = github.posted[0]
+    assert comment == plan.body
+    assert f"Agentic-Run: {run_id}\nAgentic-Workflow: build@v3\nAgentic-Node: writer" in comment
+    assert "Edited-by" not in comment and "alice" in comment

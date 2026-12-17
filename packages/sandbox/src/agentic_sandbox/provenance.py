@@ -93,3 +93,36 @@ def _ends_in_trailers(body: str) -> bool:
         return False
     last = paragraphs[-1].splitlines()
     return bool(last) and all(_TRAILER_LINE.match(line) for line in last)
+
+
+MAX_PR_BODY = 65536
+"""GitHub's limit on a pull request's description."""
+
+
+def is_node_key(value: str) -> bool:
+    return _NODE.match(value) is not None
+
+
+def provenance_section(
+    run_id: UUID, run_url: str | None, workflow: str, nodes: Sequence[str]
+) -> str:
+    """The text `github.openPR` adds to a pull request's body (14.1): a readable line, then a
+    trailer block (one `Agentic-Node` per node) that a squash merge using the pull request's
+    description keeps. Ids only: nothing an agent wrote."""
+    link = f"[{str(run_id)[:8]}]({run_url})" if run_url else f"`{run_id}`"
+    names = ", ".join(f"`{n}`" for n in nodes) or "none"
+    trailers = [(RUN_KEY, str(run_id)), (WORKFLOW_KEY, workflow)]
+    trailers += [(NODE_KEY, n) for n in nodes]
+    block = "\n".join(f"{k}: {v}" for k, v in trailers)
+    return f"Opened by agentic-dev run {link} (workflow `{workflow}`; nodes: {names}).\n\n{block}"
+
+
+def append_section(body: str, section: str, limit: int = MAX_PR_BODY) -> str:
+    """`body` followed by `section`, the body trimmed so the whole stays within `limit`
+    characters; the section is never cut."""
+    body = body.rstrip()
+    room = limit - len(section) - 2
+    if len(body) > room:
+        mark = "\n\n[...]"
+        body = body[: max(room - len(mark), 0)].rstrip() + mark if room > len(mark) else ""
+    return f"{body}\n\n{section}" if body else section

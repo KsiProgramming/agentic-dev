@@ -17,6 +17,7 @@ from typing import Literal
 from agentic_sandbox.bundle import BRANCH_PATTERN
 from agentic_sandbox.errors import SandboxError
 from agentic_sandbox.protocol import ExecResult, Sandbox
+from agentic_sandbox.provenance import is_node_key
 from agentic_sandbox.review import BranchNotFoundError, FileStatus, parse_name_status
 from agentic_sandbox.worktree import GIT_SAFETY
 
@@ -268,6 +269,31 @@ async def branch_log(sandbox: Sandbox, branch: str, *, limit: int = 50) -> list[
     if result.exit_code != 0:
         raise SandboxError(f"could not read the log of branch {branch}")
     return [line[:200] for line in result.stdout.splitlines() if line.strip()][:limit]
+
+
+# Prints the `Agentic-Node` trailer of each commit on top of the clone's `HEAD`, oldest first.
+_NODES_SCRIPT = (
+    _PRELUDE
+    + """
+g log --no-color --reverse --format='%(trailers:key=Agentic-Node,valueonly,unfold)' "HEAD..$ref"
+"""
+)
+
+
+async def branch_trailers(sandbox: Sandbox, branch: str) -> list[str]:
+    """The distinct `Agentic-Node` values (14.1) on the commits of `branch` on top of the clone's
+    `HEAD`, in the order they first appear. Raises `BranchNotFoundError` if it does not exist."""
+    _check_branch(branch)
+    result = await _run(sandbox, _NODES_SCRIPT, branch)
+    _raise_if_missing(result.exit_code, branch)
+    if result.exit_code != 0:
+        raise SandboxError(f"could not read the trailers of branch {branch}")
+    nodes: list[str] = []
+    for line in result.stdout.splitlines():
+        value = line.strip()
+        if is_node_key(value) and value not in nodes:
+            nodes.append(value)
+    return nodes
 
 
 async def branch_has_commits(sandbox: Sandbox, branch: str) -> bool:

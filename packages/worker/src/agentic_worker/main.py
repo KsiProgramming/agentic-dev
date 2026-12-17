@@ -1405,6 +1405,12 @@ async def _github_target(worker: Worker, run: StoredRun) -> GithubTarget | None:
         remote_url=worker.github_remote(full_name) if worker.github_remote else None,
         run_created_at=run.created_at,
         review=_review_target(worker, run),
+        workflow=run.workflow_ref,
+        run_url=(
+            f"{worker.settings.web_base_url.rstrip('/')}/runs/{run.id}"
+            if worker.settings.web_base_url
+            else None
+        ),
     )
 
 
