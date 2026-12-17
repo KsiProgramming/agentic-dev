@@ -36,6 +36,7 @@ from agentic_engine.templates.search import template_outline
 from agentic_runtime import AgentRequest, AgentRun, AgentRuntime, Completed, Message
 from agentic_runtime.fake import ECHO_USAGE, CallTool, FakeRun, Step
 from agentic_runtime.tools import ToolExecutor
+from agentic_worker.repo_profile import SUMMARY_NODE_ID
 
 REPEAT_FAILING_CALL: Final = "[fake:repeat-failing-call]"
 MISSING_PATH: Final = "docs/does-not-exist.md"
@@ -59,6 +60,13 @@ class RepeatingFakeRuntime:
         self._tools = tools
 
     def start(self, request: AgentRequest) -> AgentRun:
+        if request.node_id == SUMMARY_NODE_ID:
+            # The repo profile's summary (9.x): echoing its whole input a word at a time takes
+            # longer than its timeout, which stalled the first step of every run on the stack.
+            text = "A repository profile, summarised by the stack's fake agent."
+            return FakeRun(
+                [Message(text=text), ECHO_USAGE, Completed()], self._tools, node_id=request.node_id
+            )
         if not request.instructions.startswith(REPEAT_FAILING_CALL):
             return self._inner.start(request)
         if "# Paused before" in request.context:
