@@ -106,6 +106,12 @@ Mistakes that reached a real run, and the rule each one left. Read this before y
 - A marker meant for the reader of the draft is told where it goes and where it does not: the instructions and the tool description say "only in `rationale`".
 - What enforces it: `GOAL_FILE_INSTRUCTIONS` and `GOAL_FILE_REFERENCE` say it, and a test pins both.
 
+### 21. An event the console does not listen for never arrives
+*From the e2e run on main (2026-12-17).* `write_checked`, `writes_planned`, `evidence_collected`, `review_collected`, `features_checked` and `protected_path_refused` were written by the engine and read by the timeline, but missing from `EVENT_TYPES`, so the browser's `EventSource` dropped them: the console never showed what a write did against its plan. Unit tests fed events straight to the timeline and passed. The fake stack also echoed the repo profile's summary word by word past its 90 s timeout, so every run's first step waited 90 s.
+
+- A new event type is added to the engine and to `EVENT_TYPES` in the same PR. A fake agent answers a call that is not the test's subject (a summary) at once, never by echoing its input at the stack's step delay.
+- What enforces it: `event-types.test.ts` compares `EVENT_TYPES` with the engine's `events.py`; `test_fake_scripts.py` pins the summary answer.
+
 ## Rules for writing workflows and templates
 
 - **Name the input.** Declare `input` (label, example) when the first step works on a request; mark it `required` when the workflow cannot do anything without it (rule 3).

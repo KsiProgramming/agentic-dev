@@ -59,8 +59,9 @@ test("Cancel run asks first, then ends the paused run", async ({ page, request }
   await dock.getByRole("button", { name: /Cancel run/ }).click();
   const dialog = page.getByRole("dialog", { name: "Cancel this run?" });
   await expect(dialog).toBeVisible();
-  // Nothing was decided before the dialog was confirmed.
-  expect((await endedRunEvents(request, runId)).some((e) => e.type === "gate_decided")).toBe(false);
+  // Nothing was decided before the dialog was confirmed: the run is still paused. (Its event
+  // stream only ends with the run, so it cannot be read here.)
+  await expect(page.getByTestId("run-status")).toHaveText("Paused");
   await dialog.getByRole("button", { name: "Cancel run" }).click();
 
   await expect(page.getByTestId("run-status")).toHaveText("Cancelled", { timeout: 30_000 });
