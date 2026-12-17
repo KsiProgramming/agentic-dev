@@ -30,6 +30,16 @@ const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 /** Fails on serious or critical axe violations, listing each rule and the elements it hit. */
 async function expectNoSeriousIssues(page: Page) {
+  // A dialog or sheet that is still fading in is semi-transparent, and axe reads its colours
+  // mid-way (a contrast hit that comes and goes). Spinners never end, so only finite animations.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+        .map((a) => a.finished.catch(() => undefined)),
+    ),
+  );
   const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
   const serious = violations
     .filter((v) => v.impact === "serious" || v.impact === "critical")

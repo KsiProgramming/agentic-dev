@@ -21,6 +21,7 @@ async def test_offers_the_repo_tools_with_their_schemas(sandbox: Sandbox) -> Non
         "repo.diff",
         "repo.list_files",
         "repo.list_modules",
+        "repo.profile",
         "repo.read_file",
         "repo.search",
     ]

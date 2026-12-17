@@ -524,7 +524,7 @@ def earlier_turn(
         copilot_connection_id=None,
         status="valid" if ops else "answered",
         failure=None,
-        result={"final_text": final_text, "ops": [{"op": "removeNode"}] * ops},
+        result={"final_text": final_text, "ops": [{"op": "removeNode"}] * ops},  # pyright: ignore[reportArgumentType]
         created_at=datetime(2026, 11, 30, 12, n, tzinfo=UTC),
         started_at=None,
         finished_at=None,

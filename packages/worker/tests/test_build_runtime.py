@@ -11,12 +11,12 @@ from agentic_engine.spec import parse_spec
 from agentic_github import GithubApp
 from agentic_github.testing import private_key_pem
 from agentic_runtime import DEFAULT_PRICES, ClaudeRuntime, PriceTable
-from agentic_runtime.fake import FakeRuntime
 from agentic_runtime.testing import MockClaude
 from agentic_sandbox import FakeSandboxManager
 from agentic_secrets import KEY_BYTES, LocalKeyProvider
 from agentic_store import StoredRun
 from agentic_worker.errors import RunSetupError
+from agentic_worker.fake_scripts import ArchitectFakeRuntime
 from agentic_worker.main import (
     ConfigError,
     WorkerSettings,
@@ -47,7 +47,9 @@ def a_run() -> StoredRun:
 async def test_the_fake_runtime_is_the_default() -> None:
     async with run_runtimes(WorkerSettings(), NO_DB, None)(a_run(), None) as router:
         assert isinstance(router, ProviderRouter)
-        assert isinstance(await router.runtime("claude"), FakeRuntime)
+        assert isinstance(
+            await router.runtime("claude"), ArchitectFakeRuntime
+        )  # the fake stack wraps FakeRuntime
 
 
 @pytest.fixture

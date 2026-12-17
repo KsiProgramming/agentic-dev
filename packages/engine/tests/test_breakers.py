@@ -762,7 +762,7 @@ def test_what_the_resumed_agent_is_told_covers_each_breaker() -> None:
             "trigger": trigger,
             "threshold": 2,
             "observed": 2,
-            "details": details,
+            "details": details,  # pyright: ignore[reportAssignmentType]
             "reason": breaker_reason(breaker, trigger, 2, details),  # pyright: ignore[reportArgumentType]
         }
         text = paused_before_text(trip)

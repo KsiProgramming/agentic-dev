@@ -163,7 +163,7 @@ async def test_a_new_run_keeps_the_baselines_it_was_created_with(
     assert stored.cost_baselines == {"a": {"mean_usd": pytest.approx(0.1), "runs": MIN_RUNS}}
     assert other.cost_baselines is not None
     later = other.cost_baselines["a"]
-    assert isinstance(later, dict) and float(later["mean_usd"]) > 0.1
+    assert isinstance(later, dict) and float(later["mean_usd"]) > 0.1  # pyright: ignore[reportArgumentType]
 
 
 async def timed_run(

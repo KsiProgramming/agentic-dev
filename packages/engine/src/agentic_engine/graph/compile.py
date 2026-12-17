@@ -87,7 +87,7 @@ import re
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
-from typing import Final, TypedDict, cast
+from typing import Any, Final, TypedDict, cast
 from uuid import uuid4
 
 from langgraph.graph import END, START, StateGraph
@@ -1419,7 +1419,7 @@ def _review(
             payload={
                 "from": spec.from_,
                 "version": version,
-                "counts": dict(shown_review.counts),
+                "counts": {str(k): v for k, v in shown_review.counts.items()},
                 "blocking": sum(1 for c in shown_review.comments if c.blocking),
                 "failed_lenses": list[JsonValue](shown_review.failed_lenses),
                 "rounds_left": rounds_left,
@@ -4179,7 +4179,7 @@ def _plan_checkpoint(
         checkpoint = Checkpoint("plan_off_estimate", at.id, details)
         answer = interrupt({"kind": CHECKPOINT_KIND, "checkpoint": checkpoint.payload()})
         update: RunUpdate = {"checkpoints": {f"plan:{key}": 1}}
-        if isinstance(answer, dict) and answer.get("plan_changed"):
+        if isinstance(answer, dict) and cast(dict[str, Any], answer).get("plan_changed"):
             await log.emit(PLAN_DROPPED, node_id=at.id, payload=at.tagged({"round": 1}, state))
             update["plans"] = {key: []}
             update["rounds"] = {key: 0}

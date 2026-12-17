@@ -173,6 +173,13 @@ async def stream(
             yield time.monotonic(), frame
 
 
+@pytest.fixture(autouse=True)
+def quick_recheck(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A stream rechecks the log every `RECHECK_S` if a wake-up is missed (15 s in production,
+    longer than these tests wait): under load a missed wake would fail a live-stream test."""
+    monkeypatch.setattr(routes, "RECHECK_S", 1.0)
+
+
 async def collect(client: httpx.AsyncClient, run_id: UUID, **kwargs: Any) -> list[Frame]:
     async with asyncio.timeout(15):
         return [frame async for _, frame in stream(client, run_id, **kwargs)]
@@ -1743,7 +1750,11 @@ async def test_a_run_calls_a_stored_workflow_at_the_version_it_names(
     assert set(copies) == {"child@1"}
     assert copies["child@1"]["root"]["steps"][0]["role"] == "First"
     # The spec kept is the one written: the call, not the workflow it calls.
-    assert written["root"]["steps"][1] == {**call("run_child", "child", 1), "input": None}
+    assert written["root"]["steps"][1] == {
+        **call("run_child", "child", 1),
+        "input": None,
+        "rationale": None,
+    }
     assert detail["calls"]["run_child"]["workflow"] == {
         "id": "child",
         "version": 1,

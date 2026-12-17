@@ -11,7 +11,7 @@ import json
 import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from agentic_engine.conformance import trace_mismatches
 from agentic_engine.events import RunEvent
@@ -33,7 +33,10 @@ async def record() -> dict[str, Any]:
     run = run_of({"review_security": [report(SQL, STYLE, README), report(STYLE, README)]})
     paused = await run.start()
     assert paused.status == "waiting"
-    shown = next(e for e in run.sink.events if e.type == "gate_waiting").payload["review"]
+    shown = cast(
+        dict[str, Any],
+        next(e for e in run.sink.events if e.type == "gate_waiting").payload["review"],
+    )
     dismissed = next(c["fingerprint"] for c in shown["comments"] if c["path"] == "README.md")
     done = await run.decide(
         GateDecision(decision="approve", decided_by="ada", dismissed=[dismissed])

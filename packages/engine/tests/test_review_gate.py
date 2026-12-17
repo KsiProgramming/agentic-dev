@@ -4,7 +4,7 @@ not run pauses and is named; approving may dismiss comments, and the rest become
 The tests assert what the writer is handed and what the gate shows (lessons 1 and 13)."""
 
 import json
-from typing import Any
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 from langgraph.checkpoint.memory import InMemorySaver
@@ -40,7 +40,7 @@ APPROVE = GateDecision(decision="approve", decided_by="ada")
 def finding(severity: str, category: str, path: str, line: int, message: str) -> Finding:
     return Finding(
         tool="agent", rule="r", severity=severity,  # type: ignore[arg-type]
-        category=category, path=path, line=line, message=message,
+        category=category, path=path, line=line, message=message,  # type: ignore[arg-type]
     )  # fmt: skip
 
 
@@ -199,7 +199,7 @@ async def test_findings_below_block_at_pause_as_comments_on_the_lines_they_name(
 
     assert result.status == "waiting"
     assert run.events("gate_decided") == []
-    shown = run.events("gate_waiting")[0].payload["review"]
+    shown = cast(dict[str, Any], run.events("gate_waiting")[0].payload["review"])
     assert (shown["from"], shown["block_at"], shown["rounds_left"]) == ("review.json", "high", 3)
     near, far = shown["comments"]
     assert (near["path"], near["line"], near["node_id"], near["in_diff"]) == (
@@ -219,7 +219,7 @@ async def test_a_blocking_finding_with_no_round_left_is_shown_marked_blocking() 
 
     assert result.status == "waiting"
     assert len(run.events("gate_decided")) == 1  # the one round was used
-    shown = run.events("gate_waiting")[0].payload["review"]
+    shown = cast(dict[str, Any], run.events("gate_waiting")[0].payload["review"])
     assert shown["rounds_left"] == 0
     assert [c["blocking"] for c in shown["comments"]] == [True]
 
@@ -233,7 +233,7 @@ async def test_the_review_never_sends_the_work_back_on_the_loops_last_pass() -> 
 
     assert result.status == "waiting"
     assert len(run.events("gate_decided")) == 1
-    assert run.events("gate_waiting")[0].payload["review"]["rounds_left"] == 0
+    assert cast(dict[str, Any], run.events("gate_waiting")[0].payload["review"])["rounds_left"] == 0
 
 
 async def test_a_lens_that_could_not_run_pauses_and_is_named_even_with_a_high_finding() -> None:
@@ -243,14 +243,14 @@ async def test_a_lens_that_could_not_run_pauses_and_is_named_even_with_a_high_fi
 
     assert result.status == "waiting"
     assert run.events("gate_decided") == []  # not the writer's fault: a person decides
-    shown = run.events("gate_waiting")[0].payload["review"]
+    shown = cast(dict[str, Any], run.events("gate_waiting")[0].payload["review"])
     assert shown["failed_lenses"] == ["performance"]
 
 
 async def test_dismissals_are_stored_carried_and_left_out_of_the_notes() -> None:
     run = Run(workflow(), {"correctness": [report(NITPICK, FAR)]})
     await run.start()
-    comments = run.events("gate_waiting")[0].payload["review"]["comments"]
+    comments = cast(dict[str, Any], run.events("gate_waiting")[0].payload["review"])["comments"]
     gone = comments[0]["fingerprint"]
 
     done = await run.resume(GateDecision(decision="approve", decided_by="ada", dismissed=[gone]))
@@ -343,7 +343,9 @@ async def test_the_notes_are_capped() -> None:
 async def test_the_notes_start_with_a_summary_of_what_is_left_and_what_was_dismissed() -> None:
     run = Run(workflow(), {"correctness": [report(NITPICK, FAR)]})
     await run.start()
-    gone = run.events("gate_waiting")[0].payload["review"]["comments"][0]["fingerprint"]
+    gone = cast(dict[str, Any], run.events("gate_waiting")[0].payload["review"])["comments"][0][
+        "fingerprint"
+    ]
 
     await run.resume(GateDecision(decision="approve", dismissed=[gone]))
 
@@ -359,7 +361,7 @@ FOUR = [NITPICK, FAR, LOW_C, LOW_D]
 
 def fingerprints(run: Run, pause: int = -1) -> dict[str, str]:
     """The gate's comments by message: what the approver chooses among."""
-    shown = run.events("gate_waiting")[pause].payload["review"]
+    shown = cast(dict[str, Any], run.events("gate_waiting")[pause].payload["review"])
     return {c["message"]: c["fingerprint"] for c in shown["comments"]}
 
 
@@ -406,7 +408,7 @@ async def test_a_dismissal_is_carried_and_shown_dismissed_at_the_next_pass() -> 
         )
     )
 
-    shown = run.events("gate_waiting")[-1].payload["review"]
+    shown = cast(dict[str, Any], run.events("gate_waiting")[-1].payload["review"])
     assert shown["dismissed_before"] == [by["Add a docstring."]]
     assert shown["rounds_left"] == 2  # a person's send-back used one of three rounds
 
@@ -415,7 +417,7 @@ async def test_a_persons_send_back_shares_the_counter_and_never_uses_the_last_pa
     run = Run(workflow(max_iterations=1), {"correctness": [report(NITPICK)]})
     await run.start()
     by = fingerprints(run)
-    assert run.events("gate_waiting")[0].payload["review"]["rounds_left"] == 0
+    assert cast(dict[str, Any], run.events("gate_waiting")[0].payload["review"])["rounds_left"] == 0
 
     done = await run.resume(GateDecision(decision="changes", send_back=[by["Name the variable."]]))
 
@@ -462,7 +464,9 @@ async def test_review_and_on_changes_send_both_sections_in_one_request_counted_o
     assert "## Review" in second_in
     assert "medium src/sum.py:3" in second_in
     assert "## spec\n\n- Also cover the empty list." in second_in
-    assert run.events("gate_waiting")[-1].payload["review"]["rounds_left"] == 2  # counted once
+    assert (
+        cast(dict[str, Any], run.events("gate_waiting")[-1].payload["review"])["rounds_left"] == 2
+    )  # counted once
 
 
 async def test_a_persons_own_comments_alone_count_on_the_rounds_at_a_review_gate() -> None:
@@ -473,7 +477,9 @@ async def test_a_persons_own_comments_alone_count_on_the_rounds_at_a_review_gate
         GateDecision(decision="changes", comments=[GateComment(item="spec", text="Add tests.")])
     )
 
-    assert run.events("gate_waiting")[-1].payload["review"]["rounds_left"] == 2
+    assert (
+        cast(dict[str, Any], run.events("gate_waiting")[-1].payload["review"])["rounds_left"] == 2
+    )
 
 
 def test_the_gate_decision_needs_comments_or_a_send_back_and_only_changes_sends_back() -> None:

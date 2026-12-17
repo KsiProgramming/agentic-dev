@@ -2,15 +2,24 @@
 run started with, so a change that relaxes a rule is still judged by it."""
 
 import re
+import subprocess
+from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Any
 from uuid import UUID
 
+import pytest
 from mcp import Client
 
 from agentic_runtime import ReadableWriter, ReadableWriters
-from agentic_sandbox import Sandbox, add_worktree, branch_name
+from agentic_sandbox import RepoSource, Sandbox, SandboxManager, add_worktree, branch_name
 from agentic_tools.scan import build_scan_server
 
+RUFF_F = ('[lint]\nselect = ["F"]\n', "ruff.toml")
+PYPROJECT_F = (
+    '[project]\nname = "x"\nversion = "0"\n\n[tool.ruff.lint]\nselect = ["F"]\n',
+    "pyproject.toml",
+)
 _COMMIT = "git add -A && git -c user.name=t -c user.email=t@e.invalid -c commit.gpgsign=false"
 
 
@@ -39,19 +48,34 @@ async def writer_commits(sandbox: Sandbox, run_id: UUID, script: str) -> None:
     assert done.exit_code == 0, done.stderr
 
 
-async def base_has_ruff_config(sandbox: Sandbox, config: str, name: str = "ruff.toml") -> None:
-    """The run's base: a ruff config of its own, committed on the checkout's `HEAD`."""
-    script = f"printf '{config}' > {name} && {_COMMIT} commit -q -m base-config"
-    done = await sandbox.exec(
-        ["sh", "-c", f'git -c safe.directory="$(pwd -P)" -C . status >/dev/null; {script}']
+@pytest.fixture
+def base(request: pytest.FixtureRequest, repos: Path) -> None:
+    """The run's base: a ruff config of its own, committed on the source repo's `HEAD` before the
+    sandbox clones it (the sandbox's checkout is root's, so a test cannot write to it)."""
+    if not hasattr(request, "param"):
+        return
+    config, name = request.param
+    repo = repos / "hello"
+    (repo / name).write_text(config, encoding="utf-8")
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@e.invalid", "-C", str(repo)]
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run(
+        [*git, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "base-config"], check=True
     )
-    assert done.exit_code == 0, done.stderr
 
 
+@pytest.fixture
+async def sandbox(
+    manager: SandboxManager, repos: Path, run_id: UUID, base: None
+) -> AsyncIterator[Sandbox]:
+    async with manager.open(run_id, RepoSource(url=str(repos / "hello"))) as box:
+        yield box
+
+
+@pytest.mark.parametrize("base", [RUFF_F], indirect=True)
 async def test_a_change_that_turns_off_a_rule_is_still_judged_by_the_base_config(
     sandbox: Sandbox, run_id: UUID
 ) -> None:
-    await base_has_ruff_config(sandbox, '[lint]\\nselect = ["F"]\\n')
     # The writer adds an unused import and turns the rule off in the config.
     await writer_commits(
         sandbox,
@@ -67,10 +91,10 @@ async def test_a_change_that_turns_off_a_rule_is_still_judged_by_the_base_config
     assert [f["path"] for f in base["findings"]] == ["src/bad.py"]
 
 
+@pytest.mark.parametrize("base", [RUFF_F], indirect=True)
 async def test_a_config_file_the_writer_added_is_not_used_and_one_it_removed_is_back(
     sandbox: Sandbox, run_id: UUID
 ) -> None:
-    await base_has_ruff_config(sandbox, '[lint]\\nselect = ["F"]\\n')
     await writer_commits(
         sandbox,
         run_id,
@@ -84,12 +108,8 @@ async def test_a_config_file_the_writer_added_is_not_used_and_one_it_removed_is_
     assert [f["path"] for f in base["findings"]] == ["src/bad.py"]
 
 
+@pytest.mark.parametrize("base", [PYPROJECT_F], indirect=True)
 async def test_a_pyprojects_tool_ruff_table_is_the_bases(sandbox: Sandbox, run_id: UUID) -> None:
-    await base_has_ruff_config(
-        sandbox,
-        '[project]\\nname = "x"\\nversion = "0"\\n\\n[tool.ruff.lint]\\nselect = ["F"]\\n',
-        "pyproject.toml",
-    )
     await writer_commits(
         sandbox,
         run_id,
@@ -106,10 +126,10 @@ async def test_a_pyprojects_tool_ruff_table_is_the_bases(sandbox: Sandbox, run_i
     assert [f["path"] for f in base["findings"]] == ["src/bad.py"]
 
 
+@pytest.mark.parametrize("base", [RUFF_F], indirect=True)
 async def test_the_checkout_and_the_writers_worktree_are_unchanged_and_the_tree_is_removed(
     sandbox: Sandbox, run_id: UUID
 ) -> None:
-    await base_has_ruff_config(sandbox, '[lint]\\nselect = ["F"]\\n')
     await writer_commits(sandbox, run_id, "printf '[lint]\\nselect = [\"E\"]\\n' > ruff.toml")
     state = readable(run_id)
     before = (await sandbox.exec(["sh", "-c", "cat ruff.toml"])).stdout

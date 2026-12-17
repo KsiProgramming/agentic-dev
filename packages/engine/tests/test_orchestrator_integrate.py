@@ -86,6 +86,9 @@ class Merger:
     ) -> StartedBranch:
         return StartedBranch(start="0" * 40)
 
+    async def log(self, node_id: str, limit: int) -> list[str]:
+        return []
+
     @property
     def keys(self) -> list[list[str]]:
         return [[s.key for s in call] for call in self.calls]

@@ -9,6 +9,7 @@ Use these headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Secur
 ## [Unreleased]
 
 ### Fixed
+- Python CI on main (pyright, 512 errors, and the tests it hid): typed the review, adaptation and baseline code, gave the test `Merger` and `Integrator` fakes the `log` method of 13.10, and updated the stale worker and api test expectations (fake stack wrapper, `repo.profile` in the tools list, an unordered audit and run search, the scan base-config tests that wrote into the root-owned sandbox checkout, gate `breaker`/`reason`/`adaptation`, SDD `review_*` options, subworkflow `rationale`; the stack's fake agent now answers the repo-profile summary at once instead of echoing it past its 90 s timeout, which stalled the first step of every run and failed the breaker and write-plans e2e specs; the console now listens for the six engine events its stream list lacked (`write_checked` and five more), so the write check shows on a step; e2e a11y checks wait for dialogs to finish animating; stale e2e mocks and the Copilot radio assertion) ([#290](https://github.com/KsiProgramming/agentic-dev/pull/290)).
 - The 9.8 migration and policy test lines that failed the Python lint job on #285.
 - Type errors pyright reported in the 9.7 tests and the fake Architect script (`cast` and `Any` where a decoded JSON value is indexed).
 

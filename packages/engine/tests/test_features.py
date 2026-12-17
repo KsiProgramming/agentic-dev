@@ -681,7 +681,7 @@ async def test_the_smoke_script_is_the_initializers_answer_never_a_committed_fil
     # The engine keeps it with the list through every new version: it is not in a branch.
     latest = await run.artifacts.get("features.json", None)
     assert (
-        FeatureList.model_validate_json(latest.content).init_script
+        FeatureList.model_validate_json(latest.content).init_script  # pyright: ignore[reportOptionalMemberAccess]
         == "set -eu\ndotnet build --no-restore"
     )  # type: ignore[union-attr]
     assert "Commit `init.sh`" not in run.spec.model_dump_json()
@@ -710,7 +710,7 @@ async def test_a_coder_that_claims_a_feature_passes_changes_nothing() -> None:
     await run.to_pr_gate()
 
     checks = run.of("features_checked", "build")
-    assert {e.payload["passing"] for e in checks} == {0}
+    assert {e.payload["passing"] for e in checks} == {0}  # pyright: ignore[reportUnhashable]
     final = checks[-1].payload["features"]
     assert [f["state"] for f in final] == ["stuck", "stuck", "stuck"]  # type: ignore[index]
     end = run.of("node_completed", "build")[-1]
@@ -743,7 +743,7 @@ async def test_the_budget_stops_a_build_with_features_still_failing() -> None:
     assert "budget of $2.00 reached" in str(run.of("run_failed")[-1].payload["error"])
     checks = run.of("features_checked", "build")
     assert 0 < len(run.coders()) < 10
-    assert checks[-1].payload["passing"] < 10
+    assert checks[-1].payload["passing"] < 10  # pyright: ignore[reportOperatorIssue]
     assert [e.payload["limit"] for e in run.of("policy_limit_exceeded")] == ["budget_usd"]
 
 

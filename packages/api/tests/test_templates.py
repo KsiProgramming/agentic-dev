@@ -49,6 +49,11 @@ async def test_lists_the_templates_with_their_options() -> None:
         "planner_model",
         "engineer_model",
         "reviewer_model",
+        "review",
+        "review_lenses",
+        "review_block_at",
+        "review_provider",
+        "review_model",
     }
     assert (sdd_file["id"], sdd_file["name"]) == ("sdd-spec-file", "Build from a spec file")
     assert sdd_file["requires"] == ["claude", "github"]

@@ -626,7 +626,7 @@ async def propose_ops(
     if goal_file is not None and adapting is None and not manual:
         draft.goal_outline = goal_file.sections
     if adapting is not None:
-        pass
+        request = adapting[1]
     elif conversation is not None and manual:
         request = architect_manual_request(
             conversation, goal, repo, draft.base_spec, provider, model, goal_file

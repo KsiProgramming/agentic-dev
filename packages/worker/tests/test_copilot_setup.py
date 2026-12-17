@@ -13,7 +13,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from agentic_engine.spec import parse_spec
 from agentic_github import FakeGithubUserAuth
 from agentic_runtime import AgentRequest, ClaudeRuntime, CopilotRuntime, Failed, Message
-from agentic_runtime.fake import FakeRuntime
 from agentic_runtime.testing import MockClaude
 from agentic_secrets import KEY_BYTES, LocalKeyProvider
 from agentic_store import (
@@ -25,6 +24,7 @@ from agentic_store import (
 )
 from agentic_worker.copilot import _Watching, token_loader  # pyright: ignore[reportPrivateUsage]
 from agentic_worker.errors import RunSetupError
+from agentic_worker.fake_scripts import ArchitectFakeRuntime
 from agentic_worker.main import WorkerSettings, build_github_user, run_runtimes
 
 NO_DB: async_sessionmaker[AsyncSession] = async_sessionmaker()
@@ -99,7 +99,9 @@ async def test_on_the_fake_stack_a_copilot_run_reads_its_token_then_runs_fake_ag
 
     run = a_copilot_run()
     async with runtimes(run, None) as router:
-        assert isinstance(await router.runtime("copilot"), FakeRuntime)
+        assert isinstance(
+            await router.runtime("copilot"), ArchitectFakeRuntime
+        )  # the fake stack wraps FakeRuntime
     assert seen == [run]
 
 

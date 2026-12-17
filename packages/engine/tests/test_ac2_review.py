@@ -5,6 +5,7 @@ with the remaining comments. As lessons rule 1 asks, the tests assert what each 
 
 import json
 from collections.abc import Sequence
+from typing import Any, cast
 
 from pydantic import JsonValue
 
@@ -16,7 +17,7 @@ from agentic_runtime.findings import Finding, build_report
 from agentic_runtime.testing import ScriptedToolExecutor
 
 from .test_ac2 import PULL, Ac2Run, Team
-from .test_gate import saver  # noqa: F401  (the harness's checkpointer)
+from .test_gate import saver  # noqa: F401  (the harness's checkpointer)  # pyright: ignore[reportUnusedImport]
 
 DIFF = (
     "implement changed 1 file (+3 -0) against the run's base abc1234:\n"
@@ -96,7 +97,10 @@ async def test_a_high_finding_goes_back_to_the_lead_and_the_rest_reach_the_gate(
     assert "## Review" in given["input"]
     assert "high form.py:2 [security]: Email is put into a SQL string." in given["input"]
     # The gate shows what is left, on the integration branch's file and line.
-    shown = next(e for e in run.sink.events if e.type == "gate_waiting").payload["review"]
+    shown = cast(
+        dict[str, Any],
+        next(e for e in run.sink.events if e.type == "gate_waiting").payload["review"],
+    )
     [comment] = shown["comments"]
     assert (comment["node_id"], comment["path"], comment["line"], comment["in_diff"]) == (
         "implement", "form.py", 3, True,
@@ -108,22 +112,22 @@ async def test_what_every_lens_receives() -> None:
     """Lessons rule 1, for the lenses of a real template."""
     run = run_of({})
     await run.start()
-    lenses = run.team.lens_requests
+    lenses = run.team.lens_requests  # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType, reportUnknownVariableType]
 
-    assert sorted({r.node_id for r in lenses}) == [
+    assert sorted({r.node_id for r in lenses}) == [  # pyright: ignore[reportUnknownArgumentType, reportUnknownMemberType, reportUnknownVariableType]
         "review_correctness", "review_performance", "review_security",
     ]  # fmt: skip
-    for request in lenses:
+    for request in lenses:  # pyright: ignore[reportUnknownVariableType]
         # Fresh input: the spec and the diff, never the synthesizer's description.
-        assert request.input.startswith("Reviewing `implement`'s work.")
-        assert "## Change\n\nimplement changed 1 file" in request.input
-        assert "(pass 1)" not in request.input and "Signup validation" not in request.input
+        assert request.input.startswith("Reviewing `implement`'s work.")  # pyright: ignore[reportUnknownMemberType]
+        assert "## Change\n\nimplement changed 1 file" in request.input  # pyright: ignore[reportUnknownMemberType]
+        assert "(pass 1)" not in request.input and "Signup validation" not in request.input  # pyright: ignore[reportUnknownMemberType]
         # Read-only tools, no artifacts, the findings schema, and the request as context.
-        assert set(request.tools) <= READ_TOOLS and request.output_schema is not None
-        assert "<request>" in request.context
+        assert set(request.tools) <= READ_TOOLS and request.output_schema is not None  # pyright: ignore[reportUnknownArgumentType, reportUnknownMemberType]
+        assert "<request>" in request.context  # pyright: ignore[reportUnknownMemberType]
         # Its tool calls go out as itself, so its reads go to the writer's refs, never the
         # orchestrator's worktree.
-        assert request.node_id.startswith("review_")
+        assert request.node_id.startswith("review_")  # pyright: ignore[reportUnknownMemberType]
     calls = list(zip(run.tools.calls, run.tools.node_ids, strict=True))
     assert "review_security" in {n for (t, _), n in calls if t == "repo.read_file"}
     assert all(a == {"node": "implement"} for (t, a), _ in calls if t == "repo.diff")
@@ -158,7 +162,10 @@ async def test_a_lead_that_plans_no_task_leaves_nothing_to_review_and_the_run_go
     assert paused.status == "waiting" and paused.waiting_at == "approve_pr", {
         k: r.error for k, r in paused.results.items() if r.error
     }
-    shown = next(e for e in run.sink.events if e.type == "gate_waiting").payload["review"]
+    shown = cast(
+        dict[str, Any],
+        next(e for e in run.sink.events if e.type == "gate_waiting").payload["review"],
+    )
     assert shown["comments"] == [] and shown["failed_lenses"] == []
     assert run.team.lens_requests == []  # no agent was run for an empty review
     started = next(

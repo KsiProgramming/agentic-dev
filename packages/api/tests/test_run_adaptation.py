@@ -108,7 +108,7 @@ async def waiting_run(sessions: Sessions, ops: list[dict[str, Any]]) -> tuple[UU
     seq = await max_event_seq(sessions, run_id)
     now = datetime.now(UTC)
     for i, (kind, payload) in enumerate(
-        [
+        [  # pyright: ignore[reportUnknownArgumentType]
             ("run_started", {}),
             ("checkpoint_reached", {k: v for k, v in checkpoint.items() if k != "open"}),
             (
@@ -132,7 +132,7 @@ async def waiting_run(sessions: Sessions, ops: list[dict[str, Any]]) -> tuple[UU
                 seq=i,
                 type=kind,
                 node_id=None if kind == "run_started" else "b",
-                payload=payload,
+                payload=payload,  # pyright: ignore[reportArgumentType]
                 created_at=now,
             )
         )
