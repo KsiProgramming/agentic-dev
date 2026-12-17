@@ -32,7 +32,7 @@ from mcp import Client
 from pydantic import JsonValue
 
 from agentic_runtime.tools import ProtectedPaths, ReadableWriters, ToolDefinition, ToolOutput
-from agentic_sandbox import Sandbox, SandboxError, Worktree, add_worktree
+from agentic_sandbox import Provenance, Sandbox, SandboxError, Worktree, add_worktree
 from agentic_tools.mcp_bridge import McpToolExecutor
 from agentic_tools.repo.profile import ProfileReader
 from agentic_tools.repo.server import SERVER_NAME, RepoLimits, build_repo_server
@@ -204,6 +204,7 @@ async def open_repo_tools(
     readable: ReadableWriters | None = None,
     protected: ProtectedPaths | None = None,
     profile: ProfileReader | None = None,
+    workflow: str | None = None,
 ) -> AsyncGenerator[RepoTools]:
     """The `repo.*` tools for one run, connected in memory: a read-only `repo` server bound to
     `sandbox`, and for each node in `writers` (which needs `run_id`) a writable one bound to its
@@ -218,7 +219,10 @@ async def open_repo_tools(
     With `protected` (13.5), every writer's `write_file` and `commit` refuse the paths it protects
     for that writer (a task's key for an orchestrator's worker).
 
-    With `profile` (9.1), `repo.profile` returns the run's profile of its repository."""
+    With `profile` (9.1), `repo.profile` returns the run's profile of its repository.
+
+    With `workflow` (14.1, the run's `Agentic-Workflow` ref) and `run_id`, every writer's `commit`
+    ends with the trailers `Agentic-Run`, `Agentic-Workflow` and `Agentic-Node` (its key)."""
     if (writers or task_writers) and run_id is None:
         raise ValueError("writers need the run id, which names their branches")
 
@@ -233,6 +237,11 @@ async def open_repo_tools(
                 protected=protected,
                 node_id=node_id,
                 profile=profile,
+                provenance=(
+                    Provenance(run_id, workflow, node_id)
+                    if writable and node_id and run_id and workflow
+                    else None
+                ),
             )
             client = await stack.enter_async_context(Client(server))
             return await McpToolExecutor.connect(client, SERVER_NAME)

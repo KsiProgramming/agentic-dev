@@ -30,6 +30,12 @@ from agentic_sandbox.protocol import (
     Sandbox,
     SandboxManager,
 )
+from agentic_sandbox.provenance import (
+    Provenance,
+    strip_agentic,
+    with_trailers,
+    workflow_ref,
+)
 from agentic_sandbox.refs import (
     BranchDiff,
     DiffFile,
@@ -84,6 +90,7 @@ __all__ = [
     "IntegrationOutcome",
     "JobNetwork",
     "MergeSource",
+    "Provenance",
     "RefPathError",
     "RepoSource",
     "Sandbox",
@@ -110,6 +117,9 @@ __all__ = [
     "snapshot_worktrees",
     "start_branches",
     "start_writer",
+    "strip_agentic",
     "tree_paths",
     "wip_branch",
+    "with_trailers",
+    "workflow_ref",
 ]

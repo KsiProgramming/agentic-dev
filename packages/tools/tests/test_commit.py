@@ -94,3 +94,46 @@ async def test_the_repos_hooks_never_run(
 
     assert (await sh(worktree, "test -e hooked"))[0] == 1
     assert (await sh(sandbox, "test -e hooked"))[0] == 1
+
+
+async def _commit_with_provenance(
+    worktree: Worktree, run_id: UUID, message: str
+) -> tuple[bool, str]:
+    from mcp import Client
+
+    from agentic_sandbox import Provenance
+    from agentic_tools.repo import build_repo_server
+
+    provenance = Provenance(run_id, "build@v3", "writer")
+    server = build_repo_server(worktree, writable=True, provenance=provenance)
+    async with Client(server) as client:
+        await client.call_tool("write_file", {"path": "NOTES.md", "content": "hi\n"})
+        result = await client.call_tool("commit", {"message": message})
+    return result.is_error, "\n".join(c.text for c in result.content if c.type == "text")
+
+
+async def test_a_commit_ends_with_the_runs_trailers(worktree: Worktree, run_id: UUID) -> None:
+    is_error, text = await _commit_with_provenance(worktree, run_id, "Add NOTES.md")
+
+    assert not is_error
+    assert re.fullmatch(rf"[0-9a-f]{{7,}} on agent/{run_id}/writer: NOTES\.md", text)
+    code, parsed = await sh(worktree, "git log -1 --format=%B | git interpret-trailers --parse")
+    assert code == 0
+    assert parsed.splitlines() == [
+        f"Agentic-Run: {run_id}",
+        "Agentic-Workflow: build@v3",
+        "Agentic-Node: writer",
+    ]
+    assert await sh(worktree, "git log -1 --format=%s") == (0, "Add NOTES.md")
+
+
+async def test_an_agent_cannot_set_an_agentic_trailer(worktree: Worktree, run_id: UUID) -> None:
+    other = "00000000-0000-4000-8000-000000000000"
+    message = f"Add NOTES.md\n\nagentic-run: {other}\nAgentic-Node: reviewer\nSigned-off-by: a"
+
+    await _commit_with_provenance(worktree, run_id, message)
+
+    _, parsed = await sh(worktree, "git log -1 --format=%B | git interpret-trailers --parse")
+    assert other not in parsed
+    assert parsed.count("Agentic-Run") == 1 and parsed.count("Agentic-Node") == 1
+    assert "Agentic-Node: writer" in parsed and "Signed-off-by: a" in parsed

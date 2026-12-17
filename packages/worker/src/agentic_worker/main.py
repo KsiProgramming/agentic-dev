@@ -1166,6 +1166,7 @@ async def _attempt(
                     readable=readable,
                     protected=protected,
                     profile=profile_reader(worker.sessions, run),
+                    workflow=run.workflow_ref,
                 )
             )
             scanning = await stack.enter_async_context(open_scan_tools(sandbox, readable=readable))
