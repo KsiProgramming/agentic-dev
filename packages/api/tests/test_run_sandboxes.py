@@ -23,6 +23,7 @@ from agentic_store import (
     DEFAULT_WORKSPACE_ID,
     BranchKind,
     Run,
+    SavedCommit,
     create_run,
     list_audit_events,
     save_branch,
@@ -127,7 +128,42 @@ async def test_what_the_writers_changed_is_read_from_what_was_saved(
     assert writer["changes"][0]["path"] == "NOTES.md"
     assert (writer["version"], writer["head"], writer["commits"]) == (1, "1" * 40, 1)
     assert writer["bundle_removed_at"] is None and writer["changes_error"] is None
+    assert writer["commit_log"] is None  # saved before 14.1 recorded them
     assert (await client.get(f"/runs/{uuid4()}/changes")).status_code == 404
+
+
+async def test_the_changes_list_each_versions_commits_with_their_trailers(
+    client: AsyncClient, sessions: async_sessionmaker[AsyncSession]
+) -> None:
+    run_id = await new_run(sessions, status="failed")
+    bundle = BranchBundle(
+        branch=f"agent/{run_id}/writer", base_sha=BASE, data=b"b", head_sha="1" * 40, commits=1
+    )
+    commit = SavedCommit.model_validate(
+        {
+            "sha": "1" * 40,
+            "subject": "Add <b>notes</b>",
+            "trailers": [
+                {"key": "Agentic-Run", "value": str(run_id)},
+                {"key": "Agentic-Node", "value": "writer"},
+            ],
+        }
+    )
+    await save_branch(sessions, run_id, "writer", "writer", bundle, commit_log=[commit])
+
+    response = await client.get(f"/runs/{run_id}/changes")
+
+    assert response.status_code == 200, response.text
+    assert response.json()[0]["commit_log"] == [
+        {
+            "sha": "1" * 40,
+            "subject": "Add <b>notes</b>",
+            "trailers": [
+                {"key": "Agentic-Run", "value": str(run_id)},
+                {"key": "Agentic-Node", "value": "writer"},
+            ],
+        }
+    ]
 
 
 async def test_a_kept_sandbox_can_be_removed_now(

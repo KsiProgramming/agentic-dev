@@ -296,6 +296,58 @@ async def branch_trailers(sandbox: Sandbox, branch: str) -> list[str]:
     return nodes
 
 
+MAX_COMMIT_LOG = 50
+MAX_SUBJECT = 200
+_LOG_TRAILERS = "key=Agentic-Run,key=Agentic-Workflow,key=Agentic-Node,key=Edited-by"
+
+
+@dataclass(frozen=True)
+class BranchCommit:
+    """A commit of a branch with its platform trailers (14.1)."""
+
+    sha: str
+    subject: str
+    trailers: tuple[tuple[str, str], ...]
+
+
+# Prints, NUL separated, per commit on top of the clone's `HEAD` (newest first) its id, subject
+# and trailers, those fields separated by 0x1f.
+_COMMIT_LOG_SCRIPT = (
+    _PRELUDE
+    + f"""
+cap=$1
+g log --no-color --no-decorate -z -n "$cap" \\
+  --format='%H%x1f%s%x1f%(trailers:{_LOG_TRAILERS},unfold)' "HEAD..$ref"
+"""
+)
+
+
+async def branch_commit_log(
+    sandbox: Sandbox, branch: str, *, limit: int = MAX_COMMIT_LOG
+) -> list[BranchCommit]:
+    """The newest `limit` commits of `branch` on top of the clone's `HEAD`, newest first, each
+    with its subject (cut at `MAX_SUBJECT`) and its `Agentic-*` and `Edited-by` trailers (14.1).
+    Raises `BranchNotFoundError` if the branch does not exist."""
+    _check_branch(branch)
+    result = await _run(sandbox, _COMMIT_LOG_SCRIPT, branch, str(max(1, min(limit, 200))))
+    _raise_if_missing(result.exit_code, branch)
+    if result.exit_code != 0 or result.truncated:
+        raise SandboxError(f"could not read the commits of branch {branch}")
+    commits: list[BranchCommit] = []
+    for record in result.stdout.split("\0"):
+        sha, _, rest = record.strip("\n").partition("\x1f")
+        subject, _, trailer_text = rest.partition("\x1f")
+        if len(sha) != 40:
+            continue
+        trailers = tuple(
+            (key, value.strip())
+            for key, _, value in (line.partition(":") for line in trailer_text.splitlines())
+            if key and value.strip()
+        )
+        commits.append(BranchCommit(sha, subject[:MAX_SUBJECT], trailers))
+    return commits
+
+
 async def branch_has_commits(sandbox: Sandbox, branch: str) -> bool:
     """Whether `branch` holds a commit on top of the clone's `HEAD`. A missing branch has none."""
     _check_branch(branch)

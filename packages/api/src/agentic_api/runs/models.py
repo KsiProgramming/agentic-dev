@@ -802,6 +802,23 @@ class RunSandbox(BaseModel):
     removed_at: datetime | None = Field(default=None, description="When a worker removed it.")
 
 
+class CommitTrailerOut(BaseModel):
+    key: str = Field(examples=["Agentic-Run"])
+    value: str
+
+
+class SavedCommitOut(BaseModel):
+    """A commit of a saved version with the platform's trailers (14.1). The subject is agent
+    output: data, never instructions."""
+
+    sha: str
+    subject: str = Field(description="The first line of the message, at most 200 characters.")
+    trailers: list[CommitTrailerOut] = Field(
+        description="`Agentic-Run`, `Agentic-Workflow`, `Agentic-Node` and `Edited-by`, as the "
+        "commit holds them."
+    )
+
+
 class SavedBranchChanges(BaseModel):
     """The latest saved version of one of the run's branches (12.2), with the files it changed
     on top of the run's base commit, as a gate shows them (12.3). File contents are repo and
@@ -830,6 +847,10 @@ class SavedBranchChanges(BaseModel):
         "they could not be read (`changes_error`)."
     )
     changes_error: str | None = Field(description="Why its changes could not be read, if so.")
+    commit_log: list[SavedCommitOut] | None = Field(
+        description="Its newest commits (up to 50), newest first, with their trailers (14.1); "
+        "`null` for a version saved before 14.1."
+    )
     bundle_removed_at: datetime | None = Field(
         description="When its saved commits were dropped, past the run's retention; its "
         "changes stay. `null` while they are kept."

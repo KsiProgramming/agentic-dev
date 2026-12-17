@@ -14,11 +14,10 @@ from agentic_engine.gate import (
     NotEditable,
 )
 from agentic_engine.spec import task_writer_orchestrator
-from agentic_sandbox import Sandbox, SandboxError, Worktree, branch_name
+from agentic_sandbox import Provenance, Sandbox, SandboxError, Worktree, branch_name
 from agentic_sandbox.review import (
     BranchNotFoundError,
     ChangedFile,
-    Provenance,
     branch_changes,
     commit_files,
     read_blobs,

@@ -809,6 +809,8 @@ class RunBranch(Base):
     data: Mapped[bytes | None] = mapped_column(LargeBinary)
     changes: Mapped[list[JsonValue] | None] = mapped_column(JSONB)
     changes_error: Mapped[str | None] = mapped_column(Text)
+    # The newest commits of the version with their trailers (14.1); null before 14.1.
+    commit_log: Mapped[list[JsonValue] | None] = mapped_column(JSONB)
     # The top-level step the version was saved in (12.4): a rerun from a step restores the
     # versions saved before it. Null for versions saved before 12.4.
     step: Mapped[str | None] = mapped_column(String(128))

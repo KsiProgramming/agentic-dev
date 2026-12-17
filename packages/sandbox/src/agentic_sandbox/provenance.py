@@ -47,8 +47,6 @@ class Provenance:
     node: str
 
     def __post_init__(self) -> None:
-        if not isinstance(self.run_id, UUID):
-            raise ValueError("the run id must be a UUID")
         if not _WORKFLOW_REF.match(self.workflow):
             raise ValueError(f"not a workflow ref: {self.workflow!r}")
         if not _NODE.match(self.node):

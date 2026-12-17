@@ -27,6 +27,7 @@ from agentic_store import (
     Run,
     RunNotFoundError,
     SandboxNotKeptError,
+    SavedCommit,
     create_run,
     drop_old_bundles,
     kept_sandbox_run_ids,
@@ -248,6 +249,29 @@ async def test_each_version_keeps_the_files_it_changed(
         writer,
         f"agent/{run_id}/other",
     }
+
+
+async def test_each_version_keeps_its_commits_with_their_trailers(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    run_id = await new_run(sessions)
+    commit = SavedCommit.model_validate(
+        {
+            "sha": "a" * 40,
+            "subject": "Add notes",
+            "trailers": [{"key": "Agentic-Run", "value": str(run_id)}],
+        }
+    )
+    await save_branch(
+        sessions, run_id, "writer", "writer", bundle(f"agent/{run_id}/writer", "1" * 40),
+        commit_log=[commit],
+    )  # fmt: skip
+    await save_branch(sessions, run_id, "old", "writer", bundle(f"agent/{run_id}/old", "2" * 40))
+
+    shown = {c.node_key: c for c in await saved_changes(sessions, run_id)}
+
+    assert shown["writer"].commit_log == [commit]
+    assert shown["old"].commit_log is None  # saved without them, as before 14.1
 
 
 async def test_old_bundles_are_dropped_and_their_changes_stay(

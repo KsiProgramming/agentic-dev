@@ -203,3 +203,25 @@ async def test_gate_edits_and_merges_carry_the_runs_trailers(sandbox: Sandbox) -
         f"Edited-by: reviewer\n{base}Agentic-Node: approve\n"
     )
     assert await trailers(f"agent/{RUN_ID}/fix") == f"{base}Agentic-Node: fix\n"
+
+
+async def test_the_commit_log_reads_each_commits_trailers(sandbox: Sandbox) -> None:
+    """14.1: what the saver keeps: newest first, with the platform's trailers, and the nodes."""
+    from agentic_sandbox import branch_commit_log, branch_trailers
+
+    await write(sandbox, "writer", "printf 'w\n' > w.md")
+    review = SandboxGateReview(sandbox, RUN_ID, {"writer"}, workflow="build@v2")
+    await review.apply("approve", [FileEdit(node_id="writer", path="w.md", content="W\n")])
+    branch = f"agent/{RUN_ID}/writer"
+
+    log = await branch_commit_log(sandbox, branch)
+
+    assert [c.subject for c in log] == ["Edit at gate approve", "work"]
+    assert dict(log[0].trailers) == {
+        "Agentic-Run": str(RUN_ID),
+        "Agentic-Workflow": "build@v2",
+        "Agentic-Node": "approve",
+        "Edited-by": "reviewer",
+    }
+    assert log[1].trailers == ()  # a commit made outside the platform's tools
+    assert await branch_trailers(sandbox, branch) == ["approve"]

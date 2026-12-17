@@ -2076,6 +2076,16 @@ export interface components {
         CheckKind: "build" | "tests" | "analyzers" | "coverage" | "criteria" | "features";
         /** @enum {string} */
         CheckStatus: "passed" | "failed" | "skipped" | "error";
+        /** CommitTrailerOut */
+        CommitTrailerOut: {
+            /**
+             * Key
+             * @example Agentic-Run
+             */
+            key: string;
+            /** Value */
+            value: string;
+        };
         /**
          * CompositeRef
          * @description The composite a workspace manifest adds (6.6): a stored workflow and its latest published
@@ -5993,10 +6003,34 @@ export interface components {
              */
             changes_error: string | null;
             /**
+             * Commit Log
+             * @description Its newest commits (up to 50), newest first, with their trailers (14.1); `null` for a version saved before 14.1.
+             */
+            commit_log: components["schemas"]["SavedCommitOut"][] | null;
+            /**
              * Bundle Removed At
              * @description When its saved commits were dropped, past the run's retention; its changes stay. `null` while they are kept.
              */
             bundle_removed_at: string | null;
+        };
+        /**
+         * SavedCommitOut
+         * @description A commit of a saved version with the platform's trailers (14.1). The subject is agent
+         *     output: data, never instructions.
+         */
+        SavedCommitOut: {
+            /** Sha */
+            sha: string;
+            /**
+             * Subject
+             * @description The first line of the message, at most 200 characters.
+             */
+            subject: string;
+            /**
+             * Trailers
+             * @description `Agentic-Run`, `Agentic-Workflow`, `Agentic-Node` and `Edited-by`, as the commit holds them.
+             */
+            trailers: components["schemas"]["CommitTrailerOut"][];
         };
         /** @enum {string} */
         SelectionErrorCode: "selection_required" | "selection_not_allowed" | "unknown_selection" | "duplicate_selection" | "selection_too_small";

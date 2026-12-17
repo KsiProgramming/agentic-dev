@@ -16,12 +16,19 @@ from agentic_sandbox import (
     EmptyBranchError,
     Sandbox,
     SandboxError,
+    branch_commit_log,
     branch_heads,
     branch_name,
     export_branch,
     snapshot_worktrees,
 )
-from agentic_store import BranchKind, BundleTooLargeError, list_saved_branches, save_branch
+from agentic_store import (
+    BranchKind,
+    BundleTooLargeError,
+    SavedCommit,
+    list_saved_branches,
+    save_branch,
+)
 from agentic_worker.review import branch_file_changes
 
 log = logging.getLogger("agentic_worker")
@@ -72,7 +79,15 @@ class SandboxBranchSaver:
             bundle = await export_branch(self._sandbox, branch)
             changes, error = await self._changes(key, branch)
             row = await save_branch(
-                self._sessions, self._run_id, key, kind, bundle, changes, error, step=step
+                self._sessions,
+                self._run_id,
+                key,
+                kind,
+                bundle,
+                changes,
+                error,
+                step=step,
+                commit_log=await self._commit_log(branch),
             )
         except EmptyBranchError:
             self._seen[branch] = head
@@ -105,6 +120,25 @@ class SandboxBranchSaver:
             log.warning("run %s: changes of %s not read: %s", self._run_id, branch, e)
             return None, str(e)
 
+    async def _commit_log(self, branch: str) -> list[SavedCommit] | None:
+        """The newest commits of `branch` with their trailers (14.1), or `None` if they could
+        not be read: a version is saved either way."""
+        try:
+            commits = await branch_commit_log(self._sandbox, branch)
+        except SandboxError as e:
+            log.warning("run %s: commits of %s not read: %s", self._run_id, branch, e)
+            return None
+        return [
+            SavedCommit.model_validate(
+                {
+                    "sha": c.sha,
+                    "subject": c.subject,
+                    "trailers": [{"key": k, "value": v} for k, v in c.trailers],
+                }
+            )
+            for c in commits
+        ]
+
     async def save_uncommitted(self, step: str | None = None) -> int:
         """Save each writer's uncommitted work as a `wip` version of `wip/<run>/<key>` (12.3),
         for a run that failed or was cancelled in the top-level `step` (12.4: a rerun from that
@@ -131,6 +165,7 @@ class SandboxBranchSaver:
                         changes,
                         error,
                         step=step,
+                        commit_log=await self._commit_log(snapshot.branch),
                     )
                 except (SandboxError, BundleTooLargeError) as e:
                     log.warning(
