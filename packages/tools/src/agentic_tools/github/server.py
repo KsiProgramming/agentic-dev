@@ -45,13 +45,12 @@ from agentic_github import (
     github_remote,
     push_bundle,
 )
-from agentic_runtime.plans import PlanError, PlanTarget, WritePlan
+from agentic_runtime.plans import PlanError, PlanTarget, WritePlan, append_section
 from agentic_sandbox import (
     GIT_SAFETY,
     BranchBundle,
     Sandbox,
     SandboxError,
-    append_section,
     branch_name,
     branch_trailers,
     export_branch,
@@ -321,11 +320,13 @@ class _GithubTools:
         except SandboxError as e:
             raise ToolError(f"node {from_node} has nothing to publish: {e}") from None
         into = base or target.base or await self._clone_branch(self._sandbox)
-        body = await self._with_provenance(body, bundle.branch)
+        section = await self._provenance(bundle.branch)
+        if section is not None:
+            body = append_section(body, section)
         if expect is not None and expect.get("tip") not in (None, bundle.head_sha):
             raise stale(f"the branch of {from_node} is now at {bundle.head_sha[:7]}")
         if plan:
-            return await self._plan_pr(bundle, into, title, body)
+            return await self._plan_pr(bundle, into, title, body, section)
         if target.review is not None:
             return await self._update(bundle, into, target.review, await self._trailers(bundle))
         try:
@@ -361,19 +362,18 @@ class _GithubTools:
             body=body,
         )
 
-    async def _with_provenance(self, body: str, branch: str) -> str:
-        """`body` with the provenance section (14.1), trimmed to GitHub's limit. A follow-up
-        pushes onto a pull request and opens none, so its body is left as it is."""
+    async def _provenance(self, branch: str) -> str | None:
+        """The provenance section of the pull request's body (14.1), or `None` for a run with no
+        workflow ref. A follow-up pushes onto a pull request and opens none, so it has none."""
         target = self._target
         if target.workflow is None or target.review is not None:
-            return body
+            return None
         assert self._sandbox is not None
         try:
             nodes = await branch_trailers(self._sandbox, branch)
         except SandboxError:
             nodes = []
-        section = provenance_section(self._run_id, target.run_url, target.workflow, nodes)
-        return append_section(body, section)
+        return provenance_section(self._run_id, target.run_url, target.workflow, nodes)
 
     async def _trailers(self, bundle: BranchBundle) -> str | None:
         """The trailers of the commits a follow-up pushes, as the lines `git log` shows them
@@ -390,7 +390,7 @@ class _GithubTools:
         return "\n".join(lines + [f"Agentic-Node: {n}" for n in nodes])
 
     async def _plan_pr(
-        self, bundle: BranchBundle, into: str, title: str, body: str
+        self, bundle: BranchBundle, into: str, title: str, body: str, section: str | None
     ) -> PullRequestOut:
         """What `openPR` would do: push the branch and open a pull request, or (a follow-up, 7.6)
         push onto the review's pull request and say so on it."""
@@ -419,6 +419,7 @@ class _GithubTools:
         fields |= {
             "title": title,
             "body": body,
+            "provenance": section,
             "existing_pr": existing.number if existing else None,
         }
         summary = f"Push {commits} to {bundle.branch} and open a pull request into {into}"

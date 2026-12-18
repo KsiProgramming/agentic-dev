@@ -142,6 +142,22 @@ def same_plan(shown: WritePlan, again: WritePlan) -> list[Difference]:
     return differences
 
 
+MAX_PR_BODY = 65536
+"""GitHub's limit on a pull request's description."""
+
+
+def append_section(body: str, section: str, limit: int = MAX_PR_BODY) -> str:
+    """`body` followed by `section`, the body trimmed so the whole stays within `limit`
+    characters; the section is never cut. `github.openPR` adds the provenance section (14.1) this
+    way, and `fill_for` expects the same text."""
+    body = body.rstrip()
+    room = limit - len(section) - 2
+    if len(body) > room:
+        mark = "\n\n[...]"
+        body = body[: max(room - len(mark), 0)].rstrip() + mark if room > len(mark) else ""
+    return f"{body}\n\n{section}" if body else section
+
+
 def fill_for(plan: WritePlan, args: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
     """The planned values that are known only after approval, from the call as it went out
     (`args`, with the review's notes and the links the platform made put in place): a comment's
@@ -154,7 +170,9 @@ def fill_for(plan: WritePlan, args: Mapping[str, JsonValue]) -> dict[str, JsonVa
         filled["text"] = text
     if plan.action == "open_pr":
         if isinstance(body, str):
-            filled["body"] = body
+            # The tool adds its provenance section (14.1) to the body it is given.
+            section = plan.fields.get("provenance")
+            filled["body"] = append_section(body, section) if isinstance(section, str) else body
         if isinstance(title := args.get("title"), str):
             filled["title"] = title
     return filled

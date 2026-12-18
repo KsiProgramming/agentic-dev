@@ -32,7 +32,6 @@ from agentic_sandbox.protocol import (
 )
 from agentic_sandbox.provenance import (
     Provenance,
-    append_section,
     provenance_section,
     strip_agentic,
     with_trailers,
@@ -106,7 +105,6 @@ __all__ = [
     "StartedWriter",
     "Worktree",
     "add_worktree",
-    "append_section",
     "archive",
     "branch_commit_log",
     "branch_diff",

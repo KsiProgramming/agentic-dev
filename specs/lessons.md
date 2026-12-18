@@ -112,6 +112,11 @@ Mistakes that reached a real run, and the rule each one left. Read this before y
 - A new event type is added to the engine and to `EVENT_TYPES` in the same PR. A fake agent answers a call that is not the test's subject (a summary) at once, never by echoing its input at the stack's step delay.
 - What enforces it: `event-types.test.ts` compares `EVENT_TYPES` with the engine's `events.py`; `test_fake_scripts.py` pins the summary answer.
 
+### 22. A tool that changes what it was given breaks the plan check
+*From 14.1 (2026-12-18), found by the e2e run of `write-plans.spec.ts`.* `github.openPR` began to add a provenance section to the body it is given. Its plan showed the final body, and the tool's own unit tests compared plan and result and passed, but at the gate the engine does not compare the result with the plan's body: it compares it with `fill_for(plan, args)`, the body rebuilt from the call's arguments. Every pull request of every run then read "differs" in the event log. Enforced by `fields.provenance` on the plan, which `fill_for` appends to the arguments' body with the same `append_section` the tool uses, and `test_plans_provenance.py`.
+
+- A tool that adds to, trims or rewrites an argument it is given tells the plan check (a `fill_for` rule), and is tested through the engine's comparison, not only its own plan and result.
+
 ## Rules for writing workflows and templates
 
 - **Name the input.** Declare `input` (label, example) when the first step works on a request; mark it `required` when the workflow cannot do anything without it (rule 3).

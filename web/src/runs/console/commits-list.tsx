@@ -50,7 +50,7 @@ function CommitRow({ commit, runId }: { commit: SavedCommit; runId: string }) {
         {view.node && step ? (
           <Link
             href={`/runs/${runId}?step=${encodeURIComponent(step)}`}
-            className="rounded-sm font-mono text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+            className="inline-flex min-h-6 items-center rounded-sm font-mono text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
           >
             {view.node}
           </Link>
@@ -64,10 +64,15 @@ function CommitRow({ commit, runId }: { commit: SavedCommit; runId: string }) {
       </p>
       {view.trailers.length > 0 ? (
         <details className="text-caption text-foreground-secondary">
-          <summary className="w-fit cursor-pointer rounded-sm focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none">
+          <summary className="inline-flex min-h-6 w-fit cursor-pointer items-center rounded-sm focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none">
             Trailers
           </summary>
-          <pre className="mt-1 overflow-x-auto font-mono text-caption text-foreground-secondary">
+          <pre
+            tabIndex={0}
+            role="region"
+            aria-label="Commit trailers"
+            className="mt-1 overflow-x-auto font-mono text-caption text-foreground-secondary"
+          >
             {view.trailers.map((t) => `${t.key}: ${t.value}`).join("\n")}
           </pre>
         </details>
