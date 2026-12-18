@@ -287,7 +287,7 @@ export function GateFilesView({
               {READ_ONLY_REASON[selected.change.reason]}
             </p>
           ) : (
-            <div className="min-h-80 flex-1" data-testid="diff">
+            <div className="min-h-56 flex-1" data-testid="diff">
               <DiffBoundary>
                 <DiffView
                   key={`${key}#${resets[key] ?? 0}`}
