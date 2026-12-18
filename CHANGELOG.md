@@ -9,7 +9,7 @@ Use these headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Secur
 ## [Unreleased]
 
 ### Added
-- Phase 14.2 Why beside the diff:
+- Phase 14.2 Why beside the diff ([#292](https://github.com/KsiProgramming/agentic-dev/pull/292)):
   - **Line attribution (engine):** `agentic_engine.provenance_lines` replays a run's successful `repo.write_file` calls over each file's `before` text, compares the result with the real `after`, and names the turn behind every changed line; lines no call explains are labelled `gate_edit`, `merge` or `unrecorded`, never guessed.
   - **`why` on the changes:** the worker adds it to each editable entry of a gate's `changes` and of each saved branch version (`GET /runs/{id}/gate`, `GET /runs/{id}/changes`); a failure leaves it out and logs `why_error`. A rerun from a step reads the carried steps from the original run.
   - **`GET /runs/{id}/turns/{seq}`:** the turn that holds a tool call, with write contents cut to 20 lines.
