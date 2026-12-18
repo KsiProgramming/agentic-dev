@@ -22,6 +22,7 @@ from agentic_sandbox.review import (
     commit_files,
     read_blobs,
 )
+from agentic_worker.why import RunWhy
 
 EDITED_BY = "Edited-by: reviewer"
 """The trailer of a gate's edit commit. Who edited is not known until users exist."""
@@ -39,7 +40,9 @@ class SandboxGateReview:
         writers: Collection[str],
         task_writers: Collection[str] = (),
         workflow: str | None = None,
+        why: "RunWhy | None" = None,
     ) -> None:
+        self._why = why  # which turn wrote each line (14.2)
         self._workflow = workflow  # the run's `Agentic-Workflow` ref (14.1)
         self._sandbox = sandbox
         self._run_id = run_id
@@ -68,7 +71,7 @@ class SandboxGateReview:
                 )
             except BranchNotFoundError:
                 continue  # it never wrote
-        return shown
+        return shown if self._why is None else await self._why.annotate(shown)
 
     async def apply(self, gate_id: str, edits: Sequence[FileEdit]) -> dict[str, str]:
         """Commit `edits` in their writers' worktrees: one commit `Edit at gate <gate_id>` per

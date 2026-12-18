@@ -87,6 +87,8 @@ async def run_writes(
             .order_by(RunEventRow.seq)
         )
         for seq, kind, node, text, intent, path in rows:
+            if node is None:
+                continue
             payload: dict[str, Any] = {"text": text}
             if kind == "tool_call":
                 payload = {"arguments": {"description": intent, "path": path}}
@@ -126,6 +128,8 @@ async def _edits(session: AsyncSession, run_id: UUID) -> list[tuple[int, GateEdi
     ).all()
     seqs: dict[str, list[int]] = {}
     for node, seq in decided:
+        if node is None:
+            continue
         seqs.setdefault(node, []).append(seq)
     out: list[tuple[int, GateEdit]] = []
     for a in approvals:

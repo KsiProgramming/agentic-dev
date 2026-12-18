@@ -30,6 +30,7 @@ from agentic_store import (
     save_branch,
 )
 from agentic_worker.review import branch_file_changes
+from agentic_worker.why import RunWhy
 
 log = logging.getLogger("agentic_worker")
 
@@ -46,7 +47,9 @@ class SandboxBranchSaver:
         sessions: async_sessionmaker[AsyncSession],
         run_id: UUID,
         integrations: Collection[str],
+        why: RunWhy | None = None,
     ) -> None:
+        self._why = why  # which turn wrote each line (14.2)
         self._sandbox = sandbox
         self._sessions = sessions
         self._run_id = run_id
@@ -115,7 +118,8 @@ class SandboxBranchSaver:
         """The files `branch` changed, as a gate shows them, or why they could not be read: a
         version is saved either way."""
         try:
-            return await branch_file_changes(self._sandbox, key, branch), None
+            changes = await branch_file_changes(self._sandbox, key, branch)
+            return (changes if self._why is None else await self._why.annotate(changes)), None
         except (GateReviewError, SandboxError) as e:
             log.warning("run %s: changes of %s not read: %s", self._run_id, branch, e)
             return None, str(e)
