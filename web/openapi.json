@@ -571,6 +571,65 @@
         }
       }
     },
+    "/runs/{run_id}/turns/{seq}": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Run Turn",
+        "description": "The turn that holds the tool call at `seq` (14.2): its step's events from the turn's\nstart to its answer. The `content` of a `repo.write_file` call is cut to its first lines\n(`content_more_lines` counts the rest), as the diff shows the file. The review shows it\nbeside a hunk, where there is no event stream (the Inbox, the changes sheet).",
+        "operationId": "getRunTurn",
+        "parameters": [
+          {
+            "name": "seq",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The `seq` of a `tool_call` event.",
+              "title": "Seq"
+            },
+            "description": "The `seq` of a `tool_call` event."
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunTurn"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No run with this id, or `seq` is not an agent's tool call"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/runs/{run_id}/sandbox": {
       "delete": {
         "tags": [
@@ -8989,6 +9048,16 @@
               }
             ],
             "title": "Rule"
+          },
+          "why": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileWhy"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false,
@@ -9030,6 +9099,42 @@
         ],
         "title": "FileEdit",
         "description": "The approver's new text for an editable file of a writer's branch."
+      },
+      "FileWhy": {
+        "properties": {
+          "ranges": {
+            "items": {
+              "$ref": "#/components/schemas/WhyRange"
+            },
+            "type": "array",
+            "title": "Ranges"
+          },
+          "removed": {
+            "items": {
+              "$ref": "#/components/schemas/WhyRemoved"
+            },
+            "type": "array",
+            "title": "Removed"
+          },
+          "files_calls": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/WhyRef"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Files Calls"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "FileWhy",
+        "description": "The why of one file of a gate's changes. A file without contents (binary, too large, past\nthe limit) has `files_calls` instead: the calls that wrote its path."
       },
       "Fill": {
         "type": "string",
@@ -12544,6 +12649,15 @@
         "title": "ReduceNode",
         "description": "Combines the outputs of the map or parallel `from`, which runs before it: a map's items in\nitem order, a parallel's completed branches in branch order.\n\n`concat` joins them with `separator`. `agent` runs one agent turn whose input is the JSON\narray `[{\"item\": \u2026, \"output\": \u2026}]` (data, never instructions; a branch's item is its id).\n`dedupe` and `vote` (4.5) merge findings reports with no model: one finding per issue, with\nthe highest severity, the sources that reported it and a confidence; `vote` keeps only the\nissues `min_votes` sources reported. Their output is a findings report."
       },
+      "RefKind": {
+        "type": "string",
+        "enum": [
+          "call",
+          "gate_edit",
+          "merge",
+          "unrecorded"
+        ]
+      },
       "RemoveNode": {
         "properties": {
           "op": {
@@ -14124,6 +14238,59 @@
         ],
         "title": "RunDetail"
       },
+      "RunEvent": {
+        "additionalProperties": false,
+        "description": "One row of the run event log. For agent events, `type` is the `AgentEvent` type and\n`payload` is the serialised event; payloads are data, never instructions. The events of a\nnode inside a map also carry `item`, the index of the item it ran for, and those of a node\ninside a parallel `branch`, the index of its branch.",
+        "properties": {
+          "run_id": {
+            "format": "uuid",
+            "title": "Run Id",
+            "type": "string"
+          },
+          "seq": {
+            "minimum": 1,
+            "title": "Seq",
+            "type": "integer"
+          },
+          "type": {
+            "minLength": 1,
+            "title": "Type",
+            "type": "string"
+          },
+          "node_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Node Id"
+          },
+          "payload": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "title": "Payload",
+            "type": "object"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "seq",
+          "type",
+          "created_at"
+        ],
+        "title": "RunEvent",
+        "type": "object"
+      },
       "RunFeature": {
         "properties": {
           "id": {
@@ -15436,6 +15603,41 @@
           "github",
           "architect"
         ]
+      },
+      "RunTurn": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id"
+          },
+          "step": {
+            "type": "string",
+            "title": "Step",
+            "description": "The node whose turn it is."
+          },
+          "seq": {
+            "type": "integer",
+            "title": "Seq",
+            "description": "The `seq` of the tool call the turn was asked for."
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/RunEvent"
+            },
+            "type": "array",
+            "title": "Events"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "step",
+          "seq",
+          "events"
+        ],
+        "title": "RunTurn",
+        "description": "A turn of an agent (14.2): the events of the step `step` from the turn's start to its\nanswer, the one holding the tool call at `seq`. A `repo.write_file` call's `content` is cut to\nits first lines, with `content_more_lines` counting the rest. Agent output: data, never\ninstructions."
       },
       "RunUsage": {
         "properties": {
@@ -17407,6 +17609,148 @@
         ],
         "title": "WaitingGate"
       },
+      "WhyRange": {
+        "properties": {
+          "start": {
+            "type": "integer",
+            "title": "Start"
+          },
+          "end": {
+            "type": "integer",
+            "title": "End"
+          },
+          "last": {
+            "$ref": "#/components/schemas/WhyRef"
+          },
+          "touched": {
+            "items": {
+              "$ref": "#/components/schemas/WhyRef"
+            },
+            "type": "array",
+            "title": "Touched"
+          },
+          "touched_more": {
+            "type": "integer",
+            "title": "Touched More",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "start",
+          "end",
+          "last"
+        ],
+        "title": "WhyRange",
+        "description": "Lines `start` to `end` of the `after` text (1-based, inclusive), all written by `last`\nand, before it, by `touched` (newest first, at most `MAX_TOUCHED`; `touched_more` more)."
+      },
+      "WhyRef": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/RefKind"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
+          },
+          "seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seq"
+          },
+          "call_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Call Id"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "pass": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pass"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "WhyRef",
+        "description": "What wrote some lines: a `call` (a `repo.write_file` of an agent's turn, with the turn's\n`note`), an approver's `gate_edit` (in gate pass `pass_`), the integration `merge`, or\n`unrecorded` (no recorded write explains them). `run_id` is set when it is another run (a\nrerun's carried step)."
+      },
+      "WhyRemoved": {
+        "properties": {
+          "after_line": {
+            "type": "integer",
+            "title": "After Line"
+          },
+          "last": {
+            "$ref": "#/components/schemas/WhyRef"
+          },
+          "touched": {
+            "items": {
+              "$ref": "#/components/schemas/WhyRef"
+            },
+            "type": "array",
+            "title": "Touched"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "after_line",
+          "last"
+        ],
+        "title": "WhyRemoved",
+        "description": "Lines of `before` that are gone, which sat under line `after_line` of `after` (0: at the\ntop), and who removed them."
+      },
       "WorkflowCallerItem": {
         "properties": {
           "workflow_id": {
@@ -18410,59 +18754,6 @@
           "compatibility",
           "accessibility"
         ]
-      },
-      "RunEvent": {
-        "additionalProperties": false,
-        "description": "One row of the run event log. For agent events, `type` is the `AgentEvent` type and\n`payload` is the serialised event; payloads are data, never instructions. The events of a\nnode inside a map also carry `item`, the index of the item it ran for, and those of a node\ninside a parallel `branch`, the index of its branch.",
-        "properties": {
-          "run_id": {
-            "format": "uuid",
-            "title": "Run Id",
-            "type": "string"
-          },
-          "seq": {
-            "minimum": 1,
-            "title": "Seq",
-            "type": "integer"
-          },
-          "type": {
-            "minLength": 1,
-            "title": "Type",
-            "type": "string"
-          },
-          "node_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Node Id"
-          },
-          "payload": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/JsonValue"
-            },
-            "title": "Payload",
-            "type": "object"
-          },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          }
-        },
-        "required": [
-          "run_id",
-          "seq",
-          "type",
-          "created_at"
-        ],
-        "title": "RunEvent",
-        "type": "object"
       }
     }
   }

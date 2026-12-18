@@ -182,6 +182,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/runs/{run_id}/turns/{seq}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Run Turn
+         * @description The turn that holds the tool call at `seq` (14.2): its step's events from the turn's
+         *     start to its answer. The `content` of a `repo.write_file` call is cut to its first lines
+         *     (`content_more_lines` counts the rest), as the diff shows the file. The review shows it
+         *     beside a hunk, where there is no event stream (the Inbox, the changes sheet).
+         */
+        get: operations["getRunTurn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/runs/{run_id}/sandbox": {
         parameters: {
             query?: never;
@@ -3003,6 +3026,7 @@ export interface components {
             protected: boolean;
             /** Rule */
             rule?: string | null;
+            why?: components["schemas"]["FileWhy"] | null;
         };
         /**
          * FileEdit
@@ -3018,6 +3042,19 @@ export interface components {
             path: string;
             /** Content */
             content: string;
+        };
+        /**
+         * FileWhy
+         * @description The why of one file of a gate's changes. A file without contents (binary, too large, past
+         *     the limit) has `files_calls` instead: the calls that wrote its path.
+         */
+        FileWhy: {
+            /** Ranges */
+            ranges?: components["schemas"]["WhyRange"][];
+            /** Removed */
+            removed?: components["schemas"]["WhyRemoved"][];
+            /** Files Calls */
+            files_calls?: components["schemas"]["WhyRef"][] | null;
         };
         /** @constant */
         Fill: "previous_step";
@@ -4592,6 +4629,8 @@ export interface components {
              */
             writes?: string | null;
         };
+        /** @enum {string} */
+        RefKind: "call" | "gate_edit" | "merge" | "unrecorded";
         /**
          * RemoveNode
          * @description Remove a node and everything under it. Its sequence's neighbours join up. A loop's or
@@ -5300,6 +5339,38 @@ export interface components {
             readonly duration_ms: number | null;
         };
         /**
+         * RunEvent
+         * @description One row of the run event log. For agent events, `type` is the `AgentEvent` type and
+         *     `payload` is the serialised event; payloads are data, never instructions. The events of a
+         *     node inside a map also carry `item`, the index of the item it ran for, and those of a node
+         *     inside a parallel `branch`, the index of its branch.
+         */
+        RunEvent: {
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /** Seq */
+            seq: number;
+            /** Type */
+            type: string;
+            /**
+             * Node Id
+             * @default null
+             */
+            node_id: string | null;
+            /** Payload */
+            payload?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
          * RunFeature
          * @description One feature of a features loop (13.10), as the engine last graded it.
          */
@@ -5912,6 +5983,32 @@ export interface components {
         };
         /** @enum {string} */
         RunTrigger: "manual" | "api" | "rerun" | "jira" | "github" | "architect";
+        /**
+         * RunTurn
+         * @description A turn of an agent (14.2): the events of the step `step` from the turn's start to its
+         *     answer, the one holding the tool call at `seq`. A `repo.write_file` call's `content` is cut to
+         *     its first lines, with `content_more_lines` counting the rest. Agent output: data, never
+         *     instructions.
+         */
+        RunTurn: {
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /**
+             * Step
+             * @description The node whose turn it is.
+             */
+            step: string;
+            /**
+             * Seq
+             * @description The `seq` of the tool call the turn was asked for.
+             */
+            seq: number;
+            /** Events */
+            events: components["schemas"]["RunEvent"][];
+        };
         /**
          * RunUsage
          * @description Totals of the run's usage events, priced when each was logged.
@@ -6801,6 +6898,59 @@ export interface components {
             expires_at?: string | null;
         };
         /**
+         * WhyRange
+         * @description Lines `start` to `end` of the `after` text (1-based, inclusive), all written by `last`
+         *     and, before it, by `touched` (newest first, at most `MAX_TOUCHED`; `touched_more` more).
+         */
+        WhyRange: {
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+            last: components["schemas"]["WhyRef"];
+            /** Touched */
+            touched?: components["schemas"]["WhyRef"][];
+            /**
+             * Touched More
+             * @default 0
+             */
+            touched_more: number;
+        };
+        /**
+         * WhyRef
+         * @description What wrote some lines: a `call` (a `repo.write_file` of an agent's turn, with the turn's
+         *     `note`), an approver's `gate_edit` (in gate pass `pass_`), the integration `merge`, or
+         *     `unrecorded` (no recorded write explains them). `run_id` is set when it is another run (a
+         *     rerun's carried step).
+         */
+        WhyRef: {
+            kind: components["schemas"]["RefKind"];
+            /** Run Id */
+            run_id?: string | null;
+            /** Step */
+            step?: string | null;
+            /** Seq */
+            seq?: number | null;
+            /** Call Id */
+            call_id?: string | null;
+            /** Note */
+            note?: string | null;
+            /** Pass */
+            pass?: number | null;
+        };
+        /**
+         * WhyRemoved
+         * @description Lines of `before` that are gone, which sat under line `after_line` of `after` (0: at the
+         *     top), and who removed them.
+         */
+        WhyRemoved: {
+            /** After Line */
+            after_line: number;
+            last: components["schemas"]["WhyRef"];
+            /** Touched */
+            touched?: components["schemas"]["WhyRef"][];
+        };
+        /**
          * WorkflowCallerItem
          * @description A workflow whose latest version calls the composite (6.6).
          */
@@ -7236,38 +7386,6 @@ export interface components {
         };
         /** @enum {string} */
         agentic_runtime__findings__Category: "lint" | "secret" | "dependency" | "security" | "tests" | "architecture" | "correctness" | "performance" | "compatibility" | "accessibility";
-        /**
-         * RunEvent
-         * @description One row of the run event log. For agent events, `type` is the `AgentEvent` type and
-         *     `payload` is the serialised event; payloads are data, never instructions. The events of a
-         *     node inside a map also carry `item`, the index of the item it ran for, and those of a node
-         *     inside a parallel `branch`, the index of its branch.
-         */
-        RunEvent: {
-            /**
-             * Run Id
-             * Format: uuid
-             */
-            run_id: string;
-            /** Seq */
-            seq: number;
-            /** Type */
-            type: string;
-            /**
-             * Node Id
-             * @default null
-             */
-            node_id: string | null;
-            /** Payload */
-            payload?: {
-                [key: string]: components["schemas"]["JsonValue"];
-            };
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-        };
     };
     responses: never;
     parameters: never;
@@ -7578,6 +7696,46 @@ export interface operations {
                 };
             };
             /** @description No run with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getRunTurn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The `seq` of a `tool_call` event. */
+                seq: number;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunTurn"];
+                };
+            };
+            /** @description No run with this id, or `seq` is not an agent's tool call */
             404: {
                 headers: {
                     [name: string]: unknown;
