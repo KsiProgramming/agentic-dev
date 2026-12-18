@@ -140,10 +140,12 @@ def test_rerun_carried_ref_has_the_original_run_id() -> None:
 
 def _events() -> list[dict[str, object]]:
     return [
-        {"seq": 1, "type": "message", "payload": {"text": "First **note**"}},
-        {"seq": 2, "type": "message", "payload": {"text": "  The   last\nnote  "}},
+        {"seq": 1, "type": "text_delta", "payload": {"text": "First **note**"}},
+        {"seq": 2, "type": "tool_result", "payload": {}},
+        {"seq": 4, "type": "text_delta", "payload": {"text": "  The   last"}},
+        {"seq": 5, "type": "text_delta", "payload": {"text": "\nnote  "}},
         {
-            "seq": 3,
+            "seq": 6,
             "type": "tool_call",
             "payload": {"arguments": {"path": "a.txt", "description": "intent"}},
         },
@@ -151,18 +153,27 @@ def _events() -> list[dict[str, object]]:
 
 
 def test_turn_note_prefers_last_note() -> None:
-    assert turn_note(_events(), 3) == "The last note"
+    assert turn_note(_events(), 6) == "The last note"
+
+
+def test_a_message_ends_the_turn_so_it_is_not_a_note() -> None:
+    ev = [
+        {"seq": 1, "type": "text_delta", "payload": {"text": "Answer"}},
+        {"seq": 2, "type": "message", "payload": {"text": "Answer"}},
+        {"seq": 3, "type": "tool_call", "payload": {"arguments": {"path": "a.txt"}}},
+    ]
+    assert turn_note(ev, 3) == "Wrote `a.txt`"
 
 
 def test_turn_note_falls_back_to_intent_then_mechanical() -> None:
-    assert turn_note(_events()[2:], 3) == "intent"
+    assert turn_note(_events()[-1:], 6) == "intent"
     bare = [{"seq": 3, "type": "tool_call", "payload": {"arguments": {"path": "a.txt"}}}]
     assert turn_note(bare, 3) == "Wrote `a.txt`"
 
 
 def test_turn_note_is_cut_and_stays_text() -> None:
     ev = [
-        {"seq": 1, "type": "message", "payload": {"text": "<b>x</b> " + "y" * 500}},
+        {"seq": 1, "type": "text_delta", "payload": {"text": "<b>x</b> " + "y" * 500}},
         {"seq": 2, "type": "tool_call", "payload": {"arguments": {"path": "p"}}},
     ]
     note = turn_note(ev, 2)

@@ -104,12 +104,14 @@ class WriteCall:
 
 @dataclass(frozen=True)
 class GateEdit:
-    """An approver's new text of a file at gate `gate`, in its pass `pass_` (from 1)."""
+    """An approver's new text of a file of writer `node_id` at gate `gate`, in its pass `pass_`
+    (from 1)."""
 
     gate: str
     pass_: int
     path: str
     content: str
+    node_id: str = ""
 
 
 type Write = WriteCall | GateEdit
@@ -248,9 +250,11 @@ def _text(value: object) -> str | None:
 
 def turn_note(events: Sequence[Mapping[str, object]], call_seq: int) -> str:
     """The note for the call at `call_seq` among its step's `events` (`seq`, `type`, `payload`
-    of each, in order): the agent's last note before the call, else the call's intent
-    (`description`), else its mechanical line. Plain text, cut to `NOTE_CHARS`."""
+    of each, in order): the agent's last note before the call in its turn (streamed text that
+    more work followed, as the console shows it; a `message` ends the turn), else the call's
+    intent (`description`), else its mechanical line. Plain text, cut to `NOTE_CHARS`."""
     note: str | None = None
+    pending = ""  # streamed text not yet followed by anything else
     call: Mapping[str, object] = {}
     for e in events:
         seq = e.get("seq")
@@ -259,9 +263,17 @@ def turn_note(events: Sequence[Mapping[str, object]], call_seq: int) -> str:
         payload = _mapping(e.get("payload"))
         if seq == call_seq:
             call = payload
+            note = _text(pending) or note
             break
-        if e.get("type") == "message":
-            note = _text(payload.get("text")) or note
+        kind = e.get("type")
+        if kind == "text_delta":
+            chunk = payload.get("text")
+            pending += chunk if isinstance(chunk, str) else ""
+            continue
+        if kind == "message":  # the answer that ended the earlier turn: it is not this one's note
+            note, pending = None, ""
+            continue
+        note, pending = _text(pending) or note, ""
     if note is None:
         args = _mapping(call.get("arguments"))
         path = args.get("path")
