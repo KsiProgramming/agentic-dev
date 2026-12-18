@@ -26,6 +26,7 @@ import {
   WRITER,
 } from "./runs";
 import { workflowFromTemplate } from "./workflows";
+import { mockWhyGate, WHY_RUN } from "./why-mock";
 
 /** WCAG 2.2 AA, as the mission's UI quality target asks. */
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
@@ -485,6 +486,29 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expectNoSeriousIssues(page);
       await page.keyboard.press("Escape");
       await request.post(`${apiURL}/runs/${runId}/cancel`);
+    });
+
+    test("the review sheet with a turn open has no serious a11y issues", async ({ page }) => {
+      await mockWhyGate(page);
+      await open(page, `/inbox?run=${WHY_RUN}`);
+      await page
+        .getByTestId("inbox-review")
+        .filter({ visible: true })
+        .getByRole("button", { name: /^Review \d+ file/ })
+        .click();
+      const review = page.getByTestId("gate-review");
+      await expect(review.locator("[data-why-zone]")).toHaveCount(2, { timeout: 30_000 });
+      await expect(review.getByRole("textbox", { name: /, before$/ })).toBeAttached();
+      await expect(review.getByRole("textbox", { name: /, after/ })).toBeAttached();
+      if (page.viewportSize()!.width < 1024) {
+        await review.getByRole("button", { name: /^Why/ }).click();
+      }
+      await review.getByTestId("why-row").last().getByRole("button", { name: "Open turn" }).click();
+      await expect(review.getByTestId("turn-body")).toBeVisible();
+      await expectNoSeriousIssues(page);
+      await page.getByRole("button", { name: "Close the turn" }).click();
+      await expect(review.getByTestId("why-row").first()).toBeVisible();
+      await expectNoSeriousIssues(page);
     });
 
     test("the repository profile sheet has no serious a11y issues", async ({ page, request }) => {

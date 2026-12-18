@@ -180,6 +180,15 @@ A review comment (13.6) sits in the diff under the line it names, on the changed
 - **It is a convenience, not the path:** the comments are listed above the files (`ReviewComments`), each with its severity badge, `path:line`, lenses and message. The list is the keyboard and screen-reader path; selecting a row's location opens that file at that line. A zone is a `note` and never takes focus.
 - **Only what the diff holds:** comments on a line of a changed file, on the writer's own diff. Comments on files the change did not touch appear only in the list, under "Files the change did not touch".
 
+## Why in a diff
+
+Beside each hunk the review says which agent turn wrote it (14.2), in the same quiet manner as comments:
+
+- **The marker:** above the hunk on the changed side, a Monaco view zone with a 2 px `border-divider` left edge, a `surface-subtle` fill and `text-meta` text. It holds the step (mono, `foreground-secondary`; plain Inter for "Edited at the gate", "From the integration merge", "No recorded write" and "Written in run <id8>"), "N turns" and the lines in `text-caption` `muted-foreground`, and under them the turn's note in `foreground`, as text nodes (`textContent`, rule 11). Tokens only, so it follows light and dark. It carries no status colour: it says who, not how it went.
+- **It never takes focus.** The "Why" list above the diff is the path: one row per hunk with its lines, writer, note and "Open turn", under a collapsible header. Choosing a row reveals the hunk. A zone is a `note`.
+- **The turn panel** reuses the console's work block and answer, with the call marked by a `surface-subtle` fill and a `ring` outline, not a colour. Beside the diff from 1024 px; replacing it below, with "Back to the diff".
+- **Quiet when unknown:** a file with no `why`, or an edited one, shows the diff as before.
+
 ## Content rules (from the review of the run console)
 
 - **Tables become cards by container width, not screen width.** A table inside a pane narrower than about 720 px renders as stacked cards (as the mobile findings list does). Use a container query on the pane.

@@ -9,6 +9,11 @@ Use these headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Secur
 ## [Unreleased]
 
 ### Added
+- Phase 14.2 Why beside the diff:
+  - **Line attribution (engine):** `agentic_engine.provenance_lines` replays a run's successful `repo.write_file` calls over each file's `before` text, compares the result with the real `after`, and names the turn behind every changed line; lines no call explains are labelled `gate_edit`, `merge` or `unrecorded`, never guessed.
+  - **`why` on the changes:** the worker adds it to each editable entry of a gate's `changes` and of each saved branch version (`GET /runs/{id}/gate`, `GET /runs/{id}/changes`); a failure leaves it out and logs `why_error`. A rerun from a step reads the carried steps from the original run.
+  - **`GET /runs/{id}/turns/{seq}`:** the turn that holds a tool call, with write contents cut to 20 lines.
+  - **Review sheet:** a quiet marker above each hunk, a "Why" list per file as the keyboard path, and a turn panel (work block with the call marked, the answer, every turn that touched the hunk, "Open in console"), in the dock's sheet, the Inbox review and the changes sheet.
 - Phase 14.1 Commit trailers ([#291](https://github.com/KsiProgramming/agentic-dev/pull/291)):
   - **Trailers on every platform commit:** `Agentic-Run`, `Agentic-Workflow` (`<id>@v<n>`, `<template>@template` or `inline`) and `Agentic-Node` end a writer's commit, an approver's edit at a gate (with `Edited-by`) and an integration merge. Ids only, composed in Python by one helper; an agent's own `Agentic-*` lines are removed.
   - **Pull request body and follow-ups:** `openPR` appends a provenance section and a trailer block (trimmed to GitHub's 65,536 characters, the same in `plan`), so a squash merge using the pull request's description keeps them; a follow-up's comment lists the trailers of what it pushed.

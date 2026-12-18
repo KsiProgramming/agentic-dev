@@ -125,14 +125,17 @@ export function WorkBlock({
   turn,
   startedAt,
   live,
+  defaultOpen,
 }: {
   turn: AgentTurn;
   startedAt: string;
   live: boolean;
+  /** Open at first whatever the block did (a turn read to see one of its calls, 14.2). */
+  defaultOpen?: boolean;
 }) {
   const [chosen, setChosen] = useState<boolean | null>(null);
   const failed = hasFailure(turn.work);
-  const open = chosen ?? (live || failed);
+  const open = chosen ?? (defaultOpen || live || failed);
   const summary = workSummary(turn.work, startedAt);
   const current = live ? currentTitle(turn.work) : null;
   const count = `${summary.toolCalls} tool ${summary.toolCalls === 1 ? "call" : "calls"}`;

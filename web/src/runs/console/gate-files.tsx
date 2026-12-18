@@ -10,7 +10,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import dynamic from "next/dynamic";
-import { Component, useId, useMemo, useState, type ReactNode } from "react";
+import { Component, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -20,8 +20,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 import type { Review, ReviewComment } from "../review";
+import type { HunkWhy, WhyRef } from "../why";
 import { ReviewComments } from "./review-comments";
 import { zoneComments } from "./review-zone";
+import { TurnPanel } from "./turn-panel";
+import { WhyList } from "./why-list";
 import type { Mark, ReviewFocus } from "./use-gate-decision";
 import {
   fileKey,
@@ -139,6 +142,8 @@ export function GateFilesView({
   onDiscard,
   review,
   focus,
+  runId,
+  onPanel,
 }: {
   files: GateFile[];
   /** From 1024 px: the list beside a side-by-side diff; below, a picker above an inline one. */
@@ -155,6 +160,11 @@ export function GateFilesView({
   } | null;
   /** The comment the review's list chose before the files opened: its file and line. */
   focus?: ReviewFocus | null;
+  /** The run the changes belong to: with it, a file's why (14.2) is shown beside its diff. */
+  runId?: string;
+  /** Given a function that closes the turn panel and says if it was open, or `null` while it is
+   * not: the sheet calls it on `Esc`, so the panel closes before the sheet does. */
+  onPanel?: (close: (() => boolean) | null) => void;
 }) {
   const pickerId = useId();
   const [selectedKey, setSelectedKey] = useState(() => {
@@ -178,6 +188,46 @@ export function GateFilesView({
   // Bumped when a file's edits are discarded, so its editor starts again from the original.
   const [resets, setResets] = useState<Record<string, number>>({});
   const selected = files.find((f) => fileKey(f.change) === selectedKey) ?? files[0];
+
+  // Who wrote each hunk (14.2): the hunks the diff drew, and the turn being read, if any. They
+  // belong to one file's text, so a file switch or an edit starts them again.
+  const selectedWhy = selected?.change.why ?? null;
+  // The attribution is of the text the run wrote: an edited file has no why until it is discarded.
+  const whyOf = useMemo(
+    () => (runId && selectedWhy && !selected?.edited ? { why: selectedWhy, runId } : null),
+    [runId, selectedWhy, selected?.edited],
+  );
+  const selectedFileKey = selected ? fileKey(selected.change) : null;
+  const scope = `${selectedFileKey}#${whyOf ? "why" : "none"}`;
+  const [seen, setSeen] = useState<{
+    scope: string;
+    hunks: HunkWhy[] | null;
+    turn: { hunk: HunkWhy; ref: WhyRef } | null;
+    revealed: string | null;
+  }>({ scope, hunks: null, turn: null, revealed: null });
+  const here = seen.scope === scope ? seen : { scope, hunks: null, turn: null, revealed: null };
+  const { hunks, turn, revealed } = here;
+  const update = (change: Partial<typeof seen>) =>
+    setSeen((prev) => ({ ...(prev.scope === scope ? prev : here), ...change }));
+  const onHunks = (next: HunkWhy[]) =>
+    setSeen((prev) => {
+      const base = prev.scope === scope ? prev : here;
+      return JSON.stringify(base.hunks) === JSON.stringify(next) ? base : { ...base, hunks: next };
+    });
+  useEffect(() => {
+    onPanel?.(turn ? () => (update({ turn: null }), true) : null);
+    return () => onPanel?.(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onPanel, turn]);
+  const reveal_ = (hunk: HunkWhy) => {
+    update({ revealed: hunk.id });
+    if (selectedFileKey)
+      setReveal((r) => ({
+        key: selectedFileKey,
+        line: Math.max(1, hunk.start),
+        nonce: (r?.nonce ?? 0) + 1,
+      }));
+  };
 
   const comments = review?.review.comments;
   const change = selected?.change;
@@ -287,26 +337,72 @@ export function GateFilesView({
               {READ_ONLY_REASON[selected.change.reason]}
             </p>
           ) : (
-            <div className="min-h-56 flex-1" data-testid="diff">
-              <DiffBoundary>
-                <DiffView
-                  key={`${key}#${resets[key] ?? 0}`}
-                  path={`${selected.change.nodeId}/${selected.change.path}`}
-                  original={selected.original}
-                  modified={selected.modified}
-                  readOnly={!editable}
-                  sideBySide={wide}
-                  comments={zones}
-                  reveal={reveal?.key === key ? reveal : null}
-                  onChange={editable ? (text) => onEdit(selected.change, text) : undefined}
-                  labels={{
-                    original: `${selected.change.path}, before`,
-                    modified: editable
-                      ? `${selected.change.path}, after (editable)`
-                      : `${selected.change.path}, after`,
-                  }}
-                />
-              </DiffBoundary>
+            <div className="flex min-h-0 flex-1 flex-col">
+              {runId && selectedWhy ? (
+                selected.edited ? (
+                  <p className="border-b px-4 py-1.5 text-meta text-foreground-secondary">
+                    You edited this file, so who wrote each line is not shown until the edits are
+                    discarded.
+                  </p>
+                ) : (
+                  <WhyList
+                    hunks={hunks}
+                    runId={runId}
+                    defaultOpen={wide}
+                    selectedId={turn?.hunk.id ?? revealed}
+                    onReveal={reveal_}
+                    onOpen={(hunk) => {
+                      reveal_(hunk);
+                      update({ turn: { hunk, ref: hunk.last } });
+                    }}
+                  />
+                )
+              ) : null}
+              <div className="flex min-h-0 flex-1 flex-row">
+                <div
+                  className={cn("min-h-56 min-w-0 flex-1", turn && (wide ? "" : "hidden"))}
+                  data-testid="diff"
+                >
+                  <DiffBoundary>
+                    <DiffView
+                      key={`${key}#${resets[key] ?? 0}`}
+                      path={`${selected.change.nodeId}/${selected.change.path}`}
+                      original={selected.original}
+                      modified={selected.modified}
+                      readOnly={!editable}
+                      sideBySide={wide}
+                      comments={zones}
+                      why={whyOf}
+                      onHunks={onHunks}
+                      reveal={reveal?.key === key ? reveal : null}
+                      onChange={editable ? (text) => onEdit(selected.change, text) : undefined}
+                      labels={{
+                        original: `${selected.change.path}, before`,
+                        modified: editable
+                          ? `${selected.change.path}, after (editable)`
+                          : `${selected.change.path}, after`,
+                      }}
+                    />
+                  </DiffBoundary>
+                </div>
+                {turn && runId ? (
+                  <div
+                    className={cn(
+                      "flex min-h-0 min-w-0",
+                      wide ? "w-[min(480px,45%)] shrink-0 border-l" : "flex-1",
+                    )}
+                  >
+                    <TurnPanel
+                      runId={runId}
+                      hunk={turn.hunk}
+                      selected={turn.ref}
+                      onSelect={(ref) => update({ turn: { hunk: turn.hunk, ref } })}
+                      onBack={wide ? undefined : () => update({ turn: null })}
+                      onClose={() => update({ turn: null })}
+                    />
+                  </div>
+                ) : null}
+              </div>
             </div>
           )}
         </section>

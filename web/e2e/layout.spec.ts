@@ -25,6 +25,7 @@ import {
   WRITER,
 } from "./runs";
 import { workflowFromTemplate } from "./workflows";
+import { mockWhyGate, WHY_RUN } from "./why-mock";
 
 /** Every page renders in the shell with no horizontal page scroll (roadmap 2.2), and the main
  * nav is reachable: full sidebar from 1280 px, icon rail from 1024 px, a drawer below that. */
@@ -570,6 +571,27 @@ test("the gate review sheet", async ({ page, request }) => {
   await screenshot(page, "run-review");
   await page.keyboard.press("Escape");
   await request.post(`${apiURL}/runs/${runId}/cancel`);
+});
+
+test("the review sheet with the turn behind a hunk open", async ({ page }) => {
+  await mockWhyGate(page);
+  await page.goto(`/inbox?run=${WHY_RUN}`);
+  await page
+    .getByTestId("inbox-review")
+    .filter({ visible: true })
+    .getByRole("button", { name: /^Review \d+ file/ })
+    .click();
+  const review = page.getByTestId("gate-review");
+  await expect(review.locator("[data-why-zone]")).toHaveCount(2, { timeout: 30_000 });
+  const wide = page.viewportSize()!.width >= 1024;
+  if (!wide) await review.getByRole("button", { name: /^Why/ }).click();
+  await review.getByTestId("why-row").last().getByRole("button", { name: "Open turn" }).click();
+  await expect(review.getByTestId("turn-body")).toBeVisible();
+  // From 1024 px the turn sits beside the diff; below it replaces the diff.
+  if (wide) await expect(review.getByTestId("diff")).toBeVisible();
+  else await expect(review.getByTestId("diff")).toBeHidden();
+  await expectNoHorizontalScroll(page);
+  await screenshot(page, "review-why");
 });
 
 test("the repository profile sheet", async ({ page, request }) => {
