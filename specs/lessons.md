@@ -115,6 +115,9 @@ Mistakes that reached a real run, and the rule each one left. Read this before y
 ### 22. A tool that changes what it was given breaks the plan check
 *From 14.1 (2026-12-18), found by the e2e run of `write-plans.spec.ts`.* `github.openPR` began to add a provenance section to the body it is given. Its plan showed the final body, and the tool's own unit tests compared plan and result and passed, but at the gate the engine does not compare the result with the plan's body: it compares it with `fill_for(plan, args)`, the body rebuilt from the call's arguments. Every pull request of every run then read "differs" in the event log. Enforced by `fields.provenance` on the plan, which `fill_for` appends to the arguments' body with the same `append_section` the tool uses, and `test_plans_provenance.py`.
 
+*Again in the first real Copilot run (2026-12-18).* The e2e fix held for a run with no edits, but a real run with one gate edit failed `plan_stale` at `publish`: the edit commit adds the gate to the branch's `Agentic-Node` values, so the section the tool built after approval listed one more node than the plan's. The fake stack's runs never edit. Enforced by comparing bodies without the section (`compare`, `same_plan`, `provenance` in `SHOWN_ONLY`, `PullRequestOut.provenance`) and `test_a_node_added_by_a_gate_edit_is_not_a_difference`.
+
+- A value in a plan that the approval itself can change (a tip, a node list) is shown, never a precondition.
 - A tool that adds to, trims or rewrites an argument it is given tells the plan check (a `fill_for` rule), and is tested through the engine's comparison, not only its own plan and result.
 
 ## Rules for writing workflows and templates

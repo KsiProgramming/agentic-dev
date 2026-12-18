@@ -150,6 +150,9 @@ class PullRequestOut(BaseModel):
     repo: str = Field(default="", description="The repo's full name.")
     title: str = Field(default="", description="The title the pull request was opened with.")
     body: str = Field(default="", description="The body the pull request was opened with.")
+    provenance: str | None = Field(
+        default=None, description="The provenance section the body ends with (14.1), if any."
+    )
     updated: bool = Field(
         default=False,
         description="True when a follow-up of a review pushed to an open pull request (7.6) "
@@ -360,6 +363,7 @@ class _GithubTools:
             repo=target.full_name,
             title=title,
             body=body,
+            provenance=section,
         )
 
     async def _provenance(self, branch: str) -> str | None:

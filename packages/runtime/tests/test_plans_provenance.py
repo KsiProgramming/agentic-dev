@@ -28,3 +28,22 @@ def test_a_long_body_is_trimmed_and_the_section_kept() -> None:
     out = append_section("x" * MAX_PR_BODY, SECTION)
     assert len(out) <= MAX_PR_BODY and out.endswith(SECTION) and "[...]" in out
     assert append_section("", SECTION) == SECTION
+
+
+def test_a_node_added_by_a_gate_edit_is_not_a_difference() -> None:
+    """Found in the real Copilot run: the gate's edit commit adds the gate to the branch's nodes,
+    so the section the tool adds after approval is not the one in the plan."""
+    from agentic_runtime.plans import compare, same_plan
+
+    before = f"{SECTION}\nAgentic-Node: writer"
+    after = f"{SECTION}\nAgentic-Node: writer\nAgentic-Node: approve"
+    plan = pr_plan(before).model_copy(update={"body": f"Review.\n\n{before}"})
+    again = pr_plan(after).model_copy(update={"body": f"Review.\n\n{after}"})
+    result = {"body": f"Review.\n\n{after}", "provenance": after}
+
+    assert compare(plan, result, fill_for(plan, {"body": "Review."})) == []
+    assert same_plan(plan, again) == []
+    changed = {"body": f"Other.\n\n{after}", "provenance": after}
+    assert [d.field for d in compare(plan, changed, fill_for(plan, {"body": "Review."}))] == [
+        "body"
+    ]
