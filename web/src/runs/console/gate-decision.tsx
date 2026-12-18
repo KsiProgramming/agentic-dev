@@ -32,6 +32,7 @@ function editedFiles(gate: GateInfo): GateFile[] {
         before: null,
         after: null,
         protected: null,
+        why: null,
       }),
       editable: true,
       reason: null,

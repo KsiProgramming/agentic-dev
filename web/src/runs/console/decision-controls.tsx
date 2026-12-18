@@ -349,6 +349,7 @@ export function GateDecisionDialogs({ decision }: { decision: GateDecision }) {
         <SelectionSheet decision={decision} />
       ) : gate.changes.length > 0 ? (
         <GateReviewSheet
+          runId={decision.runId}
           open={decision.details}
           onOpenChange={decision.setDetails}
           title={gate.title}

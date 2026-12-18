@@ -27,6 +27,7 @@ from agentic_engine.artifacts import ArtifactRef, ArtifactStore
 from agentic_engine.events import GATE_DECIDED, NODE_STARTED, RunEventLog
 from agentic_engine.expr import ExpressionError, compile_item_condition
 from agentic_engine.policy import APPROVAL_TTL_S
+from agentic_engine.provenance_lines import FileWhy
 from agentic_engine.spec import ANSWER_TTL_S, MAX_SELECT_ITEMS, GateNode, GateSelect, WaitForNode
 from agentic_runtime.findings import SEVERITIES, FindingsReport
 
@@ -79,6 +80,9 @@ class FileChange(BaseModel):
     approved work this writer started from. The gate shows it with its `rule`."""
     rule: str | None = None
     """Where the protection comes from: `default`, `workflow` or `frozen`."""
+    why: FileWhy | None = None
+    """Which turn wrote each line (14.2), computed when the gate pauses or the version is saved;
+    absent for a gate that paused before it, or when it could not be computed."""
 
 
 class FileEdit(BaseModel):

@@ -147,6 +147,7 @@ test("a gate shows the files its writers changed", () => {
       before: null,
       after: "# A\n",
       protected: null,
+      why: null,
     },
     {
       nodeId: "writer",
@@ -158,6 +159,7 @@ test("a gate shows the files its writers changed", () => {
       before: null,
       after: null,
       protected: null,
+      why: null,
     },
   ]);
   const unreadable = runEvent(2, "gate_waiting", { changes: [], changes_error: "git failed" });

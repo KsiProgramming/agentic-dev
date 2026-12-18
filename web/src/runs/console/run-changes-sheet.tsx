@@ -82,6 +82,7 @@ export function RunChangesSheet({
 
   return (
     <GateReviewSheet
+      runId={runId}
       open={open}
       onOpenChange={onOpenChange}
       title={only ? `What ${only} changed` : "What the writers changed"}

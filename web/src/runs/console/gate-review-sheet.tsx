@@ -1,6 +1,6 @@
 "use client";
 
-import type { ComponentProps, ReactNode } from "react";
+import { useRef, type ComponentProps, type ReactNode } from "react";
 
 import {
   Sheet,
@@ -35,6 +35,7 @@ export function GateReviewSheet({
   notice,
   footer,
   body,
+  runId,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -51,14 +52,21 @@ export function GateReviewSheet({
   notice?: ReactNode;
   footer?: ReactNode;
   body?: ReactNode;
+  /** The run the files belong to: with it, each hunk shows who wrote it (14.2). */
+  runId?: string;
 }) {
   const wide = useMediaQuery(LG_UP);
+  const closePanel = useRef<(() => boolean) | null>(null);
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side={wide ? "right" : "bottom"}
         className="gap-0 data-[side=bottom]:h-svh data-[side=right]:w-[min(1100px,92vw)]! data-[side=right]:max-w-none!"
         data-testid="gate-review"
+        // Esc closes the turn panel first, then the sheet.
+        onEscapeKeyDown={(e) => {
+          if (closePanel.current?.()) e.preventDefault();
+        }}
       >
         <SheetHeader>
           <SheetTitle>{title}</SheetTitle>
@@ -86,6 +94,8 @@ export function GateReviewSheet({
             onDiscard={onDiscard}
             review={review}
             focus={focus}
+            runId={runId}
+            onPanel={(close) => (closePanel.current = close)}
           />
         )}
         {footer ? (

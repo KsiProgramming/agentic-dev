@@ -17,7 +17,9 @@ import "monaco-editor/languages/definitions/register.all.js";
 import { useTheme } from "next-themes";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { hunkWhy, type FileWhy, type HunkWhy } from "../why";
 import { zoneElement, zoneHeight, type ZoneComment } from "./review-zone";
+import { whyZoneElement, whyZoneHeight } from "./why-zone";
 
 // Monaco from the app's own bundle (no CDN), with its editor worker. This module is only loaded
 // in the browser, through `next/dynamic`, when a gate's review sheet opens.
@@ -46,6 +48,10 @@ export interface DiffViewProps {
   comments?: ZoneComment[];
   /** A line to bring into view on the modified side; `nonce` makes the same line count again. */
   reveal?: { line: number; nonce: number } | null;
+  /** Who wrote each line (14.2): a marker above each hunk, only while the text is the one the
+   * attribution is of. `onHunks` tells the Why list the hunks the diff drew. */
+  why?: { why: FileWhy; runId: string } | null;
+  onHunks?: (hunks: HunkWhy[]) => void;
 }
 
 /** A Monaco diff of one file: what it was on the left (or above, inline) and what it is now. */
@@ -59,6 +65,8 @@ export default function DiffView({
   labels,
   comments,
   reveal,
+  why,
+  onHunks,
 }: DiffViewProps) {
   const { resolvedTheme } = useTheme();
   // The editor owns its text once mounted: feeding edits back as `modified` would make
@@ -111,6 +119,48 @@ export default function DiffView({
       }
     };
   }, [mounted, zoned]);
+
+  // Each hunk's why. Monaco computes its hunks asynchronously and again after every edit, so
+  // the zones and the list follow `onDidUpdateDiff`.
+  const hunksOut = useRef(onHunks);
+  useEffect(() => {
+    hunksOut.current = onHunks;
+  });
+  useEffect(() => {
+    const widget = diff.current;
+    const editor = widget?.getModifiedEditor();
+    if (!mounted || !widget || !editor) return;
+    let ids: string[] = [];
+    const clear = () => {
+      try {
+        editor.changeViewZones((accessor) => ids.forEach((id) => accessor.removeZone(id)));
+      } catch {
+        /* disposed with the diff */
+      }
+      ids = [];
+    };
+    const draw = () => {
+      clear();
+      const hunks = why ? hunkWhy(widget.getLineChanges() ?? [], why.why) : [];
+      hunksOut.current?.(hunks);
+      if (hunks.length === 0) return;
+      editor.changeViewZones((accessor) => {
+        ids = hunks.map((hunk) =>
+          accessor.addZone({
+            afterLineNumber: hunk.end > 0 ? hunk.start - 1 : hunk.start,
+            heightInPx: whyZoneHeight(hunk),
+            domNode: whyZoneElement(hunk, why!.runId),
+          }),
+        );
+      });
+    };
+    const sub = widget.onDidUpdateDiff(draw);
+    draw();
+    return () => {
+      sub.dispose();
+      clear();
+    };
+  }, [mounted, why]);
 
   useEffect(() => {
     const editor = diff.current?.getModifiedEditor();

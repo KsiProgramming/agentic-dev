@@ -1,14 +1,20 @@
 "use client";
 
 import { ChevronRightIcon, CircleXIcon, LoaderCircleIcon } from "lucide-react";
+import { createContext, useContext } from "react";
 
 import { Duration } from "@/components/display";
 import { JsonView, OutputView } from "@/components/json-view";
+import { cn } from "@/lib/utils";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 
 import type { ToolTurn } from "../timeline";
 import { describeTool, summarizeTools, toolPreview } from "./tool-describe";
 import { UnifiedDiff } from "./unified-diff";
+
+/** The call a view points at (the turn behind a hunk, 14.2): its line is marked and, with it
+ * marked, scrolled to by the view that sets it. */
+export const HighlightedCall = createContext<string | null>(null);
 
 function took(turn: ToolTurn): number | null {
   return turn.endedAt !== null ? Date.parse(turn.endedAt) - Date.parse(turn.startedAt) : null;
@@ -67,10 +73,17 @@ export function ToolCallRow({ turn }: { turn: ToolTurn }) {
   const d = describeTool(turn.name, turn.arguments);
   const ms = took(turn);
   const preview = toolPreview(turn);
+  const highlighted = useContext(HighlightedCall) === turn.callId;
   const Icon =
     turn.status === "running" ? LoaderCircleIcon : turn.status === "failed" ? CircleXIcon : d.icon;
   return (
-    <li data-testid="tool-call" data-status={turn.status} className="min-w-0">
+    <li
+      data-testid="tool-call"
+      data-status={turn.status}
+      data-highlighted={highlighted || undefined}
+      aria-current={highlighted ? "true" : undefined}
+      className={cn("min-w-0", highlighted && "rounded-md bg-surface-subtle ring-1 ring-ring/50")}
+    >
       <Collapsible className="group/call">
         <CollapsibleTrigger className={TRIGGER}>
           <Icon

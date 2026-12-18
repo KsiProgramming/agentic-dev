@@ -283,6 +283,7 @@ from agentic_worker.integrate import SandboxIntegrator
 from agentic_worker.providers import ProviderRouter, RoutedRuntimes, run_providers
 from agentic_worker.repo_profile import ensure_profile, profile_reader
 from agentic_worker.review import SandboxGateReview
+from agentic_worker.why import RunWhy
 
 log = logging.getLogger("agentic_worker")
 
@@ -1146,9 +1147,19 @@ async def _attempt(
             # Entered after the sandbox, so the MCP clients close before the sandbox is destroyed.
             writers = writer_node_ids(run.spec.root, WRITE_TOOL_NAMES)
             tasked = task_writer_orchestrators(run.spec.root, WRITE_TOOL_NAMES)
-            review = SandboxGateReview(sandbox, run.id, writers, tasked, run.workflow_ref)
+            carried_from = run.rerun_from
+            why = RunWhy(
+                worker.sessions,
+                run.id,
+                run.spec,
+                tasked,
+                None
+                if carried_from is None
+                else (carried_from.run_id, steps_before(run.spec, carried_from.node_id)),
+            )
+            review = SandboxGateReview(sandbox, run.id, writers, tasked, run.workflow_ref, why)
             integrator = SandboxIntegrator(sandbox, run.id, run.workflow_ref)
-            saver = SandboxBranchSaver(sandbox, worker.sessions, run.id, tasked)
+            saver = SandboxBranchSaver(sandbox, worker.sessions, run.id, tasked, why)
             if keeper is not None:
                 keeper.saver = saver
                 stack.callback(setattr, keeper, "saver", None)

@@ -143,7 +143,9 @@ async def save_branch(
             commits=bundle.commits,
             size=len(bundle.data),
             data=bundle.data,
-            changes=None if changes is None else _CHANGES.dump_python(changes, mode="json"),
+            changes=None
+            if changes is None
+            else _CHANGES.dump_python(changes, mode="json", by_alias=True),
             changes_error=changes_error,
             step=step,
             commit_log=None

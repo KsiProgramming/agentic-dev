@@ -5,6 +5,7 @@ import { parseEvidence, type Evidence } from "./evidence";
 import { parsePlans, type WritePlan } from "./plans";
 import { parseReview, type Review } from "./review";
 import type { RunEvent } from "./types";
+import { parseWhy, type FileWhy } from "./why";
 
 export type FileChangeStatus = "added" | "modified" | "deleted" | "renamed";
 export type NotEditableReason = "binary" | "too_large" | "deleted" | "renamed" | "over_limit";
@@ -24,6 +25,9 @@ export interface FileChange {
   /** Why the file is protected (13.5), when it is: by the platform, by the workflow, or because
    * an earlier writer's approved work holds it. */
   protected: ProtectedRule | null;
+  /** Which turn wrote each line (14.2); `null` for a gate that paused before it, or when it
+   * could not be computed. */
+  why: FileWhy | null;
 }
 
 /** Where a protection comes from (13.5). */
@@ -233,6 +237,7 @@ export function parseChanges(value: unknown): FileChange[] {
         after: editable ? after : null,
         protected:
           entry.protected === true ? (RULES.find((r) => r === entry.rule) ?? "default") : null,
+        why: editable ? parseWhy(entry.why) : null,
       },
     ];
   });
