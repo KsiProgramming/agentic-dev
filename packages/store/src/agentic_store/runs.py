@@ -12,7 +12,7 @@ from agentic_engine.policy import PLATFORM_POLICY, Policy
 from agentic_engine.providers import ResolvedProviders
 from agentic_engine.spec import OrchestratorNode, WorkflowSpec, iter_nodes
 from agentic_runtime import Provider
-from agentic_sandbox import RepoSource
+from agentic_sandbox import RepoSource, workflow_ref
 from agentic_store.audit import audit, usd
 from agentic_store.baselines import baselines_in, plan_baselines_in
 from agentic_store.jira_triggers import JiraOrigin, add_trigger_run, lock_trigger_issue
@@ -84,6 +84,8 @@ class StoredRun:
     spec_revision: int = 1
     adaptations: int = 0
     plan_baselines: dict[str, JsonValue] | None = None
+    # The `Agentic-Workflow` trailer value (14.1): `<id>@v<n>`, `<template>@template` or `inline`.
+    workflow_ref: str = "inline"
 
 
 async def create_run_in(
@@ -283,6 +285,7 @@ def stored_run(run: Run) -> StoredRun:
         spec_revision=run.spec_revision,
         adaptations=run.adaptations,
         plan_baselines=run.plan_baselines,
+        workflow_ref=workflow_ref(run.workflow_id, run.workflow_version, run.template_id),
     )
 
 

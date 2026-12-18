@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { apiBaseUrl, createApiClient } from "@/api/client";
 import type { components } from "@/api/schema";
 
+import type { SavedCommit } from "./commit-trailers";
 import { parseChanges } from "./gates";
 import type { GateFile } from "./console/gate-files";
 
@@ -59,6 +60,8 @@ export interface ChangeSet {
   error: string | null;
   /** When its saved commits were dropped; its files are still shown. */
   bundleRemovedAt: string | null;
+  /** Its newest commits with their trailers (14.1); `null` for a version saved before 14.1. */
+  commitLog: SavedCommit[] | null;
 }
 
 /** One change set per writer key, integration branches first, then writers by key: a writer's
@@ -90,5 +93,6 @@ export function changeSets(branches: SavedBranchChanges[]): ChangeSet[] {
             })),
       error: branch.changes_error,
       bundleRemovedAt: branch.bundle_removed_at,
+      commitLog: branch.commit_log,
     }));
 }

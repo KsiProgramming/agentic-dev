@@ -164,6 +164,7 @@ describe("a saved branch's changes (12.3)", () => {
             ],
             changes_error: null,
             bundle_removed_at: null,
+            commit_log: null,
           },
         ]),
     });

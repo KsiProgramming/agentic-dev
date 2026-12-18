@@ -25,14 +25,17 @@ log = logging.getLogger("agentic_worker")
 class SandboxIntegrator:
     """Implements `BranchIntegrator` over `sandbox` for run `run_id`."""
 
-    def __init__(self, sandbox: Sandbox, run_id: UUID) -> None:
+    def __init__(self, sandbox: Sandbox, run_id: UUID, workflow: str | None = None) -> None:
         self._sandbox = sandbox
         self._run_id = run_id
+        self._workflow = workflow  # the run's `Agentic-Workflow` ref (14.1)
 
     async def integrate(self, orchestrator_id: str, sources: Sequence[MergeRequest]) -> Integration:
         merges = [MergeSource(key=s.key, message=s.message) for s in sources]
         try:
-            outcome = await integrate_branches(self._sandbox, self._run_id, orchestrator_id, merges)
+            outcome = await integrate_branches(
+                self._sandbox, self._run_id, orchestrator_id, merges, self._workflow
+            )
         except SandboxError as e:
             raise IntegrationError(str(e)) from e
         log.info(

@@ -46,6 +46,7 @@ from agentic_sandbox import (
     WRITE_NOT_A_FILE,
     WRITE_OUTSIDE,
     BranchDiff,
+    Provenance,
     RefPathError,
     Sandbox,
     SandboxError,
@@ -54,6 +55,7 @@ from agentic_sandbox import (
     grep_tree,
     list_tree,
     show_file,
+    with_trailers,
 )
 from agentic_tools.repo.paths import CONFINE, NOT_FOUND, OUTSIDE, repo_relative
 from agentic_tools.repo.profile import NO_PROFILE, ProfileReader
@@ -196,7 +198,9 @@ class _RepoTools:
         protected: ProtectedPaths | None = None,
         node_id: str | None = None,
         profile: ProfileReader | None = None,
+        provenance: Provenance | None = None,
     ) -> None:
+        self._provenance = provenance
         self._sandbox = sandbox
         self._profile = profile
         self._limits = limits
@@ -550,6 +554,8 @@ class _RepoTools:
         name, email = COMMIT_AUTHOR
         if self._protected is not None and self._node_id is not None:
             await self._refuse_staged_protected()
+        if self._provenance is not None:  # 14.1: the platform's trailers, never the agent's
+            message = with_trailers(message, self._provenance)
         result = await self._sandbox.exec(
             ["sh", "-c", _COMMIT_SCRIPT, "commit", message, name, email]
         )
@@ -662,14 +668,17 @@ def build_repo_server(
     protected: ProtectedPaths | None = None,
     node_id: str | None = None,
     profile: ProfileReader | None = None,
+    provenance: Provenance | None = None,
 ) -> MCPServer:
     """The `repo` server over `sandbox`. With `writable`, `sandbox` must be a writer's worktree,
     and the server also has `write_file` and `commit`. `readable` is the run's writers whose work
     `node` may name; `refs` is the run's checkout, where their branches are read (default:
     `sandbox`, right for a read-only server). With `protected` (13.5) and the writer's `node_id`
     (a task's key for an orchestrator's worker), `write_file` and `commit` refuse the paths it
-    protects."""
-    tools = _RepoTools(sandbox, limits or RepoLimits(), readable, refs, protected, node_id, profile)
+    protects. With `provenance` (14.1), every commit ends with the run's trailers."""
+    tools = _RepoTools(
+        sandbox, limits or RepoLimits(), readable, refs, protected, node_id, profile, provenance
+    )
     reads = [
         _tool(tools.list_files, {"path": ".", "description": "See how the repo is laid out"}),
         _tool(

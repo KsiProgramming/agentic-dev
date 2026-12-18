@@ -17,6 +17,7 @@ from uuid import uuid4
 from agentic_sandbox.bundle import BRANCH_PATTERN
 from agentic_sandbox.errors import SandboxError
 from agentic_sandbox.protocol import Sandbox
+from agentic_sandbox.provenance import Provenance, with_trailers
 from agentic_sandbox.worktree import (
     AGENT_IDENTITY,
     GIT_SAFETY,
@@ -129,10 +130,18 @@ async def read_blobs(sandbox: Sandbox, specs: Sequence[str]) -> list[bytes | Non
     return _parse_batch(await sandbox.take_file(out), len(specs))
 
 
-async def commit_files(tree: Worktree, files: Sequence[tuple[str, bytes]], message: str) -> str:
+async def commit_files(
+    tree: Worktree,
+    files: Sequence[tuple[str, bytes]],
+    message: str,
+    provenance: Provenance | None = None,
+) -> str:
     """Write each `(path, data)` into `tree` (paths relative to it) and commit only those files
     on its branch, as the agent identity; return the branch tip. Files that already hold `data`
-    make no commit. Raises `SandboxError` if a path leaves the worktree or git fails."""
+    make no commit. With `provenance` (14.1) the message ends with the run's trailers. Raises
+    `SandboxError` if a path leaves the worktree or git fails."""
+    if provenance is not None:
+        message = with_trailers(message, provenance)
     paths: list[str] = []
     for path, data in files:
         staged = await tree.put_file(data)

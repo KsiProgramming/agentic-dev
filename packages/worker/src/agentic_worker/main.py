@@ -1146,8 +1146,8 @@ async def _attempt(
             # Entered after the sandbox, so the MCP clients close before the sandbox is destroyed.
             writers = writer_node_ids(run.spec.root, WRITE_TOOL_NAMES)
             tasked = task_writer_orchestrators(run.spec.root, WRITE_TOOL_NAMES)
-            review = SandboxGateReview(sandbox, run.id, writers, tasked)
-            integrator = SandboxIntegrator(sandbox, run.id)
+            review = SandboxGateReview(sandbox, run.id, writers, tasked, run.workflow_ref)
+            integrator = SandboxIntegrator(sandbox, run.id, run.workflow_ref)
             saver = SandboxBranchSaver(sandbox, worker.sessions, run.id, tasked)
             if keeper is not None:
                 keeper.saver = saver
@@ -1166,6 +1166,7 @@ async def _attempt(
                     readable=readable,
                     protected=protected,
                     profile=profile_reader(worker.sessions, run),
+                    workflow=run.workflow_ref,
                 )
             )
             scanning = await stack.enter_async_context(open_scan_tools(sandbox, readable=readable))
@@ -1404,6 +1405,12 @@ async def _github_target(worker: Worker, run: StoredRun) -> GithubTarget | None:
         remote_url=worker.github_remote(full_name) if worker.github_remote else None,
         run_created_at=run.created_at,
         review=_review_target(worker, run),
+        workflow=run.workflow_ref,
+        run_url=(
+            f"{worker.settings.web_base_url.rstrip('/')}/runs/{run.id}"
+            if worker.settings.web_base_url
+            else None
+        ),
     )
 
 

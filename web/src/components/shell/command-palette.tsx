@@ -33,13 +33,13 @@ import { inboxRuns, useWaitingRuns } from "@/inbox/waiting";
 import { useDebounced } from "@/lib/use-debounced";
 import { SETTINGS_PAGES } from "@/settings/pages";
 import { badgeStatus, expiredLabel, repoLabel, type RunSummary } from "@/runs/summaries";
+import { runIdFromText } from "@/runs/commit-trailers";
 import { useRunSearch } from "@/runs/use-run-search";
 import { useWorkspaceId } from "@/workspace";
 
 import { useClientNow } from "./attention";
 import { NAV_ITEMS } from "./nav";
 
-const FULL_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PR_NUMBER = /\/pull\/(\d+)$/;
 
 /** How long the palette waits after a keystroke before it searches. */
@@ -130,7 +130,9 @@ export function CommandPalette({
   const workspaceId = useWorkspaceId();
   const [search, setSearch] = useState("");
   const query = useDebounced(search.trim(), DEBOUNCE_MS);
-  const runs = useRunSearch(query, { workspaceId, baseUrl });
+  // A pasted `Agentic-Run: <id>` line or trailer block stands for that run (14.1).
+  const pastedId = runIdFromText(query);
+  const runs = useRunSearch(pastedId ?? query, { workspaceId, baseUrl });
   const waitingRuns = useWaitingRuns({ workspaceId, baseUrl });
   // Leaves out a gate past its time to live, even before its run is cancelled. Read only in the
   // browser: the shell prerenders, where the clock may not be read.
@@ -148,7 +150,7 @@ export function CommandPalette({
   const found = query === "" ? [] : (runs.data ?? []);
   const searching = query !== "" && runs.isFetching && runs.data === undefined;
   // A full id the search did not find (another workspace's run) still opens its console.
-  const fullId = FULL_ID.test(query) && !found.some((r) => r.id === query.toLowerCase());
+  const fullId = pastedId !== null && !found.some((r) => r.id === pastedId);
   const loadedWaiting = waitingRuns.data?.pages[0]?.items ?? [];
   const toReview =
     now === null
@@ -233,9 +235,9 @@ export function CommandPalette({
                 </CommandItem>
               ))}
               {fullId ? (
-                <CommandItem value="open-id" onSelect={() => go(`/runs/${query.toLowerCase()}`)}>
+                <CommandItem value="open-id" onSelect={() => go(`/runs/${pastedId}`)}>
                   <ExternalLinkIcon aria-hidden="true" />
-                  Open run <span className="font-mono">{shortId(query.toLowerCase())}</span>
+                  Open run <span className="font-mono">{shortId(pastedId ?? "")}</span>
                 </CommandItem>
               ) : null}
             </CommandGroup>

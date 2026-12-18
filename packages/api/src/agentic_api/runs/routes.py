@@ -54,6 +54,7 @@ from agentic_api.runs.models import (
     RunSummaryPage,
     RunUsage,
     SavedBranchChanges,
+    SavedCommitOut,
     WaitingGate,
     WorkflowRef,
     uses_github,
@@ -502,6 +503,11 @@ async def changes(
             saved_at=saved.created_at,
             changes=saved.changes,
             changes_error=saved.changes_error,
+            commit_log=(
+                None
+                if saved.commit_log is None
+                else [SavedCommitOut.model_validate(c.model_dump()) for c in saved.commit_log]
+            ),
             bundle_removed_at=saved.bundle_removed_at,
         )
         for saved in await saved_changes(_sessions(request), run_id)

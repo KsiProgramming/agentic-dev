@@ -28,7 +28,26 @@ from agentic_store.models import Run, RunBranch, RunEventRow
 
 type BranchKind = Literal["writer", "integration", "wip"]
 
+
+class CommitTrailer(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    key: str
+    value: str
+
+
+class SavedCommit(BaseModel):
+    """A commit of a saved version with its platform trailers (14.1)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    sha: str
+    subject: str
+    trailers: list[CommitTrailer]
+
+
 _CHANGES = TypeAdapter(list[FileChange])
+_COMMITS = TypeAdapter(list[SavedCommit])
 _KINDS: dict[str, BranchKind] = {"writer": "writer", "integration": "integration", "wip": "wip"}
 
 
@@ -60,6 +79,8 @@ class SavedChanges(SavedBranch):
 
     changes: list[FileChange] | None = None
     changes_error: str | None = None
+    # Its newest commits with their trailers (14.1); `None` for a version saved before 14.1.
+    commit_log: list[SavedCommit] | None = None
 
 
 async def record_base_sha(
@@ -89,11 +110,12 @@ async def save_branch(
     changes_error: str | None = None,
     *,
     step: str | None = None,
+    commit_log: list[SavedCommit] | None = None,
 ) -> SavedBranch | None:
     """Save `bundle` as the next version of its branch, with the files it changed (`changes`,
     or `changes_error`) and the top-level step it was saved in (`step`, 12.4), or nothing
-    (`None`) if the latest saved version has the same tip. Raises `BundleTooLargeError` over
-    `MAX_TAKE_FILE_BYTES`."""
+    (`None`) if the latest saved version has the same tip. `commit_log` (14.1) is its commits.
+    Raises `BundleTooLargeError` over `MAX_TAKE_FILE_BYTES`."""
     if len(bundle.data) > MAX_TAKE_FILE_BYTES:
         raise BundleTooLargeError(
             f"the branch's bundle is {len(bundle.data)} bytes, over the "
@@ -124,6 +146,9 @@ async def save_branch(
             changes=None if changes is None else _CHANGES.dump_python(changes, mode="json"),
             changes_error=changes_error,
             step=step,
+            commit_log=None
+            if commit_log is None
+            else _COMMITS.dump_python(commit_log, mode="json"),
         )
         session.add(row)
         await session.flush()
@@ -171,6 +196,7 @@ async def saved_changes(
                 **_saved(r).model_dump(),
                 changes=None if r.changes is None else _CHANGES.validate_python(r.changes),
                 changes_error=r.changes_error,
+                commit_log=None if r.commit_log is None else _COMMITS.validate_python(r.commit_log),
             )
             for r in await session.scalars(_latest(run_id))
         ]

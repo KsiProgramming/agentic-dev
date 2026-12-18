@@ -143,6 +143,18 @@ test("a full id the search does not find still opens its run", async () => {
   expect(nav.push).toHaveBeenCalledWith(`/runs/${ID}`);
 });
 
+test("a pasted trailer block opens the run its Agentic-Run line names", async () => {
+  api.search = () => [];
+  render(<AppShell>page</AppShell>);
+  const dialog = await openPalette();
+
+  type(dialog, `Agentic-Run: ${ID}Agentic-Workflow: build@v3Agentic-Node: writer`);
+  fireEvent.click(await within(dialog).findByRole("option", { name: /Open run 1a2b3c4d/ }));
+
+  expect(nav.push).toHaveBeenCalledWith(`/runs/${ID}`);
+  expect(api.queries).toContain(ID);
+});
+
 test("nothing found says so; a failed search can be retried", async () => {
   let fail = true;
   api.search = () => (fail ? Response.json({ detail: "boom" }, { status: 500 }) : [docs]);

@@ -8,12 +8,14 @@ import {
   apiURL,
   COMBINE,
   DOCS_DEMO_URL,
+  FAILING,
   evidencePack,
   judgedEvidencePack,
   GATE,
   MAP,
   REPEATER,
   REPO_READER,
+  REPO_WRITER,
   SCANS,
   startReviewRun,
   startRun,
@@ -110,6 +112,32 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expect(sheet.getByLabel("Goal")).toBeVisible();
       // Check it where it rests: mid-slide, its fading text reads as low contrast.
       await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+      await expectNoSeriousIssues(page);
+    });
+
+    test("the changes sheet with its commits has no serious a11y issues", async ({
+      page,
+      request,
+    }) => {
+      test.setTimeout(150_000);
+      const runId = await startRun(
+        request,
+        [REPO_WRITER, FAILING],
+        "E2E commits a11y",
+        DOCS_DEMO_URL,
+      );
+      await open(page, `/runs/${runId}`);
+      await expect(page.getByTestId("run-banner")).toHaveAttribute("data-kind", "failed", {
+        timeout: 60_000,
+      });
+      await page.getByTestId("run-sandbox").getByRole("button", { name: "View changes" }).click();
+      const commits = page.getByTestId("commits-list");
+      await expect(commits).toBeVisible({ timeout: 30_000 });
+      await commits.getByText("Trailers").first().click();
+      await expect(page.locator(".monaco-diff-editor")).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByRole("textbox", { name: /, after/ })).toBeAttached({
+        timeout: 30_000,
+      });
       await expectNoSeriousIssues(page);
     });
 

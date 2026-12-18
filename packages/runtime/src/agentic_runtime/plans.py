@@ -94,13 +94,26 @@ def compare(
     platform filled in from its own results, a tip a gate edit moved), by field name. A field the
     result does not report is not compared: a tool only reports what it did."""
     planned = {**plan.fields, **(fill or {})}
+    shown: Mapping[str, JsonValue] = result
+    if plan.action == "open_pr" and isinstance(plan.fields.get("provenance"), str):
+        # The provenance section (14.1) lists the nodes on the branch, and a gate's edit adds
+        # one after the plan was made: the bodies are compared without it.
+        planned = {**planned, "body": _without(planned.get("body"), plan.fields.get("provenance"))}
+        shown = {**result, "body": _without(result.get("body"), result.get("provenance"))}
     differences: list[Difference] = []
     for name in COMPARED[plan.action]:
-        if name not in planned or name not in result:
+        if name not in planned or name not in shown:
             continue
-        if planned[name] != result[name]:
-            differences.append(Difference(field=name, planned=planned[name], actual=result[name]))
+        if planned[name] != shown[name]:
+            differences.append(Difference(field=name, planned=planned[name], actual=shown[name]))
     return differences
+
+
+def _without(body: JsonValue, section: JsonValue) -> JsonValue:
+    """`body` without the trailing provenance `section`, when it ends with it."""
+    if isinstance(body, str) and isinstance(section, str) and body.endswith(section):
+        return body[: -len(section)].rstrip()
+    return body
 
 
 COMPARED: dict[PlanAction, tuple[str, ...]] = {
@@ -114,7 +127,7 @@ COMPARED: dict[PlanAction, tuple[str, ...]] = {
 are those of both the plan's `fields` and the tool's structured result."""
 
 
-SHOWN_ONLY = frozenset({"commits", "offered", "created", "number"})
+SHOWN_ONLY = frozenset({"commits", "offered", "created", "number", "provenance"})
 """Fields a plan shows but that are no precondition, so a change in them is not a stale plan: how
 many commits a push has (a gate edit adds one), the moves a workflow offers, whether this run
 posted a comment already (a step run again after a crash has), and a pull request's number."""
@@ -127,19 +140,41 @@ def same_plan(shown: WritePlan, again: WritePlan) -> list[Difference]:
     differences: list[Difference] = []
     for name in sorted((set(shown.fields) | set(again.fields)) - SHOWN_ONLY):
         before, after = shown.fields.get(name), again.fields.get(name)
+        if name == "body":  # the provenance section follows the nodes (see below)
+            before = _without(before, shown.fields.get("provenance"))
+            after = _without(after, again.fields.get("provenance"))
         if before != after:
             differences.append(Difference(field=name, planned=before, actual=after))
     for name in sorted(set(shown.expect) | set(again.expect)):
         before, after = shown.expect.get(name), again.expect.get(name)
         if before != after:
             differences.append(Difference(field=f"expect.{name}", planned=before, actual=after))
-    if shown.body != again.body:
+    # The provenance section (14.1) follows the nodes on the branch, which a gate's edit adds to.
+    before_body = _without(shown.body, shown.fields.get("provenance"))
+    after_body = _without(again.body, again.fields.get("provenance"))
+    if before_body != after_body:
         differences.append(Difference(field="body", planned=shown.body, actual=again.body))
     before_error = shown.error.code if shown.error else None
     after_error = again.error.code if again.error else None
     if before_error != after_error:
         differences.append(Difference(field="error", planned=before_error, actual=after_error))
     return differences
+
+
+MAX_PR_BODY = 65536
+"""GitHub's limit on a pull request's description."""
+
+
+def append_section(body: str, section: str, limit: int = MAX_PR_BODY) -> str:
+    """`body` followed by `section`, the body trimmed so the whole stays within `limit`
+    characters; the section is never cut. `github.openPR` adds the provenance section (14.1) this
+    way, and `fill_for` expects the same text."""
+    body = body.rstrip()
+    room = limit - len(section) - 2
+    if len(body) > room:
+        mark = "\n\n[...]"
+        body = body[: max(room - len(mark), 0)].rstrip() + mark if room > len(mark) else ""
+    return f"{body}\n\n{section}" if body else section
 
 
 def fill_for(plan: WritePlan, args: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
@@ -154,7 +189,9 @@ def fill_for(plan: WritePlan, args: Mapping[str, JsonValue]) -> dict[str, JsonVa
         filled["text"] = text
     if plan.action == "open_pr":
         if isinstance(body, str):
-            filled["body"] = body
+            # The tool adds its provenance section (14.1) to the body it is given.
+            section = plan.fields.get("provenance")
+            filled["body"] = append_section(body, section) if isinstance(section, str) else body
         if isinstance(title := args.get("title"), str):
             filled["title"] = title
     return filled

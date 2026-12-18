@@ -45,14 +45,16 @@ from agentic_github import (
     github_remote,
     push_bundle,
 )
-from agentic_runtime.plans import PlanError, PlanTarget, WritePlan
+from agentic_runtime.plans import PlanError, PlanTarget, WritePlan, append_section
 from agentic_sandbox import (
     GIT_SAFETY,
     BranchBundle,
     Sandbox,
     SandboxError,
     branch_name,
+    branch_trailers,
     export_branch,
+    provenance_section,
 )
 from agentic_secrets import registered
 from agentic_tools.strict import planned, stale, strict_tool
@@ -131,6 +133,10 @@ class GithubTarget:
     run_created_at: datetime | None = None
     # A follow-up of a pull request review (7.6): `openPR` pushes onto this pull request.
     review: PullRequestTarget | None = None
+    # The run's `Agentic-Workflow` ref and its page (14.1): `openPR` adds a provenance section to
+    # the pull request's body, and a follow-up's comment lists the pushed commits' trailers.
+    workflow: str | None = None
+    run_url: str | None = None
 
 
 class PullRequestOut(BaseModel):
@@ -144,6 +150,9 @@ class PullRequestOut(BaseModel):
     repo: str = Field(default="", description="The repo's full name.")
     title: str = Field(default="", description="The title the pull request was opened with.")
     body: str = Field(default="", description="The body the pull request was opened with.")
+    provenance: str | None = Field(
+        default=None, description="The provenance section the body ends with (14.1), if any."
+    )
     updated: bool = Field(
         default=False,
         description="True when a follow-up of a review pushed to an open pull request (7.6) "
@@ -314,12 +323,15 @@ class _GithubTools:
         except SandboxError as e:
             raise ToolError(f"node {from_node} has nothing to publish: {e}") from None
         into = base or target.base or await self._clone_branch(self._sandbox)
+        section = await self._provenance(bundle.branch)
+        if section is not None:
+            body = append_section(body, section)
         if expect is not None and expect.get("tip") not in (None, bundle.head_sha):
             raise stale(f"the branch of {from_node} is now at {bundle.head_sha[:7]}")
         if plan:
-            return await self._plan_pr(bundle, into, title, body)
+            return await self._plan_pr(bundle, into, title, body, section)
         if target.review is not None:
-            return await self._update(bundle, into, target.review)
+            return await self._update(bundle, into, target.review, await self._trailers(bundle))
         try:
             token = await self._github.installation_token(target.installation_id)
             with registered(token):
@@ -351,10 +363,38 @@ class _GithubTools:
             repo=target.full_name,
             title=title,
             body=body,
+            provenance=section,
         )
 
+    async def _provenance(self, branch: str) -> str | None:
+        """The provenance section of the pull request's body (14.1), or `None` for a run with no
+        workflow ref. A follow-up pushes onto a pull request and opens none, so it has none."""
+        target = self._target
+        if target.workflow is None or target.review is not None:
+            return None
+        assert self._sandbox is not None
+        try:
+            nodes = await branch_trailers(self._sandbox, branch)
+        except SandboxError:
+            nodes = []
+        return provenance_section(self._run_id, target.run_url, target.workflow, nodes)
+
+    async def _trailers(self, bundle: BranchBundle) -> str | None:
+        """The trailers of the commits a follow-up pushes, as the lines `git log` shows them
+        (14.1); `None` for a run with no workflow ref."""
+        target = self._target
+        if target.workflow is None:
+            return None
+        assert self._sandbox is not None
+        try:
+            nodes = await branch_trailers(self._sandbox, bundle.branch)
+        except SandboxError:
+            nodes = []
+        lines = [f"Agentic-Run: {self._run_id}", f"Agentic-Workflow: {target.workflow}"]
+        return "\n".join(lines + [f"Agentic-Node: {n}" for n in nodes])
+
     async def _plan_pr(
-        self, bundle: BranchBundle, into: str, title: str, body: str
+        self, bundle: BranchBundle, into: str, title: str, body: str, section: str | None
     ) -> PullRequestOut:
         """What `openPR` would do: push the branch and open a pull request, or (a follow-up, 7.6)
         push onto the review's pull request and say so on it."""
@@ -369,9 +409,10 @@ class _GithubTools:
         }
         expect: dict[str, JsonValue] = {"tip": bundle.head_sha}
         review = target.review
+        trailers = await self._trailers(bundle) if review is not None else None
         try:
             if review is not None:
-                return await self._plan_push(bundle, commits, fields, expect, review)
+                return await self._plan_push(bundle, commits, fields, expect, review, trailers)
             existing = await self._github.find_open_pull_request(
                 target.installation_id, target.full_name, bundle.branch
             )
@@ -382,6 +423,7 @@ class _GithubTools:
         fields |= {
             "title": title,
             "body": body,
+            "provenance": section,
             "existing_pr": existing.number if existing else None,
         }
         summary = f"Push {commits} to {bundle.branch} and open a pull request into {into}"
@@ -410,6 +452,7 @@ class _GithubTools:
         fields: dict[str, JsonValue],
         expect: dict[str, JsonValue],
         review: PullRequestTarget,
+        trailers: str | None,
     ) -> PullRequestOut:
         """The follow-up's plan: a fast-forward of the review's branch from `after_sha`."""
         target = self._target
@@ -445,14 +488,16 @@ class _GithubTools:
                     url=review.url,
                 ),
                 fields=fields,
-                body=review_reply(bundle.head_sha, review.author, self._run_id, review.run_url),
+                body=review_reply(
+                    bundle.head_sha, review.author, self._run_id, review.run_url, trailers
+                ),
                 expect=expect,
                 error=problem,
             )
         )
 
     async def _update(
-        self, bundle: BranchBundle, into: str, review: PullRequestTarget
+        self, bundle: BranchBundle, into: str, review: PullRequestTarget, trailers: str | None
     ) -> PullRequestOut:
         """Push onto the follow-up's pull request and say so on it, once."""
         target = self._target
@@ -467,7 +512,7 @@ class _GithubTools:
                     token=token,
                     onto=PushOnto(branch=review.head_branch, expected=review.after_sha),
                 )
-            await self._reply(review, commit)
+            await self._reply(review, commit, trailers)
         except InstallationNotFoundError:
             raise ToolError("the workspace's GitHub App installation is gone") from None
         except (GithubApiError, PushError) as e:
@@ -482,7 +527,7 @@ class _GithubTools:
             updated=True,
         )
 
-    async def _reply(self, review: PullRequestTarget, commit: str) -> None:
+    async def _reply(self, review: PullRequestTarget, commit: str, trailers: str | None) -> None:
         """The fixed comment on the pull request, unless this run posted it already (a step
         run again)."""
         target = self._target
@@ -496,7 +541,7 @@ class _GithubTools:
             target.installation_id,
             target.full_name,
             review.number,
-            review_reply(commit, review.author, self._run_id, review.run_url),
+            review_reply(commit, review.author, self._run_id, review.run_url, trailers),
         )
 
     @staticmethod
@@ -557,13 +602,18 @@ def build_github_server(
     )
 
 
-def review_reply(commit: str, author: str, run_id: UUID, run_url: str | None) -> str:
+def review_reply(
+    commit: str, author: str, run_id: UUID, run_url: str | None, trailers: str | None = None
+) -> str:
     """The one comment a follow-up posts on its pull request (7.6): platform text, never an
     agent's. It holds the run's full id, so a step run again finds it."""
     run = f"[{str(run_id)[:8]}]({run_url})" if run_url else f"`{run_id}`"
     if run_url and str(run_id) not in run_url:
         run += f" (`{run_id}`)"
-    return f"Pushed `{commit[:7]}` for @{author}'s review, run {run}."
+    line = f"Pushed `{commit[:7]}` for @{author}'s review, run {run}."
+    if not trailers:
+        return line
+    return f"{line}\n\nThe commits it pushed carry:\n\n```\n{trailers}\n```"
 
 
 def _created(repo: RepoInfo, *, created: bool) -> CreatedRepoOut:

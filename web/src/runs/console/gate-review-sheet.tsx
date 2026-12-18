@@ -64,7 +64,18 @@ export function GateReviewSheet({
           <SheetTitle>{title}</SheetTitle>
           <SheetDescription>{description}</SheetDescription>
         </SheetHeader>
-        {notice ? <div className="border-b px-4 py-3">{notice}</div> : null}
+        {notice ? (
+          // Capped, so a long plan (a pull request body with its provenance section) scrolls here
+          // and leaves the file view its room: the diff editor never runs over the footer.
+          <div
+            className="max-h-[30svh] overflow-y-auto border-b px-4 py-3"
+            tabIndex={0}
+            role="region"
+            aria-label="Before you approve"
+          >
+            {notice}
+          </div>
+        ) : null}
         {body ?? (
           // Remounted per file set, so the first file is selected again.
           <GateFilesView
