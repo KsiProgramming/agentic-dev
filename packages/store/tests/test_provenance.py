@@ -99,3 +99,36 @@ async def test_gate_edits_have_the_decisions_seq_and_pass(
         await session.commit()
     [(seq, edit)] = (await run_writes(sessions, run_id)).edits
     assert (seq, edit.gate, edit.pass_, edit.path, edit.node_id) == (2000, "g", 1, "a.txt", "w")
+
+
+async def test_a_turn_runs_from_the_previous_answer_to_its_own_and_cuts_write_content(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    from agentic_store import turn_of
+
+    run_id = await create_run(sessions, parse_spec(json.loads(SPEC.read_text("utf-8"))), "go")
+    big = "".join(f"line {i}\n" for i in range(50))
+    events: list[tuple[str, dict[str, Any]]] = [
+        ("node_started", {}),
+        ("text_delta", {"text": "first turn"}),
+        ("message", {"text": "first turn"}),
+        ("text_delta", {"text": "Writing"}),
+        ("tool_call", {**_write("a.txt", big), "call_id": "c1"}),
+        ("tool_result", {"call_id": "c1", "output": "ok", "is_error": False}),
+        ("message", {"text": "Done"}),
+        ("tool_call", {**_write("a.txt", "x\n"), "call_id": "c2"}),
+        ("node_completed", {}),
+    ]
+    for seq, (kind, payload) in enumerate(events, start=3000):
+        await _emit(sessions, run_id, seq, kind, "w", payload)
+
+    turn = await turn_of(sessions, run_id, 3004)
+    assert turn is not None and turn.step == "w"
+    assert [e.seq for e in turn.events] == [3003, 3004, 3005, 3006]
+    call = turn.events[1].payload["arguments"]
+    assert isinstance(call, dict) and call["content_more_lines"] == 30
+    assert str(call["content"]).count("\n") == 20
+    assert await turn_of(sessions, run_id, 3005) is None  # a result, not a call
+    assert await turn_of(sessions, run_id, 99999) is None
+    last = await turn_of(sessions, run_id, 3007)
+    assert last is not None and [e.seq for e in last.events] == [3007]

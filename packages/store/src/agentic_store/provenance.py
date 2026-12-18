@@ -7,10 +7,10 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from agentic_engine.events import GATE_DECIDED
+from agentic_engine.events import GATE_DECIDED, NODE_STARTED, RunEvent
 from agentic_engine.provenance_lines import WRITE_FILE, GateEdit, WriteCall, turn_note
 from agentic_store.models import Approval, RunEventRow
 
@@ -152,3 +152,98 @@ async def _edits(session: AsyncSession, run_id: UUID) -> list[tuple[int, GateEdi
                     )
                 )
     return sorted(out, key=lambda t: t[0])
+
+
+PREVIEW_LINES = 20
+"""Lines of a `repo.write_file` call's `content` a turn keeps: the diff already shows the rest."""
+
+_STEP_END = ("node_completed", "node_failed", "node_cancelled")
+_AGENT_TYPES = (*_TURN_TYPES, "usage")
+
+
+@dataclass(frozen=True)
+class RunTurn:
+    """The turn that holds a tool call: its step and that step's events from the turn's start to
+    its answer."""
+
+    step: str
+    seq: int
+    events: list[RunEvent]
+
+
+def cut_write_content(event: RunEvent) -> RunEvent:
+    """`event` with the `content` of a `repo.write_file` call cut to `PREVIEW_LINES` lines, and
+    `content_more_lines` counting the rest."""
+    args = event.payload.get("arguments")
+    if event.type != "tool_call" or event.payload.get("name") != WRITE_FILE:
+        return event
+    if not isinstance(args, dict) or not isinstance(content := args.get("content"), str):
+        return event
+    lines = content.splitlines(keepends=True)
+    if len(lines) <= PREVIEW_LINES:
+        return event
+    cut = {
+        **args,
+        "content": "".join(lines[:PREVIEW_LINES]),
+        "content_more_lines": len(lines) - PREVIEW_LINES,
+    }
+    return event.model_copy(update={"payload": {**event.payload, "arguments": cut}})
+
+
+async def turn_of(
+    sessions: async_sessionmaker[AsyncSession], run_id: UUID, seq: int
+) -> RunTurn | None:
+    """The turn that holds the tool call at `seq`: its step's events from after the previous
+    answer (a `message`) or the step's start to the next answer or the step's end, with write
+    contents cut. `None` if `seq` is not an agent's tool call."""
+    async with sessions() as session:
+        row = await session.scalar(
+            select(RunEventRow).where(RunEventRow.run_id == run_id, RunEventRow.seq == seq)
+        )
+        if row is None or row.type != "tool_call" or row.node_id is None:
+            return None
+        node = row.node_id
+        marks = ("item", "branch")
+        started = await session.scalar(
+            select(func.max(RunEventRow.seq)).where(
+                RunEventRow.run_id == run_id,
+                RunEventRow.node_id == node,
+                RunEventRow.type == NODE_STARTED,
+                RunEventRow.seq < seq,
+            )
+        )
+        rows = (
+            await session.scalars(
+                select(RunEventRow)
+                .where(
+                    RunEventRow.run_id == run_id,
+                    RunEventRow.node_id == node,
+                    RunEventRow.seq > (started or 0),
+                    RunEventRow.type.in_((*_AGENT_TYPES, *_STEP_END)),
+                )
+                .order_by(RunEventRow.seq)
+            )
+        ).all()
+    same = [r for r in rows if all(r.payload.get(k) == row.payload.get(k) for k in marks)]
+    end = next((r.seq for r in same if r.type in _STEP_END and r.seq > seq), None)
+    own = [r for r in same if r.type != "usage" and (end is None or r.seq < end)]
+    before = [r.seq for r in own if r.type == "message" and r.seq < seq]
+    after = [r.seq for r in own if r.type == "message" and r.seq > seq]
+    lo, hi = (before[-1] if before else 0), (after[0] if after else None)
+    events = [
+        cut_write_content(
+            RunEvent.model_validate(
+                {
+                    "run_id": r.run_id,
+                    "seq": r.seq,
+                    "type": r.type,
+                    "node_id": r.node_id,
+                    "payload": r.payload,
+                    "created_at": r.created_at,
+                }
+            )
+        )
+        for r in own
+        if r.seq > lo and (hi is None or r.seq <= hi)
+    ]
+    return RunTurn(step=node, seq=seq, events=events)

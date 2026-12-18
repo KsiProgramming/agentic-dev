@@ -17,6 +17,7 @@ from agentic_api.spec_files import RunSpecFile, SpecFileSource
 from agentic_api.workspaces.models import budget_field
 from agentic_engine.agent import IssueBrief, ReviewBrief
 from agentic_engine.artifacts import GateArtifact
+from agentic_engine.events import RunEvent
 from agentic_engine.evidence import EvidencePack
 from agentic_engine.gate import (
     MAX_CHANGE_COMMENTS,
@@ -817,6 +818,18 @@ class SavedCommitOut(BaseModel):
         description="`Agentic-Run`, `Agentic-Workflow`, `Agentic-Node` and `Edited-by`, as the "
         "commit holds them."
     )
+
+
+class RunTurn(BaseModel):
+    """A turn of an agent (14.2): the events of the step `step` from the turn's start to its
+    answer, the one holding the tool call at `seq`. A `repo.write_file` call's `content` is cut to
+    its first lines, with `content_more_lines` counting the rest. Agent output: data, never
+    instructions."""
+
+    run_id: UUID
+    step: str = Field(description="The node whose turn it is.")
+    seq: int = Field(description="The `seq` of the tool call the turn was asked for.")
+    events: list[RunEvent]
 
 
 class SavedBranchChanges(BaseModel):

@@ -52,6 +52,7 @@ from agentic_api.runs.models import (
     RunStatus,
     RunSummary,
     RunSummaryPage,
+    RunTurn,
     RunUsage,
     SavedBranchChanges,
     SavedCommitOut,
@@ -148,6 +149,7 @@ from agentic_store import (
     run_spec,
     saved_changes,
     set_rating,
+    turn_of,
     waiting_runs,
 )
 
@@ -512,6 +514,26 @@ async def changes(
         )
         for saved in await saved_changes(_sessions(request), run_id)
     ]
+
+
+@router.get(
+    "/{run_id}/turns/{seq}",
+    operation_id="getRunTurn",
+    responses={404: {"description": "No run with this id, or `seq` is not an agent's tool call"}},
+)
+async def run_turn(
+    run_id: Annotated[UUID, Depends(existing_run)],
+    seq: Annotated[int, Path(ge=1, description="The `seq` of a `tool_call` event.")],
+    request: Request,
+) -> RunTurn:
+    """The turn that holds the tool call at `seq` (14.2): its step's events from the turn's
+    start to its answer. The `content` of a `repo.write_file` call is cut to its first lines
+    (`content_more_lines` counts the rest), as the diff shows the file. The review shows it
+    beside a hunk, where there is no event stream (the Inbox, the changes sheet)."""
+    turn = await turn_of(_sessions(request), run_id, seq)
+    if turn is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "turn_not_found")
+    return RunTurn(run_id=run_id, step=turn.step, seq=turn.seq, events=turn.events)
 
 
 @router.delete(

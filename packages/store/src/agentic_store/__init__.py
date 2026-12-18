@@ -283,7 +283,7 @@ from agentic_store.pricing import (
     replace_price_overrides,
     workspace_price_table,
 )
-from agentic_store.provenance import RunWrites, run_writes
+from agentic_store.provenance import RunTurn, RunWrites, run_writes, turn_of
 from agentic_store.providers import (
     ProviderGapError,
     ProviderSettings,
@@ -532,6 +532,7 @@ __all__ = [
     "RunRevisionNotFoundError",
     "RunSummaryRow",
     "RunTimesRow",
+    "RunTurn",
     "RunUsageRow",
     "RunWrites",
     "SandboxInfo",
@@ -760,6 +761,7 @@ __all__ = [
     "template_start_in",
     "trigger_matches",
     "turn_decisions",
+    "turn_of",
     "update_jira_trigger",
     "update_workflow",
     "waiting_run_ids",
