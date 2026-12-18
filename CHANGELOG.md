@@ -9,7 +9,7 @@ Use these headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Secur
 ## [Unreleased]
 
 ### Added
-- Phase 14.1 Commit trailers (PR to come):
+- Phase 14.1 Commit trailers ([#291](https://github.com/KsiProgramming/agentic-dev/pull/291)):
   - **Trailers on every platform commit:** `Agentic-Run`, `Agentic-Workflow` (`<id>@v<n>`, `<template>@template` or `inline`) and `Agentic-Node` end a writer's commit, an approver's edit at a gate (with `Edited-by`) and an integration merge. Ids only, composed in Python by one helper; an agent's own `Agentic-*` lines are removed.
   - **Pull request body and follow-ups:** `openPR` appends a provenance section and a trailer block (trimmed to GitHub's 65,536 characters, the same in `plan`), so a squash merge using the pull request's description keeps them; a follow-up's comment lists the trailers of what it pushed.
   - **Plan check:** the gate's plan check ignores the provenance section's node list, which a gate's edit adds to (found by the e2e and the first real Copilot run, lessons rule 22).
