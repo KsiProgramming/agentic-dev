@@ -10,6 +10,7 @@ import {
   evidencePack,
   judgedEvidencePack,
   FAILING,
+  REPO_WRITER,
   REPEATER,
   REPO_READER,
   startReviewRun,
@@ -89,6 +90,23 @@ async function checkPage(page: Page, name: string) {
   await screenshot(page, name);
   await expectNavReachable(page);
 }
+
+test("the changes sheet, with the commits and their trailers", async ({ page, request }) => {
+  test.setTimeout(150_000);
+  const runId = await startRun(
+    request,
+    [REPO_WRITER, FAILING],
+    "E2E commits layout",
+    DOCS_DEMO_URL,
+  );
+  await page.goto(`/runs/${runId}`);
+  await expect(page.getByTestId("run-banner")).toHaveAttribute("data-kind", "failed", {
+    timeout: 60_000,
+  });
+  await page.getByTestId("run-sandbox").getByRole("button", { name: "View changes" }).click();
+  await expect(page.getByTestId("commits-list")).toBeVisible({ timeout: 30_000 });
+  await checkSheetOpen(page, "run-changes-sheet");
+});
 
 test("/ redirects to runs", async ({ page }) => {
   await page.goto("/");

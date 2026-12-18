@@ -40,7 +40,7 @@ async def test_upgrade_head_creates_run_tables(postgres_url: str) -> None:
         table_names = list(tables)
     await engine.dispose()
 
-    assert version == "0055_architect_goal_file"
+    assert version == "0056_branch_commit_log"
     assert {
         "runs",
         "run_events",
@@ -848,3 +848,28 @@ async def test_the_architect_threads_revision_downgrades_and_upgrades(postgres_u
     assert "architect_threads" not in await table_names(postgres_url)
     await asyncio.to_thread(command.upgrade, config, "head")
     assert "architect_threads" in await table_names(postgres_url)
+
+
+async def test_the_branch_commit_log_revision_downgrades_and_upgrades(postgres_url: str) -> None:
+    config = Config(str(ALEMBIC_INI))
+    config.set_main_option("sqlalchemy.url", postgres_url)
+    await asyncio.to_thread(command.upgrade, config, "head")
+
+    await asyncio.to_thread(command.downgrade, config, "0055_architect_goal_file")
+    assert "commit_log" not in await branch_columns(postgres_url)
+    await asyncio.to_thread(command.upgrade, config, "head")
+    assert "commit_log" in await branch_columns(postgres_url)
+
+
+async def branch_columns(postgres_url: str) -> set[str]:
+    engine = create_async_engine(postgres_url)
+    async with engine.connect() as conn:
+        rows = await conn.execute(
+            text(
+                "SELECT column_name FROM information_schema.columns"
+                " WHERE table_name = 'run_branches'"
+            )
+        )
+        columns = set(rows.scalars())
+    await engine.dispose()
+    return columns

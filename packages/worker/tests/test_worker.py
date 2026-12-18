@@ -774,6 +774,33 @@ async def test_a_writer_commits_a_file_to_its_branch(
     assert branch_log.commits == [f"{name} <{email}>|Add NOTES.md", "NOTES.md"]
 
 
+async def test_a_writers_commit_carries_the_runs_trailers_and_is_saved_with_them(
+    sessions: async_sessionmaker[AsyncSession], postgres_url: str, redis_url: str, tmp_path: Path
+) -> None:
+    """14.1: through the whole worker, the commit the agent made ends with the run's trailers, and
+    the version saved when the step ended keeps them for the console."""
+    from agentic_store import saved_changes
+
+    repos = tmp_path / "repos"
+    make_repo(repos / "hello")
+    sandboxes = RecordingSandboxes(FakeSandboxManager(local_root=repos), inspect=BranchLog())
+
+    async with worker(postgres_url, redis_url, make_runtime=fake_with_tools, sandboxes=sandboxes):
+        repo = RepoSource(url=str(repos / "hello"))
+        run_id = await submit(sessions, redis_url, load_spec("write-file.json"), repo)
+        await wait_for_status(sessions, run_id, "completed")
+
+    [saved] = await saved_changes(sessions, run_id)
+    assert saved.commit_log is not None
+    trailers = {t.key: t.value for t in saved.commit_log[0].trailers}
+    assert trailers == {
+        "Agentic-Run": str(run_id),
+        "Agentic-Workflow": "inline",
+        "Agentic-Node": "writer",
+    }
+    assert saved.commit_log[0].subject == "Add NOTES.md"
+
+
 async def test_done_when_an_agent_commits_a_file_to_its_branch(
     sessions: async_sessionmaker[AsyncSession], postgres_url: str, redis_url: str
 ) -> None:

@@ -214,12 +214,17 @@ async def test_done_when_a_review_comment_starts_a_follow_up_on_the_same_pr(
     assert ancestry == 0, "the push was not a fast-forward"
     assert "specs/API-1-rate-limit-the-public-endpoints/spec.md" in remote_files(bare, pushed)
     [reply] = github.posted
-    assert reply == (
-        REPO,
-        1,
+    line = (
         f"Pushed `{pushed[:7]}` for @alice's review, run "
-        f"[{str(first)[:8]}](https://agentic.example/runs/{first}).",
+        f"[{str(first)[:8]}](https://agentic.example/runs/{first})."
     )
+    assert reply[:2] == (REPO, 1)
+    # 14.1: under the fixed line, the trailers of what it pushed: its run, workflow and every node
+    # that committed (the orchestrator's task writer and its integration merge).
+    assert reply[2].startswith(f"{line}\n\nThe commits it pushed carry:")
+    assert f"Agentic-Run: {first}" in reply[2]
+    assert "Agentic-Node: implement.limits" in reply[2]
+    assert "Agentic-Node: implement\n" in reply[2]
     stored = await get_run(sessions, first)
     assert stored is not None and stored.pr_review_brief is not None
     brief: dict[str, Any] = stored.pr_review_brief
