@@ -140,6 +140,9 @@ def same_plan(shown: WritePlan, again: WritePlan) -> list[Difference]:
     differences: list[Difference] = []
     for name in sorted((set(shown.fields) | set(again.fields)) - SHOWN_ONLY):
         before, after = shown.fields.get(name), again.fields.get(name)
+        if name == "body":  # the provenance section follows the nodes (see below)
+            before = _without(before, shown.fields.get("provenance"))
+            after = _without(after, again.fields.get("provenance"))
         if before != after:
             differences.append(Difference(field=name, planned=before, actual=after))
     for name in sorted(set(shown.expect) | set(again.expect)):
