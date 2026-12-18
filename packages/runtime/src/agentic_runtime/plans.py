@@ -95,7 +95,7 @@ def compare(
     result does not report is not compared: a tool only reports what it did."""
     planned = {**plan.fields, **(fill or {})}
     shown: Mapping[str, JsonValue] = result
-    if plan.action == "open_pr":
+    if plan.action == "open_pr" and isinstance(plan.fields.get("provenance"), str):
         # The provenance section (14.1) lists the nodes on the branch, and a gate's edit adds
         # one after the plan was made: the bodies are compared without it.
         planned = {**planned, "body": _without(planned.get("body"), plan.fields.get("provenance"))}
