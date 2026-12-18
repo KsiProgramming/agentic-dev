@@ -628,6 +628,15 @@ async def _paused_gate(
     return None
 
 
+def _unset_keys(c: FileChange) -> set[str]:
+    """The optional keys of `c` left out of a gate's payload: the protection of an unprotected
+    file, and the `why` that was not computed."""
+    out = set[str]() if c.protected else {"protected", "rule"}
+    if c.why is None:
+        out.add("why")
+    return out
+
+
 async def _wait(
     log: RunEventLog,
     state: RunState,
@@ -652,9 +661,14 @@ async def _wait(
             changes = mark_protected(await review.changes(ran), frozen, protect)
         except GateReviewError as e:
             error = str(e)
-    # `protected` and `rule` are in the payload only for a protected file (13.5).
+    # `protected` and `rule` are in the payload only for a protected file (13.5), `why` only
+    # when it was computed (14.2).
     shown: list[JsonValue] = [
-        c.model_dump(mode="json", exclude=None if c.protected else {"protected", "rule"})
+        c.model_dump(
+            mode="json",
+            by_alias=True,
+            exclude=_unset_keys(c),
+        )
         for c in changes
     ]
     payload: dict[str, JsonValue] = {**request, "changes": shown}
