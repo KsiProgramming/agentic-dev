@@ -48,6 +48,7 @@ const COLUMNS = {
   5: "md:grid-cols-5",
   6: "md:grid-cols-3 xl:grid-cols-6",
   7: "md:grid-cols-4 xl:grid-cols-7",
+  8: "md:grid-cols-4 xl:grid-cols-8",
 } as const;
 
 /**

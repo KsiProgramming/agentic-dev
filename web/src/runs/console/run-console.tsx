@@ -421,6 +421,8 @@ function Console({
         baseUrl={baseUrl}
         protectedAttempts={events.filter((e) => e.type === "protected_path_refused").length}
         breakerTrips={events.filter((e) => e.type === "breaker_tripped").length}
+        editCounts={run?.edit_counts ?? null}
+        editHistoryHref={editHistoryHref(run)}
         noModelCalls={
           (timeline.endedAt ?? run?.finished_at ?? null) !== null &&
           run !== undefined &&
@@ -635,6 +637,16 @@ function Console({
 }
 
 /** What every agent of `run` was told about it (the Input tab's "Run context"). */
+/** Where a run's share-edited history is: its stored workflow's History sheet, else its
+ * template's card (14.3). */
+function editHistoryHref(run: RunDetail | null | undefined): string | null {
+  if (!run) return null;
+  if (run.workflow.version != null) {
+    return `/workflows/${encodeURIComponent(run.workflow.id)}?history=1`;
+  }
+  return run.template_id ? `/templates#template-${encodeURIComponent(run.template_id)}` : null;
+}
+
 function runContext(run: RunDetail | null | undefined): RunContextView | null {
   if (!run) return null;
   return {

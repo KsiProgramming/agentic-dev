@@ -23,6 +23,7 @@ import { isKnownKind, kindLabel } from "@/runs/graph/node-kinds";
 import type { WorkflowVersionItem } from "./api";
 import { summarizeDiff, type NodeChange, type SpecDiff, type ValueChange } from "./diff";
 import { PublishedBadge } from "./composites";
+import { EditShareSection, VersionShareLine, type EditShareState } from "./edit-share-view";
 
 /**
  * Workflow versions (5.7): the history of a stored workflow, and what changed between two of its
@@ -57,6 +58,7 @@ export function HistorySheet({
   workflowId,
   shown,
   versions,
+  editShare,
   onOpen,
 }: {
   open: boolean;
@@ -69,6 +71,8 @@ export function HistorySheet({
     error: string | null;
     retry: () => void;
   };
+  /** The share of the agent's lines people edited at this workflow's gates (14.3). */
+  editShare?: EditShareState;
   onOpen: (href: string, event: MouseEvent) => void;
 }) {
   const wide = useMediaQuery(MD_UP);
@@ -105,6 +109,9 @@ export function HistorySheet({
                   <span aria-hidden="true">·</span>
                   <RelativeTime iso={item.created_at} focusable={false} />
                 </span>
+                <VersionShareLine
+                  bucket={editShare?.data?.by_version.find((v) => v.version === item.version)}
+                />
               </Link>
             </li>
           );
@@ -125,7 +132,10 @@ export function HistorySheet({
             Every saved version. Older versions open read-only, to restore or run.
           </SheetDescription>
         </SheetHeader>
-        <div className="overflow-y-auto p-2">{body}</div>
+        <div className="overflow-y-auto">
+          {editShare ? <EditShareSection state={editShare} /> : null}
+          <div className="p-2">{body}</div>
+        </div>
       </SheetContent>
     </Sheet>
   );
