@@ -8,6 +8,7 @@
 | Assess its security | [Security model](security/security-model.md), [SECURITY.md](../SECURITY.md) |
 | Deploy and operate it | [Deployment guide](operations/deployment.md), [Configuration reference](operations/configuration.md) |
 | Connect my GitHub and model provider, or add a new integration | [Connecting your platforms](integrations/connecting-platforms.md) |
+| Read a run's record from the repo, with no platform access | [Run records](integrations/run-records.md) |
 | Contribute code | [Getting started](development/getting-started.md), [Developer reference](development/developer-reference.md), [CONTRIBUTING.md](../CONTRIBUTING.md) |
 | See what is built and what is next | [Roadmap](../specs/roadmap.md), [Changelog](../CHANGELOG.md) |
 
@@ -31,7 +32,8 @@ docs/
 │   ├── deployment.md        local, single host, production reference, operations
 │   └── configuration.md     every environment variable
 ├── integrations/
-│   └── connecting-platforms.md   your GitHub App and model keys; extension points
+│   ├── connecting-platforms.md   your GitHub App and model keys; extension points
+│   └── run-records.md       the run record branch: layout, schema, how to read it
 ├── development/
 │   ├── getting-started.md   tools, stack, checks, first change
 │   └── developer-reference.md    phase-by-phase reference and demos

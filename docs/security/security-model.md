@@ -149,6 +149,7 @@ Repository content, earlier outputs, tool results and user text are **data**, ne
 | Repository source code, file listings, scanner findings, agent instructions | The workspace's model provider (Anthropic) | Every agent turn |
 | Repository source code, file listings and agent instructions, for a run started on a person's Copilot | GitHub Copilot (its models), under that person's subscription | Every agent turn of that run |
 | Branches and pull request text | GitHub | After an approved gate |
+| A run's record (steps, cost, gates, pull request; prompts only if opted in) | The run's own GitHub repo, branch `agentic/runs/v1` | Only when the workspace or workflow opts in and the approver ticks the record at the gate |
 | Repository list and metadata | Read from GitHub | Listing repos, cloning |
 
 The platform sends no telemetry to the project or to any third party. Next.js telemetry is disabled in the image.
@@ -180,6 +181,20 @@ The platform cannot secure these for you:
 | G8 | No retention policy for events, artifacts and checkpoints | Low | Manual archival | Not yet planned |
 | G9 | Master key is a local file | Medium | File from a secret manager, mounted read-only | Cloud KMS `KeyProvider` (phase 10.5) |
 | G10 | No distributed tracing for incident response | Low | Structured, redacted logs | OpenTelemetry (phase 10.3) |
+
+## What a run record publishes (14.5)
+
+A workspace or workflow can opt in to have each run on a GitHub repo write a short record of itself to the orphan branch `agentic/runs/v1`. Anyone who can read the repo can read it, so what goes in it is limited by the platform, not by the agent:
+
+- **Opt-in, twice.** Both the record and the prompts are off by default. Even when on, approving a pull request never pushes the record: the approver ticks it as its own item at the gate (`approve_writes`), and a report-only run stops at its own gate, "Push the run record?". Rejecting that gate or letting it expire ends the run `completed` with nothing pushed.
+- **Published.** The run's id, trigger, workflow ref, provider and models, repo, base; each step's status, active time and usage; each gate's decision, time, edited paths and line counts, check statuses and finding counts; the branches' commit subjects and SHAs, the pull request's URL, and the outcome of each write check; counts of protected-path attempts and breakers.
+- **Not published, ever.** Secrets and tokens, file contents, diffs, agent output, names and emails (approvals are `workspace`).
+- **Only with `include_prompts`.** Each agent step's instructions and input, and approvers' comments, 16 KB each. The gate warns when the repo is public. Prompts can hold anything a person typed: turn this on only for a private repo, or where the prompts are safe to publish.
+- **Redaction.** Live secrets, then token-shaped strings (`agentic_secrets.patterns`: private keys, bearer, GitHub, Anthropic, OpenAI, AWS, Slack, JWT, Atlassian tokens) become `[REDACTED:<kind>]` in every string of the record, before the gate's preview and before the push. A secret that matches no pattern and is not a live secret is not caught: commit subjects and prompts are agent- and person-written.
+- **Rendering.** `summary.md` is written by the platform; agent- and repo-written strings are in code spans, so they never render as links, images or HTML.
+- **The push.** Done by the worker with the installation token, outside the sandbox, which never holds it. Never forced, never rewrites history, bounded to 1 MB (`record.json`) and 64 KB (`summary.md`). The token appears in no event, log or error: failures are a fixed code (`push_refused`, `push_failed`, `retries_exhausted`).
+- **Audited.** `workspace.run_record_changed` (before and after), `gate.approved` with `approved_writes`, and `run_record.pushed`, `run_record.skipped` and `run_record.failed` with codes and paths only.
+- **Not covered.** The platform never deletes or rewrites a record, and retention (20.4) does not reach it: the repo belongs to the team, which removes records with its own tools. Records are not signed.
 
 ## Asking a run why (14.4)
 
