@@ -207,6 +207,21 @@ class ProviderSettings(BaseModel):
     )
 
 
+class RunRecordSetting(BaseModel):
+    """The workspace's run record setting (14.5)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = Field(
+        description="Write a record of each run on a GitHub repo to the branch `agentic/runs/v1`; "
+        "an approver still decides each push at the run's gate."
+    )
+    include_prompts: bool = Field(
+        description="Include each agent step's instructions and input and approvers' comments. "
+        "Anyone who can read the repo can read them."
+    )
+
+
 class PutProviderSettings(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

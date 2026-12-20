@@ -27,6 +27,7 @@ from agentic_api.workspaces.models import (
     PutProviderSettings,
     RunLimitOverrides,
     RunLimits,
+    RunRecordSetting,
     WorkspaceOut,
     WorkspacePolicyOut,
     WorkspacePricing,
@@ -43,6 +44,7 @@ from agentic_store import (
     delete_connection,
     get_policy_overrides,
     get_provider_settings,
+    get_run_record_setting,
     get_workspace,
     list_audit_events,
     list_connections,
@@ -50,11 +52,15 @@ from agentic_store import (
     list_workspaces,
     put_connection,
     put_provider_settings,
+    put_run_record_setting,
     replace_policy_overrides,
     replace_price_overrides,
 )
 from agentic_store import (
     ProviderSettings as StoredProviderSettings,
+)
+from agentic_store import (
+    RunRecordSetting as StoredRunRecordSetting,
 )
 
 router = APIRouter(prefix="/workspaces", tags=["workspaces"])
@@ -287,6 +293,36 @@ async def put_providers(
         )
     except WorkspaceNotFoundError:
         raise _not_found(workspace_id) from None
+
+
+@router.get("/{workspace_id}/run-record", operation_id="getRunRecordSetting", responses=_NOT_FOUND)
+async def get_run_record(workspace_id: UUID, request: Request) -> RunRecordSetting:
+    """Whether the workspace's new runs write a record of themselves into their GitHub repo
+    (`agentic/runs/v1`, 14.5) and whether it holds prompts. Both are off by default; a workflow
+    may override either."""
+    try:
+        stored = await get_run_record_setting(_sessions(request), workspace_id)
+    except WorkspaceNotFoundError:
+        raise _not_found(workspace_id) from None
+    return RunRecordSetting(enabled=stored.enabled, include_prompts=stored.include_prompts)
+
+
+@router.put("/{workspace_id}/run-record", operation_id="putRunRecordSetting", responses=_NOT_FOUND)
+async def put_run_record(
+    workspace_id: UUID, body: RunRecordSetting, request: Request
+) -> RunRecordSetting:
+    """Replace the setting. New runs get it, as resolved with their workflow's; a run keeps the
+    setting it was created with. Recorded in the audit log (`workspace.run_record_changed`, with
+    `before` and `after`)."""
+    try:
+        stored = await put_run_record_setting(
+            _sessions(request),
+            workspace_id,
+            StoredRunRecordSetting(enabled=body.enabled, include_prompts=body.include_prompts),
+        )
+    except WorkspaceNotFoundError:
+        raise _not_found(workspace_id) from None
+    return RunRecordSetting(enabled=stored.enabled, include_prompts=stored.include_prompts)
 
 
 async def _policy(

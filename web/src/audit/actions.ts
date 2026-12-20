@@ -199,6 +199,14 @@ const ACTIONS: Record<AuditAction, ActionInfo> = {
     icon: ServerCogIcon,
     category: "settings",
   },
+  "workspace.run_record_changed": {
+    label: "Run record setting changed",
+    icon: FilePenIcon,
+    category: "settings",
+  },
+  "run_record.pushed": { label: "Run record pushed", icon: FilePlusIcon, category: "runs" },
+  "run_record.skipped": { label: "Run record skipped", icon: BanIcon, category: "runs" },
+  "run_record.failed": { label: "Run record failed", icon: CircleXIcon, category: "runs" },
 };
 
 export const AUDIT_CATEGORIES: readonly { id: AuditCategory; label: string }[] = [

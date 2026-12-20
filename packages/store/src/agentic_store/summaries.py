@@ -97,6 +97,9 @@ class RunSummaryRow:
     # revision; revision 1 is the spec the run was created with.
     spec_revision: int = 1
     adaptations: int = 0
+    # The run record (14.5): the frozen setting and its outcome (`runs.run_record`); `None` for
+    # runs from before 14.5.
+    run_record: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -191,6 +194,7 @@ def _select() -> Select[*tuple[Any, ...]]:
         Run.cost_complete,
         Run.protected_attempts,
         Run.edit_counts,
+        Run.run_record,
         Run.breaker_trips,
         Run.policy["budget_usd"].astext.label("budget_usd"),
         Run.active_ms,
@@ -252,6 +256,7 @@ def _summary(
         ),
         protected_attempts=row.protected_attempts,
         edit_counts=row.edit_counts,
+        run_record=row.run_record,
         breaker_trips=row.breaker_trips,
         times=RunTimesRow(
             active_ms=row.active_ms,

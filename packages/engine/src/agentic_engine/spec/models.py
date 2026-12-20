@@ -1306,6 +1306,7 @@ type IssueCode = Literal[
     "unknown_section",
     "adapt_frozen",
     "not_in_place",
+    "invalid_run_record",
 ]
 
 
@@ -3765,6 +3766,35 @@ class AdaptSettings(_Base):
     )
 
 
+class RunRecordSpec(_Base):
+    """Whether a run of this workflow writes its record into the repo (14.5), over the
+    workspace's setting. Unset fields keep the workspace's."""
+
+    enabled: bool | None = Field(
+        default=None,
+        description="Turns the run record on or off for this workflow, over the workspace's.",
+    )
+    include_prompts: bool | None = Field(
+        default=None,
+        description="Includes each agent step's instructions and input and the approvers' "
+        "comments in the record, over the workspace's setting.",
+    )
+
+
+def run_record_issues(run_record: RunRecordSpec | None) -> list[ValidationIssue]:
+    """`invalid_run_record` when the workflow asks for prompts in a record it turns off."""
+    if run_record is None or not (run_record.enabled is False and run_record.include_prompts):
+        return []
+    return [
+        ValidationIssue(
+            code="invalid_run_record",
+            path="run_record.include_prompts",
+            message="run_record: `include_prompts` is on, but `enabled` is off; turn the record "
+            "on or `include_prompts` off",
+        )
+    ]
+
+
 def paths_issues(root: Node) -> list[ValidationIssue]:
     """Why a node's `paths` (13.7) cannot work: a malformed glob (`invalid_paths`), or an agent
     with no write tool to limit (`paths_without_writes`)."""
@@ -3867,6 +3897,11 @@ class WorkflowSpec(_Base):
         description="Lets the Architect propose changes to a run at checkpoints (a step fails, a "
         "reviewer rejects twice, a plan is off the estimate), over the workspace's setting (9.8).",
     )
+    run_record: RunRecordSpec | None = Field(
+        default=None,
+        description="Whether a run writes its record into the repo (`agentic/runs/v1`), over the "
+        "workspace's setting (14.5).",
+    )
     root: Node
 
     @model_validator(mode="after")
@@ -3881,6 +3916,7 @@ class WorkflowSpec(_Base):
             + on_review_issues(self.root, self.on_review)
             + protect_issues(self.root, self.protect)
             + breakers_issues(self.breakers)
+            + run_record_issues(self.run_record)
             + paths_issues(self.root)
         ):
             raise ValueError("; ".join(messages(issues)))

@@ -24,6 +24,7 @@ from agentic_store.providers import (
     run_resolution,
     stored_resolution,
 )
+from agentic_store.record_setting import resolve_run_record
 from agentic_store.subflows import run_spec
 
 
@@ -146,6 +147,7 @@ async def create_run_in(
         has_copilot_connection=copilot_connection is not None,
     )
     policy = await run_policy(session, workspace_id, spec, budget_usd, resolved)
+    run_record = await resolve_run_record(session, workspace_id, spec, repo.url if repo else None)
     baselines = await baselines_in(
         session,
         workspace_id,
@@ -165,6 +167,7 @@ async def create_run_in(
         status="queued",
         spec=spec.model_dump(mode="json"),
         policy=policy.model_dump(mode="json"),
+        run_record=run_record,
         input=input,
         repo=repo.model_dump(mode="json") if repo else None,
         repo_url=repo.url if repo else None,

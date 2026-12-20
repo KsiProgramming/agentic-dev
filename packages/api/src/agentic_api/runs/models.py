@@ -332,6 +332,14 @@ class ApprovalRequest(BaseModel):
         "the proposal's or do not apply together, and (`409`) when the run is no longer on the "
         "revision the proposal was made against.",
     )
+    approve_writes: list[str] = Field(
+        default_factory=list[str],
+        max_length=MAX_DISMISSED,
+        description="The optional writes this approval approves, by write id (the `node_id` of a "
+        "plan in the gate's `plans` with `optional: true`, 14.5), such as the run record. An "
+        "optional write not listed is skipped. Refused (`422`) with `unknown_write`, "
+        "`write_not_optional` and `approve_writes_with_reject`.",
+    )
     send_back: list[str] | None = Field(
         default=None,
         max_length=MAX_DISMISSED,
@@ -408,6 +416,51 @@ def edit_counts_out(counts: EditCounts | dict[str, Any] | None) -> EditCountsOut
     )
 
 
+class RunRecordOut(BaseModel):
+    """The run's record in the repo (14.5): the setting it was created with and its outcome."""
+
+    enabled: bool = Field(description="Whether the run writes a record (frozen at creation).")
+    include_prompts: bool = Field(
+        default=False, description="Whether the record holds prompts and approvers' comments."
+    )
+    status: Literal["pending", "pushed", "skipped", "failed"] | None = Field(
+        default=None,
+        description="`pending` until the record step ends, then `pushed`, `skipped` or `failed`; "
+        "`null` when `enabled` is false.",
+    )
+    reason: str | None = Field(
+        default=None,
+        description="Why it was skipped (`not_approved`, `rejected`, `expired`) or the code of "
+        "the failure (`push_refused`, `push_failed`, `retries_exhausted`).",
+    )
+    url: str | None = Field(default=None, description="The `summary.md` on GitHub, when pushed.")
+    commit: str | None = Field(default=None, description="The record's commit, when pushed.")
+
+
+def run_record_out(stored: dict[str, Any] | None) -> RunRecordOut | None:
+    """The API form of `runs.run_record`; `None` for runs from before 14.5."""
+    if stored is None:
+        return None
+    enabled = stored.get("enabled") is True
+    status = stored.get("status")
+    if not enabled:
+        status = None
+    elif status not in ("pushed", "skipped", "failed"):
+        status = "pending"
+    return RunRecordOut(
+        enabled=enabled,
+        include_prompts=stored.get("include_prompts") is True,
+        status=status
+        if status in ("pushed", "skipped", "failed")
+        else "pending"
+        if enabled
+        else None,
+        reason=stored.get("reason"),
+        url=stored.get("url"),
+        commit=stored.get("commit"),
+    )
+
+
 class ApprovalResponse(BaseModel):
     run_id: UUID
     node_id: str
@@ -433,6 +486,7 @@ class EditErrorDetail(BaseModel):
         | SelectionErrorCode
         | DismissalErrorCode
         | SendBackErrorCode
+        | Literal["unknown_write", "write_not_optional", "approve_writes_with_reject"]
         | Literal["breaker_decision_invalid"]
         | Literal["adaptation_decision_invalid"]
     )
@@ -803,6 +857,11 @@ class RunSummary(BaseModel):
         default=None,
         description="The share of the agent's lines people edited at the run's approved gates "
         "(14.3), summed. `null` until a gate with editable files is approved.",
+    )
+    run_record: RunRecordOut | None = Field(
+        default=None,
+        description="Whether the run writes a record of itself into its repo and what became of "
+        "it (14.5); `null` for runs from before 14.5.",
     )
     breaker_trips: int = Field(
         default=0,

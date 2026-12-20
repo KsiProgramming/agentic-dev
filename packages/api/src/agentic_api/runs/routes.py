@@ -59,6 +59,7 @@ from agentic_api.runs.models import (
     WaitingGate,
     WorkflowRef,
     edit_counts_out,
+    run_record_out,
     uses_github,
     uses_jira,
 )
@@ -104,6 +105,7 @@ from agentic_store import (
     InvalidEditsError,
     InvalidSelectionError,
     InvalidSendBackError,
+    InvalidWritesError,
     JiraOrigin,
     NoteTooLongError,
     PendingRevision,
@@ -263,6 +265,7 @@ def _summary_fields(request: Request, row: RunSummaryRow) -> dict[str, Any]:
         "usage": RunUsage.model_validate(row.usage, from_attributes=True),
         "protected_attempts": row.protected_attempts,
         "edit_counts": edit_counts_out(row.edit_counts),
+        "run_record": run_record_out(row.run_record),
         "breaker_trips": row.breaker_trips,
         "active_ms": active_ms,
         "waiting_ms": waiting_ms,
@@ -1278,6 +1281,7 @@ async def approve(run_id: UUID, body: ApprovalRequest, request: Request) -> Appr
             selection=body.selection,
             dismissed=body.dismissed,
             send_back=body.send_back,
+            approve_writes=body.approve_writes,
         )
     except ValueError as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from e
@@ -1288,7 +1292,12 @@ async def approve(run_id: UUID, body: ApprovalRequest, request: Request) -> Appr
     except InvalidEditsError as e:
         detail = EditErrorDetail(code=e.code, message=str(e), path=e.path)
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail.model_dump()) from e
-    except (InvalidSelectionError, InvalidDismissalError, InvalidSendBackError) as e:
+    except (
+        InvalidSelectionError,
+        InvalidDismissalError,
+        InvalidSendBackError,
+        InvalidWritesError,
+    ) as e:
         detail = EditErrorDetail(code=e.code, message=str(e))
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail.model_dump()) from e
     except InvalidBreakerDecisionError as e:

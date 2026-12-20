@@ -1983,6 +1983,108 @@
         }
       }
     },
+    "/workspaces/{workspace_id}/run-record": {
+      "get": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Get Run Record",
+        "description": "Whether the workspace's new runs write a record of themselves into their GitHub repo\n(`agentic/runs/v1`, 14.5) and whether it holds prompts. Both are off by default; a workflow\nmay override either.",
+        "operationId": "getRunRecordSetting",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunRecordSetting"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace with this id"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Put Run Record",
+        "description": "Replace the setting. New runs get it, as resolved with their workflow's; a run keeps the\nsetting it was created with. Recorded in the audit log (`workspace.run_record_changed`, with\n`before` and `after`).",
+        "operationId": "putRunRecordSetting",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunRecordSetting"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunRecordSetting"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace with this id"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/workspaces/{workspace_id}/policy": {
       "get": {
         "tags": [
@@ -2150,6 +2252,10 @@
                       "policy.updated",
                       "pricing.updated",
                       "workspace.settings_changed",
+                      "workspace.run_record_changed",
+                      "run_record.pushed",
+                      "run_record.skipped",
+                      "run_record.failed",
                       "workflow.created",
                       "workflow.updated",
                       "workflow.restored",
@@ -6653,6 +6759,15 @@
             ],
             "description": "Accepting a proposal at a checkpoint (9.8): which of its ops to take (all when unset). Refused (`422`) with `adaptation_decision_invalid` for ops that are not the proposal's or do not apply together, and (`409`) when the run is no longer on the revision the proposal was made against."
           },
+          "approve_writes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Approve Writes",
+            "description": "The optional writes this approval approves, by write id (the `node_id` of a plan in the gate's `plans` with `optional: true`, 14.5), such as the run record. An optional write not listed is skipped. Refused (`422`) with `unknown_write`, `write_not_optional` and `approve_writes_with_reject`."
+          },
           "send_back": {
             "anyOf": [
               {
@@ -6816,6 +6931,10 @@
               "policy.updated",
               "pricing.updated",
               "workspace.settings_changed",
+              "workspace.run_record_changed",
+              "run_record.pushed",
+              "run_record.skipped",
+              "run_record.failed",
               "workflow.created",
               "workflow.updated",
               "workflow.restored",
@@ -9156,6 +9275,14 @@
               },
               {
                 "type": "string",
+                "enum": [
+                  "unknown_write",
+                  "write_not_optional",
+                  "approve_writes_with_reject"
+                ]
+              },
+              {
+                "type": "string",
                 "const": "breaker_decision_invalid"
               },
               {
@@ -10779,7 +10906,8 @@
           "missing_citation",
           "unknown_section",
           "adapt_frozen",
-          "not_in_place"
+          "not_in_place",
+          "invalid_run_record"
         ]
       },
       "JiraConnectionOut": {
@@ -15228,6 +15356,17 @@
             ],
             "description": "The share of the agent's lines people edited at the run's approved gates (14.3), summed. `null` until a gate with editable files is approved."
           },
+          "run_record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunRecordOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether the run writes a record of itself into its repo and what became of it (14.5); `null` for runs from before 14.5."
+          },
           "breaker_trips": {
             "type": "integer",
             "title": "Breaker Trips",
@@ -16165,6 +16304,135 @@
         "title": "RunRatingOut",
         "description": "The rating a run was given."
       },
+      "RunRecordOut": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "Whether the run writes a record (frozen at creation)."
+          },
+          "include_prompts": {
+            "type": "boolean",
+            "title": "Include Prompts",
+            "description": "Whether the record holds prompts and approvers' comments.",
+            "default": false
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "pushed",
+                  "skipped",
+                  "failed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status",
+            "description": "`pending` until the record step ends, then `pushed`, `skipped` or `failed`; `null` when `enabled` is false."
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Why it was skipped (`not_approved`, `rejected`, `expired`) or the code of the failure (`push_refused`, `push_failed`, `retries_exhausted`)."
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url",
+            "description": "The `summary.md` on GitHub, when pushed."
+          },
+          "commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit",
+            "description": "The record's commit, when pushed."
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "RunRecordOut",
+        "description": "The run's record in the repo (14.5): the setting it was created with and its outcome."
+      },
+      "RunRecordSetting": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "Write a record of each run on a GitHub repo to the branch `agentic/runs/v1`; an approver still decides each push at the run's gate."
+          },
+          "include_prompts": {
+            "type": "boolean",
+            "title": "Include Prompts",
+            "description": "Include each agent step's instructions and input and approvers' comments. Anyone who can read the repo can read them."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "enabled",
+          "include_prompts"
+        ],
+        "title": "RunRecordSetting",
+        "description": "The workspace's run record setting (14.5)."
+      },
+      "RunRecordSpec": {
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled",
+            "description": "Turns the run record on or off for this workflow, over the workspace's."
+          },
+          "include_prompts": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Include Prompts",
+            "description": "Includes each agent step's instructions and input and the approvers' comments in the record, over the workspace's setting."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "RunRecordSpec",
+        "description": "Whether a run of this workflow writes its record into the repo (14.5), over the\nworkspace's setting. Unset fields keep the workspace's."
+      },
       "RunSandbox": {
         "properties": {
           "state": {
@@ -16666,6 +16934,17 @@
               }
             ],
             "description": "The share of the agent's lines people edited at the run's approved gates (14.3), summed. `null` until a gate with editable files is approved."
+          },
+          "run_record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunRecordOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether the run writes a record of itself into its repo and what became of it (14.5); `null` for runs from before 14.5."
           },
           "breaker_trips": {
             "type": "integer",
@@ -19489,6 +19768,17 @@
               }
             ],
             "description": "Lets the Architect propose changes to a run at checkpoints (a step fails, a reviewer rejects twice, a plan is off the estimate), over the workspace's setting (9.8)."
+          },
+          "run_record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunRecordSpec"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether a run writes its record into the repo (`agentic/runs/v1`), over the workspace's setting (14.5)."
           },
           "root": {
             "oneOf": [

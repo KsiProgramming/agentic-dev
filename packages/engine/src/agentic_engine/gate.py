@@ -147,6 +147,11 @@ class GateDecision(BaseModel):
         description="A review gate's request for changes (13.12): the fingerprints of the review "
         "comments the approver sends back to the writer, whatever their severity.",
     )
+    approve_writes: list[str] = Field(
+        default_factory=list[str],
+        description="The optional writes the approver approves, by write id (the node id of the "
+        "plan, 14.5); an optional write not listed is skipped.",
+    )
 
     @model_validator(mode="after")
     def _comments_with_changes(self) -> Self:
@@ -530,8 +535,11 @@ def decided_payload(decision: GateDecision, commits: dict[str, str]) -> dict[str
     """The `gate_decided` payload: the decision, plus its selection if it has one, and its edits
     and the commits they made if it has edits."""
     payload: dict[str, JsonValue] = decision.model_dump(
-        mode="json", exclude={"edits", "selection", "comments", "dismissed", "send_back"}
+        mode="json",
+        exclude={"edits", "selection", "comments", "dismissed", "send_back", "approve_writes"},
     )
+    if decision.approve_writes:
+        payload["approve_writes"] = list[JsonValue](decision.approve_writes)
     if decision.send_back:
         payload["source"] = "person"
         payload["send_back"] = list[JsonValue](decision.send_back)

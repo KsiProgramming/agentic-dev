@@ -19,6 +19,7 @@ from agentic_engine.spec.models import (
     Node,
     OnReview,
     ProtectPolicy,
+    RunRecordSpec,
     ToolNode,
     ValidationIssue,
     WorkflowInput,
@@ -32,6 +33,7 @@ from agentic_engine.spec.models import (
     paths_issues,
     policy_issues,
     protect_issues,
+    run_record_issues,
     structure_issues,
     tool_issues,
     writer_before_issues,
@@ -84,6 +86,7 @@ def validate_workflow(
     issues += document_on_review_issues(document, root)
     issues += document_protect_issues(document, root)
     issues += document_breakers_issues(document)
+    issues += document_run_record_issues(document)
     issues += paths_issues(root)
     issues += structure_issues(
         root, document_input_artifacts(document), document_input_kind(document)
@@ -166,6 +169,14 @@ def document_breakers_issues(document: Mapping[str, object]) -> list[ValidationI
     if raw is None:
         return []
     return breakers_issues(BreakersSpec.model_validate(raw))
+
+
+def document_run_record_issues(document: Mapping[str, object]) -> list[ValidationIssue]:
+    """`run_record_issues` for the document's `run_record` (14.5), on no node."""
+    raw = document.get("run_record")
+    if raw is None:
+        return []
+    return run_record_issues(RunRecordSpec.model_validate(raw))
 
 
 def issue_from_issues(document: Mapping[str, object], root: Node) -> list[ValidationIssue]:
