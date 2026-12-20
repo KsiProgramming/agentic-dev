@@ -1,10 +1,11 @@
 "use client";
 
 import { BrainIcon, ChevronRightIcon, LoaderCircleIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Duration } from "@/components/display";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { cn } from "@/lib/utils";
 
 import type { ReasoningTurn, Step, ToolTurn } from "../timeline";
 import { useNow } from "../use-now";
@@ -15,6 +16,7 @@ import {
   agentTurns,
   currentTitle,
   hasFailure,
+  turnContaining,
   workStart,
   workSummary,
   type AgentTurn,
@@ -207,20 +209,45 @@ export function WorkBlock({
 }
 
 /** An agent step's turns, read like a chat: each turn's work folded, then its answer, open. */
-export function AgentTurns({ step, answers = true }: { step: Step; answers?: boolean }) {
+export function AgentTurns({
+  step,
+  answers = true,
+  turnSeq = null,
+}: {
+  step: Step;
+  answers?: boolean;
+  /** A turn a link names (`?turn=<seq>`, 14.4): the turn holding this event is marked, opened
+   * and scrolled to. */
+  turnSeq?: number | null;
+}) {
   const turns = agentTurns(step);
   const running = step.status === "running";
+  const marked = turnSeq === null ? null : turnContaining(turns, turnSeq);
+  const markedRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (marked !== null) markedRef.current?.scrollIntoView?.({ block: "center" });
+  }, [marked, turnSeq]);
   return (
     <div className="flex min-w-0 flex-col gap-3">
       {turns.map((turn, i) => {
         const last = i === turns.length - 1;
         return (
-          <div key={turn.key} data-testid="agent-turn" className="flex min-w-0 flex-col gap-3">
+          <div
+            key={turn.key}
+            ref={i === marked ? markedRef : undefined}
+            data-testid="agent-turn"
+            aria-current={i === marked ? "location" : undefined}
+            className={cn(
+              "flex min-w-0 flex-col gap-3",
+              i === marked && "border-l-2 border-foreground pl-3",
+            )}
+          >
             {turn.work.length > 0 ? (
               <WorkBlock
                 turn={turn}
                 startedAt={workStart(step, turn, i)}
                 live={running && last && turn.answer === null}
+                defaultOpen={i === marked}
               />
             ) : null}
             {answers && turn.answer?.text.trim() ? (

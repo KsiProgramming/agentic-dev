@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { QuestionSpendCard } from "@/settings/question-spend";
 import { RunLimitsCard } from "@/settings/run-limits";
 import { SettingsSection } from "@/settings/settings-nav";
 
@@ -10,6 +11,7 @@ export default function LimitsPage() {
     <>
       <SettingsSection href="/settings/limits" />
       <RunLimitsCard />
+      <QuestionSpendCard />
     </>
   );
 }

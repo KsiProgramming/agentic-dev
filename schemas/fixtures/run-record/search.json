@@ -1,0 +1,20 @@
+{
+  "query": "trim",
+  "hits": [
+    {
+      "seq": 9,
+      "turn": 6,
+      "step": "w",
+      "type": "message",
+      "snippet": "{\"text\": \"Trimmed a.txt, as [REDACTED:anthropic] asked\"}"
+    },
+    {
+      "seq": 7,
+      "turn": 6,
+      "step": "w",
+      "type": "tool_call",
+      "snippet": "l_id\": \"c2\", \"arguments\": {\"path\": \"a.txt\", \"content\": \"one\\n\", \"description\": \"Trim a\"}}"
+    }
+  ],
+  "truncated": false
+}

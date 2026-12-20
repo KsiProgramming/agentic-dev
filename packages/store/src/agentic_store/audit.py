@@ -65,6 +65,7 @@ AuditAction = Literal[
     "workflow.published",
     "run.rated",
     "run.rating_cleared",
+    "run.question_asked",
     "template.promoted",
     "template.withdrawn",
     "template.hidden",

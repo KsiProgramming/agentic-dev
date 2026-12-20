@@ -1,0 +1,23 @@
+{
+  "path": "a.txt",
+  "writers": [],
+  "writes": [
+    {
+      "kind": "write",
+      "seq": 3,
+      "turn": 1,
+      "step": "w",
+      "note": "Add a",
+      "lines": 2
+    },
+    {
+      "kind": "write",
+      "seq": 7,
+      "turn": 6,
+      "step": "w",
+      "note": "Second",
+      "lines": 1
+    }
+  ],
+  "truncated": false
+}

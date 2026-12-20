@@ -1,0 +1,32 @@
+{
+  "step": "w",
+  "turns": [
+    {
+      "seq": 1,
+      "last_seq": 5,
+      "step": "w",
+      "answered": true,
+      "summary": "Added a.txt",
+      "calls": {
+        "repo.write_file": 1
+      },
+      "paths_written": [
+        "a.txt"
+      ]
+    },
+    {
+      "seq": 6,
+      "last_seq": 9,
+      "step": "w",
+      "answered": true,
+      "summary": "Trimmed a.txt, as [REDACTED:anthropic] asked",
+      "calls": {
+        "repo.write_file": 1
+      },
+      "paths_written": [
+        "a.txt"
+      ]
+    }
+  ],
+  "truncated": false
+}

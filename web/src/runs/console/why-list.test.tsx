@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { HunkWhy, WhyRef } from "../why";
+import { askHref } from "../questions/ask-href";
 import { WhyList } from "./why-list";
 
 const ref = (seq: number, note: string | null): WhyRef => ({
@@ -62,5 +63,22 @@ describe("WhyList", () => {
     expect(screen.getByRole("status").textContent).toContain("Reading the changes…");
     rerender(<WhyList hunks={[]} runId="r1" onReveal={vi.fn()} onOpen={vi.fn()} defaultOpen />);
     screen.getByText("No change in this file has a recorded writer.");
+  });
+
+  it("links each hunk to a question about it when asked to (14.4)", () => {
+    const only = hunk("a", 4, 9, ref(9, null));
+    render(
+      <WhyList
+        hunks={[only]}
+        runId="r1"
+        onReveal={vi.fn()}
+        onOpen={vi.fn()}
+        askHref={(h) => askHref("r1", "src/app.py", h)}
+        defaultOpen
+      />,
+    );
+    expect(screen.getByRole("link", { name: "Ask about this" }).getAttribute("href")).toBe(
+      "/runs/r1?ask=1&path=src%2Fapp.py&lines=4-9&step=writer",
+    );
   });
 });

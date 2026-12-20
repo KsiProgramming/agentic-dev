@@ -16,6 +16,6 @@ export function ErrorLine({ error }: { error: string }) {
 
 /** What an agent did, in order: each turn's work (reasoning, notes, tool calls) folded into one
  * block, then its answer. */
-export function TurnsRail({ step }: { step: Step }) {
-  return <AgentTurns step={step} />;
+export function TurnsRail({ step, turnSeq = null }: { step: Step; turnSeq?: number | null }) {
+  return <AgentTurns step={step} turnSeq={turnSeq} />;
 }

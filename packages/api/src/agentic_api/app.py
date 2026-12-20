@@ -28,6 +28,8 @@ from agentic_api.jira.triggers import router as jira_triggers_router
 from agentic_api.jira.webhooks import router as jira_webhooks_router
 from agentic_api.node_types.routes import router as node_types_router
 from agentic_api.runs.listener import RunEventListener
+from agentic_api.runs.questions import router as questions_router
+from agentic_api.runs.questions import spend_router as question_spend_router
 from agentic_api.runs.routes import router as runs_router
 from agentic_api.settings import Settings
 from agentic_api.templates.routes import router as templates_router
@@ -143,6 +145,8 @@ def create_app(
     app.include_router(architect_router)
     app.include_router(architect_threads_router)
     app.include_router(node_types_router)
+    app.include_router(questions_router)
+    app.include_router(question_spend_router)
     app.add_exception_handler(RequestValidationError, _validation_error)
     _add_schema_components(app, RunEvent)
     return app

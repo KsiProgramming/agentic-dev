@@ -56,6 +56,25 @@ export function agentTurns(step: Step): AgentTurn[] {
   return out;
 }
 
+/** The seq of the first event a turn shows: its first row, or its answer. */
+function turnStart(turn: AgentTurn): number {
+  return turn.work[0] ? rowKey(turn.work[0]) : (turn.answer?.key ?? turn.key);
+}
+
+/**
+ * The index of the turn that holds event `seq` (14.4: a question's answer links to a turn by the
+ * seq of its first event, which can be the step's start, before the first row): the last turn that
+ * starts at or before `seq`, or the first turn when `seq` comes before all of them.
+ */
+export function turnContaining(turns: AgentTurn[], seq: number): number | null {
+  if (turns.length === 0) return null;
+  let found = 0;
+  turns.forEach((turn, i) => {
+    if (turnStart(turn) <= seq) found = i;
+  });
+  return found;
+}
+
 function rowKey(row: WorkRow): number {
   return row.kind === "tools" ? row.turns[0]!.key : row.turn.key;
 }

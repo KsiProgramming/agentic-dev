@@ -301,6 +301,16 @@ describe("describe", () => {
       'Removed the "useful" rating of the run',
     ],
     [
+      "a question asked",
+      { action: "run.question_asked", details: { question_id: "q1", provider: "copilot" } },
+      "Asked the run a question (copilot)",
+    ],
+    [
+      "a question asked, provider unknown",
+      { action: "run.question_asked", details: {} },
+      "Asked the run a question",
+    ],
+    [
       "a template promoted",
       { action: "template.promoted", details: { workflow_id: "report", version: 2 } },
       "report v2 is now offered as a template",
@@ -377,6 +387,7 @@ test("each category has its actions", () => {
     "sandbox.removed",
     "run.rated",
     "run.rating_cleared",
+    "run.question_asked",
     "github.review_received",
     "github.review_ignored",
     "jira.trigger_fired",

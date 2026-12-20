@@ -181,6 +181,16 @@ The platform cannot secure these for you:
 | G9 | Master key is a local file | Medium | File from a secret manager, mounted read-only | Cloud KMS `KeyProvider` (phase 10.5) |
 | G10 | No distributed tracing for incident response | Low | Structured, redacted logs | OpenTelemetry (phase 10.3) |
 
+## Asking a run why (14.4)
+
+A person can ask a read-only agent about a run's record. The agent reads the run's steps, turns, outputs, diffs and events, which can hold anything the run saw:
+
+- **Pattern redaction.** On top of the live-secret redaction of the run's own events, every tool result and the stored answer pass a pattern redaction: private keys, bearer tokens, GitHub, Anthropic, OpenAI, AWS, Slack and Atlassian tokens and JWTs become `[REDACTED:<kind>]`.
+- **It cannot reach another run.** The `run` tool server is built per run, is read-only, takes no run or workspace argument, and cuts the record at the `as_of_seq` of the question. Its tools are not grantable to a workflow's agents.
+- **Bounded.** 20 tool calls, 180 s, 2000 characters of question and 256 KB of tool output; the cost is the workspace's, never the run's.
+- **Audited.** `run.question_asked` records the question id and provider, never the text.
+- **Data.** The question and the record are data for the agent, and the answer is rendered as text in the console (rule 11).
+
 ## Protected paths (13.5)
 
 An agent that is told to make a check pass can change what the check reads. The platform protects what judges a writer, in the tools, not in instructions:

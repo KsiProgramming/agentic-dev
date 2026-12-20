@@ -218,12 +218,14 @@ from agentic_store import (
     ProviderSettings,
     RerunBranchesError,
     StoredDraft,
+    StoredQuestion,
     StoredRun,
     UnloadableRun,
     active_seconds,
     cancel_reason,
     cancel_requested,
     claim_draft,
+    claim_question,
     claim_run,
     copy_run_artifacts,
     dequeue_job,
@@ -252,6 +254,7 @@ from agentic_store import (
     renew_lease,
     repo_created,
     requeue_stale_drafts,
+    requeue_stale_questions,
     requeue_stale_runs,
     rerun_branches,
     run_ended,
@@ -925,6 +928,18 @@ async def _sweep_queue(worker: Worker, redis: Redis) -> None:
                 log.warning("draft %s lost its worker twice; failed", draft_id)
         except Exception:
             log.warning("could not queue unclaimed drafts again", exc_info=True)
+        try:
+            asked = await requeue_stale_questions(
+                worker.sessions, redis, worker.settings.queue_stale_s
+            )
+            for question_id in asked.announced:
+                log.warning(
+                    "question %s was left unclaimed or abandoned; queued again", question_id
+                )
+            for question_id in asked.lost:
+                log.warning("question %s lost its worker twice; failed", question_id)
+        except Exception:
+            log.warning("could not queue unclaimed questions again", exc_info=True)
         await asyncio.sleep(worker.settings.queue_sweep_s)
 
 
@@ -1766,7 +1781,9 @@ async def _fail(run: StoredRun, sink: EventSink, last_seq: int, error: str) -> N
         )
 
 
-async def _next_job(worker: Worker, redis: Redis) -> StoredRun | UnloadableRun | StoredDraft | None:
+async def _next_job(
+    worker: Worker, redis: Redis
+) -> StoredRun | UnloadableRun | StoredDraft | StoredQuestion | None:
     """An abandoned run to resume if there is one, else the next job from the run queue or the
     Architect's draft queue (waiting up to `queue_poll_s` on both); `None` if there is none. A
     run may be one this worker cannot load. An abandoned draft is queued again by the sweep, not
@@ -1780,6 +1797,13 @@ async def _next_job(worker: Worker, redis: Redis) -> StoredRun | UnloadableRun |
     if job is None:
         return None
     kind, job_id = job
+    if kind == "question":
+        question = await claim_question(
+            worker.sessions, job_id, settings.worker_id, settings.lease_ttl_s
+        )
+        if question is None:
+            log.warning("question %s is not a queued question free to claim; skipped", job_id)
+        return question
     if kind == "draft":
         draft = await claim_draft(worker.sessions, job_id, settings.worker_id, settings.lease_ttl_s)
         if draft is None:
@@ -1886,6 +1910,10 @@ async def run(
                     from agentic_worker.architect_jobs import process_draft
 
                     await _until_stopped(process_draft(worker, job, stop, redis), stop)
+                elif isinstance(job, StoredQuestion):
+                    from agentic_worker.question_jobs import process_question
+
+                    await _until_stopped(process_question(worker, job, stop), stop)
                 elif job is not None:
                     await _until_stopped(process_run(worker, job, stop), stop)
             log.info("worker stopping")

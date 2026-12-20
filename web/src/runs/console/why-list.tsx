@@ -1,6 +1,7 @@
 "use client";
 
 import { ChevronRightIcon, HistoryIcon } from "lucide-react";
+import Link from "next/link";
 
 import { EmptyState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,7 @@ export function WhyList({
   selectedId,
   onReveal,
   onOpen,
+  askHref,
   defaultOpen = false,
 }: {
   hunks: HunkWhy[] | null;
@@ -28,6 +30,8 @@ export function WhyList({
   selectedId?: string | null;
   onReveal: (hunk: HunkWhy) => void;
   onOpen: (hunk: HunkWhy) => void;
+  /** Where "Ask about this" goes for a hunk (14.4); no link without it. */
+  askHref?: (hunk: HunkWhy) => string;
   defaultOpen?: boolean;
 }) {
   return (
@@ -98,6 +102,11 @@ export function WhyList({
                 <Button type="button" size="sm" variant="outline" onClick={() => onOpen(hunk)}>
                   Open turn
                 </Button>
+                {askHref ? (
+                  <Button asChild size="sm" variant="ghost">
+                    <Link href={askHref(hunk)}>Ask about this</Link>
+                  </Button>
+                ) : null}
               </li>
             ))}
           </ul>

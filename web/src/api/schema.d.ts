@@ -1644,6 +1644,115 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/runs/{run_id}/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List All
+         * @description The run's conversation, in order.
+         */
+        get: operations["listRunQuestions"];
+        put?: never;
+        /**
+         * Ask
+         * @description Ask the run why (14.4): a read-only agent answers from the run's record, as it was when the
+         *     question was claimed, and links the answer to the turns it used. The question is `queued` and
+         *     read back with `GET /runs/{id}/questions/{question_id}` (poll it, or read its `events`). The
+         *     run's conversation is kept: a follow-up is told the earlier questions and answers and keeps
+         *     the first question's provider. The run is not touched and its cost does not change.
+         */
+        post: operations["askRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{run_id}/questions/{question_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get One */
+        get: operations["getRunQuestion"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{run_id}/questions/{question_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Events
+         * @description The agent's events for the question, in order from `seq` 1 with no gaps: its tool calls and
+         *     their results, its message and its usage. Content comes from the run's record and a model:
+         *     show it as text.
+         */
+        get: operations["listRunQuestionEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{run_id}/questions/{question_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel
+         * @description Ask for the question to be stopped. Its worker stops it within a few seconds and ends it
+         *     `failed` with `cancelled`, keeping what it cost so far. Asking again is accepted.
+         */
+        post: operations["cancelRunQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspaces/{workspace_id}/question-spend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Spend
+         * @description What the workspace's questions cost this month and in all (14.4): finished questions,
+         *     their cost and how many had usage with no price. Questions are never part of a run's cost.
+         */
+        get: operations["getQuestionSpend"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1921,7 +2030,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "template.promoted" | "template.withdrawn" | "template.hidden";
+            action: "run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "template.promoted" | "template.withdrawn" | "template.hidden";
             actor: components["schemas"]["AuditActor"];
             /** Run Id */
             run_id?: string | null;
@@ -4655,6 +4764,216 @@ export interface components {
              */
             copilot_credit_usd?: number | null;
         };
+        /**
+         * QuestionAnchor
+         * @description The lines of a file the question is about (1-based, inclusive): told to the agent as data.
+         */
+        QuestionAnchor: {
+            /** Path */
+            path: string;
+            /** Start Line */
+            start_line: number;
+            /** End Line */
+            end_line: number;
+        };
+        /** QuestionCancelled */
+        QuestionCancelled: {
+            /**
+             * Question Id
+             * Format: uuid
+             */
+            question_id: string;
+            /**
+             * Status
+             * @description What it was when the request was recorded.
+             * @enum {string}
+             */
+            status: "queued" | "running" | "answered" | "failed";
+        };
+        /** QuestionCreate */
+        QuestionCreate: {
+            /**
+             * Question
+             * @description What to ask: at most 2000 characters.
+             */
+            question: string;
+            /** @description Lines of a file the question is about (from a hunk's Why). */
+            anchor?: components["schemas"]["QuestionAnchor"] | null;
+            /**
+             * Provider
+             * @description The first question of a run's conversation picks the provider: this, else the workspace's default, else Claude. Later questions keep it and ignore this.
+             */
+            provider?: ("claude" | "copilot") | null;
+            /**
+             * Model
+             * @description A model instead of the default. Later questions keep the first one's.
+             */
+            model?: string | null;
+            /**
+             * Copilot Connection Id
+             * @description For Copilot: the personal GitHub connection whose subscription is used. Refused with `422` `copilot_connection_required` or `copilot_connection_not_found`, or `409` `copilot_needs_attention`, checked as `POST /runs` checks it.
+             */
+            copilot_connection_id?: string | null;
+        };
+        /** QuestionErrorDetail */
+        QuestionErrorDetail: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "question_empty" | "question_too_long" | "anchor_invalid" | "copilot_connection_required" | "copilot_connection_not_found" | "copilot_needs_attention" | "question_in_progress" | "run_not_started" | "question_finished";
+            /** Message */
+            message: string;
+        };
+        /**
+         * QuestionEventOut
+         * @description One agent event of a question: its `type` and the event as the runtime sent it (streamed
+         *     fragments are not kept; tool results are cut).
+         */
+        QuestionEventOut: {
+            /** Seq */
+            seq: number;
+            /** Type */
+            type: string;
+            /** Payload */
+            payload: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** QuestionEvents */
+        QuestionEvents: {
+            /** Items */
+            items: components["schemas"]["QuestionEventOut"][];
+        };
+        /** QuestionList */
+        QuestionList: {
+            /** Items */
+            items: components["schemas"]["QuestionView"][];
+        };
+        /** QuestionSpendView */
+        QuestionSpendView: {
+            this_month: components["schemas"]["SpendFigures"];
+            all_time: components["schemas"]["SpendFigures"];
+        };
+        /**
+         * QuestionTurn
+         * @description A turn of the run's record the answer links to: `seq` is the turn's first event, `step`
+         *     the step it belongs to (the console opens that step's Activity at that turn).
+         */
+        QuestionTurn: {
+            /** Seq */
+            seq: number;
+            /** Step */
+            step: string;
+        };
+        /**
+         * QuestionUsage
+         * @description What the question cost, the shape of a run's usage. It belongs to the workspace: the run's
+         *     own cost never includes it.
+         */
+        QuestionUsage: {
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Cache Read Tokens */
+            cache_read_tokens: number;
+            /** Cache Write Tokens */
+            cache_write_tokens: number;
+            /** Estimated Usd */
+            estimated_usd: number;
+            /**
+             * Cost Complete
+             * @description False if some usage had no price: `estimated_usd` is then a lower bound.
+             */
+            cost_complete: boolean;
+            /** Tool Calls */
+            tool_calls: number;
+            /** Seconds */
+            seconds: number;
+            /** Models */
+            models: string[];
+        };
+        /** QuestionView */
+        QuestionView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /**
+             * Position
+             * @description The question's place in the run's conversation, from 1.
+             */
+            position: number;
+            /** Question */
+            question: string;
+            anchor: components["schemas"]["QuestionAnchor"] | null;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "claude" | "copilot";
+            /** Model */
+            model: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "answered" | "failed";
+            /**
+             * Failure
+             * @description A fixed code; set when `failed`.
+             */
+            failure: ("provider_failed" | "timed_out" | "cancelled" | "tool_limit" | "run_not_found" | "internal_error" | "worker_lost") | null;
+            /**
+             * Answer
+             * @description Markdown with `[turn N]` markers, written by a model from the run's record: show it as sanitised Markdown, never as HTML.
+             */
+            answer: string | null;
+            /**
+             * Citations
+             * @description The cited turns that a tool of the question returned: links are made only from these, never from the answer's text alone.
+             */
+            citations: components["schemas"]["QuestionTurn"][];
+            /**
+             * Turns Read
+             * @description The turns the agent opened: what to show when `citations` is empty.
+             */
+            turns_read: components["schemas"]["QuestionTurn"][];
+            /**
+             * Dropped Citations
+             * @description Cited turns that no tool returned, left as plain text.
+             */
+            dropped_citations: number;
+            usage: components["schemas"]["QuestionUsage"] | null;
+            /**
+             * As Of Seq
+             * @description The record read: the run's events up to this seq.
+             */
+            as_of_seq: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Cancel Requested */
+            cancel_requested: boolean;
+        };
         /** Readiness */
         Readiness: {
             /**
@@ -6389,6 +6708,18 @@ export interface components {
              * @description The file's text, at most 256 KB as UTF-8, not empty.
              */
             content: string;
+        };
+        /** SpendFigures */
+        SpendFigures: {
+            /** Questions */
+            questions: number;
+            /** Cost Usd */
+            cost_usd: number;
+            /**
+             * Unpriced
+             * @description Questions whose usage had no price: the cost is a lower bound.
+             */
+            unpriced: number;
         };
         /** StartAuthorize */
         StartAuthorize: {
@@ -9010,7 +9341,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Only these actions; may be given several times. */
-                action?: ("run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "template.promoted" | "template.withdrawn" | "template.hidden")[] | null;
+                action?: ("run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "template.promoted" | "template.withdrawn" | "template.hidden")[] | null;
                 /** @description Only entries about this run. */
                 run_id?: string | null;
                 /** @description Entries at or after this time. */
@@ -11399,6 +11730,263 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    listRunQuestions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionList"];
+                };
+            };
+            /** @description No such run */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    askRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionView"];
+                };
+            };
+            /** @description No run with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `question_in_progress` (one at a time per run), `run_not_started` or `copilot_needs_attention` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionErrorDetail"];
+                };
+            };
+            /** @description `question_empty`, `question_too_long`, `anchor_invalid`, `copilot_connection_required` or `copilot_connection_not_found` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionErrorDetail"];
+                };
+            };
+        };
+    };
+    getRunQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                question_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionView"];
+                };
+            };
+            /** @description No such run or question */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listRunQuestionEvents: {
+        parameters: {
+            query?: {
+                /** @description Only events after this `seq` (default: all). */
+                after_seq?: number;
+            };
+            header?: never;
+            path: {
+                question_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionEvents"];
+                };
+            };
+            /** @description No such run or question */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancelRunQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                question_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionCancelled"];
+                };
+            };
+            /** @description No such run or question */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `question_finished` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionErrorDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getQuestionSpend: {
+        parameters: {
+            query?: {
+                /** @description An IANA zone (`Europe/Paris`): the month starts there. */
+                time_zone?: string;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionSpendView"];
+                };
+            };
+            /** @description No workspace with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `time_zone` is not an IANA zone */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
