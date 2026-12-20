@@ -9,7 +9,7 @@ Use these headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Secur
 ## [Unreleased]
 
 ### Added
-- Phase 14.4 Ask a run why:
+- Phase 14.4 Ask a run why ([#294](https://github.com/KsiProgramming/agentic-dev/pull/294)):
   - **Run record tools:** a read-only `run` MCP server, built per run, with `list_steps`, `list_turns`, `read_turn`, `read_output`, `read_diff`, `file_history` and `search_events`; it takes no run or workspace argument and cannot be granted to a workflow's agent. Results are cut at the question's `as_of_seq` and pass the new pattern redaction (`[REDACTED:<kind>]`) on top of live-secret redaction.
   - **Questions:** tables `run_questions` and `run_question_events` (migration 0058), the `questions:queue` job with lease, heartbeat, cancel and a sweep (requeue once, then `worker_lost`), limits of 20 tool calls and 180 s; citations come from the turns the agent read, the rest are counted as `dropped_citations`.
   - **API:** `POST/GET /runs/{id}/questions`, `GET …/{qid}`, `GET …/{qid}/events`, `POST …/{qid}/cancel` and `GET /workspaces/{id}/question-spend`; audit action `run.question_asked` (never the text).
