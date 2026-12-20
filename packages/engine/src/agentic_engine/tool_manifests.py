@@ -138,6 +138,26 @@ never introspects or validates workflows, so they are in neither `TOOL_MANIFESTS
 ARCHITECT_TOOLS = frozenset(ARCHITECT_MANIFESTS)
 """The names of the `architect` server's tools (checked in tests)."""
 
+_RUN_RECORD_MANIFESTS: tuple[ToolManifest, ...] = (
+    _read("run.list_steps", "Lists the steps of the run being asked about."),
+    _read("run.list_turns", "Lists a step's turns: what the agent did between its answers."),
+    _read("run.read_turn", "Reads one turn's reasoning, tool calls and results."),
+    _read("run.read_output", "Reads what a step ended with: its last answer and artifacts."),
+    _read("run.read_diff", "Reads what a writer's branch changed, from the saved changes."),
+    _read("run.file_history", "Lists the turns that wrote a path."),
+    _read("run.search_events", "Searches the run's events for a text."),
+)
+
+RUN_RECORD_MANIFESTS: Mapping[str, ToolManifest] = {m.name: m for m in _RUN_RECORD_MANIFESTS}
+"""The `run` server's tools (14.4), with which a person's question about one run is answered
+from its record. Every tool is private and untrusted (the record holds repo, Jira and model
+content) and none sends anything out. Like the Architect's, they are not workflow tools: no
+workflow agent may read a run's record, so they are in neither `TOOL_MANIFESTS` nor
+`PLATFORM_TOOLS`, and a spec that grants one has an `unknown_tool` issue."""
+
+RUN_RECORD_TOOLS = frozenset(RUN_RECORD_MANIFESTS)
+"""The names of the `run` server's tools (checked in tests)."""
+
 TOOL_MANIFESTS: Mapping[str, ToolManifest] = {m.name: m for m in _MANIFESTS}
 """One manifest per `PLATFORM_TOOL` (checked in tests)."""
 

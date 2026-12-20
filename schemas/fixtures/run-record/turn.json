@@ -1,0 +1,44 @@
+{
+  "seq": 1,
+  "last_seq": 5,
+  "step": "w",
+  "answered": true,
+  "summary": "Added a.txt",
+  "calls": {
+    "repo.write_file": 1
+  },
+  "paths_written": [
+    "a.txt"
+  ],
+  "events": [
+    {
+      "seq": 2,
+      "type": "reasoning",
+      "text": "Keep the change small."
+    },
+    {
+      "seq": 3,
+      "type": "tool_call",
+      "call_id": "c1",
+      "name": "repo.write_file",
+      "arguments": {
+        "path": "a.txt",
+        "content": "one\ntwo\n",
+        "description": "Add a"
+      }
+    },
+    {
+      "seq": 4,
+      "type": "tool_result",
+      "call_id": "c1",
+      "is_error": false,
+      "output": "ok [REDACTED:github]"
+    },
+    {
+      "seq": 5,
+      "type": "message",
+      "text": "Added a.txt\nwith the key [REDACTED:private_key]"
+    }
+  ],
+  "truncated": false
+}

@@ -1,0 +1,27 @@
+{
+  "steps": [
+    {
+      "step": "w",
+      "kind": null,
+      "title": "w",
+      "status": "completed",
+      "line": "Trimmed a.txt, as [REDACTED:anthropic] asked",
+      "first_seq": 1,
+      "active_ms": 10000,
+      "cost_usd": 0.25,
+      "turns": 2
+    },
+    {
+      "step": "r",
+      "kind": null,
+      "title": "r",
+      "status": "completed",
+      "line": "Looks fine",
+      "first_seq": 12,
+      "active_ms": 2000,
+      "cost_usd": 0,
+      "turns": 1
+    }
+  ],
+  "truncated": false
+}
