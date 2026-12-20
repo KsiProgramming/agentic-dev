@@ -1,0 +1,30 @@
+{
+  "cases": [
+    {"name": "no edits", "before": "a\nb\n", "after": "a\nB\nc\n", "why": [[2, 3, "call"]], "approved": null,
+     "expect": {"attribution": "why", "agent": 2, "kept": 2, "edited": 0, "added": 0, "share": 0}},
+    {"name": "one agent line rewritten", "before": "a\nb\n", "after": "a\nB\nc\n", "why": [[2, 3, "call"]], "approved": "a\nX\nc\n",
+     "expect": {"attribution": "why", "agent": 2, "kept": 1, "edited": 1, "added": 0, "share": 0.5}},
+    {"name": "agent lines deleted", "before": "a\nb\n", "after": "a\nB\nc\n", "why": [[2, 3, "call"]], "approved": "a\n",
+     "expect": {"attribution": "why", "agent": 2, "kept": 0, "edited": 2, "added": 0, "share": 1}},
+    {"name": "a pure person insert", "before": "a\nb\n", "after": "a\nB\nc\n", "why": [[2, 3, "call"]], "approved": "a\nB\nnew\nc\n",
+     "expect": {"attribution": "why", "agent": 2, "kept": 2, "edited": 0, "added": 1, "share": 0.3333333333333333}},
+    {"name": "a longer rewrite", "before": "a\nb\n", "after": "a\nB\nc\n", "why": [[2, 3, "call"]], "approved": "a\nX\nY\nZ\n",
+     "expect": {"attribution": "why", "agent": 2, "kept": 0, "edited": 2, "added": 1, "share": 1}},
+    {"name": "an edit to a base line", "before": "a\nb\n", "after": "a\nb\nc\n", "why": [[3, 3, "call"]], "approved": "A\nb\nc\n",
+     "expect": {"attribution": "why", "agent": 1, "kept": 1, "edited": 0, "added": 1, "share": 0.5}},
+    {"name": "an edit to an earlier gate edit", "before": "a\nb\n", "after": "a\nB\nc\n", "why": [[2, 2, "gate_edit"], [3, 3, "call"]], "approved": "a\nX\nc\n",
+     "expect": {"attribution": "why", "agent": 1, "kept": 1, "edited": 0, "added": 1, "share": 0.5}},
+    {"name": "CRLF only", "before": "a\nb\n", "after": "a\nB\nc\n", "why": [[2, 3, "call"]], "approved": "a\r\nB\r\nc\r\n",
+     "expect": {"attribution": "why", "agent": 2, "kept": 2, "edited": 0, "added": 0, "share": 0}},
+    {"name": "an added file", "before": null, "after": "x\ny\n", "why": [[1, 2, "call"]], "approved": "x\nZ\n",
+     "expect": {"attribution": "why", "agent": 2, "kept": 1, "edited": 1, "added": 0, "share": 0.5}},
+    {"name": "an empty after", "before": "a\n", "after": "", "why": [], "approved": null,
+     "expect": {"attribution": "why", "agent": 0, "kept": 0, "edited": 0, "added": 0, "share": null}},
+    {"name": "why missing", "before": "a\nb\n", "after": "a\nB\nc\n", "why": null, "approved": "a\nB\nc\nd\n",
+     "expect": {"attribution": "diff", "agent": 2, "kept": 2, "edited": 0, "added": 1, "share": 0.3333333333333333}},
+    {"name": "why at the cap", "before": "a\nb\n", "after": "a\nB\nc\n", "why": [], "cap": true, "approved": "a\nB\nc\nd\n",
+     "expect": {"attribution": "diff", "agent": 2, "kept": 2, "edited": 0, "added": 1, "share": 0.3333333333333333}},
+    {"name": "no denominator", "before": "a\n", "after": "a\n", "why": [], "approved": "",
+     "expect": {"attribution": "why", "agent": 0, "kept": 0, "edited": 0, "added": 0, "share": null}}
+  ]
+}
