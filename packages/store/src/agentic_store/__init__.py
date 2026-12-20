@@ -26,6 +26,7 @@ from agentic_store.approvals import (
     pending_adaptation,
     pending_breaker_pause,
     pending_decision,
+    approval_edit_counts,
     pending_gate,
     record_approval,
 )
@@ -707,6 +708,7 @@ __all__ = [
     "pending_adaptation",
     "pending_breaker_pause",
     "pending_decision",
+    "approval_edit_counts",
     "pending_gate",
     "plan_baselines_in",
     "pr_busy",

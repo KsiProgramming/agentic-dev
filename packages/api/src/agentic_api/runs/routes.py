@@ -58,6 +58,7 @@ from agentic_api.runs.models import (
     SavedCommitOut,
     WaitingGate,
     WorkflowRef,
+    edit_counts_out,
     uses_github,
     uses_jira,
 )
@@ -121,6 +122,7 @@ from agentic_store import (
     StoredArtifact,
     WorkflowNotFoundError,
     WorkspaceNotFoundError,
+    approval_edit_counts,
     clear_rating,
     count_runs,
     create_rerun,
@@ -260,6 +262,7 @@ def _summary_fields(request: Request, row: RunSummaryRow) -> dict[str, Any]:
         "pr_review": PrReviewRef.model_validate(row.pr_review) if row.pr_review else None,
         "usage": RunUsage.model_validate(row.usage, from_attributes=True),
         "protected_attempts": row.protected_attempts,
+        "edit_counts": edit_counts_out(row.edit_counts),
         "breaker_trips": row.breaker_trips,
         "active_ms": active_ms,
         "waiting_ms": waiting_ms,
@@ -1304,6 +1307,7 @@ async def approve(run_id: UUID, body: ApprovalRequest, request: Request) -> Appr
         node_id=body.node_id,
         decision=body.decision,
         edited_files=len(recorded.edits),
+        edit_counts=edit_counts_out(await approval_edit_counts(sessions, run_id, body.node_id)),
     )
 
 

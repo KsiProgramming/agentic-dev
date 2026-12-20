@@ -387,6 +387,20 @@ def _check_breaker_decision(decision: GateDecision) -> None:
         )
 
 
+async def approval_edit_counts(
+    sessions: async_sessionmaker[AsyncSession], run_id: UUID, node_id: str
+) -> EditCounts | None:
+    """The edit-share counts (14.3) of the gate's latest approval, if it was counted."""
+    async with sessions() as session:
+        counts = await session.scalar(
+            select(Approval.edit_counts)
+            .where(Approval.run_id == run_id, Approval.node_id == node_id)
+            .order_by(Approval.iteration.desc())
+            .limit(1)
+        )
+    return EditCounts.model_validate(counts) if counts else None
+
+
 def _count_edits(
     payload: dict[str, JsonValue],
     changes: list[FileChange],

@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Literal, Self
+from typing import Any, Literal, Self
 from uuid import UUID
 
 from pydantic import (
@@ -17,6 +17,7 @@ from agentic_api.spec_files import RunSpecFile, SpecFileSource
 from agentic_api.workspaces.models import budget_field
 from agentic_engine.agent import IssueBrief, ReviewBrief
 from agentic_engine.artifacts import GateArtifact
+from agentic_engine.edit_share import EditCounts
 from agentic_engine.events import RunEvent
 from agentic_engine.evidence import EvidencePack
 from agentic_engine.gate import (
@@ -352,6 +353,61 @@ class AnswerCheckResponse(BaseModel):
     )
 
 
+class FileEditCountsOut(BaseModel):
+    """The counts of one file of an approved gate (14.3): lines, never content."""
+
+    path: str
+    node_id: str
+    attribution: Literal["why", "diff"] = Field(
+        description="`why`: the agent's lines come from the line attribution (14.2); `diff`: "
+        "counted from the plain diff of the file."
+    )
+    agent: int
+    kept: int
+    edited: int
+    added: int
+    share: float | None
+
+
+class EditCountsOut(BaseModel):
+    """How much of the agent's work people changed at the gates (14.3). `agent` is the lines the
+    agent wrote, `kept` those found unchanged in the approved text, `edited` those a person
+    rewrote or removed, `added` the lines a person wrote that rewrite none of the agent's.
+    `share` is `(edited + added) / (agent + added)`, `null` when that has no lines."""
+
+    gates: int = Field(description="Approved gates counted; each approved pass of a loop counts.")
+    gates_unedited: int = Field(description="Of those, approved without changing a line.")
+    files: int
+    files_skipped: int = Field(
+        description="Files without contents (binary, too large), not counted."
+    )
+    diff_fallback: bool = Field(
+        description="Some file's agent lines were counted from the plain diff, as it had no "
+        "line attribution."
+    )
+    agent: int
+    kept: int
+    edited: int
+    added: int
+    share: float | None
+    by_file: list[FileEditCountsOut] = Field(
+        default_factory=list[FileEditCountsOut],
+        description="One gate's files; empty in a run's totals.",
+    )
+
+
+def edit_counts_out(counts: EditCounts | dict[str, Any] | None) -> EditCountsOut | None:
+    """The API form of the engine's counts (or of the stored JSON)."""
+    if counts is None:
+        return None
+    c = counts if isinstance(counts, EditCounts) else EditCounts.model_validate(counts)
+    return EditCountsOut(
+        **c.model_dump(exclude={"by_file"}),
+        share=c.share,
+        by_file=[FileEditCountsOut(**f.model_dump(), share=f.share) for f in c.by_file],
+    )
+
+
 class ApprovalResponse(BaseModel):
     run_id: UUID
     node_id: str
@@ -359,6 +415,11 @@ class ApprovalResponse(BaseModel):
     status: Literal["queued"] = "queued"
     edited_files: int = Field(
         default=0, description="Files the approval changes: its edits that change a file."
+    )
+    edit_counts: EditCountsOut | None = Field(
+        default=None,
+        description="What this approval changed of the agent's lines (14.3); `null` when the "
+        "decision is not counted (a reject, or a gate with no editable file).",
     )
 
 
@@ -737,6 +798,11 @@ class RunSummary(BaseModel):
         default=0,
         description="How many times a writer tried to change a protected path (13.5): each "
         "refused write or commit, counted once. 0 for most runs.",
+    )
+    edit_counts: EditCountsOut | None = Field(
+        default=None,
+        description="The share of the agent's lines people edited at the run's approved gates "
+        "(14.3), summed. `null` until a gate with editable files is approved.",
     )
     breaker_trips: int = Field(
         default=0,
