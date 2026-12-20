@@ -745,6 +745,77 @@ class ArchitectDraftEventRow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class RunQuestionRow(Base):
+    """A question a person asked a run (14.4), a queued worker job like a draft: `queued` when the
+    API stores it, `running` while a worker holds its lease, then `answered` or `failed` (`failure`
+    is a fixed code). One conversation per run: `position` numbers its questions from 1, and one
+    question is in flight per run. `answer` is the redacted text, `citations` and `turns_read` are
+    `{seq, step}` lists the platform worked out from what the tools returned, and `usage` is the
+    question's cost, which belongs to the workspace: it never touches the run's. `as_of_seq` is the
+    run's last event when a worker first claimed the question, so a retry reads the same record."""
+
+    __tablename__ = "run_questions"
+    __table_args__ = (
+        UniqueConstraint("run_id", "position", name="uq_run_questions_run_id_position"),
+        CheckConstraint(
+            "status IN ('queued', 'running', 'answered', 'failed')",
+            name="ck_run_questions_status",
+        ),
+        Index(
+            "ix_run_questions_live_lease",
+            "lease_expires_at",
+            postgresql_where=text("status IN ('queued', 'running')"),
+        ),
+        Index("ix_run_questions_workspace_finished", "workspace_id", "finished_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    workspace_id: Mapped[UUID] = mapped_column(ForeignKey("workspaces.id"))
+    run_id: Mapped[UUID] = mapped_column(ForeignKey("runs.id"))
+    position: Mapped[int] = mapped_column(Integer)
+    question: Mapped[str] = mapped_column(Text)
+    anchor: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
+    provider: Mapped[str] = mapped_column(String(16))
+    model: Mapped[str | None] = mapped_column(String(128))
+    copilot_connection_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("github_user_connections.id", ondelete="SET NULL")
+    )
+    status: Mapped[str] = mapped_column(String(16), server_default="queued")
+    failure: Mapped[str | None] = mapped_column(String(32))
+    answer: Mapped[str | None] = mapped_column(Text)
+    citations: Mapped[list[JsonValue] | None] = mapped_column(JSONB)
+    turns_read: Mapped[list[JsonValue] | None] = mapped_column(JSONB)
+    dropped_citations: Mapped[int] = mapped_column(Integer, server_default="0")
+    usage: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
+    as_of_seq: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # When the sweep last pushed the id, like `runs.enqueued_at`.
+    enqueued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    worker_id: Mapped[str | None] = mapped_column(String(128))
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempt: Mapped[int] = mapped_column(Integer, server_default="0")
+    cancel_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class RunQuestionEventRow(Base):
+    """One agent event of a question, append only (the deltas are not kept). `(question_id, seq)`
+    is unique and gives the order; `seq` starts at 1."""
+
+    __tablename__ = "run_question_events"
+    __table_args__ = (
+        UniqueConstraint("question_id", "seq", name="uq_run_question_events_question_id_seq"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    question_id: Mapped[UUID] = mapped_column(ForeignKey("run_questions.id"))
+    seq: Mapped[int]
+    type: Mapped[str] = mapped_column(String(32))
+    payload: Mapped[dict[str, JsonValue]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class RunEventRow(Base):
     """One event of a run, append only. `(run_id, seq)` is unique and gives the order."""
 
