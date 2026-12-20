@@ -1,5 +1,6 @@
 """Postgres persistence (models, runs, the run event sink) and the Redis run queue."""
 
+from agentic_store import run_record
 from agentic_store.answers import ANSWER_DECIDER, WaitingRun, answer_arrived, waiting_runs
 from agentic_store.approvals import (
     AdaptationNoLongerValidError,
@@ -752,6 +753,7 @@ __all__ = [
     "resolve_workflow",
     "restore_workflow",
     "run_ended",
+    "run_record",
     "run_spec",
     "run_stats_by_source",
     "run_writes",
