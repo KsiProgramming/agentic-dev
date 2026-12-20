@@ -32,6 +32,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_engine.artifacts import GateArtifact
+from agentic_engine.edit_share import EditCounts, count_gate, sum_counts
 from agentic_engine.events import (
     ADAPTATION_DECIDED,
     BREAKER_TRIPPED,
@@ -46,6 +47,7 @@ from agentic_engine.gate import (
     EditError,
     EditErrorCode,
     FileChange,
+    FileEdit,
     GateDecision,
     SelectionError,
     SelectionErrorCode,
@@ -261,6 +263,17 @@ async def record_approval(
                 raise NoRoundsLeftError(f"gate {node_id!r} has no round left to send findings back")
             decision = decision.model_copy(update={"edits": edits})
             workspace_id = run.workspace_id
+            counted = _count_edits(payload, changes, decision, edits, skip=breaker or adapting)
+            if counted is not None:
+                run_total = sum_counts(
+                    [counted]
+                    + ([EditCounts.model_validate(run.edit_counts)] if run.edit_counts else [])
+                )
+                await session.execute(
+                    update(Run)
+                    .where(Run.id == run_id)
+                    .values(edit_counts=run_total.model_dump(mode="json", exclude={"by_file"}))
+                )
             session.add(
                 Approval(
                     run_id=run_id,
@@ -270,6 +283,7 @@ async def record_approval(
                     comment=decision.comment,
                     decided_by=decision.decided_by,
                     edits=[e.model_dump(mode="json") for e in edits] or None,
+                    edit_counts=counted.model_dump(mode="json") if counted else None,
                     selection=decision.selection,
                     comments=[c.model_dump(mode="json") for c in decision.comments] or None,
                     dismissed=decision.dismissed or None,
@@ -311,7 +325,7 @@ async def record_approval(
                 run_id=run_id,
                 node_id=node_id,
                 # Paths only: the edited contents stay in the approval and the run's events.
-                details=_audit_details(decision, [e.path for e in edits]),
+                details=_audit_details(decision, [e.path for e in edits], counted),
             )
             if sends:
                 audit(
@@ -373,7 +387,38 @@ def _check_breaker_decision(decision: GateDecision) -> None:
         )
 
 
-def _audit_details(decision: GateDecision, edited: list[str]) -> dict[str, JsonValue]:
+async def approval_edit_counts(
+    sessions: async_sessionmaker[AsyncSession], run_id: UUID, node_id: str
+) -> EditCounts | None:
+    """The edit-share counts (14.3) of the gate's latest approval, if it was counted."""
+    async with sessions() as session:
+        counts = await session.scalar(
+            select(Approval.edit_counts)
+            .where(Approval.run_id == run_id, Approval.node_id == node_id)
+            .order_by(Approval.iteration.desc())
+            .limit(1)
+        )
+    return EditCounts.model_validate(counts) if counts else None
+
+
+def _count_edits(
+    payload: dict[str, JsonValue],
+    changes: list[FileChange],
+    decision: GateDecision,
+    edits: list[FileEdit],
+    *,
+    skip: bool,
+) -> EditCounts | None:
+    """The share-edited counts (14.3) of an approval of a gate that showed editable files; none
+    for other decisions and for selection, breaker and adaptation gates."""
+    if skip or decision.decision != "approve" or payload.get("select") is not None:
+        return None
+    return count_gate(changes, edits)
+
+
+def _audit_details(
+    decision: GateDecision, edited: list[str], counted: EditCounts | None = None
+) -> dict[str, JsonValue]:
     """A decision's audit details: paths only, as the edited contents stay in the approval and
     the run's events, and how many items a selection chose (6.7), never the items."""
     details: dict[str, JsonValue] = {
@@ -389,6 +434,9 @@ def _audit_details(decision: GateDecision, edited: list[str]) -> dict[str, JsonV
         details["dismissed"] = len(decision.dismissed)  # a count: the comments are model output
     if decision.send_back:
         details["sent_back"] = len(decision.send_back)
+    if counted is not None:
+        # Numbers only (14.3): never the lines.
+        details["edit_counts"] = counted.model_dump(mode="json", exclude={"by_file"})
     return details
 
 

@@ -1,15 +1,21 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 import {
   Duration,
   Money,
+  Percent,
   StatStrip,
   StatTile,
   TokenCount,
   WaitingTime,
 } from "@/components/display";
+
+import type { components } from "@/api/schema";
+import { formatCount } from "@/runs/cost";
+import { ValueTooltip } from "@/components/display/value-tooltip";
 
 import { ArtifactSheet, artifactFacts } from "../artifacts/artifact-cards";
 import type { ArtifactVersion } from "../artifacts/artifacts";
@@ -103,6 +109,48 @@ function Output({
   );
 }
 
+export type EditCounts = components["schemas"]["EditCountsOut"];
+
+/** The share of the agent's lines people changed at the run's approved gates (14.3), with the
+ * lines under it and the way they were counted in a tooltip. It links to the workflow's history.
+ * Absent until a counted approval: never an empty tile (design-language.md → Content rules). */
+export function EditedTile({ counts, href }: { counts: EditCounts; href: string | null }) {
+  if (counts.share === null) return null;
+  const lines = counts.agent + counts.added;
+  const files = counts.files;
+  const percent = <Percent value={counts.share} data-testid="run-edited" />;
+  return (
+    <StatTile
+      label="Edited"
+      value={
+        <ValueTooltip
+          content={
+            <>
+              <span>
+                Lines a person rewrote, removed or added at approval, out of the lines the agent
+                wrote and those added.
+              </span>
+              {counts.diff_fallback ? <span>Counted from the diff for some files.</span> : null}
+            </>
+          }
+        >
+          {href ? (
+            <Link
+              href={href}
+              className="rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+            >
+              {percent}
+            </Link>
+          ) : (
+            <span tabIndex={0}>{percent}</span>
+          )}
+        </ValueTooltip>
+      }
+      secondary={`${formatCount(counts.edited + counts.added)} of ${formatCount(lines)} lines · ${formatCount(files)} ${files === 1 ? "file" : "files"}`}
+    />
+  );
+}
+
 function stepsLine(progress: StepsProgress): string | undefined {
   const parts = [];
   if (progress.running > 0) parts.push(`${progress.running} running`);
@@ -110,7 +158,7 @@ function stepsLine(progress: StepsProgress): string | undefined {
   return parts.length > 0 ? parts.join(" · ") : undefined;
 }
 
-/** The run in five figures under the header, as one strip: active time (and time waited), cost
+/** The run in five figures (six with the share edited, 14.3) under the header, as one strip: active time (and time waited), cost
  * (against the budget), tokens, steps done and what it produced. A run that called no model
  * says so instead of showing "—". */
 export function RunTiles({
@@ -123,6 +171,8 @@ export function RunTiles({
   noModelCalls,
   protectedAttempts = 0,
   breakerTrips = 0,
+  editCounts = null,
+  editHistoryHref = null,
   baseUrl,
 }: {
   facts: HeaderFacts;
@@ -137,14 +187,22 @@ export function RunTiles({
   protectedAttempts?: number;
   /** How many times a circuit breaker paused the run (13.7); the tile shows above 0. */
   breakerTrips?: number;
+  /** The run's share-edited totals (14.3); the tile shows once it has a share. */
+  editCounts?: EditCounts | null;
+  /** Where the workflow's share-edited history is: its History sheet, or its template card. */
+  editHistoryHref?: string | null;
   baseUrl?: string;
 }) {
   const usage = facts.usage;
   const dash = <span className="text-placeholder">—</span>;
+  const edited = editCounts !== null && editCounts.share !== null;
   return (
     <section aria-label="Run figures">
       <StatStrip
-        columns={(5 + (protectedAttempts > 0 ? 1 : 0) + (breakerTrips > 0 ? 1 : 0)) as 5 | 6 | 7}
+        columns={
+          (5 + (protectedAttempts > 0 ? 1 : 0) + (breakerTrips > 0 ? 1 : 0) + (edited ? 1 : 0)) as
+            5 | 6 | 7 | 8
+        }
       >
         <StatTile
           label="Active time"
@@ -217,6 +275,7 @@ export function RunTiles({
           }
           secondary={progress ? stepsLine(progress) : undefined}
         />
+        {edited ? <EditedTile counts={editCounts} href={editHistoryHref} /> : null}
         {protectedAttempts > 0 ? (
           <StatTile
             label="Protected files"

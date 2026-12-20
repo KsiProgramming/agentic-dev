@@ -74,6 +74,8 @@ class RunSummaryRow:
     usage: "RunUsageRow"
     # How many times a writer tried to change a protected path (13.5).
     protected_attempts: int
+    # The share-edited totals over the run's approved gates (14.3); `None` until a counted one.
+    edit_counts: dict[str, Any] | None
     # How many times a circuit breaker paused the run (13.7).
     breaker_trips: int
     times: "RunTimesRow"
@@ -188,6 +190,7 @@ def _select() -> Select[*tuple[Any, ...]]:
         Run.estimated_usd,
         Run.cost_complete,
         Run.protected_attempts,
+        Run.edit_counts,
         Run.breaker_trips,
         Run.policy["budget_usd"].astext.label("budget_usd"),
         Run.active_ms,
@@ -248,6 +251,7 @@ def _summary(
             budget_usd=Decimal(row.budget_usd) if row.budget_usd is not None else None,
         ),
         protected_attempts=row.protected_attempts,
+        edit_counts=row.edit_counts,
         breaker_trips=row.breaker_trips,
         times=RunTimesRow(
             active_ms=row.active_ms,

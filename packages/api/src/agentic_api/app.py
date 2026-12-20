@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from agentic_api.architect.routes import router as architect_router
 from agentic_api.architect.routes import threads_router as architect_threads_router
+from agentic_api.edit_share import router as edit_share_router
 from agentic_api.github.routes import router as github_router
 from agentic_api.github.webhooks import router as github_webhooks_router
 from agentic_api.github_user.routes import router as github_user_router
@@ -126,6 +127,7 @@ def create_app(
     )
     app.include_router(health_router)
     app.include_router(runs_router)
+    app.include_router(edit_share_router)
     app.include_router(workspaces_router)
     app.include_router(repo_profiles_router)
     app.include_router(github_router)

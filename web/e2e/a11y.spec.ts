@@ -26,6 +26,7 @@ import {
   WRITER,
 } from "./runs";
 import { workflowFromTemplate } from "./workflows";
+import { mockEditShare } from "./edit-share-mock";
 import { mockWhyGate, WHY_RUN } from "./why-mock";
 
 /** WCAG 2.2 AA, as the mission's UI quality target asks. */
@@ -486,6 +487,21 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expectNoSeriousIssues(page);
       await page.keyboard.press("Escape");
       await request.post(`${apiURL}/runs/${runId}/cancel`);
+    });
+
+    test("the console with the Edited tile and the History sheet have no serious a11y issues", async ({
+      page,
+      request,
+    }) => {
+      const workflowId = await workflowFromTemplate(request, "generate-docs");
+      const runId = await startRun(request, [WRITER], "E2E edit share");
+      await mockEditShare(page, runId, workflowId);
+      await open(page, `/runs/${runId}`);
+      await expect(page.getByTestId("run-edited")).toBeVisible({ timeout: 30_000 });
+      await expectNoSeriousIssues(page);
+      await open(page, `/workflows/${workflowId}?history=1`);
+      await expect(page.getByTestId("share-weeks")).toBeVisible({ timeout: 30_000 });
+      await expectNoSeriousIssues(page);
     });
 
     test("the review sheet with a turn open has no serious a11y issues", async ({ page }) => {

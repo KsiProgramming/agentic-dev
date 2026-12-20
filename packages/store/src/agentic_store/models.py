@@ -538,6 +538,9 @@ class Run(Base):
     # How many times a writer tried to change a protected path (13.5), one per
     # `protected_path_refused` event.
     protected_attempts: Mapped[int] = mapped_column(Integer, server_default="0")
+    # The run's share-edited totals (14.3, `EditCounts` without files) over its approved gates;
+    # NULL until a counted approval, never zero.
+    edit_counts: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
     # How many times a circuit breaker paused the run (13.7), one per `breaker_tripped` event.
     breaker_trips: Mapped[int] = mapped_column(Integer, server_default="0")
     # What each node usually costs (node id -> `{mean_usd, runs}`), worked out when the run was
@@ -907,6 +910,9 @@ class Approval(Base):
     decided_by: Mapped[str | None] = mapped_column(String(255))
     # An approval's edits (`FileEdit`s as JSON), which the gate commits; NULL is none.
     edits: Mapped[list[JsonValue] | None] = mapped_column(JSONB)
+    # What the approval changed of the agent's lines (14.3, `EditCounts` with its files): counts
+    # only. NULL for a decision that is not counted and for approvals before 14.3.
+    edit_counts: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
     # A selection gate's approval: the keys of the items chosen (6.7); NULL for other gates.
     selection: Mapped[list[str] | None] = mapped_column(JSONB)
     # A request for changes' comments (7.8, `GateComment`s as JSON); NULL for other decisions.

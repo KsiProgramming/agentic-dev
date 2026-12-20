@@ -486,6 +486,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/edit-share": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Edit Share
+         * @description The share edited over the ended runs of a stored workflow (by version and by week) or of
+         *     a template (by week): last 30 days, all time and the last 12 weeks.
+         */
+        get: operations["getEditShare"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces": {
         parameters: {
             query?: never;
@@ -1867,6 +1888,8 @@ export interface components {
              * @default 0
              */
             edited_files: number;
+            /** @description What this approval changed of the agent's lines (14.3); `null` when the decision is not counted (a reject, or a gate with no editable file). */
+            edit_counts?: components["schemas"]["EditCountsOut"] | null;
         };
         /**
          * AuditActor
@@ -2769,6 +2792,52 @@ export interface components {
              */
             outline?: components["schemas"]["GoalSection"][];
         };
+        /**
+         * EditCountsOut
+         * @description How much of the agent's work people changed at the gates (14.3). `agent` is the lines the
+         *     agent wrote, `kept` those found unchanged in the approved text, `edited` those a person
+         *     rewrote or removed, `added` the lines a person wrote that rewrite none of the agent's.
+         *     `share` is `(edited + added) / (agent + added)`, `null` when that has no lines.
+         */
+        EditCountsOut: {
+            /**
+             * Gates
+             * @description Approved gates counted; each approved pass of a loop counts.
+             */
+            gates: number;
+            /**
+             * Gates Unedited
+             * @description Of those, approved without changing a line.
+             */
+            gates_unedited: number;
+            /** Files */
+            files: number;
+            /**
+             * Files Skipped
+             * @description Files without contents (binary, too large), not counted.
+             */
+            files_skipped: number;
+            /**
+             * Diff Fallback
+             * @description Some file's agent lines were counted from the plain diff, as it had no line attribution.
+             */
+            diff_fallback: boolean;
+            /** Agent */
+            agent: number;
+            /** Kept */
+            kept: number;
+            /** Edited */
+            edited: number;
+            /** Added */
+            added: number;
+            /** Share */
+            share: number | null;
+            /**
+             * By File
+             * @description One gate's files; empty in a run's totals.
+             */
+            by_file?: components["schemas"]["FileEditCountsOut"][];
+        };
         /** @enum {string} */
         EditErrorCode: "edit_not_allowed" | "edits_with_reject" | "edit_too_large" | "duplicate_edit";
         /**
@@ -2784,6 +2853,25 @@ export interface components {
             message: string;
             /** Path */
             path?: string | null;
+        };
+        /** EditShareResponse */
+        EditShareResponse: {
+            window: components["schemas"]["EditShareWindow"];
+            /**
+             * By Week
+             * @description The last 12 weeks, oldest first; weeks with no counted run have `runs: 0`.
+             */
+            by_week: components["schemas"]["WeekShareOut"][];
+            /**
+             * By Version
+             * @description Stored versions with counted runs, newest first; empty for a template.
+             */
+            by_version: components["schemas"]["VersionShareOut"][];
+        };
+        /** EditShareWindow */
+        EditShareWindow: {
+            last_30_days: components["schemas"]["ShareBucketOut"];
+            all_time: components["schemas"]["ShareBucketOut"];
         };
         /**
          * Estimate
@@ -3042,6 +3130,32 @@ export interface components {
             path: string;
             /** Content */
             content: string;
+        };
+        /**
+         * FileEditCountsOut
+         * @description The counts of one file of an approved gate (14.3): lines, never content.
+         */
+        FileEditCountsOut: {
+            /** Path */
+            path: string;
+            /** Node Id */
+            node_id: string;
+            /**
+             * Attribution
+             * @description `why`: the agent's lines come from the line attribution (14.2); `diff`: counted from the plain diff of the file.
+             * @enum {string}
+             */
+            attribution: "why" | "diff";
+            /** Agent */
+            agent: number;
+            /** Kept */
+            kept: number;
+            /** Edited */
+            edited: number;
+            /** Added */
+            added: number;
+            /** Share */
+            share: number | null;
         };
         /**
          * FileWhy
@@ -5268,6 +5382,8 @@ export interface components {
              * @default 0
              */
             protected_attempts: number;
+            /** @description The share of the agent's lines people edited at the run's approved gates (14.3), summed. `null` until a gate with editable files is approved. */
+            edit_counts?: components["schemas"]["EditCountsOut"] | null;
             /**
              * Breaker Trips
              * @description How many times a circuit breaker paused the run (13.7), counted once per pause. 0 for most runs.
@@ -5941,6 +6057,8 @@ export interface components {
              * @default 0
              */
             protected_attempts: number;
+            /** @description The share of the agent's lines people edited at the run's approved gates (14.3), summed. `null` until a gate with editable files is approved. */
+            edit_counts?: components["schemas"]["EditCountsOut"] | null;
             /**
              * Breaker Trips
              * @description How many times a circuit breaker paused the run (13.7), counted once per pause. 0 for most runs.
@@ -6207,6 +6325,31 @@ export interface components {
         };
         /** @enum {string} */
         Severity: "info" | "low" | "medium" | "high" | "critical";
+        /**
+         * ShareBucketOut
+         * @description The counted runs of a group: how many, their approved gates and summed lines.
+         */
+        ShareBucketOut: {
+            /** Runs */
+            runs: number;
+            /** Gates */
+            gates: number;
+            /** Gates Unedited */
+            gates_unedited: number;
+            /** Agent */
+            agent: number;
+            /** Kept */
+            kept: number;
+            /** Edited */
+            edited: number;
+            /** Added */
+            added: number;
+            /**
+             * Share
+             * @description `(edited + added) / (agent + added)`; `null` with no lines or no runs.
+             */
+            share: number | null;
+        };
         /**
          * SpecFileFromRepo
          * @description A Markdown spec file in the run's repo, read at the run's ref when it is created (7.7).
@@ -6753,6 +6896,30 @@ export interface components {
              */
             observed?: number | null;
         };
+        /** VersionShareOut */
+        VersionShareOut: {
+            /** Runs */
+            runs: number;
+            /** Gates */
+            gates: number;
+            /** Gates Unedited */
+            gates_unedited: number;
+            /** Agent */
+            agent: number;
+            /** Kept */
+            kept: number;
+            /** Edited */
+            edited: number;
+            /** Added */
+            added: number;
+            /**
+             * Share
+             * @description `(edited + added) / (agent + added)`; `null` with no lines or no runs.
+             */
+            share: number | null;
+            /** Version */
+            version: number;
+        };
         /**
          * WaitForNode
          * @description A step that holds the run until an answer arrives (7.9), in the waiting state of a gate
@@ -6896,6 +7063,34 @@ export interface components {
              * @description When the gate expires: the run is then cancelled ("Approval expired", or "Breaker pause expired" for a circuit-breaker pause).
              */
             expires_at?: string | null;
+        };
+        /** WeekShareOut */
+        WeekShareOut: {
+            /** Runs */
+            runs: number;
+            /** Gates */
+            gates: number;
+            /** Gates Unedited */
+            gates_unedited: number;
+            /** Agent */
+            agent: number;
+            /** Kept */
+            kept: number;
+            /** Edited */
+            edited: number;
+            /** Added */
+            added: number;
+            /**
+             * Share
+             * @description `(edited + added) / (agent + added)`; `null` with no lines or no runs.
+             */
+            share: number | null;
+            /**
+             * Week Start
+             * Format: date
+             * @description The Monday of the ISO week, in the asked time zone.
+             */
+            week_start: string;
         };
         /**
          * WhyRange
@@ -8348,6 +8543,47 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    getEditShare: {
+        parameters: {
+            query?: {
+                workflow_id?: string | null;
+                template_id?: string | null;
+                /** @description An IANA time zone for the weeks, such as `Europe/Paris`. */
+                time_zone?: string;
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditShareResponse"];
+                };
+            };
+            /** @description No such workspace, or no such stored workflow in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not exactly one of `workflow_id` and `template_id`, or a bad zone */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

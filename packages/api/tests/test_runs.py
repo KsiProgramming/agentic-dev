@@ -488,6 +488,7 @@ async def test_done_when_a_run_pauses_at_a_gate_and_resumes_on_approval(
             "decision": "approve",
             "status": "queued",
             "edited_files": 0,
+            "edit_counts": None,
         }
         rest = await collect(client, run_id, headers={"Last-Event-ID": str(paused[-1].id)})
 

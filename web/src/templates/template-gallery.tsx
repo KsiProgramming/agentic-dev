@@ -15,7 +15,10 @@ import { createElement, useState } from "react";
 import { toast } from "sonner";
 
 import { useHideTemplate, useTemplates, type Template } from "@/api/queries";
+import { Percent } from "@/components/display";
 import { EmptyState, ErrorState } from "@/components/states";
+import { useWorkspaceId } from "@/workspace";
+import { useEditShare } from "@/workflows/edit-share";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -39,13 +42,39 @@ import { templateIcon } from "@/templates/icons";
 import { ConnectionChip } from "@/runs/new-run/connection-chip";
 import { REQUIREMENT_LABEL, type Readiness } from "@/runs/new-run/readiness";
 
+/** "Edited 14% over 30 days": how much of what runs of this template wrote people changed at
+ * their gates (14.3). Quiet: nothing while loading, on an error or without counted runs. */
+function TemplateEditShare({
+  templateId,
+  workspaceId,
+  baseUrl,
+}: {
+  templateId: string;
+  workspaceId?: string;
+  baseUrl?: string;
+}) {
+  const workspace = useWorkspaceId(workspaceId);
+  const { data } = useEditShare(workspace, { templateId }, true, baseUrl);
+  const share = data?.window.last_30_days;
+  if (!share || share.share === null) return null;
+  return (
+    <p className="text-meta text-foreground-secondary" data-testid="template-edit-share">
+      Edited <Percent value={share.share} /> over 30 days
+    </p>
+  );
+}
+
 function TemplateCard({
   template,
   readiness,
   onStart,
   onEdit,
   editing,
+  workspaceId,
+  baseUrl,
 }: {
+  workspaceId?: string;
+  baseUrl?: string;
   template: Template;
   readiness: Readiness;
   onStart: (id: string) => void;
@@ -68,6 +97,7 @@ function TemplateCard({
           <h2 id={headingId}>{template.name}</h2>
         </CardTitle>
         <CardDescription>{template.description}</CardDescription>
+        <TemplateEditShare templateId={template.id} workspaceId={workspaceId} baseUrl={baseUrl} />
       </CardHeader>
       <CardFooter className="flex flex-wrap items-center justify-between gap-3">
         {template.requires.length > 0 ? (
@@ -359,6 +389,8 @@ export function TemplateGallery({
             onStart={onStart}
             onEdit={onEdit}
             editing={editing === template.id}
+            workspaceId={workspaceId}
+            baseUrl={baseUrl}
           />
         ))}
       </div>

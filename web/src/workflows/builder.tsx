@@ -121,6 +121,7 @@ import {
   type MoveTarget,
   type WrapKind,
 } from "./edits";
+import { useEditShare } from "./edit-share";
 import { ChangesStatus, DiffBadge, HistorySheet, versionHref } from "./history";
 import {
   manifestByKey,
@@ -247,7 +248,8 @@ function Editor({
   const [discarding, setDiscarding] = useState(false);
   // Another version to open, once leaving the unsaved edits is confirmed.
   const [leaving, setLeaving] = useState<string | null>(null);
-  const [historyOpen, setHistoryOpen] = useState(false);
+  // `?history=1` opens the History sheet on arrival (a run's Edited tile links to it, 14.3).
+  const [historyOpen, setHistoryOpen] = useState(useSearchParams().get("history") === "1");
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const [runOpen, setRunOpen] = useState(false);
@@ -280,6 +282,7 @@ function Editor({
   const save = useSaveWorkflow(workspaceId, version.workflow_id);
   const restore = useRestoreWorkflow(workspaceId, version.workflow_id);
   const versions = useWorkflowVersions(workspaceId, version.workflow_id);
+  const editShare = useEditShare(workspaceId, { workflowId: version.workflow_id }, historyOpen);
   const compared = useWorkflowVersion(workspaceId, version.workflow_id, compare);
   const nodeTypes = useNodeTypes(undefined, workspaceId);
   // The workspace's workflows, to name what each subflow calls (6.5).
@@ -975,6 +978,11 @@ function Editor({
         onOpenChange={setHistoryOpen}
         workflowId={version.workflow_id}
         shown={version.version}
+        editShare={{
+          data: editShare.data,
+          error: editShare.isError ? editShare.error.message : null,
+          retry: () => void editShare.refetch(),
+        }}
         versions={{
           data: versions.data,
           error: versions.isError ? versions.error.message : null,

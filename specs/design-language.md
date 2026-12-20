@@ -204,6 +204,7 @@ Beside each hunk the review says which agent turn wrote it (14.2), in the same q
 
 The sidebar is a drawer below 1024 px and an icon rail from 1024 to 1279 px (tech-stack → Layout); the rules below are for phones.
 
+- A run's stat strip has six tiles once a gate was counted (the share edited, 14.3): two columns at 375 px, three at 768 px, six from 1280 px. Without that tile it is five, as before.
 - Stat tiles collapse to a two-column list of label and value, not a stack of cards; an odd last tile spans both columns.
 - Selecting a step opens its detail as a full-height sheet instead of stacking it under the step list. A link to a step (`?step=`) opens on its sheet.
 - Tabs that do not fit scroll sideways with a fade at the edge, or move the last ones into a "More" menu. Never cut a label off without a hint.
