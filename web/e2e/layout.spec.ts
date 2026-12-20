@@ -25,6 +25,7 @@ import {
   WRITER,
 } from "./runs";
 import { workflowFromTemplate } from "./workflows";
+import { mockEditShare } from "./edit-share-mock";
 import { mockWhyGate, WHY_RUN } from "./why-mock";
 
 /** Every page renders in the shell with no horizontal page scroll (roadmap 2.2), and the main
@@ -571,6 +572,23 @@ test("the gate review sheet", async ({ page, request }) => {
   await screenshot(page, "run-review");
   await page.keyboard.press("Escape");
   await request.post(`${apiURL}/runs/${runId}/cancel`);
+});
+
+test("the console with the Edited tile, and the workflow history with the share", async ({
+  page,
+  request,
+}) => {
+  const workflowId = await workflowFromTemplate(request, "generate-docs");
+  const runId = await startRun(request, [WRITER], "E2E edit share");
+  await mockEditShare(page, runId, workflowId);
+  await page.goto(`/runs/${runId}`);
+  await expect(page.getByTestId("run-edited")).toBeVisible({ timeout: 30_000 });
+  await expectNoHorizontalScroll(page);
+  await screenshot(page, "run-edited");
+  await page.goto(`/workflows/${workflowId}?history=1`);
+  await expect(page.getByTestId("share-weeks")).toBeVisible({ timeout: 30_000 });
+  await expectNoHorizontalScroll(page);
+  await screenshot(page, "workflow-history-share");
 });
 
 test("the review sheet with the turn behind a hunk open", async ({ page }) => {
