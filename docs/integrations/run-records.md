@@ -61,7 +61,7 @@ When the record was planned at the same gate as the pull request, the PR's prove
 
 ## Rulesets and branch protection
 
-Some organisations block new branch names with rulesets. Allow pushes by the GitHub App to `agentic/runs/*` (the branch is created by the first push and then only fast-forwarded). If the push is refused, the run still ends as completed: the console shows "Run record not pushed" with the code `push_refused`, and the audit log has `run_record.failed`.
+Some organisations block new branch names with rulesets. Allow pushes by the GitHub App to `agentic/runs/*` (the branch is created by the first push and then only fast-forwarded). Rulesets match a branch with GitHub's own globs: `*` never crosses a `/`, and a pattern ending in `/**` did not match `agentic/runs/v1` in our check (use `agentic/**/*`, or `agentic/runs/*` to name the branch's folder). Checked on a real repo on 2026-12-20: a ruleset with the `update` and `creation` rules on `agentic/**/*` refused the push. If the push is refused, the run still ends as completed: the console shows "Run record not pushed" with the code `push_refused`, and the audit log has `run_record.failed`.
 
 ## What is and is not published
 

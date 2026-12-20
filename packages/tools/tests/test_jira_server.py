@@ -528,4 +528,11 @@ async def test_a_read_tool_refuses_plan_and_expect() -> None:
 
 
 def test_every_action_has_compared_fields() -> None:
-    assert set(COMPARED) == {"open_pr", "push_to_pr", "create_repo", "comment", "transition"}
+    assert set(COMPARED) == {
+        "open_pr",
+        "push_to_pr",
+        "create_repo",
+        "comment",
+        "transition",
+        "push_record",
+    }
