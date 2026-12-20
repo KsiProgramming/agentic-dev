@@ -54,6 +54,10 @@ export function policyKey(workspaceId: string) {
   return ["workspace", workspaceId, "policy"] as const;
 }
 
+export function questionSpendKey(workspaceId: string, timeZone: string) {
+  return ["workspace", workspaceId, "question-spend", timeZone] as const;
+}
+
 export function reposKey(workspaceId: string) {
   return ["workspace", workspaceId, "repos"] as const;
 }
@@ -362,6 +366,30 @@ export function usePolicy({
         }),
       );
       if (!data) throw new ApiError(response.status, error, "Could not load the run limits");
+      return data;
+    },
+  });
+}
+
+/** What the workspace's run questions cost this month (in `timeZone`) and in all (14.4). */
+export function useQuestionSpend({
+  workspaceId,
+  timeZone,
+  baseUrl = apiBaseUrl(),
+}: {
+  workspaceId: string;
+  timeZone: string;
+  baseUrl?: string;
+}) {
+  return useQuery({
+    queryKey: questionSpendKey(workspaceId, timeZone),
+    queryFn: async () => {
+      const { data, error, response } = await call(() =>
+        createApiClient(baseUrl).GET("/workspaces/{workspace_id}/question-spend", {
+          params: { path: { workspace_id: workspaceId }, query: { time_zone: timeZone } },
+        }),
+      );
+      if (!data) throw new ApiError(response.status, error, "Could not load the question spend");
       return data;
     },
   });

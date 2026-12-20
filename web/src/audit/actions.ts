@@ -8,6 +8,7 @@ import {
   CircleXIcon,
   CoinsIcon,
   EraserIcon,
+  MessageCircleQuestionIcon,
   EyeOffIcon,
   FileDiffIcon,
   FlagIcon,
@@ -131,6 +132,11 @@ const ACTIONS: Record<AuditAction, ActionInfo> = {
   },
   "run.rated": { label: "Run rated", icon: ThumbsUpIcon, category: "runs" },
   "run.rating_cleared": { label: "Rating removed", icon: EraserIcon, category: "runs" },
+  "run.question_asked": {
+    label: "Question asked",
+    icon: MessageCircleQuestionIcon,
+    category: "runs",
+  },
   "template.promoted": {
     label: "Offered as a template",
     icon: BookmarkPlusIcon,
@@ -512,6 +518,11 @@ export function describe(event: AuditEvent): string {
       const how = value === "up" ? "useful" : value === "down" ? "not useful" : null;
       if (event.action === "run.rated") return how ? `Rated the run ${how}` : "Rated the run";
       return how ? `Removed the "${how}" rating of the run` : "Removed the rating of the run";
+    }
+    case "run.question_asked": {
+      const provider = text(d, "provider");
+      const name = provider ? (PROVIDERS[provider] ?? provider) : null;
+      return name ? `Asked the run a question (${name})` : "Asked the run a question";
     }
     case "template.promoted":
     case "template.withdrawn":
