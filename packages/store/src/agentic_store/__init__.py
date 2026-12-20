@@ -141,6 +141,13 @@ from agentic_store.connections import (
     put_connection,
     put_github_connection,
 )
+from agentic_store.edit_share import (
+    EditShareHistory,
+    ShareBucket,
+    VersionShare,
+    WeekShare,
+    edit_share_history,
+)
 from agentic_store.expiry import (
     ANSWERS_EXPIRED_REASON,
     APPROVAL_EXPIRED_REASON,
@@ -454,6 +461,7 @@ __all__ = [
     "DraftNotFoundError",
     "DraftNotValidError",
     "DraftSweep",
+    "EditShareHistory",
     "FollowUp",
     "GateExpiredError",
     "GithubDelivery",
@@ -541,6 +549,7 @@ __all__ = [
     "SavedBranch",
     "SavedChanges",
     "SavedCommit",
+    "ShareBucket",
     "SourceStats",
     "StepNotRerunnableError",
     "StoredArtifact",
@@ -563,7 +572,9 @@ __all__ = [
     "TurnInProgressError",
     "UnloadableRun",
     "VersionConflictError",
+    "VersionShare",
     "WaitingRun",
+    "WeekShare",
     "Workflow",
     "WorkflowCaller",
     "WorkflowExistsError",
@@ -615,6 +626,7 @@ __all__ = [
     "draft_run_outcomes",
     "drop_old_bundles",
     "earlier_turns",
+    "edit_share_history",
     "enqueue_draft",
     "enqueue_run",
     "estimate_baselines",

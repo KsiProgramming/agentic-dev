@@ -1,4 +1,4 @@
-"""The edit-share counting rule of 14.3 against the shared cases (`schemas/fixtures/edit-share-cases.json`)."""
+"""The edit-share counting rule of 14.3 against `schemas/fixtures/edit-share-cases.json`."""
 
 import json
 from pathlib import Path
