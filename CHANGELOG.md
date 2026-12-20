@@ -9,6 +9,12 @@ Use these headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Secur
 ## [Unreleased]
 
 ### Added
+- Phase 14.4 Ask a run why:
+  - **Run record tools:** a read-only `run` MCP server, built per run, with `list_steps`, `list_turns`, `read_turn`, `read_output`, `read_diff`, `file_history` and `search_events`; it takes no run or workspace argument and cannot be granted to a workflow's agent. Results are cut at the question's `as_of_seq` and pass the new pattern redaction (`[REDACTED:<kind>]`) on top of live-secret redaction.
+  - **Questions:** tables `run_questions` and `run_question_events` (migration 0058), the `questions:queue` job with lease, heartbeat, cancel and a sweep (requeue once, then `worker_lost`), limits of 20 tool calls and 180 s; citations come from the turns the agent read, the rest are counted as `dropped_citations`.
+  - **API:** `POST/GET /runs/{id}/questions`, `GET …/{qid}`, `GET …/{qid}/events`, `POST …/{qid}/cancel` and `GET /workspaces/{id}/question-spend`; audit action `run.question_asked` (never the text).
+  - **Cost:** a question's cost is on its own row, never in the run's cost or budget; Settings › Limits and budgets shows this month and all time, with a lower bound when some usage has no price.
+  - **Found by the spike:** `run.file_history` lists the writers of a path and `run.read_diff` takes a writer key, because in orchestrated runs the events name the task's agent but the branch is saved under `<orchestrator>.<task>`.
 - Phase 14.3 Edit share ([#293](https://github.com/KsiProgramming/agentic-dev/pull/293)):
   - **Counting rule (engine):** `agentic_engine.edit_share` counts, per editable file of an approved gate, the lines the agent wrote (from 14.2's `why`, else the plain diff, recorded per file), those kept, those a person edited and those a person added; share edited is `(edited + added) / (agent + added)`. Pinned by `schemas/fixtures/edit-share-cases.json`.
   - **Storage:** `approvals.edit_counts` and `runs.edit_counts` (migration 0057), written by `record_approval` in the approval's transaction; counts only, never content, also in the `gate.approved` audit details. Rejects, requests for changes, selection, breaker and adaptation gates and gates with no editable file count nothing.

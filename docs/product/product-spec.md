@@ -385,6 +385,7 @@ Ten core entities cover the product; workflows and node types are versioned and 
 | POST /architect/drafts | Goal + repo + constraints in, proposed operations + rationale out |
 | POST /architect/drafts/{id}/messages | Chat turn; returns proposed operations |
 | POST /runs | Start a run of a workflow version |
+| POST /runs/{id}/questions, GET /runs/{id}/questions | Ask a run why (14.4): a read-only agent answers from the run's record and cites its turns; list a run's questions |
 | GET /runs/{id}/events | SSE stream of run events |
 | POST /runs/{id}/approvals | Approve, reject or edit at a gate |
 | POST /runs/{id}/cancel | Cancel a run |
