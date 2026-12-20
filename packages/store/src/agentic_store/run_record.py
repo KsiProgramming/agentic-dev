@@ -605,3 +605,36 @@ async def search_events(
             }
         )
     return hits
+
+
+async def step_of_seqs(
+    sessions: async_sessionmaker[AsyncSession], run_id: UUID, seqs: Sequence[int]
+) -> dict[int, str]:
+    """The step each event `seq` of the run belongs to (events with no step are left out)."""
+    if not seqs:
+        return {}
+    async with sessions() as session:
+        rows = await session.execute(
+            select(RunEventRow.seq, RunEventRow.node_id).where(
+                RunEventRow.run_id == run_id,
+                RunEventRow.seq.in_(list(seqs)),
+                RunEventRow.node_id.is_not(None),
+            )
+        )
+        return {seq: node for seq, node in rows if node}
+
+
+async def run_context(
+    sessions: async_sessionmaker[AsyncSession], workspace_id: UUID, run_id: UUID
+) -> dict[str, str | None] | None:
+    """What a question is told of the run: its repo, workflow and status; `None` if the run is
+    not the workspace's."""
+    async with sessions() as session:
+        run = await session.get(Run, run_id)
+    if run is None or run.workspace_id != workspace_id:
+        return None
+    return {
+        "repo": run.repo_url,
+        "workflow": run.workflow_id or run.template_id,
+        "status": run.status,
+    }
