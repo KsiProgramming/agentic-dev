@@ -12,7 +12,7 @@ import asyncio
 import inspect
 import re
 import time
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final, Literal, Protocol
 from uuid import UUID, uuid4
@@ -117,7 +117,7 @@ class Exchange(Protocol):
     @property
     def answer(self) -> str | None: ...
     @property
-    def anchor(self) -> dict[str, object] | None: ...
+    def anchor(self) -> Mapping[str, object] | None: ...
 
 
 @dataclass(frozen=True)
@@ -196,7 +196,7 @@ def conversation_text(earlier: Sequence[Exchange]) -> str:
     return "\n\n".join([*note, *numbered])
 
 
-def anchor_text(anchor: Anchor | dict[str, object]) -> str:
+def anchor_text(anchor: Anchor | Mapping[str, object]) -> str:
     if isinstance(anchor, Anchor):
         path, start, end = anchor.path, anchor.start_line, anchor.end_line
     else:
