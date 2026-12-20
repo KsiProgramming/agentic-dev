@@ -9,7 +9,7 @@ Use these headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Secur
 ## [Unreleased]
 
 ### Added
-- Phase 14.3 Edit share:
+- Phase 14.3 Edit share ([#293](https://github.com/KsiProgramming/agentic-dev/pull/293)):
   - **Counting rule (engine):** `agentic_engine.edit_share` counts, per editable file of an approved gate, the lines the agent wrote (from 14.2's `why`, else the plain diff, recorded per file), those kept, those a person edited and those a person added; share edited is `(edited + added) / (agent + added)`. Pinned by `schemas/fixtures/edit-share-cases.json`.
   - **Storage:** `approvals.edit_counts` and `runs.edit_counts` (migration 0057), written by `record_approval` in the approval's transaction; counts only, never content, also in the `gate.approved` audit details. Rejects, requests for changes, selection, breaker and adaptation gates and gates with no editable file count nothing.
   - **API:** `edit_counts` on run summaries and the approval answer; `GET /edit-share` (a stored workflow's runs by version and by week, or a template's by week, plus last 30 days and all time).
