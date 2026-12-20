@@ -10,6 +10,7 @@ from agentic_secrets.keys import (
     WrappedKey,
     generate_key_file,
 )
+from agentic_secrets.patterns import SECRET_PATTERNS, redact_patterns, redact_patterns_json
 from agentic_secrets.redact import (
     REDACTED,
     RedactingFilter,
@@ -22,6 +23,7 @@ from agentic_secrets.redact import (
 __all__ = [
     "KEY_BYTES",
     "REDACTED",
+    "SECRET_PATTERNS",
     "KeyProvider",
     "LocalKeyProvider",
     "RedactingFilter",
@@ -36,5 +38,7 @@ __all__ = [
     "new_dek",
     "redact",
     "redact_json",
+    "redact_patterns",
+    "redact_patterns_json",
     "registered",
 ]
