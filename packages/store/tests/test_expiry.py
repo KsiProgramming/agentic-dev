@@ -17,6 +17,7 @@ from agentic_engine.graph import checkpoint_serde, run_workflow
 from agentic_engine.spec import WorkflowSpec, parse_spec
 from agentic_runtime import Message
 from agentic_runtime.fake import ECHO_USAGE, FakeRuntime
+from agentic_runtime.testing import ScriptedToolExecutor
 from agentic_store import (
     APPROVAL_EXPIRED_REASON,
     USER_CANCEL_REASON,
@@ -24,6 +25,7 @@ from agentic_store import (
     GateExpiredError,
     PostgresEventSink,
     Run,
+    RunNotWaitingError,
     cancel_reason,
     create_run,
     expire_gates,
@@ -56,7 +58,9 @@ def gated_spec(ttl_s: int | None = None) -> WorkflowSpec:
     return parse_spec(data)
 
 
-async def paused_run(sessions: async_sessionmaker[AsyncSession], ttl_s: int | None = None) -> UUID:
+async def paused_run(
+    sessions: async_sessionmaker[AsyncSession], ttl_s: int | None = None, *, record: bool = False
+) -> UUID:
     spec = gated_spec(ttl_s)
     run_id = await create_run(sessions, spec, "go")
     result = await run_workflow(
@@ -66,6 +70,8 @@ async def paused_run(sessions: async_sessionmaker[AsyncSession], ttl_s: int | No
         run_id=run_id,
         sink=PostgresEventSink(sessions),
         checkpointer=InMemorySaver(serde=checkpoint_serde()),
+        tools=ScriptedToolExecutor({"github.pushRunRecord": "{}"}),
+        run_record=record,
     )
     assert result.status == "waiting"
     return run_id
@@ -216,3 +222,77 @@ async def test_a_user_cancel_says_so_and_keeps_an_earlier_reason(
 
     assert await cancel_reason(sessions, by_user) == USER_CANCEL_REASON
     assert await cancel_reason(sessions, expired) == APPROVAL_EXPIRED_REASON
+
+
+# --- the run record's gate (14.5) ----------------------------------------------------------------
+
+
+async def paused_at_record_gate(sessions: async_sessionmaker[AsyncSession]) -> UUID:
+    """A report-only run that keeps a record: it waits at `run_record.gate`."""
+    from agentic_engine.run_record import RECORD_GATE
+
+    spec = parse_spec(
+        {
+            "spec_version": "0",
+            "id": "report",
+            "name": "Report",
+            "root": {
+                "type": "sequence",
+                "id": "main",
+                "steps": [{"type": "agent", "id": "scan", "role": "S", "instructions": "Go."}],
+            },
+        }
+    )
+    run_id = await create_run(sessions, spec, "go")
+    result = await run_workflow(
+        spec,
+        FakeRuntime({"scan": [Message(text="report"), ECHO_USAGE]}),
+        "go",
+        run_id=run_id,
+        sink=PostgresEventSink(sessions),
+        checkpointer=InMemorySaver(serde=checkpoint_serde()),
+        tools=ScriptedToolExecutor({"github.pushRunRecord": "{}"}),
+        run_record=True,
+    )
+    assert (result.status, result.waiting_at) == ("waiting", RECORD_GATE)
+    return run_id
+
+
+async def test_an_expired_record_gate_is_rejected_and_its_run_not_cancelled(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    from agentic_store import pending_decision
+
+    run_id = await paused_at_record_gate(sessions)
+    await expire_now(sessions, run_id)
+
+    first, second = await asyncio.gather(expire_gates(sessions), expire_gates(sessions))
+
+    assert (first + second).count(run_id) == 1
+    async with sessions() as session:
+        run = await session.get(Run, run_id)
+    assert run is not None
+    assert (run.status, run.cancel_reason, run.cancel_requested_at) == ("queued", None, None)
+    decision = await pending_decision(sessions, run_id)
+    assert decision is not None
+    assert (decision.decision, decision.source) == ("reject", "expired")
+    assert decision.decided_by == "system:expired"
+    assert (await audit_actions(sessions, run_id))[-1] == "gate.expired"
+    with pytest.raises(RunNotWaitingError):  # the platform decided it
+        await record_approval(sessions, run_id, "run_record.gate", GateDecision(decision="approve"))
+
+
+async def test_a_persons_decision_carries_the_writes_it_approved(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    from agentic_store import pending_decision
+
+    run_id = await paused_run(sessions, record=True)  # its gate plans the record, optional
+    await record_approval(
+        sessions, run_id, "gate", GateDecision(decision="approve", approve_writes=["run_record"])
+    )
+
+    decision = await pending_decision(sessions, run_id)
+
+    assert decision is not None
+    assert (decision.approve_writes, decision.source) == (["run_record"], None)

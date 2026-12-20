@@ -71,3 +71,17 @@ def test_extra_trailers_follow_the_platforms() -> None:
 def test_a_trailer_is_one_line() -> None:
     with pytest.raises(ValueError, match="one line"):
         with_trailers("x", Provenance(RUN, "inline", "w"), [("Edited-by", "a\nb")])
+
+
+def test_the_pr_section_names_the_run_record_when_it_is_planned() -> None:
+    from agentic_sandbox.provenance import provenance_section
+
+    plain = provenance_section(RUN, None, "inline", ["writer"])
+    recorded = provenance_section(RUN, None, "inline", ["writer"], record=True)
+
+    assert "run record" not in plain
+    line = f"Its run record: `runs/{RUN}/` on the `agentic/runs/v1` branch, pushed if approved"
+    assert line in recorded
+    # The trailer block stays last, so a squash merge keeps it.
+    assert recorded.endswith(f"Agentic-Run: {RUN}\nAgentic-Workflow: inline\nAgentic-Node: writer")
+    assert recorded.replace(recorded.split("\n\n")[1] + "\n\n", "") == plain

@@ -62,6 +62,7 @@ from agentic_engine.gate import (
 from agentic_engine.review_gate import ReviewShown
 from agentic_runtime.plans import WritePlan
 from agentic_store.audit import AuditAction, audit
+from agentic_store.expiry import EXPIRED_DECIDER
 from agentic_store.models import (
     Approval,
     ArchitectDraftRow,
@@ -717,6 +718,9 @@ async def pending_decision(
             "comments": approval.comments or [],
             "dismissed": approval.dismissed,
             "send_back": approval.send_back,
+            "approve_writes": approval.approved_writes or [],
+            # The platform's rejection of an expired run record gate (14.5).
+            "source": "expired" if approval.decided_by == EXPIRED_DECIDER else None,
         }
     )
 

@@ -66,3 +66,13 @@ def test_legs_is_the_union_with_the_tools_behind_each_leg() -> None:
 def test_an_unknown_tool_adds_no_leg() -> None:
     assert not legs(["nope.tool"]).private
     assert tool_manifest("nope.tool") is None
+
+
+def test_the_run_record_push_is_an_engine_write_no_spec_can_name() -> None:
+    from agentic_engine.spec import RECORD_TOOLS
+    from agentic_engine.tool_manifests import ENGINE_MANIFESTS
+
+    assert set(ENGINE_MANIFESTS) == RECORD_TOOLS
+    assert not RECORD_TOOLS & PLATFORM_TOOLS
+    manifest = tool_manifest("github.pushRunRecord")
+    assert manifest is not None and manifest.sends_out and manifest.exempt is None

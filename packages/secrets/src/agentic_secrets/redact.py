@@ -38,6 +38,13 @@ def registered(secret: SecretStr) -> Generator[None]:
                 del _live[value]
 
 
+def live_secrets() -> list[str]:
+    """The secrets registered now, longest first: for redacting a document this process writes
+    out of the run (14.5, the run record), not only its logs."""
+    with _lock:
+        return sorted(_live, key=len, reverse=True)
+
+
 def redact(text: str) -> str:
     with _lock:
         values = sorted(_live, key=len, reverse=True)

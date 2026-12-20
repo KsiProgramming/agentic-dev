@@ -46,3 +46,15 @@ def test_prompts_in_a_record_that_is_turned_off_are_invalid_run_record() -> None
 
 def test_unknown_run_record_fields_are_refused() -> None:
     assert validate(document(run_record={"enabled": True, "x": 1}))
+
+
+def test_the_builder_sets_run_record_on_the_document() -> None:
+    from pydantic import JsonValue
+
+    from agentic_engine.spec.ops import SetParam, apply_ops
+
+    value: JsonValue = {"enabled": True, "include_prompts": False}
+    changed = apply_ops(document(), [SetParam(op="setParam", path="run_record", value=value)])
+
+    assert changed["run_record"] == value
+    assert validate(changed) == []

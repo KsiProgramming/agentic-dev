@@ -35,6 +35,9 @@ from agentic_engine.events import (
     RUN_CANCELLED,
     RUN_END_STATUS,
     RUN_FAILED,
+    RUN_RECORD_FAILED,
+    RUN_RECORD_PUSHED,
+    RUN_RECORD_SKIPPED,
     RUN_RESUMED,
     RUN_STARTED,
     WRITE_CHECKED,
@@ -52,12 +55,11 @@ logger = logging.getLogger(__name__)
 
 USAGE: Final = "usage"
 
-# The run record's events (14.5). The engine owns their names (`agentic_engine.events`); they are
-# spelled here too so the sink does not wait for it.
+# The run record's events (14.5): the outcome each sets and the audit action it writes.
 RUN_RECORD_EVENTS: Final[dict[str, tuple[RecordStatus, AuditAction]]] = {
-    "run_record_pushed": ("pushed", "run_record.pushed"),
-    "run_record_skipped": ("skipped", "run_record.skipped"),
-    "run_record_failed": ("failed", "run_record.failed"),
+    RUN_RECORD_PUSHED: ("pushed", "run_record.pushed"),
+    RUN_RECORD_SKIPPED: ("skipped", "run_record.skipped"),
+    RUN_RECORD_FAILED: ("failed", "run_record.failed"),
 }
 
 SANDBOX_KEPT_UNTIL: Final = "sandbox_kept_until"

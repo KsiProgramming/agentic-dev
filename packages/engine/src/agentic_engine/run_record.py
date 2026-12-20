@@ -36,6 +36,26 @@ MAX_SPAN = 200
 """The longest agent-written string shown in `summary.md` before it is cut."""
 
 
+RECORD_STEP = "run_record"
+"""The hidden step the engine adds at the end of a run that keeps a record (14.5). Its events,
+`run_record_pushed`, `run_record_skipped` and `run_record_failed`, carry this node id."""
+RECORD_GATE = "run_record.gate"
+"""The gate the engine adds before `RECORD_STEP` when no gate of the workflow plans the record (a
+report-only run such as Audit). Rejecting it, or letting it expire, ends the run `completed`."""
+RECORD_TOOL = "github.pushRunRecord"
+RECORD_GATE_TITLE = "Push the run record?"
+RECORD_GATE_PROMPT = (
+    "The run is done. Approving pushes a short record of it (its steps, gates, writes and cost, "
+    "never file contents or agent output) to the `agentic/runs/v1` branch of the repo. "
+    "Rejecting ends the run as completed, with no record pushed."
+)
+
+
+def record_folder(run_id: str) -> str:
+    """The folder of a run's record on the branch, with its trailing slash."""
+    return f"runs/{run_id}/"
+
+
 def record_path(run_id: str) -> str:
     return f"runs/{run_id}/record.json"
 

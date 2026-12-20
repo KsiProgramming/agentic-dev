@@ -101,6 +101,16 @@ hub is asked again (9.8): `round`."""
 
 PR_OPENED: Final = "pr_opened"
 """A publishing tool node opened a pull request: `url`, `number`, `head`, `base`, `commit`."""
+RUN_RECORD_PUSHED: Final = "run_record_pushed"
+"""The run's record was pushed to its repo (14.5): `branch` (`agentic/runs/v1`), `path`
+(`runs/<run id>/`), `commit` and `url` (`summary.md` on GitHub). `already_recorded` when a step
+run again found it there and pushed nothing."""
+RUN_RECORD_SKIPPED: Final = "run_record_skipped"
+"""The run's record was not pushed (14.5): `reason`, `not_approved` (the gate's approval did not
+list it), `rejected` or `expired` (its own gate, `run_record.gate`). The run still completes."""
+RUN_RECORD_FAILED: Final = "run_record_failed"
+"""The run's record could not be pushed (14.5): `code` (`push_refused`, `push_failed`,
+`retries_exhausted`, ...) and `message`, fixed text. The run still completes."""
 REPO_CREATED: Final = "repo_created"
 """A tool node created the run's repo: `full_name`, `url`, `default_branch`, `private`, and
 `created` (false if an earlier attempt of the run created it). The run then stops its attempt

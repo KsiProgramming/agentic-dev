@@ -67,6 +67,7 @@ from agentic_engine.graph.compile import (
     recursion_limit,
 )
 from agentic_engine.graph.fork import seed_rerun
+from agentic_engine.graph.record_step import with_run_record
 from agentic_engine.graph.state import (
     RunState,
     WorkflowRunResult,
@@ -121,6 +122,7 @@ async def run_workflow(
     cost_baselines: Mapping[str, JsonValue] | None = None,
     next_seq: int = 1,
     adaptation: Adaptation | None = None,
+    run_record: bool = False,
 ) -> WorkflowRunResult:
     """Compile `spec`, run it with `input` for the first node, and summarise the outcome.
 
@@ -152,6 +154,10 @@ async def run_workflow(
     `next_seq` is the seq of its first event: one past the events the worker wrote before it (the
     run's `repo_profile`, 9.1).
 
+    With `run_record` (the run's frozen setting, 14.5), the run ends with the hidden `run_record`
+    step, and `run_record.gate` before it when no gate of the workflow plans it
+    (`with_run_record`). `resume_workflow` and `rerun_workflow` take it too.
+
     With `adaptation` (9.8), a failed step, a loop that sent its work back twice and a plan off
     the estimate pause the run at a checkpoint: `checkpoint_reached`, and the attempt ends
     `waiting` with the result's `checkpoint`. Without it, none of them does.
@@ -169,6 +175,8 @@ async def run_workflow(
     attempt, as its checkpoints do.
     """
     log = RunEventLog(run_id or uuid4(), sink or NullEventSink(), next_seq=next_seq)
+    if run_record:
+        spec = with_run_record(spec)
     budget = budget_meter(policy, spent)
     if inputs and artifacts is None:
         artifacts = InMemoryArtifactStore()
@@ -231,6 +239,7 @@ async def resume_workflow(
     breaker: BreakerPause | None = None,
     adapt: Adaptation | None = None,
     adaptation: AdaptationDecision | None = None,
+    run_record: bool = False,
 ) -> WorkflowRunResult:
     """Carry on a run that an earlier attempt started, from its last checkpoint.
 
@@ -261,6 +270,8 @@ async def resume_workflow(
     stops before it runs another node.
     """
     log = RunEventLog(run_id, sink, next_seq=next_seq)
+    if run_record:
+        spec = with_run_record(spec)
     budget = budget_meter(policy, spent)
     if inputs and artifacts is None:
         artifacts = InMemoryArtifactStore()
@@ -356,6 +367,7 @@ async def rerun_workflow(
     readable: ReadableWriters | None = None,
     protected: ProtectedPaths | None = None,
     cost_baselines: Mapping[str, JsonValue] | None = None,
+    run_record: bool = False,
 ) -> WorkflowRunResult:
     """Start `run_id`, a rerun of `source_run` from its top-level step `from_node` (12.4), as
     `run_workflow` would, but from `source_run`'s checkpoint taken before that step
@@ -371,6 +383,8 @@ async def rerun_workflow(
     `StepNotFoundError` or `StepNotReachedError` before any event is written. A rerun from the
     first step is given `inputs` as `run_workflow` is; a later step's carries them."""
     log = RunEventLog(run_id, sink, next_seq=next_seq)
+    if run_record:
+        spec = with_run_record(spec)
     budget = budget_meter(policy, spent)
     if inputs and artifacts is None:
         artifacts = InMemoryArtifactStore()

@@ -1537,7 +1537,8 @@
             "body": "Fixes for findings a person selected after a code audit. Agents made these changes; the run was approved at a gate before this pull request was opened.\n\nReview it as you would any change: agents can be wrong.\n\n### fix.db\n- fixed\n\n### fix.util\n- fixed",
             "pending": [],
             "expect": {},
-            "error": null
+            "error": null,
+            "optional": false
           }
         ]
       },
@@ -1607,7 +1608,8 @@
             "body": "Fixes for findings a person selected after a code audit. Agents made these changes; the run was approved at a gate before this pull request was opened.\n\nReview it as you would any change: agents can be wrong.\n\n### fix.db\n- fixed\n\n### fix.util\n- fixed",
             "pending": [],
             "expect": {},
-            "error": null
+            "error": null,
+            "optional": false
           }
         ],
         "expires_at": "2026-11-13T12:01:03Z"
@@ -1733,7 +1735,8 @@
           "body": "Fixes for findings a person selected after a code audit. Agents made these changes; the run was approved at a gate before this pull request was opened.\n\nReview it as you would any change: agents can be wrong.\n\n### fix.db\n- fixed\n\n### fix.util\n- fixed",
           "pending": [],
           "expect": {},
-          "error": null
+          "error": null,
+          "optional": false
         },
         "result": {
           "url": "https://github.com/acme/hello/pull/9",

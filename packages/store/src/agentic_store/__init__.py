@@ -328,6 +328,7 @@ from agentic_store.ratings import (
     rating_of,
     set_rating,
 )
+from agentic_store.record_inputs import record_inputs
 from agentic_store.record_setting import (
     RunRecordSetting,
     frozen_run_record,
@@ -803,6 +804,7 @@ __all__ = [
     "record_decision",
     "record_draft_round",
     "record_github_delivery",
+    "record_inputs",
     "record_jira_delivery",
     "record_jira_own_move",
     "record_jira_trigger_fire",

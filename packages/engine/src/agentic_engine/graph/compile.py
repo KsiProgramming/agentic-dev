@@ -156,6 +156,9 @@ from agentic_engine.events import (
     REPO_CREATED,
     REVIEW_COLLECTED,
     ROUTE_CHOSEN,
+    RUN_RECORD_FAILED,
+    RUN_RECORD_PUSHED,
+    RUN_RECORD_SKIPPED,
     TASK_COMPLETED,
     TASK_STARTED,
     WRITE_CHECKED,
@@ -175,6 +178,7 @@ from agentic_engine.expr import (
 from agentic_engine.gate import EvidenceInput, GateReview, run_gate_node, run_wait_node
 from agentic_engine.graph.checkpoint import Checkpointer
 from agentic_engine.graph.deltas import DeltaBuffer
+from agentic_engine.graph.record_step import with_run_record
 from agentic_engine.graph.state import (
     MapItem,
     OrchestratorTask,
@@ -209,6 +213,7 @@ from agentic_engine.review_gate import (
 from agentic_engine.review_gate import (
     send_back_comments as review_send_back,
 )
+from agentic_engine.run_record import RECORD_GATE, RECORD_STEP
 from agentic_engine.spec import (
     BODY_FROM_TOOLS,
     COMMIT_TOOLS,
@@ -216,9 +221,10 @@ from agentic_engine.spec import (
     DEFAULT_ROUTE,
     FINDINGS_SCHEMA,
     JIRA_WRITE_TOOLS,
-    OUTWARD_WRITE_TOOLS,
+    PLANNED_WRITE_TOOLS,
     PUBLISH_TOOLS,
     READ_TOOLS,
+    RECORD_TOOLS,
     WRITE_TOOLS,
     AgentNode,
     GateNode,
@@ -248,7 +254,7 @@ from agentic_engine.spec import (
 )
 from agentic_engine.spec.subflows import expression_views
 from agentic_engine.tool import run_tool_node
-from agentic_engine.write_plan import failing_plan, is_stale, plan_call
+from agentic_engine.write_plan import failing_plan, is_stale, plan_call, split_error
 from agentic_runtime import (
     AgentEvent,
     AgentRuntime,
@@ -269,6 +275,7 @@ from agentic_runtime.findings import (
 )
 from agentic_runtime.plans import (
     EXPECT_ARG,
+    RECORD_ARG,
     Difference,
     WritePlan,
     compare,
@@ -377,6 +384,9 @@ class _Limits:
     """Every tool node of the spec by id: the outward writes a gate's batch holds (13.8)."""
     adaptation: Adaptation | None = None
     """How the run may be adapted at checkpoints (9.8); none: it never pauses at one."""
+    record_with: frozenset[str] = frozenset()
+    """The pull requests planned at the gate that plans the run record (14.5): their provenance
+    section names the record's path."""
     alive: asyncio.Semaphore = field(init=False)
 
     def __post_init__(self) -> None:
@@ -644,6 +654,7 @@ def compile_workflow(
     paused: Mapping[str, Mapping[str, JsonValue]] | None = None,
     cost_baselines: Mapping[str, JsonValue] | None = None,
     adaptation: Adaptation | None = None,
+    run_record: bool = False,
 ) -> CompiledWorkflow:
     """Build the graph for `spec`. Agent nodes run on `runtime`, tool nodes call `tools`, gates
     commit their edits through `review`, run artifacts go to `artifacts` (kept in memory without
@@ -661,9 +672,12 @@ def compile_workflow(
     why, in its context. `cost_baselines` is what each node usually costs
     (`{node_id: {mean_usd, runs}}`), for the cost breaker. `adaptation` is how the run may pause at
     a checkpoint for the Architect (9.8): a failed step, a loop that sent its work back twice, an
-    orchestrator's plan off the estimate."""
+    orchestrator's plan off the estimate. With `run_record` (the run's frozen setting, 14.5), the
+    graph ends with the hidden `run_record` step (`with_run_record`)."""
     if log is None:
         log = RunEventLog(uuid4(), NullEventSink())
+    if run_record:
+        spec = with_run_record(spec)
     steps = step_nodes(spec.root)
     if checkpointer is None and (gate := next((n for n in steps if isinstance(n, GateNode)), None)):
         raise CompileError(f"gate {gate.id!r} needs a checkpointer to pause the run")
@@ -709,6 +723,13 @@ def compile_workflow(
 
     planned = planned_writes(spec.root)  # gate id → the outward writes it shows plans of
     writes = {n.id: n for _, n in iter_nodes(spec.root) if isinstance(n, ToolNode)}
+    limits.record_with = frozenset(
+        w
+        for ids in planned.values()
+        if RECORD_STEP in ids
+        for w in ids
+        if writes[w].tool in PUBLISH_TOOLS
+    )
     loops: list[LoopNode] = []  # the loops `add` is inside
     top = top_step_of(spec)  # node id → the top-level step it runs in, for saved branches (12.4)
 
@@ -1019,7 +1040,9 @@ def _step(
                 expect=expect,
             )
 
-        if isinstance(node, ToolNode) and node.tool in OUTWARD_WRITE_TOOLS:
+        if isinstance(node, ToolNode) and node.tool in RECORD_TOOLS:
+            return await _apply_record(node, state, tools, log, limits)
+        if isinstance(node, ToolNode) and node.tool in PLANNED_WRITE_TOOLS:
             return await _apply_write(node, state, tools, log, limits, run)
         if isinstance(node, AgentNode):
             frozen: dict[str, dict[str, JsonValue]] = {}
@@ -1060,9 +1083,37 @@ def _step(
             await _write_notes(node, result, state, limits, log, update)
         if isinstance(node, GateNode) and (moved := _moved_tips(node, result, state, limits)):
             update["write_plans"] = moved
+        if isinstance(node, GateNode) and (decided := _optional_writes(node, result, state)):
+            update["write_plans"] = {**update.get("write_plans", {}), **decided}
+        if node.id == RECORD_GATE and result.status == "completed" and result.ends_run:
+            # Its rejection, or its expiry, ends the run completed with no record (14.5).
+            expired = (result.data or {}).get("source") == "expired"
+            reason: JsonValue = "expired" if expired else "rejected"
+            await log.emit(RUN_RECORD_SKIPPED, node_id=RECORD_STEP, payload={"reason": reason})
         return update
 
     return step
+
+
+def _optional_writes(
+    gate: GateNode, result: AgentNodeResult, state: RunState
+) -> dict[str, dict[str, JsonValue]]:
+    """The optional writes `gate` planned (14.5: the run record at a pull request's gate), each
+    marked `approved` when the approval listed it in `approve_writes`. Approving the gate alone
+    never approves them. A rejection or a request for changes marks nothing: the write is not
+    reached, or a later pass plans it again."""
+    if result.status != "completed" or result.ends_run:
+        return {}
+    if (result.data or {}).get("decision") == "changes":
+        return {}
+    listed = set(result.approved_writes or [])
+    marked: dict[str, dict[str, JsonValue]] = {}
+    for write_id, entry in state.get("write_plans", {}).items():
+        plan = entry.get("plan")
+        if entry.get("gate") != gate.id or not isinstance(plan, dict) or not plan.get("optional"):
+            continue
+        marked[write_id] = {**entry, "approved": write_id in listed}
+    return marked
 
 
 def _moved_tips(
@@ -1116,7 +1167,10 @@ async def _apply_write(
     checked: dict[str, dict[str, JsonValue]] = {}
     if not entry.get("checked"):
         gate = entry.get("gate")
-        batch = {w: e for w, e in entries.items() if e.get("gate") == gate}
+        # The run record (14.5) is a batch of its own: its plan never holds up the others.
+        batch = {
+            w: e for w, e in entries.items() if e.get("gate") == gate and not _is_record(w, limits)
+        }
         problem = await _batch_problem(batch, state, tools, log, limits)
         if problem is not None:
             return await _refused_write(node, state, log, problem)
@@ -1216,6 +1270,88 @@ async def _refused_write(
     await log.emit(NODE_FAILED, node_id=node.id, payload={"error": error})
     failed = AgentNodeResult(status="failed", text=state["last_text"], usage=None, error=error)
     return _update(node.id, failed)
+
+
+def _is_record(write_id: str, limits: _Limits) -> bool:
+    write = limits.write_nodes.get(write_id)
+    return write is not None and write.tool in RECORD_TOOLS
+
+
+async def _apply_record(
+    node: ToolNode,
+    state: RunState,
+    tools: ToolExecutor | None,
+    log: RunEventLog,
+    limits: _Limits,
+) -> RunUpdate:
+    """Pushes the run record (14.5), the hidden last step of a run that keeps one. Whatever
+    happens the step completes, so the run ends as its work did: an optional plan the approval did
+    not list is skipped (`run_record_skipped`, `not_approved`); a plan that no longer holds, or a
+    push the tool refuses, is `run_record_failed` with its fixed code; a push is
+    `run_record_pushed` and checked against its plan (`write_checked`)."""
+    await log.emit(NODE_STARTED, node_id=node.id)
+    entry = state.get("write_plans", {}).get(node.id)
+    outcome: dict[str, JsonValue]
+    if entry is None or tools is None:
+        outcome = await _record_failed(
+            node, log, "plan_missing", "no gate planned the run record, so it was not pushed"
+        )
+        return await _record_done(node, state, log, outcome)
+    shown = WritePlan.model_validate(entry["plan"])
+    if shown.optional and not entry.get("approved"):
+        outcome = {"skipped": "not_approved"}
+        await log.emit(RUN_RECORD_SKIPPED, node_id=node.id, payload={"reason": "not_approved"})
+        return await _record_done(node, state, log, outcome)
+    if not entry.get("checked"):
+        problem = await _batch_problem({node.id: entry}, state, tools, log, limits)
+        if problem is not None:
+            code, message = split_error(problem)
+            outcome = await _record_failed(node, log, code, message)
+            return await _record_done(node, state, log, outcome, {**entry, "checked": True})
+
+    async def write(event: AgentEvent) -> None:
+        await log.agent_event(node.id, event)
+
+    called = node
+    if shown.expect:
+        called = node.model_copy(update={"args": {**node.args, EXPECT_ARG: dict(shown.expect)}})
+    result = await run_tool_node(called, tools, write)
+    if result.status == "completed" and result.data is not None:
+        pushed = {
+            k: result.data[k]
+            for k in ("branch", "path", "commit", "url", "already_recorded")
+            if k in result.data
+        }
+        await log.emit(RUN_RECORD_PUSHED, node_id=node.id, payload=pushed)
+        await _write_checked(node, shown, entry, result, state, tools, log, limits)
+        outcome = {"pushed": dict(pushed)}
+    else:
+        code, message = split_error(result.error or result.text)
+        outcome = await _record_failed(node, log, code, message)
+    return await _record_done(node, state, log, outcome, {**entry, "checked": True})
+
+
+async def _record_failed(
+    node: ToolNode, log: RunEventLog, code: str, message: str
+) -> dict[str, JsonValue]:
+    await log.emit(RUN_RECORD_FAILED, node_id=node.id, payload={"code": code, "message": message})
+    return {"failed": {"code": code, "message": message}}
+
+
+async def _record_done(
+    node: ToolNode,
+    state: RunState,
+    log: RunEventLog,
+    outcome: dict[str, JsonValue],
+    entry: dict[str, JsonValue] | None = None,
+) -> RunUpdate:
+    """The record step completes with `outcome` as its data; the run's output stays the work's."""
+    await log.emit(NODE_COMPLETED, node_id=node.id)
+    done = AgentNodeResult(status="completed", text=state["last_text"], usage=None, data=outcome)
+    update = _update(node.id, done)
+    if entry is not None:
+        update["write_plans"] = {node.id: entry}
+    return update
 
 
 async def _start_from(
@@ -1455,11 +1591,14 @@ def _plan_writes(
             return {}
         made: list[WritePlan] = []
         for write in guarded:
-            made.append(
-                await _plan_write(
-                    write, state.get("artifacts", {}), state["results"], tools, limits
-                )
+            plan = await _plan_write(
+                write, state.get("artifacts", {}), state["results"], tools, limits
             )
+            if write.tool in RECORD_TOOLS:
+                # At a pull request's gate the record is its own item, unticked (14.5); at its
+                # own gate it is the only item, approved with the gate.
+                plan = plan.model_copy(update={"optional": gate.id != RECORD_GATE})
+            made.append(plan)
         shown: list[JsonValue] = [p.model_dump(mode="json") for p in made]
         await log.emit(WRITES_PLANNED, node_id=gate.id, payload={"gate": gate.id, "plans": shown})
         return {
@@ -1501,7 +1640,11 @@ async def _resolved_call(
     key the run was started with put in place. Raises `ArtifactError` or `ToolArgsError`."""
     called = await _with_body_from(node, limits.artifacts, refs)
     called = _with_links(called, results)
-    return _with_issue_from(called, limits.request)
+    called = _with_issue_from(called, limits.request)
+    if node.id in limits.record_with and node.tool in PUBLISH_TOOLS:
+        # The run record is planned at the same gate (14.5): the provenance section names it.
+        called = called.model_copy(update={"args": {**called.args, RECORD_ARG: True}})
+    return called
 
 
 def _review_input(node: StepNode, state: RunState) -> ReviewInput | None:
@@ -4200,7 +4343,7 @@ def _failing(
         adaptation is None
         or not adaptation.on("step_failed")
         or not isinstance(node, AgentNode | ToolNode)
-        or (isinstance(node, ToolNode) and (node.tool in OUTWARD_WRITE_TOOLS or creates_repo(node)))
+        or (isinstance(node, ToolNode) and (node.tool in PLANNED_WRITE_TOOLS or creates_repo(node)))
     ):
         return work
 

@@ -161,10 +161,23 @@ RUN_RECORD_TOOLS = frozenset(RUN_RECORD_MANIFESTS)
 TOOL_MANIFESTS: Mapping[str, ToolManifest] = {m.name: m for m in _MANIFESTS}
 """One manifest per `PLATFORM_TOOL` (checked in tests)."""
 
+ENGINE_MANIFESTS: Mapping[str, ToolManifest] = {
+    m.name: m
+    for m in (
+        _out(
+            "github.pushRunRecord",
+            "Pushes the run's record to the repo's agentic/runs/v1 branch (14.5).",
+        ),
+    )
+}
+"""The tools only the engine calls, in steps it adds itself (`RECORD_TOOLS`, 14.5): an outward
+write, after a gate, never granted to an agent and never named by a spec, so not a
+`PLATFORM_TOOL`."""
+
 
 def tool_manifest(name: str) -> ToolManifest | None:
     """The manifest of tool `name`, or `None` for a tool that has none."""
-    return TOOL_MANIFESTS.get(name)
+    return TOOL_MANIFESTS.get(name) or ENGINE_MANIFESTS.get(name)
 
 
 @dataclass(frozen=True)
