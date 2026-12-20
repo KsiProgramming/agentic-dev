@@ -9,6 +9,11 @@ Use these headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Secur
 ## [Unreleased]
 
 ### Added
+- Phase 14.3 Edit share:
+  - **Counting rule (engine):** `agentic_engine.edit_share` counts, per editable file of an approved gate, the lines the agent wrote (from 14.2's `why`, else the plain diff, recorded per file), those kept, those a person edited and those a person added; share edited is `(edited + added) / (agent + added)`. Pinned by `schemas/fixtures/edit-share-cases.json`.
+  - **Storage:** `approvals.edit_counts` and `runs.edit_counts` (migration 0057), written by `record_approval` in the approval's transaction; counts only, never content, also in the `gate.approved` audit details. Rejects, requests for changes, selection, breaker and adaptation gates and gates with no editable file count nothing.
+  - **API:** `edit_counts` on run summaries and the approval answer; `GET /edit-share` (a stored workflow's runs by version and by week, or a template's by week, plus last 30 days and all time).
+  - **Console:** an Edited tile in the run's stat strip once a gate was counted, linking to the workflow's History sheet (`?history=1`), which shows the share edited (strip, 12 weeks, per version); template cards show "Edited 14% over 30 days".
 - Phase 14.2 Why beside the diff ([#292](https://github.com/KsiProgramming/agentic-dev/pull/292)):
   - **Line attribution (engine):** `agentic_engine.provenance_lines` replays a run's successful `repo.write_file` calls over each file's `before` text, compares the result with the real `after`, and names the turn behind every changed line; lines no call explains are labelled `gate_edit`, `merge` or `unrecorded`, never guessed.
   - **`why` on the changes:** the worker adds it to each editable entry of a gate's `changes` and of each saved branch version (`GET /runs/{id}/gate`, `GET /runs/{id}/changes`); a failure leaves it out and logs `why_error`. A rerun from a step reads the carried steps from the original run.
