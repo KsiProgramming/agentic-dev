@@ -1475,6 +1475,101 @@
         }
       }
     },
+    "/edit-share": {
+      "get": {
+        "tags": [
+          "edit-share"
+        ],
+        "summary": "Get Edit Share",
+        "description": "The share edited over the ended runs of a stored workflow (by version and by week) or of\na template (by week): last 30 days, all time and the last 12 weeks.",
+        "operationId": "getEditShare",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Workflow Id"
+            }
+          },
+          {
+            "name": "template_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Template Id"
+            }
+          },
+          {
+            "name": "time_zone",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "An IANA time zone for the weeks, such as `Europe/Paris`.",
+              "default": "UTC",
+              "title": "Time Zone"
+            },
+            "description": "An IANA time zone for the weeks, such as `Europe/Paris`."
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditShareResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace, or no such stored workflow in it"
+          },
+          "422": {
+            "description": "Not exactly one of `workflow_id` and `template_id`, or a bad zone"
+          }
+        }
+      }
+    },
     "/workspaces": {
       "get": {
         "tags": [
@@ -6256,6 +6351,17 @@
             "title": "Edited Files",
             "description": "Files the approval changes: its edits that change a file.",
             "default": 0
+          },
+          "edit_counts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EditCountsOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What this approval changed of the agent's lines (14.3); `null` when the decision is not counted (a reject, or a gate with no editable file)."
           }
         },
         "type": "object",
@@ -8586,6 +8692,84 @@
         "title": "DraftView",
         "description": "One draft with its result. The goal, the rationale of each node and the final text are\nrepo and model content: show them as text. `spec` is the workflow the ops make from the base\n(null while it runs, or when the ops did not apply)."
       },
+      "EditCountsOut": {
+        "properties": {
+          "gates": {
+            "type": "integer",
+            "title": "Gates",
+            "description": "Approved gates counted; each approved pass of a loop counts."
+          },
+          "gates_unedited": {
+            "type": "integer",
+            "title": "Gates Unedited",
+            "description": "Of those, approved without changing a line."
+          },
+          "files": {
+            "type": "integer",
+            "title": "Files"
+          },
+          "files_skipped": {
+            "type": "integer",
+            "title": "Files Skipped",
+            "description": "Files without contents (binary, too large), not counted."
+          },
+          "diff_fallback": {
+            "type": "boolean",
+            "title": "Diff Fallback",
+            "description": "Some file's agent lines were counted from the plain diff, as it had no line attribution."
+          },
+          "agent": {
+            "type": "integer",
+            "title": "Agent"
+          },
+          "kept": {
+            "type": "integer",
+            "title": "Kept"
+          },
+          "edited": {
+            "type": "integer",
+            "title": "Edited"
+          },
+          "added": {
+            "type": "integer",
+            "title": "Added"
+          },
+          "share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share"
+          },
+          "by_file": {
+            "items": {
+              "$ref": "#/components/schemas/FileEditCountsOut"
+            },
+            "type": "array",
+            "title": "By File",
+            "description": "One gate's files; empty in a run's totals."
+          }
+        },
+        "type": "object",
+        "required": [
+          "gates",
+          "gates_unedited",
+          "files",
+          "files_skipped",
+          "diff_fallback",
+          "agent",
+          "kept",
+          "edited",
+          "added",
+          "share"
+        ],
+        "title": "EditCountsOut",
+        "description": "How much of the agent's work people changed at the gates (14.3). `agent` is the lines the\nagent wrote, `kept` those found unchanged in the approved text, `edited` those a person\nrewrote or removed, `added` the lines a person wrote that rewrite none of the agent's.\n`share` is `(edited + added) / (agent + added)`, `null` when that has no lines."
+      },
       "EditErrorCode": {
         "type": "string",
         "enum": [
@@ -8645,6 +8829,52 @@
         ],
         "title": "EditErrorDetail",
         "description": "The `detail` of an approval refused because its edits do not fit the files the gate\nshowed, or its selection the items it showed (6.7): `code` says how, `path` names the file at\nfault, if one is."
+      },
+      "EditShareResponse": {
+        "properties": {
+          "window": {
+            "$ref": "#/components/schemas/EditShareWindow"
+          },
+          "by_week": {
+            "items": {
+              "$ref": "#/components/schemas/WeekShareOut"
+            },
+            "type": "array",
+            "title": "By Week",
+            "description": "The last 12 weeks, oldest first; weeks with no counted run have `runs: 0`."
+          },
+          "by_version": {
+            "items": {
+              "$ref": "#/components/schemas/VersionShareOut"
+            },
+            "type": "array",
+            "title": "By Version",
+            "description": "Stored versions with counted runs, newest first; empty for a template."
+          }
+        },
+        "type": "object",
+        "required": [
+          "window",
+          "by_week",
+          "by_version"
+        ],
+        "title": "EditShareResponse"
+      },
+      "EditShareWindow": {
+        "properties": {
+          "last_30_days": {
+            "$ref": "#/components/schemas/ShareBucketOut"
+          },
+          "all_time": {
+            "$ref": "#/components/schemas/ShareBucketOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "last_30_days",
+          "all_time"
+        ],
+        "title": "EditShareWindow"
       },
       "Estimate": {
         "properties": {
@@ -9099,6 +9329,67 @@
         ],
         "title": "FileEdit",
         "description": "The approver's new text for an editable file of a writer's branch."
+      },
+      "FileEditCountsOut": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "node_id": {
+            "type": "string",
+            "title": "Node Id"
+          },
+          "attribution": {
+            "type": "string",
+            "enum": [
+              "why",
+              "diff"
+            ],
+            "title": "Attribution",
+            "description": "`why`: the agent's lines come from the line attribution (14.2); `diff`: counted from the plain diff of the file."
+          },
+          "agent": {
+            "type": "integer",
+            "title": "Agent"
+          },
+          "kept": {
+            "type": "integer",
+            "title": "Kept"
+          },
+          "edited": {
+            "type": "integer",
+            "title": "Edited"
+          },
+          "added": {
+            "type": "integer",
+            "title": "Added"
+          },
+          "share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "node_id",
+          "attribution",
+          "agent",
+          "kept",
+          "edited",
+          "added",
+          "share"
+        ],
+        "title": "FileEditCountsOut",
+        "description": "The counts of one file of an approved gate (14.3): lines, never content."
       },
       "FileWhy": {
         "properties": {
@@ -14061,6 +14352,17 @@
             "description": "How many times a writer tried to change a protected path (13.5): each refused write or commit, counted once. 0 for most runs.",
             "default": 0
           },
+          "edit_counts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EditCountsOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The share of the agent's lines people edited at the run's approved gates (14.3), summed. `null` until a gate with editable files is approved."
+          },
           "breaker_trips": {
             "type": "integer",
             "title": "Breaker Trips",
@@ -15489,6 +15791,17 @@
             "description": "How many times a writer tried to change a protected path (13.5): each refused write or commit, counted once. 0 for most runs.",
             "default": 0
           },
+          "edit_counts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EditCountsOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The share of the agent's lines people edited at the run's approved gates (14.3), summed. `null` until a gate with editable files is approved."
+          },
           "breaker_trips": {
             "type": "integer",
             "title": "Breaker Trips",
@@ -16071,6 +16384,63 @@
           "high",
           "critical"
         ]
+      },
+      "ShareBucketOut": {
+        "properties": {
+          "runs": {
+            "type": "integer",
+            "title": "Runs"
+          },
+          "gates": {
+            "type": "integer",
+            "title": "Gates"
+          },
+          "gates_unedited": {
+            "type": "integer",
+            "title": "Gates Unedited"
+          },
+          "agent": {
+            "type": "integer",
+            "title": "Agent"
+          },
+          "kept": {
+            "type": "integer",
+            "title": "Kept"
+          },
+          "edited": {
+            "type": "integer",
+            "title": "Edited"
+          },
+          "added": {
+            "type": "integer",
+            "title": "Added"
+          },
+          "share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share",
+            "description": "`(edited + added) / (agent + added)`; `null` with no lines or no runs."
+          }
+        },
+        "type": "object",
+        "required": [
+          "runs",
+          "gates",
+          "gates_unedited",
+          "agent",
+          "kept",
+          "edited",
+          "added",
+          "share"
+        ],
+        "title": "ShareBucketOut",
+        "description": "The counted runs of a group: how many, their approved gates and summed lines."
       },
       "SpecFileFromRepo": {
         "properties": {
@@ -17270,6 +17640,67 @@
         "title": "ValidationIssue",
         "description": "One reason a workflow cannot run: what is wrong (`code`), where (`path`, `node_id`) and\nwhat to change (`message`). A `policy_limit` issue also names the `limit`, its `value` and\nwhat the spec would reach (`observed`)."
       },
+      "VersionShareOut": {
+        "properties": {
+          "runs": {
+            "type": "integer",
+            "title": "Runs"
+          },
+          "gates": {
+            "type": "integer",
+            "title": "Gates"
+          },
+          "gates_unedited": {
+            "type": "integer",
+            "title": "Gates Unedited"
+          },
+          "agent": {
+            "type": "integer",
+            "title": "Agent"
+          },
+          "kept": {
+            "type": "integer",
+            "title": "Kept"
+          },
+          "edited": {
+            "type": "integer",
+            "title": "Edited"
+          },
+          "added": {
+            "type": "integer",
+            "title": "Added"
+          },
+          "share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share",
+            "description": "`(edited + added) / (agent + added)`; `null` with no lines or no runs."
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "runs",
+          "gates",
+          "gates_unedited",
+          "agent",
+          "kept",
+          "edited",
+          "added",
+          "share",
+          "version"
+        ],
+        "title": "VersionShareOut"
+      },
       "WaitForNode": {
         "properties": {
           "rationale": {
@@ -17608,6 +18039,69 @@
           "node_id"
         ],
         "title": "WaitingGate"
+      },
+      "WeekShareOut": {
+        "properties": {
+          "runs": {
+            "type": "integer",
+            "title": "Runs"
+          },
+          "gates": {
+            "type": "integer",
+            "title": "Gates"
+          },
+          "gates_unedited": {
+            "type": "integer",
+            "title": "Gates Unedited"
+          },
+          "agent": {
+            "type": "integer",
+            "title": "Agent"
+          },
+          "kept": {
+            "type": "integer",
+            "title": "Kept"
+          },
+          "edited": {
+            "type": "integer",
+            "title": "Edited"
+          },
+          "added": {
+            "type": "integer",
+            "title": "Added"
+          },
+          "share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share",
+            "description": "`(edited + added) / (agent + added)`; `null` with no lines or no runs."
+          },
+          "week_start": {
+            "type": "string",
+            "format": "date",
+            "title": "Week Start",
+            "description": "The Monday of the ISO week, in the asked time zone."
+          }
+        },
+        "type": "object",
+        "required": [
+          "runs",
+          "gates",
+          "gates_unedited",
+          "agent",
+          "kept",
+          "edited",
+          "added",
+          "share",
+          "week_start"
+        ],
+        "title": "WeekShareOut"
       },
       "WhyRange": {
         "properties": {
