@@ -58,6 +58,7 @@ export function StepPanel({
   onSelect,
   extra,
   actions,
+  turnSeq = null,
 }: {
   runId: string;
   baseUrl?: string;
@@ -76,6 +77,8 @@ export function StepPanel({
   extra?: ReactNode;
   /** Actions on the step, at the end of its header ("Rerun from here", 12.4). */
   actions?: ReactNode;
+  /** A turn to mark on the Activity tab (`?turn=<seq>`, 14.4). */
+  turnSeq?: number | null;
 }) {
   const { step } = row;
   const usage = stepUsage(step);
@@ -138,7 +141,7 @@ export function StepPanel({
         </TabsContent>
         <TabsContent value="activity" className="p-4">
           {step.turns.length > 0 ? (
-            <TurnsRail step={step} />
+            <TurnsRail step={step} turnSeq={turnSeq} />
           ) : (
             <EmptyState icon={ActivityIcon} message="This step made no tool calls." />
           )}

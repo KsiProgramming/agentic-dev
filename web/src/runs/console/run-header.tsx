@@ -6,6 +6,7 @@ import {
   GitBranchIcon,
   GitPullRequestIcon,
   LinkIcon,
+  MessagesSquareIcon,
   WorkflowIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -111,6 +112,7 @@ export function RunHeader({
   now,
   events,
   actions,
+  onAsk,
 }: {
   runId: string;
   run: RunDetail | null | undefined;
@@ -118,6 +120,8 @@ export function RunHeader({
   now: number;
   events: ReceivedRunEvent[];
   actions?: ReactNode;
+  /** Opens "Ask about this run" (14.4). */
+  onAsk?: () => void;
 }) {
   const repo = run?.repo ?? null;
   const branch = run?.branch ?? repo?.ref ?? null;
@@ -215,6 +219,18 @@ export function RunHeader({
                 <GitPullRequestIcon aria-hidden="true" data-icon="inline-start" />
                 Pull request {pullRequestNumber(facts.prUrl)}
               </a>
+            </Button>
+          ) : null}
+          {onAsk ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-label="Ask about this run"
+              onClick={onAsk}
+            >
+              <MessagesSquareIcon aria-hidden="true" data-icon="inline-start" />
+              <span className="max-sm:sr-only">Ask about this run</span>
             </Button>
           ) : null}
           {actions}

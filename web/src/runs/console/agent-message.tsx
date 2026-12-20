@@ -1,3 +1,4 @@
+import Link from "next/link";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -10,16 +11,17 @@ function plain<P extends { node?: unknown }>(props: P): Omit<P, "node"> {
   return rest;
 }
 
-/** Markdown elements in the console's quiet style. Links open in a new tab. */
+/** Markdown elements in the console's quiet style. Links open in a new tab, except a link that
+ * is only a query string (`?step=…&turn=…`, the answers of 14.4): it moves within the console. */
 const COMPONENTS: Components = {
-  a: (props) => (
-    <a
-      {...plain(props)}
-      target="_blank"
-      rel="noreferrer"
-      className="text-foreground underline underline-offset-4"
-    />
-  ),
+  a: (props) => {
+    const { href, ...rest } = plain(props);
+    const className = "text-foreground underline underline-offset-4";
+    if (href?.startsWith("?")) {
+      return <Link {...rest} href={href} className={className} />;
+    }
+    return <a {...rest} href={href} target="_blank" rel="noreferrer" className={className} />;
+  },
   h1: (props) => <h3 {...plain(props)} className="text-section font-semibold" />,
   h2: (props) => <h4 {...plain(props)} className="text-section font-semibold" />,
   h3: (props) => <h5 {...plain(props)} className="font-semibold" />,

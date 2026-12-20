@@ -39,6 +39,7 @@ export function TurnPanel({
   onSelect,
   onBack,
   onClose,
+  askHref,
   baseUrl,
 }: {
   runId: string;
@@ -47,6 +48,8 @@ export function TurnPanel({
   onSelect: (ref: WhyRef) => void;
   onBack?: () => void;
   onClose: () => void;
+  /** Where "Ask about this" goes (14.4); no link without it. */
+  askHref?: string;
   baseUrl?: string;
 }) {
   const refs = [hunk.last, ...hunk.touching];
@@ -86,6 +89,11 @@ export function TurnPanel({
               Open in console
               <ExternalLinkIcon aria-hidden="true" data-icon="inline-end" />
             </Link>
+          </Button>
+        ) : null}
+        {askHref ? (
+          <Button asChild variant="link" size="sm">
+            <Link href={askHref}>Ask about this</Link>
           </Button>
         ) : null}
         <Button

@@ -1,5 +1,6 @@
 "use client";
 
+import { askHref } from "../questions/ask-href";
 import {
   ArrowRightLeftIcon,
   FileDiffIcon,
@@ -351,6 +352,7 @@ export function GateFilesView({
                     defaultOpen={wide}
                     selectedId={turn?.hunk.id ?? revealed}
                     onReveal={reveal_}
+                    askHref={(hunk) => askHref(runId, selected.change.path, hunk)}
                     onOpen={(hunk) => {
                       reveal_(hunk);
                       update({ turn: { hunk, ref: hunk.last } });
@@ -399,6 +401,7 @@ export function GateFilesView({
                       onSelect={(ref) => update({ turn: { hunk: turn.hunk, ref } })}
                       onBack={wide ? undefined : () => update({ turn: null })}
                       onClose={() => update({ turn: null })}
+                      askHref={askHref(runId, selected.change.path, turn.hunk)}
                     />
                   </div>
                 ) : null}

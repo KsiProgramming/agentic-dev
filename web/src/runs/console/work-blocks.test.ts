@@ -6,7 +6,14 @@ import { buildTimeline, type Step } from "../timeline";
 import type { RunEvent } from "../types";
 import { currentActivity } from "./activity";
 import { lastMessage } from "./step-entries";
-import { agentTurns, currentTitle, mapTotals, workStart, workSummary } from "./work-blocks";
+import {
+  agentTurns,
+  currentTitle,
+  mapTotals,
+  turnContaining,
+  workStart,
+  workSummary,
+} from "./work-blocks";
 
 type Ev = [type: string, payload?: RunEvent["payload"]];
 
@@ -160,5 +167,32 @@ describe("mapTotals", () => {
     const firstDone = all.find((e) => e.type === "map_item_completed")!.seq;
     const events = all.filter((e) => e.seq < firstDone);
     expect(mapTotals(buildTimeline(events).steps[1]!).ms).toBeNull();
+  });
+});
+
+describe("turnContaining (14.4)", () => {
+  const turns = () =>
+    agentTurns(
+      step([
+        call("a", "view"),
+        result("a"),
+        ["message", { text: "first" }],
+        call("b", "edit"),
+        result("b"),
+        ["message", { text: "second" }],
+      ]),
+    );
+
+  it("finds the turn whose events hold the seq, and the first turn for a step's start", () => {
+    // seq 1 is node_started; seqs 2-4 are the first turn; 5-7 the second.
+    expect(turnContaining(turns(), 1)).toBe(0);
+    expect(turnContaining(turns(), 3)).toBe(0);
+    expect(turnContaining(turns(), 5)).toBe(1);
+    expect(turnContaining(turns(), 7)).toBe(1);
+    expect(turnContaining(turns(), 999)).toBe(1);
+  });
+
+  it("finds nothing in a step without turns", () => {
+    expect(turnContaining([], 4)).toBeNull();
   });
 });

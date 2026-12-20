@@ -54,6 +54,7 @@ import { CancelRunButton } from "./cancel-run-button";
 import { ProviderFallbackNote } from "./provider-fallback-note";
 import { RunBanner, type BannerState } from "./run-banner";
 import { RunSandboxLine } from "./run-sandbox-line";
+import { RunQuestionsSheet, anchorQuestion } from "../questions/ask-sheet";
 import { RunHeader, type HeaderFacts } from "./run-header";
 import { RunRating } from "./run-rating";
 import { stepsProgress } from "./run-stats";
@@ -193,6 +194,18 @@ function useConsoleParams() {
   const tab: StepTab =
     asked === "raw" ? "events" : (STEP_TABS.find((t) => t === asked) ?? "output");
   const step = params.get("step");
+  const turnParam = params.get("turn");
+  const turn = turnParam && /^\d+$/.test(turnParam) ? Number(turnParam) : null;
+  // "Ask about this run" (14.4): `?ask=1`, with the lines a question is about as `path` and
+  // `lines=4-9`.
+  const ask = params.get("ask") === "1";
+  const path = params.get("path");
+  const lines = params.get("lines");
+  const anchor = useMemo(() => {
+    const m = /^(\d+)-(\d+)$/.exec(lines ?? "");
+    if (!path || !m) return null;
+    return { path, start_line: Number(m[1]), end_line: Number(m[2]) };
+  }, [path, lines]);
   const update = useCallback(
     (changes: Record<string, string | null>) => {
       const query = new URLSearchParams(params);
@@ -209,7 +222,7 @@ function useConsoleParams() {
     },
     [params, pathname, router],
   );
-  return { view, tab, step, update };
+  return { view, tab, step, turn, ask, anchor, update };
 }
 
 /** Why the run failed, from its `run_failed` event, before the summary has it. */
@@ -267,7 +280,7 @@ function Console({
   const live = status === "connecting" || status === "live";
   const now = useNow(1000, live);
   const follow = useFollowScroll(events.length, status === "live");
-  const { view, tab, step: asked, update } = useConsoleParams();
+  const { view, tab, step: asked, turn, ask, anchor, update } = useConsoleParams();
   useConsoleWaiting(gate !== null, gate?.breaker != null);
 
   // The summary (repo, PR, failure reason) moves on with the run: fetch it again when it does.
@@ -392,6 +405,7 @@ function Console({
         facts={facts}
         now={now}
         events={events}
+        onAsk={run ? () => update({ ask: "1" }) : undefined}
         actions={
           canCancel(facts.status.status) ? (
             <CancelRunButton runId={runId} baseUrl={baseUrl} />
@@ -562,6 +576,7 @@ function Console({
                     onTab={(next) => update({ tab: next === "output" ? null : next })}
                     onSelect={select}
                     actions={stepActions}
+                    turnSeq={turn}
                     extra={
                       gate &&
                       selected.step.id === gate.nodeId &&
@@ -591,6 +606,7 @@ function Console({
                 onTab={(next) => update({ tab: next === "output" ? null : next })}
                 onSelect={select}
                 actions={stepActions}
+                turnSeq={turn}
                 extra={
                   gate && selected.step.id === gate.nodeId && selected.step.status === "waiting" ? (
                     <WaitingMarker paused={gate.breaker != null} />
@@ -631,6 +647,20 @@ function Console({
             Jump to latest
           </Button>
         </div>
+      ) : null}
+
+      {run ? (
+        <RunQuestionsSheet
+          runId={runId}
+          workspaceId={run.workspace_id}
+          open={ask}
+          onOpenChange={(next) =>
+            update(next ? { ask: "1" } : { ask: null, path: null, lines: null })
+          }
+          anchor={anchor}
+          initialText={anchor ? anchorQuestion(selected?.step.id ?? null, anchor) : ""}
+          baseUrl={baseUrl}
+        />
       ) : null}
     </section>
   );
