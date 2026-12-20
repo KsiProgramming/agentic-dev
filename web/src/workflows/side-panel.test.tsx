@@ -394,3 +394,43 @@ describe("a subflow's workflow (6.5)", () => {
     expect((screen.getByLabelText("Version") as HTMLSelectElement).disabled).toBe(true);
   });
 });
+
+test("the run record's fields are Workspace default, On or Off, and unset again", () => {
+  const spec = { spec_version: "0", id: "flow", name: "Flow", root: AGENT } as WorkflowSpec;
+  const onEdit = vi.fn<(edit: Edit) => void>();
+  const { rerender } = render(<WorkflowPanel spec={spec} onEdit={onEdit} />);
+  const enabled = screen.getByLabelText(/^Write a run record/) as HTMLSelectElement;
+  const prompts = screen.getByLabelText(/^Include prompts/) as HTMLSelectElement;
+  for (const select of [enabled, prompts]) {
+    expect(Array.from(select.querySelectorAll("option")).map((o) => o.textContent)).toEqual([
+      "Workspace default",
+      "On",
+      "Off",
+    ]);
+    expect(select.selectedOptions[0].textContent).toBe("Workspace default");
+  }
+  fireEvent.change(enabled, { target: { value: "0" } });
+  expect(lastOps(onEdit)).toEqual([
+    { op: "setParam", path: "run_record", value: { enabled: true } },
+  ]);
+
+  const on = { ...spec, run_record: { enabled: true } } as unknown as WorkflowSpec;
+  rerender(<WorkflowPanel spec={on} onEdit={onEdit} />);
+  fireEvent.change(screen.getByLabelText(/^Include prompts/), { target: { value: "1" } });
+  expect(lastOps(onEdit)).toEqual([
+    { op: "setParam", path: "run_record.include_prompts", value: false },
+  ]);
+  rerender(
+    <WorkflowPanel
+      spec={
+        {
+          ...spec,
+          run_record: { enabled: true, include_prompts: false },
+        } as unknown as WorkflowSpec
+      }
+      onEdit={onEdit}
+    />,
+  );
+  fireEvent.change(screen.getByLabelText(/^Write a run record/), { target: { value: "" } });
+  expect(lastOps(onEdit)).toEqual([{ op: "setParam", path: "run_record.enabled", value: null }]);
+});

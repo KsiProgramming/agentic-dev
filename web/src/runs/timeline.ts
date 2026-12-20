@@ -2,6 +2,7 @@ import { parseArtifact, parseArtifacts, type ArtifactVersion } from "./artifacts
 import { parseEvidence, type Evidence } from "./evidence";
 import { parseFeaturesChecked, type FeaturesCheck } from "./features";
 import { parseBreaker, type BreakerTrip } from "./breaker";
+import { parseRunRecordEvent, type RunRecordResult } from "./run-record";
 import { parsePlans, parseWriteCheck, type WriteCheck, type WritePlan } from "./plans";
 import { parseReview, type Review } from "./review";
 import { addUsage, usageOfEvent, type TokenUsage } from "./cost";
@@ -207,6 +208,9 @@ export interface Step {
   /** How an outward write went against the plan a gate showed (13.8), from its `write_checked`;
    * `null` for any other step. */
   writeCheck: WriteCheck | null;
+  /** How the run's record went (14.5), on the step the `run_record_*` event names; `null` for
+   * any other step. */
+  runRecord: RunRecordResult | null;
   /** What a `dedupe` or `vote` reduce merged (4.5): its `node_completed`'s `merged`. */
   merged: MergeCounts | null;
   /** Set for a router node (4.6): its routes, the one it took and why, and that route's steps. */
@@ -370,6 +374,9 @@ export interface Timeline {
   /** The agents a trigger kept on Claude although they asked for Copilot (`provider_fallback`,
    * 8.3); `null` when nothing was kept. */
   providerFallback: string[] | null;
+  /** How the run's record in the repo went (14.5), from its `run_record_*` events; `null` until
+   * one came. */
+  runRecord: RunRecordResult | null;
 }
 
 /**
@@ -510,6 +517,7 @@ function newStep(id: string, at: string): Step {
     writers: null,
     reviewInput: null,
     writeCheck: null,
+    runRecord: null,
     protectedPaths: null,
     gate: null,
     prUrl: null,
@@ -599,6 +607,7 @@ class Builder {
     cancelReason: null,
     expired: false,
     providerFallback: null,
+    runRecord: null,
   };
   /** When the event before the current one was written. */
   private lastAt: string | null = null;
@@ -638,6 +647,18 @@ class Builder {
           ? payload.nodes.filter((n): n is string => typeof n === "string")
           : [];
         return;
+      case "run_record_pushed":
+      case "run_record_skipped":
+      case "run_record_failed": {
+        const result = parseRunRecordEvent(event.type, payload);
+        this.timeline.runRecord = result;
+        // On the record's own step too, when the event names it.
+        const owner = event.node_id
+          ? this.timeline.steps.find((s) => s.id === event.node_id)
+          : undefined;
+        if (owner) owner.runRecord = result;
+        return;
+      }
       case "run_completed":
       case "run_failed":
       case "run_cancelled":

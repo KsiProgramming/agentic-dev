@@ -216,3 +216,74 @@ test("a write refused because its plan went stale says so", () => {
   expect(screen.getByText("Plan out of date")).toBeTruthy();
   expect(screen.getByRole("listitem").textContent).toContain("planned To Do, was In Progress");
 });
+
+const RECORD = {
+  node_id: "run_record",
+  tool: "github.pushRunRecord",
+  action: "push_record",
+  optional: true,
+  summary: "Push the run record to agentic/runs/v1 on acme/shop",
+  target: { kind: "repo", label: "acme/shop", url: "https://github.com/acme/shop" },
+  fields: { include_prompts: false, public: false },
+  body: "# Run record\n\nSteps and cost.\n\n<script>alert(1)</script>\n\n![x](https://evil.test/p.png)",
+  pending: [{ kind: "links", text: "The pull request link is added once it is open." }],
+  expect: {},
+  error: null,
+};
+
+test("an optional write has a checkbox that starts unticked, and ticking it says so", () => {
+  const onChange = vi.fn<(id: string, on: boolean) => void>();
+  render(<WritePlans plans={plans(API_PLAN, RECORD)} choice={{ chosen: new Set(), onChange }} />);
+
+  const boxes = screen.getAllByRole("checkbox");
+  expect(boxes).toHaveLength(1);
+  expect(boxes[0]!.getAttribute("aria-checked")).toBe("false");
+  expect(screen.getByLabelText(/Also do this when I approve/)).toBe(boxes[0]);
+  fireEvent.click(boxes[0]!);
+  expect(onChange).toHaveBeenCalledWith("run_record", true);
+});
+
+test("a ticked optional write shows as ticked", () => {
+  render(
+    <WritePlans
+      plans={plans(RECORD)}
+      choice={{ chosen: new Set(["run_record"]), onChange: vi.fn() }}
+    />,
+  );
+  expect(screen.getByRole("checkbox").getAttribute("aria-checked")).toBe("true");
+});
+
+test("a write that is not optional has no checkbox, and nor does a plain list of plans", () => {
+  const { rerender } = render(
+    <WritePlans plans={plans(API_PLAN)} choice={{ chosen: new Set(), onChange: vi.fn() }} />,
+  );
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  rerender(<WritePlans plans={plans(RECORD)} />);
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(screen.getByText(/Push the run record/)).toBeTruthy();
+});
+
+test("the record's preview is sanitised Markdown: no script, no image", () => {
+  render(<WritePlans plans={plans(RECORD)} />);
+  const body = screen.getByTestId("plan-body");
+  expect(within(body).getByRole("heading", { name: "Run record" })).toBeTruthy();
+  expect(body.querySelector("script")).toBeNull();
+  expect(body.querySelector("img")).toBeNull();
+});
+
+test("prompts in a public repo carry a warning; without those fields there is none", () => {
+  const { rerender } = render(<WritePlans plans={plans(RECORD)} />);
+  expect(screen.queryByTestId("plan-public-warning")).toBeNull();
+  rerender(
+    <WritePlans plans={plans({ ...RECORD, fields: { include_prompts: true, public: true } })} />,
+  );
+  expect(screen.getByTestId("plan-public-warning").textContent).toMatch(
+    /prompts.*public.*anyone can read/,
+  );
+  rerender(
+    <WritePlans plans={plans({ ...RECORD, fields: { include_prompts: true, public: false } })} />,
+  );
+  expect(screen.queryByTestId("plan-public-warning")).toBeNull();
+  rerender(<WritePlans plans={plans({ ...RECORD, fields: {} })} />);
+  expect(screen.queryByTestId("plan-public-warning")).toBeNull();
+});

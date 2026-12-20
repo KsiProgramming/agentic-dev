@@ -34,6 +34,7 @@ import {
   RejectButton,
   RequestChangesButton,
   SendBackButton,
+  writeChoice,
 } from "@/runs/console/decision-controls";
 import { AdaptationCard } from "@/runs/console/adaptation-card";
 import { BreakerDetails } from "@/runs/console/breaker-details";
@@ -166,7 +167,7 @@ function GateReview({
       ) : gate.breaker ? (
         <BreakerDetails trip={gate.breaker} />
       ) : gate.plans.length > 0 ? (
-        <WritePlans plans={gate.plans} />
+        <WritePlans plans={gate.plans} choice={writeChoice(decision)} />
       ) : (
         <ApprovingDoes gate={gate} />
       )}

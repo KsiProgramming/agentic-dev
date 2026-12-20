@@ -10,6 +10,7 @@ import type {
   TaskStatus,
   SubflowInfo,
 } from "../timeline";
+import { recordLine } from "../run-record";
 import { isFindingsReport, SEVERITIES, type FindingsReport } from "../findings/findings";
 import { itemName } from "./item-name";
 import { describeTool } from "./tool-describe";
@@ -472,6 +473,7 @@ export function stepOutline(step: Step): string | null {
     const { sources, findingsIn, findingsOut } = step.merged;
     return `Merged ${count(findingsIn, "finding")} into ${findingsOut} from ${count(sources, "source")}`;
   }
+  if (step.runRecord) return recordLine(step.runRecord);
   if (step.writeCheck && step.status === "completed") {
     const done = writeOutline(step);
     const how =

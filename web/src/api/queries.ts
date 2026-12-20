@@ -864,3 +864,56 @@ export function useJiraStatuses({
     staleTime: 5 * 60_000,
   });
 }
+
+export type RunRecordSetting = components["schemas"]["RunRecordSetting"];
+
+export const runRecordKey = (workspaceId: string) => ["run-record", workspaceId] as const;
+
+/** Whether the workspace's runs write a record into the repo, and whether it holds prompts
+ * (14.5). */
+export function useRunRecordSetting({
+  workspaceId,
+  baseUrl = apiBaseUrl(),
+}: {
+  workspaceId: string;
+  baseUrl?: string;
+}) {
+  return useQuery({
+    queryKey: runRecordKey(workspaceId),
+    queryFn: async () => {
+      const { data, error, response } = await call(() =>
+        createApiClient(baseUrl).GET("/workspaces/{workspace_id}/run-record", {
+          params: { path: { workspace_id: workspaceId } },
+        }),
+      );
+      if (!data)
+        throw new ApiError(response.status, error, "Could not load the run record setting");
+      return data;
+    },
+  });
+}
+
+/** Replaces the workspace's run record setting. */
+export function useSaveRunRecordSetting({
+  workspaceId,
+  baseUrl = apiBaseUrl(),
+}: {
+  workspaceId: string;
+  baseUrl?: string;
+}) {
+  const queries = useQueryClient();
+  return useMutation({
+    mutationFn: async (setting: RunRecordSetting) => {
+      const { data, error, response } = await call(() =>
+        createApiClient(baseUrl).PUT("/workspaces/{workspace_id}/run-record", {
+          params: { path: { workspace_id: workspaceId } },
+          body: setting,
+        }),
+      );
+      if (!data)
+        throw new ApiError(response.status, error, "Could not save the run record setting");
+      return data;
+    },
+    onSuccess: (setting) => queries.setQueryData(runRecordKey(workspaceId), setting),
+  });
+}

@@ -52,7 +52,9 @@ import { QueuedState } from "./queued-state";
 import { canRerun, RerunButton } from "../rerun";
 import { CancelRunButton } from "./cancel-run-button";
 import { ProviderFallbackNote } from "./provider-fallback-note";
+import { runRecordResult } from "../run-record";
 import { RunBanner, type BannerState } from "./run-banner";
+import { RunRecordOutcome } from "./run-record-outcome";
 import { RunSandboxLine } from "./run-sandbox-line";
 import { RunQuestionsSheet, anchorQuestion } from "../questions/ask-sheet";
 import { RunHeader, type HeaderFacts } from "./run-header";
@@ -404,6 +406,11 @@ function Console({
     };
   }
 
+  const record = timeline.runRecord ?? runRecordResult(run?.run_record);
+  if (!banner && record?.status === "failed" && ended) {
+    banner = { kind: "record_failed", code: record.code, message: record.message };
+  }
+
   return (
     <section className="flex flex-col gap-6">
       <RunHeader
@@ -461,6 +468,10 @@ function Console({
             showStep(true);
           }}
         />
+      ) : null}
+      {record && record.status !== "failed" && !rows.some((r) => r.step.runRecord) ? (
+        // The record's result when no step carries it (14.5): the run's own line.
+        <RunRecordOutcome result={record} />
       ) : null}
 
       <AdaptationHistory rows={adaptationRows(events)} revision={run?.spec_revision} />

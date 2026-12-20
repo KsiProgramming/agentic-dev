@@ -6,6 +6,7 @@ import { ClaudeConnection } from "@/settings/claude-connection";
 import { GithubConnection } from "@/settings/github-connection";
 import { GithubUserConnection } from "@/settings/github-user-connection";
 import { JiraConnection } from "@/settings/jira-connection";
+import { RunRecordCard } from "@/settings/run-record";
 import { SettingsSection } from "@/settings/settings-nav";
 
 export const metadata: Metadata = { title: "Integrations · Settings" };
@@ -28,6 +29,7 @@ async function ConnectionsForSearchParams({
   return (
     <>
       <GithubConnection result={github} reason={github ? reason : undefined} />
+      <RunRecordCard />
       <JiraConnection result={jira} reason={jira ? reason : undefined} />
       <GithubUserConnection result={githubUser} reason={githubUser ? reason : undefined} />
     </>

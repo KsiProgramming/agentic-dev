@@ -3,7 +3,8 @@
  * how each write went against its plan (`write_checked`). Comment and pull request text is data
  * written by agents, Jira and people: text or sanitised Markdown, never markup. */
 
-export type PlanAction = "open_pr" | "push_to_pr" | "create_repo" | "comment" | "transition";
+export type PlanAction =
+  "open_pr" | "push_to_pr" | "create_repo" | "comment" | "transition" | "push_record";
 export type PlanTargetKind = "repo" | "issue" | "pull_request";
 
 /** What a write acts on: a repo (`org/repo`), an issue (its key) or a pull request. */
@@ -33,6 +34,9 @@ export interface WritePlan {
   /** The Markdown to show (a comment, a pull request's body); data. */
   body: string | null;
   pending: PlanPending[];
+  /** An approver may leave this write out (14.5, the run record): it is its own item at the gate,
+   * unticked until ticked, and approving without it skips it. */
+  optional: boolean;
   /** Why the write would fail now: a fixed code and text. */
   error: { code: string; message: string } | null;
 }
@@ -43,6 +47,7 @@ const ACTIONS: readonly PlanAction[] = [
   "create_repo",
   "comment",
   "transition",
+  "push_record",
 ];
 const TARGETS: readonly PlanTargetKind[] = ["repo", "issue", "pull_request"];
 
@@ -86,6 +91,7 @@ function parsePlan(value: unknown): WritePlan[] {
       target: { kind, label, url: httpsUrl(target?.url) },
       fields: record(entry.fields) ?? {},
       body: text(entry.body),
+      optional: entry.optional === true,
       pending: pending.flatMap((p): PlanPending[] => {
         const part = record(p);
         const kind = part?.kind === "links" || part?.kind === "review_notes" ? part.kind : null;
@@ -153,4 +159,19 @@ export function parseWriteCheck(value: unknown): WriteCheck | null {
       return field ? [{ field, planned: shown(diff?.planned), actual: shown(diff?.actual) }] : [];
     }),
   };
+}
+
+/** The write ids of the optional plans, in the plans' order: what `approve_writes` may name. */
+export function optionalWrites(plans: WritePlan[]): string[] {
+  return plans.flatMap((p) => (p.optional && p.nodeId ? [p.nodeId] : []));
+}
+
+/** The record's prompts go to a repo anyone can read (14.5): `fields.include_prompts` and
+ * `fields.public` are both true. Absent fields mean no warning. */
+export function exposesPrompts(plan: WritePlan): boolean {
+  return (
+    plan.action === "push_record" &&
+    plan.fields.include_prompts === true &&
+    plan.fields.public === true
+  );
 }

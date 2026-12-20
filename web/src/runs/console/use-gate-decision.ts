@@ -15,6 +15,7 @@ import {
 
 import type { PendingAdaptation } from "../adaptation";
 import type { GateSelection, PendingGate } from "../gates";
+import { optionalWrites } from "../plans";
 import type { Review, ReviewComment } from "../review";
 import { useGateEdits, type GateEdits } from "./use-gate-edits";
 import { useGateShortcuts } from "./use-gate-shortcuts";
@@ -162,6 +163,10 @@ export interface GateDecision {
   choice: GateChoice | null;
   /** The proposal's changes taken (9.8); null for a gate that is not a proposal. */
   adaptationChoice: AdaptationChoice | null;
+  /** The optional writes the approver ticked (14.5, the run record), by write id: none until
+   * ticked. Approve sends them as `approve_writes`. */
+  writes: ReadonlySet<string>;
+  setWrite: (id: string, on: boolean) => void;
   /** What the approver chose for each review comment (13.12), by fingerprint. */
   marks: Readonly<Record<string, Mark>>;
   setMark: (fingerprint: string, mark: Mark) => void;
@@ -228,6 +233,7 @@ export function useGateDecision({
   const busy = pending !== null || sent !== null;
   const [marks, setMarks] = useState<Record<string, Mark>>(() => initialMarks(gate.review));
   const [focus, setFocus] = useState<ReviewFocus | null>(null);
+  const [writes, setWrites] = useState<ReadonlySet<string>>(() => new Set());
   const edits = useGateEdits(gate.changes);
   const choice = useGateChoice(gate.select);
   const adaptationChoice = useAdaptationChoice(gate.adaptation);
@@ -235,6 +241,15 @@ export function useGateDecision({
   const ordered = (gate.review?.comments ?? []).map((c) => c.fingerprint);
   const dismissed: ReadonlySet<string> = new Set(ordered.filter((f) => marks[f] === "dismiss"));
   const sendBack = ordered.filter((f) => marks[f] === "send");
+
+  function setWrite(id: string, on: boolean) {
+    setWrites((previous) => {
+      const next = new Set(previous);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
 
   function setMark(fingerprint: string, mark: Mark) {
     setMarks((previous) => ({ ...previous, [fingerprint]: mark }));
@@ -268,6 +283,8 @@ export function useGateDecision({
       decision === "approve" || (decision === "changes" && findings)
         ? ordered.filter((fingerprint) => dismissed.has(fingerprint))
         : [];
+    // Only the optional writes the approver ticked go; none are implied by approving.
+    const approved = optionalWrites(gate.plans).filter((id) => writes.has(id));
     setPending(decision);
     setError(null);
     try {
@@ -296,6 +313,7 @@ export function useGateDecision({
           ...(decision === "approve" && adaptationChoice?.opIndexes
             ? { adaptation: { ops: adaptationChoice.opIndexes } }
             : {}),
+          ...(decision === "approve" && approved.length > 0 ? { approve_writes: approved } : {}),
           ...(dismissals.length > 0 ? { dismissed: dismissals } : {}),
         },
       });
@@ -353,6 +371,8 @@ export function useGateDecision({
     edits,
     choice,
     adaptationChoice,
+    writes,
+    setWrite,
     marks,
     setMark,
     dismissed,
