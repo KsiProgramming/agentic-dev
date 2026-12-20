@@ -46,6 +46,15 @@ from agentic_github.push import (
     push_bundle,
     repo_full_name,
 )
+from agentic_github.record import (
+    DEFAULT_AUTHOR,
+    PUSH_FAILED,
+    PUSH_REFUSED,
+    RETRIES_EXHAUSTED,
+    RecordPushError,
+    RecordPushResult,
+    push_record,
+)
 from agentic_github.user_auth import (
     FAKE_CODE_PREFIX,
     FAKE_USERS,
@@ -74,6 +83,7 @@ from agentic_github.webhooks import (
 
 __all__ = [
     "APP_BOT",
+    "DEFAULT_AUTHOR",
     "DELIVERY_HEADER",
     "EVENT_HEADER",
     "FAKE_ACCOUNT",
@@ -85,6 +95,9 @@ __all__ = [
     "GITIGNORE_TEMPLATES",
     "LICENSE_TEMPLATES",
     "PR_HEAD_MOVED",
+    "PUSH_FAILED",
+    "PUSH_REFUSED",
+    "RETRIES_EXHAUSTED",
     "REVIEW_EVENTS",
     "SIGNATURE_HEADER",
     "WRITE_PERMISSIONS",
@@ -112,6 +125,8 @@ __all__ = [
     "PullRequestState",
     "PushError",
     "PushOnto",
+    "RecordPushError",
+    "RecordPushResult",
     "RepoCreationNotAllowedError",
     "RepoExistsError",
     "RepoFile",
@@ -129,6 +144,7 @@ __all__ = [
     "parse_review_event",
     "pr_number",
     "push_bundle",
+    "push_record",
     "repo_full_name",
     "sign",
     "user_access_token",
