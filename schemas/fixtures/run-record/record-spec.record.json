@@ -1,0 +1,146 @@
+{
+  "breakers_tripped": 0,
+  "gates": [
+    {
+      "actor": "workspace",
+      "decided_at": "2026-12-20T10:29:00Z",
+      "decision": "approved",
+      "edit_counts": {
+        "diff_fallback": false,
+        "files": 1,
+        "files_skipped": 0,
+        "gates": 1,
+        "gates_unedited": 0
+      },
+      "edited_files": [
+        "src/cart.py"
+      ],
+      "evidence": {
+        "checks": {
+          "passed": 2
+        },
+        "sent_back": false
+      },
+      "node_id": "pr.gate",
+      "review": {
+        "blocking": 0,
+        "counts": {
+          "high": 0,
+          "low": 2
+        },
+        "sent_back": false
+      },
+      "selection_count": 3,
+      "waiting_ms": 95000
+    }
+  ],
+  "prompts": null,
+  "protected_path_attempts": 1,
+  "run": {
+    "base": "main",
+    "base_sha": "0123456789abcdef0123456789abcdef01234567",
+    "id": "run-spec-1",
+    "models": [
+      "gpt-5"
+    ],
+    "provider": "copilot",
+    "recorded_at": "2026-12-20T10:30:00Z",
+    "repo": "acme/shop",
+    "rerun_from_step": null,
+    "rerun_of": null,
+    "status": "completed",
+    "template": "build-from-spec",
+    "trigger": "manual",
+    "workflow_name": "Build from a spec file",
+    "workflow_ref": "build-from-spec@3",
+    "workflow_version": 3
+  },
+  "schema_version": 1,
+  "steps": [
+    {
+      "active_ms": 52000,
+      "name": "Plan the work",
+      "node_id": "plan",
+      "status": "completed",
+      "type": "agent",
+      "usage": {
+        "cost_complete": true,
+        "estimated_usd": "0.2100",
+        "input_tokens": 30000,
+        "output_tokens": 4000
+      }
+    },
+    {
+      "active_ms": 300000,
+      "name": "Write the code",
+      "node_id": "build",
+      "status": "completed",
+      "type": "agent",
+      "usage": {
+        "cost_complete": true,
+        "estimated_usd": "1.0300",
+        "input_tokens": 90000,
+        "output_tokens": 14000
+      }
+    },
+    {
+      "active_ms": 4000,
+      "name": "Open the pull request",
+      "node_id": "pr",
+      "status": "completed",
+      "type": "tool",
+      "usage": {
+        "cost_complete": true,
+        "estimated_usd": null,
+        "input_tokens": 0,
+        "output_tokens": 0
+      }
+    }
+  ],
+  "totals": {
+    "active_ms": 412000,
+    "usage": {
+      "cost_complete": true,
+      "estimated_usd": "1.2400",
+      "input_tokens": 120000,
+      "output_tokens": 18000
+    },
+    "waiting_ms": 95000
+  },
+  "truncated": false,
+  "writes": {
+    "branches": [
+      {
+        "commit_log": [
+          {
+            "node_id": "build",
+            "sha": "89abcdef0123456789abcdef0123456789abcdef",
+            "subject": "Add the cart page"
+          },
+          {
+            "node_id": "build",
+            "sha": "1111111111111111111111111111111111111111",
+            "subject": "Add cart tests"
+          }
+        ],
+        "head": "89abcdef0123456789abcdef0123456789abcdef",
+        "name": "agent/run-spec-1/build",
+        "version": 2
+      }
+    ],
+    "checks": [
+      {
+        "action": "open_pr",
+        "differences": 0,
+        "gate": "pr.gate",
+        "outcome": "as_planned"
+      }
+    ],
+    "pull_request": {
+      "base": "main",
+      "head": "agent/run-spec-1/build",
+      "number": 7,
+      "url": "https://github.com/acme/shop/pull/7"
+    }
+  }
+}

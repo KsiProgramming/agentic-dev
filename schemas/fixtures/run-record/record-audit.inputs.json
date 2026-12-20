@@ -1,0 +1,66 @@
+{
+  "run": {
+    "id": "run-audit-1",
+    "recorded_at": "2026-12-20T11:00:00Z",
+    "status": "completed",
+    "trigger": "jira",
+    "workflow_ref": "audit@1",
+    "workflow_name": "Audit",
+    "workflow_version": 1,
+    "template": "audit",
+    "provider": "claude",
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "repo": "acme/shop",
+    "base": "main",
+    "base_sha": "fedcba9876543210fedcba9876543210fedcba98"
+  },
+  "totals": {
+    "active_ms": 90000,
+    "waiting_ms": 0,
+    "usage": {
+      "input_tokens": 50000,
+      "output_tokens": 6000,
+      "estimated_usd": "0.4000",
+      "cost_complete": false
+    }
+  },
+  "steps": [
+    {
+      "node_id": "scan",
+      "name": "Scan the repo",
+      "type": "agent",
+      "status": "completed",
+      "active_ms": 90000,
+      "usage": {
+        "input_tokens": 50000,
+        "output_tokens": 6000,
+        "estimated_usd": "0.4000",
+        "cost_complete": false
+      },
+      "instructions": "Audit the repo for leaks.",
+      "input": "Repo acme/shop."
+    }
+  ],
+  "approvals": [
+    {
+      "node_id": "run_record.gate",
+      "decision": "approved",
+      "decided_at": "2026-12-20T11:03:00Z",
+      "waiting_ms": 180000,
+      "actor": "workspace"
+    }
+  ],
+  "branches": [],
+  "events": [
+    {
+      "type": "breaker_tripped",
+      "node_id": "scan",
+      "payload": {
+        "breaker": "repeat",
+        "trigger": "calls"
+      }
+    }
+  ]
+}
