@@ -447,6 +447,14 @@ async def read_output(
     return result
 
 
+class NotWriterError(LookupError):
+    """`read_diff` named a step that has no saved branch; `writers` are the keys that have."""
+
+    def __init__(self, writers: list[str]) -> None:
+        super().__init__("not a writer")
+        self.writers = writers
+
+
 async def read_diff(
     sessions: async_sessionmaker[AsyncSession],
     run_id: UUID,
@@ -454,15 +462,13 @@ async def read_diff(
     path: str | None,
 ) -> dict[str, JsonValue] | str:
     """A writer's saved change (the latest saved version, as `GET /runs/{id}/changes`): its files,
-    or with `path`, that file's unified diff. A string is a refusal reason: `not_writer` or
-    `no_file`."""
-    saved = [
-        s
-        for s in await saved_changes(sessions, run_id)
-        if node in (s.node_key, s.node_key.split(".", 1)[0])
-    ]
+    or with `path`, that file's unified diff. `node` is a writer key (`saved.node_key`: a writer's
+    id, `<orchestrator>.<task>` or an orchestrator's id for its integration branch). Raises
+    `NotWriterError` for another key; a string is the refusal reason `no_file`."""
+    every = await saved_changes(sessions, run_id)
+    saved = [s for s in every if s.node_key == node]
     if not saved:
-        return "not_writer"
+        raise NotWriterError(sorted({s.node_key for s in every if s.kind != "wip"}))
     files: list[dict[str, JsonValue]] = []
     diffs: list[dict[str, JsonValue]] = []
     for s in saved:
@@ -516,6 +522,7 @@ async def file_history(
     if not calls and not edits:
         return None
     turns: dict[str, list[Turn]] = {}
+    writers = await _writers_of(sessions, run_id, path)
     async with sessions() as session:
         for step in {c.step for c in calls}:
             turns[step] = await _step_turns(session, run_id, as_of_seq, step)
@@ -549,7 +556,24 @@ async def file_history(
                 },
             )
         )
-    return {"path": path, "writes": [v for _, v in sorted(items, key=lambda t: t[0])]}
+    return {
+        "path": path,
+        "writers": list[JsonValue](writers),
+        "writes": [v for _, v in sorted(items, key=lambda t: t[0])],
+    }
+
+
+async def _writers_of(
+    sessions: async_sessionmaker[AsyncSession], run_id: UUID, path: str
+) -> list[str]:
+    """The writer keys whose saved branch changed `path`: what `read_diff` takes as `node`."""
+    return sorted(
+        {
+            s.node_key
+            for s in await saved_changes(sessions, run_id)
+            if s.kind == "writer" and any(c.path == path for c in s.changes or [])
+        }
+    )
 
 
 def _like(text: str) -> str:

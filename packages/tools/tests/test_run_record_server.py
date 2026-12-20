@@ -142,7 +142,7 @@ async def test_refusals_are_fixed_texts(sessions: async_sessionmaker[AsyncSessio
     )
     assert await call(sessions, ids, "read_diff", node="w") == (
         True,
-        "'w' is not a writer of this run",
+        "'w' is not a writer of this run (this run has no writers)",
     )
 
 
@@ -221,11 +221,11 @@ async def test_the_session_keeps_the_turns_the_tools_returned(
 
 
 def test_an_answer_over_the_cap_is_wrapped() -> None:
-    from agentic_tools.run_record.server import _answer
+    from agentic_tools.run_record.server import answer_text
 
-    small = json.loads(_answer({"a": 1}))
+    small = json.loads(answer_text({"a": 1}))
     assert small == {"a": 1, "truncated": False}
-    wrapped = json.loads(_answer({"text": "x" * (MAX_ANSWER_CHARS + 10)}))
+    wrapped = json.loads(answer_text({"text": "x" * (MAX_ANSWER_CHARS + 10)}))
     assert wrapped["truncated"] is True and len(wrapped["text"]) == MAX_ANSWER_CHARS
 
 

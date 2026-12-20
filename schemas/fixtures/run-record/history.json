@@ -1,5 +1,6 @@
 {
   "path": "a.txt",
+  "writers": [],
   "writes": [
     {
       "kind": "write",

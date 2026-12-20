@@ -135,4 +135,56 @@ async def test_a_step_that_is_not_a_writer_has_no_diff(
     sessions: async_sessionmaker[AsyncSession],
 ) -> None:
     run_id = await _run(sessions)
-    assert await run_record.read_diff(sessions, run_id, "w", None) == "not_writer"
+    with pytest.raises(run_record.NotWriterError) as caught:
+        await run_record.read_diff(sessions, run_id, "w", None)
+    assert caught.value.writers == []
+
+
+async def test_a_writers_saved_diff_and_the_keys_file_history_names(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    from agentic_store import RunBranch
+
+    run_id = await _run(sessions)
+    change = {
+        "node_id": "orch.task",
+        "path": "a.txt",
+        "status": "modified",
+        "editable": True,
+        "before": "one\ntwo\n",
+        "after": "one\n",
+    }
+    async with sessions() as session:
+        session.add(
+            RunBranch(
+                run_id=run_id,
+                branch=f"agent/{run_id}/orch.task",
+                version=1,
+                node_key="orch.task",
+                kind="writer",
+                base_sha="a" * 40,
+                head_sha="b" * 40,
+                commits=1,
+                size=1,
+                changes=[change],
+            )
+        )
+        await session.commit()
+
+    history = await run_record.file_history(sessions, run_id, 14, "a.txt")
+    assert history is not None and history["writers"] == ["orch.task"]
+
+    listing = await run_record.read_diff(sessions, run_id, "orch.task", None)
+    assert isinstance(listing, dict)
+    files = listing["files"]
+    assert isinstance(files, list) and [f["path"] for f in files if isinstance(f, dict)] == [
+        "a.txt"
+    ]
+    one = await run_record.read_diff(sessions, run_id, "orch.task", "a.txt")
+    assert isinstance(one, dict)
+    file = one["file"]
+    assert isinstance(file, dict) and "-two" in str(file["diff"])
+    assert await run_record.read_diff(sessions, run_id, "orch.task", "zzz") == "no_file"
+    with pytest.raises(run_record.NotWriterError) as caught:
+        await run_record.read_diff(sessions, run_id, "w", None)
+    assert caught.value.writers == ["orch.task"]
