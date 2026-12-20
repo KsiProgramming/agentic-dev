@@ -120,6 +120,12 @@ Mistakes that reached a real run, and the rule each one left. Read this before y
 - A value in a plan that the approval itself can change (a tip, a node list) is shown, never a precondition.
 - A tool that adds to, trims or rewrites an argument it is given tells the plan check (a `fill_for` rule), and is tested through the engine's comparison, not only its own plan and result.
 
+### 23. A link that names a node is not a link to a console row
+*From 14.4 (2026-12-20), first real Copilot run read in the console.* An answer's `[turn 85]` linked to `?step=implement&tab=activity&turn=85`, as the record names the step. The console keys its rows by scope (`review_loop#0/implement`), so the link matched no row and showed the run's default step, on a phone no step at all. The component tests used keys the console itself makes, and passed. The same run showed a `useEffect` that must return nothing, which jsdom never complained about.
+
+- A link built from the record (a node id) is resolved to a row by `findLinkedEntry` (the node, and among its runs the one holding the seq); a link opens its step on a phone too.
+- What enforces it: `step-entries.test.ts` (`findLinkedEntry`, with a loop that ran a node twice) and the real run's check that the marked turn is on screen at 375 and 1440 px.
+
 ## Rules for writing workflows and templates
 
 - **Name the input.** Declare `input` (label, example) when the first step works on a request; mark it `required` when the workflow cannot do anything without it (rule 3).

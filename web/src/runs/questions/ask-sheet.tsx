@@ -69,7 +69,9 @@ export function RunQuestionsSheet({
   const live = items.some(isLive);
   const now = useNow(1000, live);
   const end = useRef<HTMLDivElement>(null);
-  useEffect(() => end.current?.scrollIntoView?.({ block: "end" }), [items.length, live]);
+  useEffect(() => {
+    end.current?.scrollIntoView?.({ block: "end" });
+  }, [items.length, live]);
 
   async function send(body: QuestionCreate): Promise<boolean> {
     setError(null);

@@ -55,7 +55,9 @@ export function QuestionComposer({
     pick?.provider ??
     (defaultProvider.provider === "copilot" && accounts[0] ? "copilot" : "claude");
   const connectionId = pick?.connectionId ?? accounts[0]?.id ?? "";
-  useEffect(() => field.current?.focus(), []);
+  useEffect(() => {
+    field.current?.focus();
+  }, []);
 
   const trimmed = text.trim();
   const over = text.length > MAX_QUESTION_CHARS;

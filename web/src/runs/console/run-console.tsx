@@ -65,7 +65,7 @@ import { CarriedSteps, carriedSteps, lastTopLevelStep, StepRerunAction } from ".
 import {
   defaultEntry,
   failingEntry,
-  findEntry,
+  findLinkedEntry,
   stepEntries,
   stepRows,
   type StepRow,
@@ -302,6 +302,13 @@ function Console({
   const [sheetOpen, setSheetOpen] = useState(
     () => asked !== null && typeof window !== "undefined" && !!window.matchMedia?.(PHONE).matches,
   );
+  // An answer's turn link (`?turn=`, 14.4) opens its step on a phone as well. Adjusting state
+  // while rendering, not in an effect, so it opens with the navigation.
+  const [seenTurn, setSeenTurn] = useState(turn);
+  if (turn !== seenTurn) {
+    setSeenTurn(turn);
+    if (turn !== null && phone) setSheetOpen(true);
+  }
   const showStep = useCallback(
     (focus: boolean) => {
       if (window.matchMedia?.(PHONE).matches) setSheetOpen(true);
@@ -348,7 +355,7 @@ function Console({
   const activity = status === "live" && !gate ? currentActivity(timeline) : null;
   // The step the URL names; else the running one while live (followed as the run moves), the
   // waiting gate, the failing step or the last agent's answer.
-  const selected = findEntry(entries, asked) ?? defaultEntry(entries, live);
+  const selected = findLinkedEntry(entries, asked, turn) ?? defaultEntry(entries, live);
   const kind = selected ? (kindOf(selected.step.id) ?? guessKind(selected.step)) : null;
   // An ended run can be rerun from one of its top-level steps (12.4).
   const ended = canRerun(facts.status.status) && !live;

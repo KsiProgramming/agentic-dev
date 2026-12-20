@@ -244,6 +244,26 @@ export function findEntry(entries: StepEntry[], key: string | null): StepRow | n
   return stepRows(entries).find((e) => e.key === key) ?? null;
 }
 
+/**
+ * The row a link names (`?step=…`): the row with that key, or, for a link that holds a node id (an
+ * answer's turn link, 14.4: the record knows nodes, not the console's scoped rows), the row of that
+ * node. When a loop or a map ran the node several times, the row whose turns start last before
+ * `seq` is the one that holds it.
+ */
+export function findLinkedEntry(
+  entries: StepEntry[],
+  key: string | null,
+  seq: number | null,
+): StepRow | null {
+  const exact = findEntry(entries, key);
+  if (exact || !key) return exact;
+  const same = stepRows(entries).filter((e) => e.step.id === key);
+  if (same.length <= 1 || seq === null) return same.at(-1) ?? null;
+  const first = (e: StepRow) => e.step.turns[0]?.key ?? Infinity;
+  const before = same.filter((e) => first(e) <= seq);
+  return before.sort((a, b) => first(a) - first(b)).at(-1) ?? same[0] ?? null;
+}
+
 /** A map, a parallel, a loop, a router, an orchestrator or a subflow: its children do the work. */
 export function isContainer(step: Step): boolean {
   return (

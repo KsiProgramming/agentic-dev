@@ -13,6 +13,7 @@ import {
   defaultEntry,
   failingEntry,
   findEntry,
+  findLinkedEntry,
   stepEntries,
   stepOutline,
   stepRows,
@@ -353,5 +354,27 @@ describe("stepOutline of an outward write (13.8)", () => {
     });
 
     expect(stepOutline(step)).toBe("Not as planned (base, title)");
+  });
+});
+
+describe("findLinkedEntry (14.4)", () => {
+  const entries = stepEntries(buildTimeline(docs).steps);
+  const reviewers = stepRows(entries).filter((r) => r.step.id === "reviewer");
+
+  it("takes a row key as it is", () => {
+    expect(findLinkedEntry(entries, "revise#2/reviewer", null)?.key).toBe("revise#2/reviewer");
+  });
+
+  it("finds the row of a node id, the one holding the turn when it ran several times", () => {
+    expect(reviewers.length).toBeGreaterThan(1);
+    const [first, second] = reviewers;
+    expect(findLinkedEntry(entries, "reviewer", null)?.key).toBe(reviewers.at(-1)!.key);
+    const seq = second!.step.turns[0]!.key;
+    expect(findLinkedEntry(entries, "reviewer", seq)?.key).toBe(second!.key);
+    expect(findLinkedEntry(entries, "reviewer", first!.step.turns[0]!.key)?.key).toBe(first!.key);
+  });
+
+  it("finds nothing for an unknown node", () => {
+    expect(findLinkedEntry(entries, "nope", 3)).toBeNull();
   });
 });
