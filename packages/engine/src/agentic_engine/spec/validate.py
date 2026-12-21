@@ -39,6 +39,7 @@ from agentic_engine.spec.models import (
     writer_before_issues,
 )
 from agentic_engine.spec.providers import provider_gaps, resolve_root
+from agentic_engine.spec.skills import SkillCatalogue, skill_issues
 from agentic_engine.spec.subflows import Resolve, expand_root, no_subflows, on_subflows
 from agentic_runtime.request import Provider
 
@@ -54,6 +55,7 @@ def validate_workflow(
     known_tools: Collection[str] = PLATFORM_TOOLS,
     resolve: Resolve = no_subflows,
     drafts: Collection[str] = (),
+    skills: SkillCatalogue | None = None,
     workspace_default: Provider | None = None,
     has_copilot_connection: bool | None = None,
 ) -> list[ValidationIssue]:
@@ -70,6 +72,10 @@ def validate_workflow(
     subflow, and so is anything wrong inside the workflow it calls (`on_subflows`); a call to a
     version in `drafts` (a composite's unpublished version, 6.6) is `subflow_unpublished`. The
     document's own `input_schema` and `output_schema` must be port schemas (`invalid_schema`).
+
+    The skills its agents attach (15.3) are checked against `skills`, the stored versions the
+    caller read first (`skill_refs`); with none given the workspace has none, so every skill is
+    `unknown_skill`: a caller that forgets to load them fails closed.
 
     With `has_copilot_connection` (8.3), a node that resolves to Copilot, under the workflow's
     `provider` and the workspace's `workspace_default`, is a `copilot_connection_required` issue
@@ -95,6 +101,7 @@ def validate_workflow(
         document_loads_repo_rules(document),
     )
     issues += tool_issues(root, known_tools)
+    issues += skill_issues(root, skills or {})
     issues += writer_before_issues(root)
     issues += policy_issues(root, policy)
     declared = document.get("provider")

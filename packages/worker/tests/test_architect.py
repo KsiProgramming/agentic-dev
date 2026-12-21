@@ -325,7 +325,7 @@ async def test_the_agent_receives_its_tools_instructions_and_data(
     ]
     assert order == sorted(order)  # the read tools are told in the order they are used
     assert "architect.propose_ops" in prompt
-    assert len(DRAFT_TOOLS) == 6
+    assert len(DRAFT_TOOLS) == 7
     assert "from_template" in prompt and "missing_connections" in prompt
     # The workspace's own templates (9.9): what the Architect is told about them.
     assert "workspace:" in prompt and "evidence" in prompt
@@ -1116,3 +1116,14 @@ def test_goal_file_citations_are_told_to_stay_in_the_rationale() -> None:
 
     assert "never write a `§` id in a node's `instructions`" in GOAL_FILE_INSTRUCTIONS
     assert "never in `instructions`" in GOAL_FILE_REFERENCE
+
+
+def test_the_instructions_say_when_to_attach_a_skill_and_that_it_grants_no_tool() -> None:
+    """15.3 (lessons rule 16): a tool nobody is told to use is used late or not at all."""
+    from agentic_tools.architect.server import OPS_REFERENCE
+
+    assert "architect.list_skills" in ARCHITECT_INSTRUCTIONS
+    assert "matches what an agent node of your draft does" in ARCHITECT_INSTRUCTIONS
+    assert '`skills: [{"id": <skill_id>, "version": <version>}]`' in ARCHITECT_INSTRUCTIONS
+    assert "a skill never grants a tool" in ARCHITECT_INSTRUCTIONS
+    assert "skills" in OPS_REFERENCE and "architect.list_skills" in OPS_REFERENCE

@@ -72,6 +72,7 @@ export const EVENT_TYPES = [
   "features_checked",
   "protected_path_refused",
   "rule_file_loaded",
+  "skill_loaded",
   "text_delta",
   "reasoning_delta",
   "message",

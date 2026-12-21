@@ -35,11 +35,12 @@ from agentic_engine.policy import (
     PolicyLimit,
 )
 from agentic_engine.ports import schema_problem
-from agentic_engine.tool_manifests import legs
+from agentic_engine.tool_manifests import SKILL_TOOLS, legs
 from agentic_runtime.findings import FindingsReport, Severity
 from agentic_runtime.paths import glob_problem
 from agentic_runtime.plans import ENGINE_ONLY_ARGS, RECORD_ARG
 from agentic_runtime.request import Provider
+from agentic_runtime.skills import MAX_SKILLS_PER_NODE, SkillRef
 
 NodeId = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,62}$")]
 """Slug used in branch names (`agent/<run>/<node>`), so it must be path- and ref-safe."""
@@ -164,6 +165,14 @@ class AgentNode(_NodeBase):
         description="Start this writer's branch on top of the earlier writer's (13.5): its "
         "files are frozen for this node, which can read but not change them. A gate must come "
         "between them.",
+    )
+    skills: list[SkillRef] | None = Field(
+        default=None,
+        max_length=MAX_SKILLS_PER_NODE,
+        description="Published skills this agent may load when its task matches (15.3), each "
+        "pinned to a version. The agent is told their names and descriptions, and loads one with "
+        "`skills.load`; a skill never grants a tool, so grant the tools it needs in `tools`.",
+        examples=[[{"id": "adr-writing", "version": 1}]],
     )
     review: ReviewOf | None = Field(
         default=None,
@@ -1315,6 +1324,10 @@ type IssueCode = Literal[
     "adapt_frozen",
     "not_in_place",
     "invalid_run_record",
+    "unknown_skill",
+    "skill_unpublished",
+    "duplicate_skill",
+    "skill_tool_not_granted",
 ]
 
 
@@ -1626,7 +1639,13 @@ def trifecta_issues(
         if isinstance(node, LoopNode):
             loops.add(path)
             loop_until[path] = node.until or ""
-        own = legs(node_tools(node), f"{node.id!r}")
+        own = legs(
+            [
+                *node_tools(node),
+                *(SKILL_TOOLS if isinstance(node, AgentNode) and node.skills else ()),
+            ],
+            f"{node.id!r}",
+        )
         gives = bool(own.private or own.untrusted)
         if own.sends_out:
             now_private = [*private, *own.private]

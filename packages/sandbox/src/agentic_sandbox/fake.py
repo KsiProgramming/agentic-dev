@@ -27,6 +27,7 @@ from agentic_sandbox.protocol import (
     ExecResult,
     JobNetwork,
     check_artifact_name,
+    check_skill_files,
     decode_capped,
 )
 from agentic_sandbox.source import RepoSource, clone_shallow
@@ -139,6 +140,19 @@ class FakeSandbox:
         return path.as_posix()
 
     @property
+    def skills_dir(self) -> str:
+        return (self._root / "skills").as_posix()
+
+    async def put_skill(self, name: str, version: int, files: Mapping[str, bytes]) -> str:
+        check_skill_files(name, version, files)
+        if any(len(data) > MAX_PUT_FILE_BYTES for data in files.values()):
+            raise SandboxError("a skill file is too large for the sandbox")
+        target = self._root / "skills" / name / f"v{version}"
+        for rel, data in files.items():
+            await asyncio.to_thread(_write_read_only, target / rel, data)
+        return target.as_posix()
+
+    @property
     def job_networks(self) -> frozenset[JobNetwork]:
         return self._job_networks
 
@@ -235,7 +249,7 @@ class FakeSandboxManager:
 
 
 def _write_read_only(path: Path, data: bytes) -> None:
-    path.parent.mkdir(exist_ok=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
         os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
     path.write_bytes(data)

@@ -43,6 +43,25 @@ ARTIFACT_NAME: Final = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,58}\.(json|md|t
 """A run artifact's name, as the workflow spec allows it (`agentic_engine.spec.ArtifactName`)."""
 
 
+SKILL_PART: Final = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+
+
+def check_skill_files(name: str, version: int, files: Mapping[str, bytes]) -> None:
+    """Raises `ValueError` unless `name`, `version` and every path of `files` can be a skill's
+    copy: a skill name, a positive version, relative paths with no `..`, backslash or `.git`."""
+    if not SKILL_PART.match(name) or version < 1:
+        raise ValueError(f"not a skill: {name!r} version {version}")
+    for path in files:
+        parts = path.split("/")
+        if (
+            not path
+            or path.startswith("/")
+            or "\\" in path
+            or any(p in ("", ".", "..", ".git") for p in parts)
+        ):
+            raise ValueError(f"not a skill file path: {path!r}")
+
+
 def check_artifact_name(name: str) -> None:
     """Raises `ValueError` unless `name` is a run artifact's name, so it is one file name."""
     if not ARTIFACT_NAME.match(name):
@@ -118,6 +137,19 @@ class Sandbox(Protocol):
         """Copy the run artifact `name` to `artifacts_dir`, replacing an older version, and
         return its path. Raises `ValueError` if `name` is not an artifact's name, and
         `SandboxError` if `data` is over `MAX_PUT_FILE_BYTES` or cannot be copied."""
+        ...
+
+    @property
+    def skills_dir(self) -> str:
+        """Where the pinned skills (15.3) are copied: readable by the sandbox user, not writable."""
+        ...
+
+    async def put_skill(self, name: str, version: int, files: Mapping[str, bytes]) -> str:
+        """Copy the skill `name` at `version` (15.3) to `skills_dir/<name>/v<version>/`, root's
+        and read-only, replacing an older copy of it, and return that directory. `files` are by
+        relative path (already checked by the skill parser). Raises `ValueError` for a `name`
+        or path that is not one, and `SandboxError` if a file is over `MAX_PUT_FILE_BYTES` or
+        cannot be copied. Nothing in it is ever run."""
         ...
 
     @property

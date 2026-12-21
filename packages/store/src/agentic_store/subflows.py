@@ -20,11 +20,13 @@ from agentic_engine.spec import (
     expand_workflow,
     parse_spec,
     resolve_from,
+    skill_refs,
     subflow_key,
     subflow_refs,
 )
 from agentic_engine.spec.subflows import MAX_CALL_NESTING
 from agentic_store.models import WorkflowPublication, WorkflowVersion
+from agentic_store.skills import load_skill_catalogue
 
 
 async def load_subflows(
@@ -84,14 +86,17 @@ async def resolve_workflow(
 ) -> ExpandedWorkflow:
     """`spec` with the workflows it calls resolved from the workspace (`expand_workflow`): the
     expanded spec, the copies a run keeps, and why it cannot run (a composite's draft among
-    them, 6.6). A spec with no subflow reads nothing."""
+    them, 6.6), and the skills it attaches (15.3), those inside called workflows too, are checked
+    against the workspace's. A spec with no subflow and no skill reads nothing."""
     raw = spec.model_dump(mode="json", by_alias=True)
-    if next(subflow_refs(raw), None) is None:
+    calls = next(subflow_refs(raw), None) is not None
+    if not calls and next(skill_refs(raw), None) is None:
         return ExpandedWorkflow(spec)
     async with sessions() as session:
-        documents = await load_subflows(session, workspace_id, raw)
+        documents = await load_subflows(session, workspace_id, raw) if calls else {}
         drafts = await load_drafts(session, workspace_id, documents.keys())
-    return expand_workflow(spec, resolve_from(documents), known_tools, drafts)
+        skills = await load_skill_catalogue(session, workspace_id, raw, documents)
+    return expand_workflow(spec, resolve_from(documents), known_tools, drafts, skills)
 
 
 def run_spec(

@@ -150,3 +150,23 @@ async def test_artifacts_are_copied_read_only_and_replaced(repos: Path, tmp_path
             await box.put_artifact("../escape.md", b"x")
         with pytest.raises(SandboxError, match="artifact too large"):
             await box.put_artifact("big.txt", b"x" * (MAX_PUT_FILE_BYTES + 1))
+
+
+async def test_a_skill_is_copied_read_only_under_its_name_and_version(
+    repos: Path, tmp_path: Path
+) -> None:
+    files = {"SKILL.md": b"body", "references/a.md": b"A"}
+    async with manager(repos, tmp_path).open(uuid4(), RepoSource(url=str(repos / "hello"))) as box:
+        where = await box.put_skill("adr", 2, files)
+        await box.put_skill("adr", 2, {"SKILL.md": b"newer"})
+
+        assert Path(where) == Path(box.skills_dir) / "adr" / "v2"
+        assert await asyncio.to_thread((Path(where) / "references/a.md").read_bytes) == b"A"
+        assert await asyncio.to_thread((Path(where) / "SKILL.md").read_bytes) == b"newer"
+        with pytest.raises(PermissionError):
+            await asyncio.to_thread((Path(where) / "SKILL.md").write_bytes, b"x")
+        for bad in ("../x", "/x", "a\\b", ".git/config", "a//b"):
+            with pytest.raises(ValueError, match="skill file path"):
+                await box.put_skill("adr", 1, {bad: b"x"})
+        with pytest.raises(ValueError, match="not a skill"):
+            await box.put_skill("../adr", 1, {})

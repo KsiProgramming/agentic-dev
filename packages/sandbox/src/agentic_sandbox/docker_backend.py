@@ -48,6 +48,7 @@ from agentic_sandbox.protocol import (
     ExecResult,
     JobNetwork,
     check_artifact_name,
+    check_skill_files,
     decode_capped,
 )
 from agentic_sandbox.source import RepoSource, clone_shallow
@@ -64,6 +65,7 @@ REPO_DIR = f"{WORKSPACE}/repo"
 WORKTREES_DIR = f"{WORKSPACE}/worktrees"
 INCOMING_DIR = f"{WORKSPACE}/.incoming"
 ARTIFACTS_DIR = f"{WORKSPACE}/artifacts"
+SKILLS_DIR = f"{WORKSPACE}/skills"
 SANDBOX_UID = 1000
 SANDBOX_USER = f"{SANDBOX_UID}:{SANDBOX_UID}"
 # Exit codes `timeout` gives a command it had to stop: GNU's, and busybox's (SIGTERM).
@@ -256,6 +258,25 @@ class DockerSandbox:
         if not copied:
             raise SandboxError("could not copy the artifact into the sandbox")
         return f"{ARTIFACTS_DIR}/{name}"
+
+    @property
+    def skills_dir(self) -> str:
+        return SKILLS_DIR
+
+    async def put_skill(self, name: str, version: int, files: Mapping[str, bytes]) -> str:
+        check_skill_files(name, version, files)
+        if any(len(data) > MAX_PUT_FILE_BYTES for data in files.values()):
+            raise SandboxError("a skill file is too large for the sandbox")
+        target = f"{SKILLS_DIR}/{name}/v{version}"
+        archive = _skill_tar(posixpath.relpath(target, WORKSPACE), files)
+        try:
+            copied = await asyncio.to_thread(_put_archive, self._container, archive, WORKSPACE)
+        except DockerException as e:
+            log.warning("sandbox put_skill failed: %s", e)
+            raise SandboxError("the sandbox is not available") from e
+        if not copied:
+            raise SandboxError("could not copy the skill into the sandbox")
+        return target
 
     async def take_file(self, path: str) -> bytes:
         name = posixpath.basename(path)
@@ -561,6 +582,43 @@ def _one_file_tar(
             _own(folder, uid)
             tar.addfile(folder)
         tar.addfile(info, io.BytesIO(data))
+    return buffer.getvalue()
+
+
+def _skill_tar(directory: str, files: Mapping[str, bytes]) -> bytes:
+    """A tar of the skill's files under `directory` (relative to `/workspace`): every directory
+    and file is root's, directories 0555 and files 0444, so the sandbox user can read but never
+    change them."""
+    buffer = io.BytesIO()
+    now = int(time.time())
+    made: set[str] = set()
+
+    def folder(path: str) -> tarfile.TarInfo:
+        info = tarfile.TarInfo(path)
+        info.type = tarfile.DIRTYPE
+        info.mode = 0o555
+        info.mtime = now
+        _own(info, 0)
+        return info
+
+    with tarfile.open(fileobj=buffer, mode="w") as tar:
+        parts = directory.split("/")
+        for i in range(len(parts)):
+            made.add("/".join(parts[: i + 1]))
+            tar.addfile(folder("/".join(parts[: i + 1])))
+        for rel, data in sorted(files.items()):
+            segments = rel.split("/")[:-1]
+            for i in range(len(segments)):
+                sub = f"{directory}/{'/'.join(segments[: i + 1])}"
+                if sub not in made:
+                    made.add(sub)
+                    tar.addfile(folder(sub))
+            info = tarfile.TarInfo(f"{directory}/{rel}")
+            info.size = len(data)
+            info.mode = 0o444
+            info.mtime = now
+            _own(info, 0)
+            tar.addfile(info, io.BytesIO(data))
     return buffer.getvalue()
 
 

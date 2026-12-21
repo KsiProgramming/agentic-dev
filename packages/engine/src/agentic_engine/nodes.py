@@ -314,6 +314,7 @@ NODE_MANIFESTS: tuple[NodeManifest, ...] = (
             "start_from": _ADVANCED,
             "review": _ADVANCED,
             "paths": _ADVANCED,
+            "skills": _JSON_ADVANCED,
             **_PORTS_AND_ARTIFACTS,
         },
     ),

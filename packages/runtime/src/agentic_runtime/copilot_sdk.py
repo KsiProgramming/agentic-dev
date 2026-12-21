@@ -176,6 +176,9 @@ class SdkConnector:
                 # instructions.
                 skip_custom_instructions=True,
                 enable_on_demand_instruction_discovery=False,
+                # Skills are the platform's own (15.3): `skills.load` serves a node's pinned
+                # versions, so the CLI must not discover skills from a directory or a profile.
+                enable_skills=False,
             )
         except BaseException:
             await client.stop()

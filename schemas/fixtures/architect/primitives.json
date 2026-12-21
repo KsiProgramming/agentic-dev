@@ -82,6 +82,11 @@
         "description": "Start this writer's branch on top of the earlier writer's (13.5): its files are frozen for this node, which can read but not change them."
       },
       {
+        "name": "skills",
+        "type": "array of object",
+        "description": "Published skills this agent may load when its task matches (15.3), each pinned to a version."
+      },
+      {
         "name": "review",
         "type": "object",
         "description": "Make this an independent reviewer (13.6): the engine builds its input from the spec and the reviewed writer's change, it has only read tools, and its answer is…"

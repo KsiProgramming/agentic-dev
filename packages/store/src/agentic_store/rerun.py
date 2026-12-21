@@ -15,7 +15,7 @@ from pydantic import JsonValue
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_engine.graph import steps_before
-from agentic_engine.spec import iter_nodes, parse_spec
+from agentic_engine.spec import iter_nodes, parse_spec, skill_issues, skill_pins
 from agentic_engine.spec.ops import SetParam, apply_ops
 from agentic_store.approvals import RunNotFoundError
 from agentic_store.audit import audit, usd
@@ -28,10 +28,11 @@ from agentic_store.branches import (
 )
 from agentic_store.cancel import ENDED_STATUSES
 from agentic_store.models import Run
-from agentic_store.policy import run_policy
+from agentic_store.policy import PolicyViolationError, run_policy
 from agentic_store.pr_review import FollowUp, check_follow_up
 from agentic_store.providers import resolve_for_rerun, stored_resolution
 from agentic_store.record_setting import resolve_run_record
+from agentic_store.skills import load_catalogue, pins_column
 from agentic_store.subflows import run_spec
 
 
@@ -106,6 +107,18 @@ async def create_rerun(
         if follow_up is not None:
             await check_follow_up(session, follow_up)
         new_spec = run_spec(spec, original.subflows)
+        if from_step is not None and any(
+            p.split(".")[0] == "skills" for p, _ in from_step.set_params
+        ):
+            # A pin set on the rerun is checked as a new run's is (15.3): the workspace has it,
+            # it is published, and the node grants the tools it needs.
+            pins = skill_pins(new_spec.root)
+            refs = {
+                (str(pin["id"]), int(str(pin["version"]))) for node in pins.values() for pin in node
+            }
+            catalogue = await load_catalogue(session, original.workspace_id, refs)
+            if issues := skill_issues(new_spec.root, catalogue):
+                raise PolicyViolationError(issues)
         resolved = await resolve_for_rerun(
             session,
             original,
@@ -152,6 +165,9 @@ async def create_rerun(
                 # So are the rule files (15.1): a rerun from a step tells its agents the rules
                 # its run was told; one from the beginning reads them again.
                 rule_files=original.rule_files if from_step is not None else None,
+                # Skills are never resolved again (15.3): the pins are in the spec this rerun holds,
+                # which a from-step rerun may have edited.
+                skills=pins_column(skill_pins(new_spec.root)),
                 branch=original.repo.get("ref") if original.repo else None,
                 pr_review=follow_up.pr_review if follow_up is not None else None,
                 # The spec file as the run was given it (7.7): never read again.

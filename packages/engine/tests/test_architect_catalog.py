@@ -118,10 +118,11 @@ def test_the_agent_in_full_lists_the_tools_it_may_be_granted_with_their_legs() -
     assert tools["repo.read_file"]["reads_private"] is True
 
 
-def test_the_architect_tools_are_eight_and_have_manifests() -> None:
+def test_the_architect_tools_are_nine_and_have_manifests() -> None:
     assert {
         "architect.list_primitives",
         "architect.list_custom_nodes",
+        "architect.list_skills",
         "architect.get_repo_profile",
         "architect.search_templates",
         "architect.search_runs",

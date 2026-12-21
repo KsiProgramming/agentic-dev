@@ -176,6 +176,11 @@ file was longer than the cap), `budget_spent` (the agent's rules budget was spen
 named but not given), `tool` and `call_id` of the tool call it came with (when the engine saw it).
 Never the file's text: the console shows what the run stored (`GET /runs/{id}`)."""
 
+SKILL_LOADED: Final = "skill_loaded"
+"""An agent loaded a skill or read one of its files (15.3): `skill`, `version`, `path` (`SKILL.md`
+for a load), `chars`, `cut`, `tool` and `call_id` of the call (when the engine saw it). Never the
+skill's text."""
+
 ARTIFACT_WRITTEN: Final = "artifact_written"
 """A node wrote a run artifact (4.3), before its `node_completed`: `name`, `version`,
 `media_type`, `size` (bytes) and `sha256`. The content is in the run's artifact store."""
