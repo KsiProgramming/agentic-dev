@@ -9,7 +9,7 @@ Use these headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Secur
 ## [Unreleased]
 
 ### Added
-- Phase 14.5 Run record in the repo:
+- Phase 14.5 Run record in the repo ([#295](https://github.com/KsiProgramming/agentic-dev/pull/295)):
   - **Record contract:** `schemas/run-record.v1.json` and `agentic_engine.run_record` (`RunRecord`, `build_record`, `redact_record`, `render_summary`): metadata only (steps, gates, writes, active and waiting time, usage), never secrets, contents, diffs or agent output; prompts and approvers' comments only with `include_prompts`; every string passes live-secret and pattern redaction; caps of 1 MB, 16 KB per prompt and 64 KB for `summary.md`, with agent-written text in code spans.
   - **The push:** `agentic_github.record.push_record` writes `runs/<run id>/record.json` and `summary.md` to the orphan branch `agentic/runs/v1` from the worker, never forced, retried on a race, a retried step pushes nothing; failures are `push_refused`, `push_failed` or `retries_exhausted`.
   - **Engine:** a hidden `run_record` step (tool `github.pushRunRecord`, engine-only) at the end of an opted-in run; the PR gate lists the push as its own `push_record` plan with the new `WritePlan.optional`, and approving without `approve_writes` pushes nothing (`run_record_skipped`). A run with no such gate (Audit) gets `run_record.gate`; rejecting or letting it expire ends the run `completed`, an exception to 11.3. A refused push is contained (`run_record_failed`). New events `run_record_pushed`, `run_record_skipped` and `run_record_failed`.
