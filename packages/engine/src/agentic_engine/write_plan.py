@@ -36,7 +36,7 @@ ACTIONS: Mapping[str, PlanAction] = {
     "github.pushRunRecord": "push_record",
 }
 
-_CODE = re.compile(r"(?:Error executing tool \w+:\s*)?([a-z][a-z_]*):\s*(.*)", re.DOTALL)
+_CODE = re.compile(r"(?:Error executing tool \w+:\s*)?([a-z][a-z0-9_]*):\s*(.*)", re.DOTALL)
 MAX_ERROR_CHARS = 300
 
 
