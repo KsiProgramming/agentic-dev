@@ -365,3 +365,46 @@ async def test_a_run_pins_the_skills_it_was_started_with(
     async with sessions() as session:
         run = await session.get_one(Run, UUID(run_id))
     assert run.skills == {"writer": [{"id": "adr-writer", "version": 1}]}
+
+
+async def test_a_version_beyond_the_database_integer_is_a_422_not_a_500(
+    client: AsyncClient, workspace: UUID
+) -> None:
+    await create(client, workspace)
+
+    asked = await client.get(
+        "/skills/adr-writer", params={**params(workspace), "version": 99_999_999_999}
+    )
+    published = await client.post(
+        "/skills/adr-writer/publish", params=params(workspace), json={"version": 10**12}
+    )
+
+    assert (asked.status_code, published.status_code) == (422, 422)
+
+
+async def test_an_oversized_import_is_refused_before_it_is_parsed(
+    client: AsyncClient, workspace: UUID
+) -> None:
+    too_many = [{"path": f"f{i}.md", "content": "x"} for i in range(51)]
+    huge = await client.post(
+        "/skills", params=params(workspace), json={"skill_md": skill_md(body="x" * 50_000)}
+    )
+    many = await client.post(
+        "/skills", params=params(workspace), json={"skill_md": skill_md(), "files": too_many}
+    )
+
+    assert (huge.status_code, many.status_code) == (422, 422)
+
+
+async def test_two_imports_of_one_name_at_once_are_a_409_and_a_201(
+    client: AsyncClient, workspace: UUID
+) -> None:
+    import asyncio
+
+    body = {"skill_md": skill_md("racer")}
+    first, second = await asyncio.gather(
+        client.post("/skills", params=params(workspace), json=body),
+        client.post("/skills", params=params(workspace), json=body),
+    )
+
+    assert sorted([first.status_code, second.status_code]) == [201, 409]

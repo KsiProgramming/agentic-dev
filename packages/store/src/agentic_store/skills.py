@@ -18,6 +18,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, JsonValue
 from sqlalchemy import func, select, tuple_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_engine.spec import SkillCatalogue, SkillEntry, skill_refs
@@ -105,11 +106,13 @@ async def create_skill(
         if await session.get(Skill, (workspace_id, skill_id)) is not None:
             raise SkillExistsError(skill_id)
         session.add(Skill(workspace_id=workspace_id, skill_id=skill_id, latest_version=1))
-        await session.flush()
         row = _new_version(workspace_id, skill_id, 1, parsed, tools)
         session.add(row)
         audit(session, workspace_id, "skill.created", details=_details(row))
-        await session.flush()
+        try:
+            await session.flush()
+        except IntegrityError:  # a concurrent import of the same name won
+            raise SkillExistsError(skill_id) from None
         await session.refresh(row)
         return _out(row, None)
 

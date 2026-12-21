@@ -74,7 +74,7 @@ async def copy_skills(sandbox: Sandbox, pins: PinnedSkills) -> None:
         }
         try:
             await sandbox.put_skill(skill.name, skill.version, files)
-        except (SandboxError, ValueError) as e:
+        except (SandboxError, ValueError, OSError) as e:
             log.warning(
                 "skill %s v%d was not copied into the sandbox: %s", skill.name, skill.version, e
             )

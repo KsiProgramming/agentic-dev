@@ -21,11 +21,14 @@ from agentic_runtime.skills import (
     NO_FILE,
     NOT_ATTACHED,
     READ_FILE_TOOL,
+    READ_FRAMING,
     SKILL_ID_PATTERN,
     SKILL_MD,
     PinnedSkills,
+    SkillError,
     SkillVersionData,
     load_answer,
+    normalise_skill_path,
 )
 from agentic_runtime.tools import ToolDefinition, ToolOutput
 
@@ -142,7 +145,10 @@ class SkillTools:
         skill = self._skill(key, name)
         if skill is None or key is None:
             return ToolOutput(text=NOT_ATTACHED.format(name=name), is_error=True)
-        file = skill.file(path)
+        try:
+            file = skill.file(normalise_skill_path(path))
+        except SkillError:
+            file = None
         if file is None:
             return ToolOutput(text=NO_FILE.format(name=name, path=path[:200]), is_error=True)
         text, cut = file.content, False
@@ -160,7 +166,8 @@ class SkillTools:
                 "cut": cut,
             },
         )
-        return ToolOutput(text=text)
+        head = READ_FRAMING.format(path=file.path, name=skill.name, version=skill.version)
+        return ToolOutput(text=f"{head}\n\n{text}")
 
 
 def open_skill_tools(pins: PinnedSkills) -> SkillTools:

@@ -188,7 +188,7 @@ async def test_loading_returns_the_framed_body_and_files_and_reports_sizes_only(
 async def test_a_file_is_read_by_its_path() -> None:
     skills = pins()
     read = [
-        CallTool("skills.read_file", {"name": "adr", "path": "references/template.md"}),
+        CallTool("skills.read_file", {"name": "adr", "path": "./references/template.md"}),
         CallTool("skills.read_file", {"name": "adr", "path": "missing.md"}),
         Message(text="done"),
         ECHO_USAGE,
@@ -202,7 +202,8 @@ async def test_a_file_is_read_by_its_path() -> None:
         for e in sink.events
         if e.type == "tool_result" and e.node_id == "writer"
     ]
-    assert outputs == ["# ADR\n", "skill 'adr' has no file 'missing.md'"]
+    assert outputs[0].endswith("\n\n# ADR\n") and "written and published by your team" in outputs[0]
+    assert outputs[1] == "skill 'adr' has no file 'missing.md'"
     [loaded] = [e for e in sink.events if e.type == SKILL_LOADED]
     assert loaded.payload["path"] == "references/template.md" and loaded.payload["chars"] == 6
 

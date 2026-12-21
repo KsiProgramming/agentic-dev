@@ -19,7 +19,7 @@ from agentic_api.skills.models import (
     SkillVersionsResponse,
 )
 from agentic_engine.nodes import AGENT_TOOLS
-from agentic_runtime.skills import ParsedSkill, SkillError, parse_skill_md
+from agentic_runtime.skills import MAX_VERSION, ParsedSkill, SkillError, parse_skill_md
 from agentic_store import (
     SkillExistsError,
     SkillNameMismatchError,
@@ -118,7 +118,9 @@ async def get(
     skill_id: str,
     request: Request,
     workspace_id: Workspace,
-    version: Annotated[int | None, Query(ge=1, description="Default: the latest.")] = None,
+    version: Annotated[
+        int | None, Query(ge=1, le=MAX_VERSION, description="Default: the latest.")
+    ] = None,
 ) -> SkillVersionResponse:
     """One version of a skill, the latest by default: its body, its files without their content,
     the tools it needs and when it was published."""
@@ -214,7 +216,9 @@ async def file(
     path: str,
     request: Request,
     workspace_id: Workspace,
-    version: Annotated[int | None, Query(ge=1, description="Default: the latest.")] = None,
+    version: Annotated[
+        int | None, Query(ge=1, le=MAX_VERSION, description="Default: the latest.")
+    ] = None,
 ) -> Response:
     """One file of a skill version as plain text, with `X-Content-Type-Options: nosniff`: it
     is a team's text, shown as text and never run."""

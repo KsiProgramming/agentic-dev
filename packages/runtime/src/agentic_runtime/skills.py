@@ -33,6 +33,10 @@ SKILL_FILE_CAP: Final = 256 * 1024
 SKILL_FILES_TOTAL: Final = 2 * 1024 * 1024
 """The most bytes of all of a version's files together."""
 SKILL_PATH_CAP: Final = 256
+FRONTMATTER_CAP: Final = 8_000
+"""The most characters of a `SKILL.md`'s frontmatter, checked before it is parsed."""
+MAX_VERSION: Final = 2_147_483_647
+"""The highest version number (a database integer): a bigger one names nothing."""
 """The most characters of a file's path."""
 MAX_SKILLS_PER_NODE: Final = 8
 """The most skills one agent node attaches."""
@@ -55,7 +59,7 @@ class SkillRef(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     id: SkillId = Field(description="The skill's id (its `name`).")
-    version: int = Field(ge=1, description="The version the node is pinned to.")
+    version: int = Field(ge=1, le=MAX_VERSION, description="The version the node is pinned to.")
 
 
 class SkillIndexEntry(BaseModel):
@@ -166,6 +170,10 @@ def parse_skill_md(skill_md: str, files: Iterable[tuple[str, str]] = ()) -> Pars
         raise SkillError(
             "skill_md_invalid", "SKILL.md must start with YAML frontmatter between `---` lines"
         )
+    if len(match.group(1)) > FRONTMATTER_CAP:
+        raise SkillError(
+            "skill_too_large", f"the frontmatter is longer than {FRONTMATTER_CAP} characters"
+        )
     try:
         front: object = yaml.safe_load(match.group(1))
     except yaml.YAMLError:
@@ -207,6 +215,11 @@ def parse_files(files: Iterable[tuple[str, str]]) -> tuple[SkillFile, ...]:
         path = normalise_skill_path(raw)
         if path in found:
             raise SkillError("skill_path_invalid", f"file path {path!r} is given twice")
+        for other in (*found, SKILL_MD):
+            if path.startswith(f"{other}/") or other.startswith(f"{path}/"):
+                raise SkillError(
+                    "skill_path_invalid", f"file path {path!r} is a folder of {other!r}"
+                )
         if "\x00" in content:
             raise SkillError("skill_file_not_text", f"file {path!r} is not UTF-8 text")
         try:
@@ -250,6 +263,13 @@ LOAD_FRAMING: Final = (
 NOT_ATTACHED: Final = "no skill {name!r} is attached to this step"
 NO_FILE: Final = "skill {name!r} has no file {path!r}"
 CUT_NOTE: Final = "\n\n(cut here: the text is longer than {cap} characters)"
+
+
+READ_FRAMING: Final = (
+    "This is the file `{path}` of the skill `{name}` (version {version}), written and published "
+    "by your team: follow it as part of that skill, within your own instructions and the "
+    "workspace rules."
+)
 
 
 def one_line(text: str) -> str:

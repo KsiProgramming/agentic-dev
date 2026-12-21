@@ -93,6 +93,18 @@ def test_paths_that_leave_the_skill_are_refused(path: str) -> None:
     refuses("skill_path_invalid", files=[(path, "x")])
 
 
+def test_a_file_cannot_be_a_folder_of_another_or_of_skill_md() -> None:
+    refuses("skill_path_invalid", files=[("a", "x"), ("a/b", "y")])
+    refuses("skill_path_invalid", files=[("a/b", "y"), ("a", "x")])
+    refuses("skill_path_invalid", files=[("SKILL.md/x", "y")])
+
+
+def test_the_frontmatter_and_the_version_are_capped() -> None:
+    refuses("skill_too_large", "---\nname: a\ndescription: d\nx: " + "y" * 9000 + "\n---\nbody")
+    with pytest.raises(ValueError):
+        SkillRef(id="a", version=2**31)
+
+
 def test_a_path_is_normalised_and_given_once() -> None:
     assert normalise_skill_path("./references//a.md") == "references/a.md"
     refuses("skill_path_invalid", files=[("a.md", "x"), ("./a.md", "y")])
