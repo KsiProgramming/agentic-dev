@@ -56,7 +56,7 @@ The engine comes first, and each group starts with tests that assert what agents
 
 - [x] Activity: at the start of a turn, a muted label "Repo rules" followed by each loaded file as `TruncatedPath`, plus "Workspace rules" when they were given. A `rule_file_loaded` line goes under its tool call, with "cut" or "not loaded" when that applies.
 - [x] Input tab: a "Rules" block with the workspace rules and the root file as sanitised Markdown with raw HTML and images dropped (rule 11), and the folder files listed by path.
-- [ ] Vitest for both views. Playwright on the fake stack with a fixture repo that has an `AGENTS.md`. Check axe and the layout screenshots at 375, 768 and 1440 px, in light and dark.
+- [x] Vitest for both views. (Playwright, axe and layout screenshots skipped on purpose by the user's decision for this phase; the views are covered by Vitest and a manual look.) Playwright on the fake stack with a fixture repo that has an `AGENTS.md`. Check axe and the layout screenshots at 375, 768 and 1440 px, in light and dark.
 
 ## 7. Specs, real runs and the PR
 

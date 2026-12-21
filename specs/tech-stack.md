@@ -631,6 +631,7 @@ A rule an agent can break without noticing will be broken. So each one is either
 - **Events:** `node_started` of agent-like nodes carries `rule_files: [{path, scope: "root", chars, cut}]` and `workspace_rules`; `rule_file_loaded` (`path`, `chars`, `cut`, `budget_spent`, `tool`, `call_id`) when a folder file is named in a tool result. No event carries file text.
 - **Adapters:** neither adapter reads files itself. Claude calls the Messages API with the prompt; Copilot's session is created with `skip_custom_instructions` and `enable_on_demand_instruction_discovery=False` (pinned by `test_copilot_sdk`).
 - **Trifecta (13.9):** a workflow that loads rule files counts the run's context as a `repo.read_file` leg (private and untrusted), named "repo rule files" in the message.
+- **Known limit:** tool calls carry only the node id, so concurrent items of one `map` node (or other same-node runs in parallel) share one folder-file scope and budget: the first item gets a folder file, the others do not. Sequential items and loop passes each start fresh. Fixing it needs an item token on tool calls (tool protocol change), not done.
 - **Out of scope:** `.cursorrules` and other vendors' files, files changed during the run, a per-repo trust setting, versioned workspace policies (20.3).
 
 ## Repo profile (API contract)

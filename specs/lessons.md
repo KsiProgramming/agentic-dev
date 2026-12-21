@@ -126,6 +126,11 @@ Mistakes that reached a real run, and the rule each one left. Read this before y
 - A link built from the record (a node id) is resolved to a row by `findLinkedEntry` (the node, and among its runs the one holding the seq); a link opens its step on a phone too.
 - What enforces it: `step-entries.test.ts` (`findLinkedEntry`, with a loop that ran a node twice) and the real run's check that the marked turn is on screen at 375 and 1440 px.
 
+### 24. Tool calls carry the node, not the agent run
+*From 15.1 (2026-12-21), review.* The folder rule files an agent is given are tracked per agent run, but `ToolExecutor.call` knows only the node id. Concurrent runs of one node (map items) therefore share one scope and one budget: the first item gets a folder file, the others do not. Known limit, documented in tech-stack ("Repo rule files (15.1)"); fixing it needs an item token on tool calls.
+
+- Anything the repo tools keep per agent must say what identifies the agent, and what happens when two runs of a node overlap.
+
 ## Rules for writing workflows and templates
 
 - **Name the input.** Declare `input` (label, example) when the first step works on a request; mark it `required` when the workflow cannot do anything without it (rule 3).

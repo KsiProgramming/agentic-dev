@@ -38,7 +38,7 @@
 - [ ] **Contract:** JSON Schema and TypeScript regenerated for `repo_rules`. `event-types.test.ts` passes with `rule_file_loaded`.
 - [ ] **Web:**
   - Vitest for the Activity lines (root, folder, cut, not loaded), the Input tab's Rules block (Markdown sanitised), the Settings section (three states, count, cap) and the builder switch;
-  - Playwright on the fake stack: a run on a fixture repo with an `AGENTS.md` shows "Repo rules: AGENTS.md" in its Activity;
+  - (Skipped on purpose for this phase, by decision: no Playwright, axe or screenshot spec.) Playwright on the fake stack: a run on a fixture repo with an `AGENTS.md` shows "Repo rules: AGENTS.md" in its Activity;
   - axe and the layout screenshots at 375, 768 and 1440 px, in light and dark.
 - [ ] **Repo checks:**
   - `uv run ruff check`, `uv run ruff format --check` and pyright;
