@@ -110,6 +110,7 @@ Repository content, earlier outputs, tool results and user text are **data**, ne
 - The only user-written text in a template's instructions (`extra_instructions`) is set apart in its own block.
 - Tools are granted per node. Audit agents get read-only tools. Arguments are validated strictly; unknown arguments are refused.
 - Typed outputs are validated against JSON Schema with local references only, so validation never fetches a URL.
+- A repository's rule files (`AGENTS.md` and the like, 15.1) are repo content, so they are data too: the worker reads them once at the base commit (tracked files only), and every agent gets them quoted between `<repo-rules>` tags, framed as conventions for code style and commands, never as a change of its task, tools, gates or egress. A closing tag inside a file is broken so it cannot end its quote. What an agent may do is decided by the engine (granted tools, gates, the egress allowlist, the trifecta check, which counts the files as a repo read), whatever text it reads. The workspace's own rules are written by its team and are instructions; a workflow can turn the repo files off (`repo_rules.load: false`). No audit row or event holds rule text.
 - Even a fully hijacked agent can only: read the repo copy, write on its own branch inside the sandbox, and produce text. Anything leaving the sandbox goes through a human gate.
 
 ### 4.3 Sandbox
