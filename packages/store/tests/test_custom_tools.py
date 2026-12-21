@@ -538,6 +538,13 @@ async def test_the_pins_of_a_run_round_trip_and_a_rerun_copies_them(sessions: Se
     await add_tool_version(sessions, workspace_id, "lookup_owner", version(description="v2"))
     await publish_tool_version(sessions, workspace_id, "lookup_owner", 2)
 
+    # a resume reads the run's own column: still version 1, with version 1's text
+    resumed = PinnedCustomTools.from_column((await get_run(sessions, pinned)).custom_tools)  # type: ignore[union-attr]
+    kept_v1 = resumed.get("custom.lookup_owner")
+    assert isinstance(kept_v1, CustomToolVersionData)
+    assert kept_v1.version == 1 and kept_v1.description == DESCRIPTION
+    latest = await latest_published_tools(sessions, workspace_id)
+    assert [v.version for v in latest] == [2]  # while a new run would pin version 2
     again = await create_rerun(sessions, pinned)
     again_plain = await create_rerun(sessions, plain)
 

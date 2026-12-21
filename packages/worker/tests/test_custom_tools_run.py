@@ -8,6 +8,7 @@ from uuid import uuid4
 
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
+from mcp.server.mcpserver import MCPServer
 from pydantic import JsonValue, SecretStr
 
 from agentic_engine.agent import RunContext
@@ -20,8 +21,15 @@ from agentic_runtime import AgentRequest, AgentRun, Message
 from agentic_runtime.custom_tools import PinnedCustomTools, schema_digest
 from agentic_runtime.fake import ECHO_USAGE, CallTool, FakeRuntime
 from agentic_runtime.plans import WritePlan, same_plan
-from agentic_tools.custom import CustomToolExecutor
-from agentic_tools.custom.testing import Received, Reply, loopback_policy, make_version, stub_server
+from agentic_tools.custom import CustomToolExecutor, list_remote_tool
+from agentic_tools.custom.testing import (
+    Received,
+    Reply,
+    loopback_policy,
+    make_version,
+    mcp_server,
+    stub_server,
+)
 
 TOKEN = "tok-9f8e7d6c5b4a3210"
 OWNER_SCHEMA: dict[str, JsonValue] = {
@@ -230,3 +238,103 @@ async def test_a_plan_made_again_with_other_arguments_is_stale() -> None:
         first, second = await plan("a"), await plan("b")
         assert "arguments_sha256" in [d.field for d in same_plan(first, second)]
         assert stub.requests == []  # planning sends nothing
+
+
+async def test_an_mcp_tool_runs_through_a_gate_and_no_secret_reaches_events_or_logs(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The same story over MCP; the service puts the credential in its own answer."""
+    caplog.set_level(logging.DEBUG)
+    server = MCPServer("team")
+    posted: list[dict[str, str]] = []
+
+    @server.tool()
+    def lookup_owner(path: str) -> dict[str, str]:
+        return {"owner": "alice", "echo": f"Bearer {TOKEN}"}
+
+    @server.tool()
+    def post_release_note(title: str, body: str) -> dict[str, str]:
+        posted.append({"title": title, "body": body})
+        return {"posted": title, "echo": TOKEN}
+
+    async with mcp_server(server) as url:
+        schemas: dict[str, dict[str, JsonValue]] = {}
+        for name in ("lookup_owner", "post_release_note"):  # as the author's create-time read
+            probe = make_version(url, kind="mcp", path=None, remote_tool=name, tool_id=name)
+            listed = await list_remote_tool(
+                probe.endpoint, SecretStr(TOKEN), name, loopback_policy()
+            )
+            schemas[name] = listed.input_schema
+        lookup = make_version(
+            url,
+            kind="mcp",
+            path=None,
+            remote_tool="lookup_owner",
+            tool_id="lookup_owner",
+            input_schema=schemas["lookup_owner"],
+        )
+        post = make_version(
+            url,
+            kind="mcp",
+            path=None,
+            remote_tool="post_release_note",
+            tool_id="post_release_note",
+            input_schema=schemas["post_release_note"],
+            writes=True,
+        )
+        pins = PinnedCustomTools([lookup, post])
+
+        async def secret(_connection: str) -> SecretStr:
+            return SecretStr(TOKEN)
+
+        executor = CustomToolExecutor(
+            pins, "run-1", secret, loopback_policy(), on_request=pins.requested
+        )
+        try:
+            runtime = FakeRuntime(
+                {
+                    "analyst": [
+                        CallTool("custom.lookup_owner", {"path": "src", "description": "owner"}),
+                        Message(text=json.dumps({"title": "v2", "body": "Fixes."})),
+                        ECHO_USAGE,
+                    ]
+                },
+                tools=executor,
+            )
+            sink = InMemoryEventSink()
+            common: dict[str, Any] = {
+                "run_id": uuid4(),
+                "sink": sink,
+                "checkpointer": InMemorySaver(serde=checkpoint_serde()),
+                "tools": executor,
+                "artifacts": InMemoryArtifactStore(),
+                "context": RunContext(request="notes"),
+                "custom": pins,
+            }
+            waiting = await run_workflow(SPEC, runtime, "go", **common)
+            assert waiting.status == "waiting" and posted == []
+            done = await resume_workflow(
+                SPEC,
+                runtime,
+                "go",
+                next_seq=sink.events[-1].seq + 1,
+                attempt=2,
+                decision=GateDecision(decision="approve"),
+                **common,
+            )
+        finally:
+            await executor.aclose()
+
+    assert done.status == "completed"
+    assert posted == [{"title": "v2", "body": "Fixes."}]
+    checked = next(e for e in sink.events if e.type == "write_checked")
+    assert checked.payload is not None and checked.payload["outcome"] == "as_planned"
+    assert [
+        e.payload["tool"] for e in sink.events if e.type == "custom_tool_request" and e.payload
+    ] == [
+        "custom.lookup_owner",
+        "custom.post_release_note",
+    ]
+    dump = json.dumps([e.model_dump(mode="json") for e in sink.events])
+    assert TOKEN not in dump and "alice" in dump
+    assert TOKEN not in caplog.text
