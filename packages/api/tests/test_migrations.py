@@ -40,7 +40,7 @@ async def test_upgrade_head_creates_run_tables(postgres_url: str) -> None:
         table_names = list(tables)
     await engine.dispose()
 
-    assert version == "0060_rule_files"
+    assert version == "0061_published_templates"
     assert {
         "runs",
         "run_events",
@@ -134,6 +134,61 @@ async def test_the_rule_files_revision_downgrades_and_upgrades(postgres_url: str
     assert "rule_files" not in await run_columns(postgres_url)
     await asyncio.to_thread(command.upgrade, config, "head")
     assert "rule_files" in await run_columns(postgres_url)
+
+
+async def test_the_published_templates_revision_keeps_promoted_rows_and_downgrades(
+    postgres_url: str,
+) -> None:
+    config = Config(str(ALEMBIC_INI))
+    config.set_main_option("sqlalchemy.url", postgres_url)
+    await asyncio.to_thread(command.upgrade, config, "0060_rule_files")
+    engine = create_async_engine(postgres_url)
+    async with engine.begin() as conn:
+        await conn.execute(
+            text(
+                "INSERT INTO workflows (workspace_id, id, latest_version) "
+                "SELECT id, 'old-flow', 1 FROM workspaces LIMIT 1"
+            )
+        )
+        await conn.execute(
+            text(
+                "INSERT INTO workflow_versions (workspace_id, workflow_id, version, "
+                "spec) SELECT id, 'old-flow', 1, '{}'::jsonb FROM workspaces LIMIT 1"
+            )
+        )
+        await conn.execute(
+            text(
+                "INSERT INTO workspace_templates (workspace_id, workflow_id, version, "
+                "evidence) SELECT id, 'old-flow', 1, '{}'::jsonb FROM workspaces LIMIT 1"
+            )
+        )
+    await asyncio.to_thread(command.upgrade, config, "head")
+    async with engine.connect() as conn:
+        row = (
+            await conn.execute(
+                text(
+                    "SELECT origin, name, icon, parameters, template_version, withdrawn_reason "
+                    "FROM workspace_templates WHERE workflow_id = 'old-flow'"
+                )
+            )
+        ).one()
+    assert tuple(row) == ("promoted", None, None, [], None, None)
+
+    await asyncio.to_thread(command.downgrade, config, "0060_rule_files")
+    async with engine.connect() as conn:
+        columns = set(
+            (
+                await conn.execute(
+                    text(
+                        "SELECT column_name FROM information_schema.columns "
+                        "WHERE table_name = 'workspace_templates'"
+                    )
+                )
+            ).scalars()
+        )
+    await engine.dispose()
+    assert not {"origin", "name", "icon", "parameters", "template_version"} & columns
+    await asyncio.to_thread(command.upgrade, config, "head")
 
 
 async def run_columns(postgres_url: str) -> set[str]:

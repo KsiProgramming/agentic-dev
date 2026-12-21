@@ -356,3 +356,123 @@ export function useCreateBlankWorkflow(workspaceId: string, baseUrl = apiBaseUrl
     },
   });
 }
+
+/** A workflow's published template and its history (15.2). */
+export type WorkflowTemplate = components["schemas"]["WorkflowTemplateResponse"];
+export type PublishedTemplate = components["schemas"]["PublishedTemplateOut"];
+export type TemplateHistoryItem = components["schemas"]["TemplateHistoryItem"];
+export type TemplateParameter = components["schemas"]["TemplateParameter"];
+export type PublishTemplateRequest = components["schemas"]["PublishTemplateRequest"];
+export type TemplateIconName = components["schemas"]["TemplateIcon"];
+export type ParameterIssue = components["schemas"]["ParameterIssue"];
+
+/** Every query about the workflow's template, with or without a version's evidence. */
+export function templateKey(workspaceId: string, workflowId: string) {
+  return [...workflowKey(workspaceId, workflowId), "template"] as const;
+}
+
+/** `GET /workflows/{id}/template`: what the gallery offers now and every template version it
+ * has had; with `version`, also that version's counted runs (`evidence`). */
+export function useWorkflowTemplate(
+  workspaceId: string,
+  workflowId: string,
+  version?: number,
+  enabled = true,
+  baseUrl = apiBaseUrl(),
+) {
+  return useQuery({
+    queryKey: [...templateKey(workspaceId, workflowId), version ?? "all"],
+    queryFn: async () => {
+      const { data, error, response } = await call(() =>
+        createApiClient(baseUrl).GET("/workflows/{workflow_id}/template", {
+          params: {
+            path: { workflow_id: workflowId },
+            query: { workspace_id: workspaceId, version },
+          },
+        }),
+      );
+      if (!data) throw new ApiError(response.status, error, "Could not load the template");
+      return data;
+    },
+    enabled,
+  });
+}
+
+/** The gallery's list of the workspace's templates (`useTemplates` in `@/api/queries`). */
+function galleryKey(workspaceId: string) {
+  return ["templates", workspaceId] as const;
+}
+
+function refreshTemplates(
+  queryClient: ReturnType<typeof useQueryClient>,
+  workspaceId: string,
+  workflowId: string,
+) {
+  void queryClient.invalidateQueries({ queryKey: templateKey(workspaceId, workflowId) });
+  void queryClient.invalidateQueries({ queryKey: galleryKey(workspaceId) });
+}
+
+/** `POST /workflows/{id}/template` (15.2): `version` offered in the workspace's gallery. A
+ * refusal is an `ApiError` whose body is `cannot_publish` (422, with the issues) or
+ * `invalid_parameters` (422, with `parameter_issues`). */
+export function usePublishTemplate(
+  workspaceId: string,
+  workflowId: string,
+  baseUrl = apiBaseUrl(),
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: PublishTemplateRequest) => {
+      const { data, error, response } = await call(() =>
+        createApiClient(baseUrl).POST("/workflows/{workflow_id}/template", {
+          params: { path: { workflow_id: workflowId }, query: { workspace_id: workspaceId } },
+          body,
+        }),
+      );
+      if (!data) throw new ApiError(response.status, error, "Could not publish the template");
+      return data;
+    },
+    onSuccess: () => refreshTemplates(queryClient, workspaceId, workflowId),
+  });
+}
+
+/** `POST /workflows/{id}/template/unpublish` (15.2): the gallery stops offering it. */
+export function useUnpublishTemplate(
+  workspaceId: string,
+  workflowId: string,
+  baseUrl = apiBaseUrl(),
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const { error, response } = await call(() =>
+        createApiClient(baseUrl).POST("/workflows/{workflow_id}/template/unpublish", {
+          params: { path: { workflow_id: workflowId }, query: { workspace_id: workspaceId } },
+        }),
+      );
+      if (!response.ok) {
+        throw new ApiError(response.status, error, "Could not unpublish the template");
+      }
+    },
+    onSuccess: () => refreshTemplates(queryClient, workspaceId, workflowId),
+  });
+}
+
+/** The parameter issues of a refused publish (`invalid_parameters`, 422), or none. */
+export function parameterIssuesOf(err: unknown): ParameterIssue[] {
+  if (!(err instanceof ApiError) || err.code !== "invalid_parameters") return [];
+  const detail = detailOf(err.body);
+  const issues =
+    detail && typeof detail === "object" && "parameter_issues" in detail
+      ? detail.parameter_issues
+      : null;
+  return Array.isArray(issues) ? (issues as ParameterIssue[]) : [];
+}
+
+/** The workflow issues of a refused publish (`cannot_publish`, 422), or none. */
+export function cannotPublishIssues(err: unknown): ValidationIssue[] {
+  if (!(err instanceof ApiError) || err.code !== "cannot_publish") return [];
+  const detail = detailOf(err.body);
+  const issues = detail && typeof detail === "object" && "issues" in detail ? detail.issues : null;
+  return Array.isArray(issues) ? (issues as ValidationIssue[]) : [];
+}

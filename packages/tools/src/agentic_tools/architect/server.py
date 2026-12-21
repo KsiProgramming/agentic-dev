@@ -41,9 +41,10 @@ from agentic_engine.spec import (
 )
 from agentic_engine.spec.models import MAX_RATIONALE
 from agentic_engine.templates import TEMPLATES, Intent, Template, get_template
+from agentic_engine.templates.parameters import TemplateParameter
 from agentic_engine.templates.search import rank_templates, template_outline
 from agentic_engine.templates.workspace import (
-    NoParameters,
+    PublishedTemplate,
     workflow_id_of,
     workspace_template,
     workspace_template_id,
@@ -155,7 +156,9 @@ FROM_TEMPLATE_REFERENCE = (
     '{"op":"setParam","node_id":"<id>","path":"rationale","value":"..."}. Allowed on a blank '
     "base only, never when you edit a stored workflow. Each round applies it whole: a later "
     "round may name another template, or none. A workspace template (`workspace:<workflow id>`, "
-    "from architect.search_templates) takes no `parameters`."
+    "from architect.search_templates) takes `parameters` only when it was published with some: "
+    "give them by `key`, each a value of the kind search_templates shows, never a new field. A "
+    "promoted workspace template takes none."
 )
 TEMPLATE_REFUSED = (
     "`from_template` is allowed only when the draft starts from a blank workflow: this draft "
@@ -705,19 +708,29 @@ class _ArchitectTools:
             have.add("claude")
         return have
 
-    async def _workspace_templates(self) -> list[tuple[Template[NoParameters], OfferedTemplate]]:
+    async def _workspace_templates(self) -> list[tuple[Template[Any], OfferedTemplate]]:
         """The workspace's own templates (9.9) as `Template`s, by workflow id. One whose stored
         spec no longer validates is left out: it could not be started from."""
         async with self._sessions() as session:
             offered = await list_offered(session, self._workspace_id)
-        found: list[tuple[Template[NoParameters], OfferedTemplate]] = []
+        found: list[tuple[Template[Any], OfferedTemplate]] = []
         for item in offered:
             try:
                 spec = WorkflowSpec.model_validate(item.spec)
+                published = item.origin == "published"
+                template = workspace_template(
+                    item.workflow_id,
+                    spec,
+                    [TemplateParameter.model_validate(p) for p in item.parameters]
+                    if published
+                    else None,
+                    name=item.name if published else None,
+                    description=item.description if published else None,
+                )
             except ValidationError:
                 log.warning("workspace template %s does not validate", item.workflow_id)
                 continue
-            found.append((workspace_template(item.workflow_id, spec), item))
+            found.append((template, item))
         return found
 
     async def search_templates(
@@ -803,7 +816,11 @@ class _ArchitectTools:
                 **_template_head(template, set(ranked.missing_connections)),
                 "score": round(ranked.score, 2),
                 "matched": list(ranked.matched),
-                "parameters": schema_params(template.parameters_schema(), defaults=True),
+                "parameters": (
+                    template.parameter_lines()
+                    if isinstance(template, PublishedTemplate)
+                    else schema_params(template.parameters_schema(), defaults=True)
+                ),
                 "outline": [n.to_json() for n in template_outline(template)],
                 "runs": {
                     "count": stat.runs if stat else 0,
@@ -822,7 +839,7 @@ class _ArchitectTools:
 
     async def _find_workspace_template(
         self, template_id: str
-    ) -> tuple[Template[NoParameters], OfferedTemplate]:
+    ) -> tuple[Template[Any], OfferedTemplate]:
         """The workspace template `template_id` names, as offered now. Raises `ToolError` listing
         the ids there are."""
         for template, item in await self._workspace_templates():
@@ -1057,15 +1074,23 @@ class _ArchitectTools:
         self, template_id: str, parameters: dict[str, JsonValue]
     ) -> tuple[dict[str, object], dict[str, JsonValue]]:
         template, item = await self._find_workspace_template(template_id)
-        spec = template.build_spec(parameters)  # no parameters: a ValidationError says so
+        if isinstance(template, PublishedTemplate):
+            template.require(parameters)
+        # A promoted template takes no parameters: a ValidationError says so.
+        spec = template.build_spec(parameters)
+        based_on: dict[str, JsonValue] = {
+            "template_id": workspace_template_id(item.workflow_id),
+            "parameters": parameters,
+            "template_name": template.name,
+            "workflow": {"id": item.workflow_id, "version": item.version},
+        }
+        if isinstance(template, PublishedTemplate) and parameters:
+            # What binds them, so accepting the draft makes version 1 from the same spec even if
+            # the template is replaced or unpublished by then.
+            based_on["bindings"] = [p.model_dump(mode="json") for p in template.published]
         return (
             cast(dict[str, object], spec.model_dump(mode="json", exclude_defaults=True)),
-            {
-                "template_id": workspace_template_id(item.workflow_id),
-                "parameters": {},
-                "template_name": spec.name,
-                "workflow": {"id": item.workflow_id, "version": item.version},
-            },
+            based_on,
         )
 
     async def _estimate_valid(

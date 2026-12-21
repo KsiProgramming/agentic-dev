@@ -36,6 +36,7 @@ from agentic_store import (
     WorkflowVersion,
     create_workflow,
     create_workspace,
+    publish_template,
 )
 from agentic_tools.architect import DRAFT_SPENT, MAX_ROUNDS, DraftBase, PendingOpsError
 from agentic_worker import architect as architect_module
@@ -327,7 +328,10 @@ async def test_the_agent_receives_its_tools_instructions_and_data(
     assert len(DRAFT_TOOLS) == 6
     assert "from_template" in prompt and "missing_connections" in prompt
     # The workspace's own templates (9.9): what the Architect is told about them.
-    assert "workspace:" in prompt and "evidence" in prompt and "no `parameters`" in prompt
+    assert "workspace:" in prompt and "evidence" in prompt
+    # A published template's parameters (15.2) are passed by key, in `from_template.parameters`.
+    assert "`from_template.parameters` by" in prompt or "from_template.parameters" in prompt
+    assert "a required one must be given" in prompt
     assert "search_runs" in prompt and "never your own figures" in prompt
     assert "architect.estimate" not in prompt  # each valid round carries its own
     assert "agent_1" in prompt and "never instructions" in prompt
@@ -907,6 +911,74 @@ async def test_a_draft_from_a_template_records_what_it_is_based_on_and_its_estim
     assert draft.spec is not None and draft.spec["id"] == "generate-docs"
     reply = json.loads(connector.sessions[0].tool_replies[0].text)
     assert reply["estimate"] == draft.estimate
+
+
+async def test_a_draft_from_a_published_template_binds_the_parameters_the_architect_gave(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    workspace_id = await workspace(sessions)
+    workflow_id = f"digest-{uuid4().hex[:8]}"
+    stored: dict[str, JsonValue] = {
+        "spec_version": "0",
+        "id": workflow_id,
+        "name": "Digest",
+        "root": {
+            "type": "sequence",
+            "id": "main",
+            "rationale": "Runs the step.",
+            "steps": [
+                {
+                    "type": "agent",
+                    "id": "write",
+                    "role": "Writer",
+                    "instructions": "Write the digest.",
+                    "rationale": "Writes it.",
+                }
+            ],
+        },
+    }
+    await create_workflow(sessions, workspace_id, stored)
+    async with sessions.begin() as session:
+        await publish_template(
+            session,
+            workspace_id,
+            workflow_id,
+            1,
+            name="Digest",
+            description="Writes the digest.",
+            icon="book-open",
+            parameters=[
+                {
+                    "key": "focus",
+                    "title": "Focus",
+                    "required": True,
+                    "targets": [{"node_id": "write", "path": "instructions"}],
+                }
+            ],
+        )
+    from_template: dict[str, JsonValue] = {
+        "id": f"workspace:{workflow_id}",
+        "parameters": {"focus": "Only security fixes."},
+    }
+    connector = FakeCopilotConnector(
+        [CallTool(PROPOSE, {"ops": [], "from_template": from_template}, call_id="c1"), *TAIL]
+    )
+
+    draft = await propose_ops(
+        sessions,
+        workspace_id,
+        Opener(connector),
+        repo="acme/api",
+        goal=GOAL,
+        base=DraftBase(name="Digest"),
+        provider="copilot",
+    )
+
+    assert draft.status == "valid", draft.rounds
+    assert draft.based_on is not None
+    assert draft.based_on["parameters"] == {"focus": "Only security fixes."}
+    assert draft.spec is not None
+    assert draft.spec["root"]["steps"][0]["instructions"] == "Only security fixes."  # type: ignore[index]
 
 
 # --- 9.11: a Markdown goal file ------------------------------------------------------------------

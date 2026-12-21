@@ -222,6 +222,12 @@ Stages follow the spec, plan, tasks, implement sequence used by GitHub Spec Kit,
 6. loop reviewer checks the combined diff against the spec's acceptance criteria.
 7. gate, then tool opens the PR, comments on the Jira issue with spec, plan and PR links, and moves the issue status.
 
+### 6.4 Publishing a workflow as a template
+
+A tech lead opens a saved workflow in the builder and presses "Publish as template". They give it a name, a description and an icon, and choose the **parameters** a teammate fills in when starting it. A parameter has a title, a key and one to eight targets: a field of a step, addressed by path as the builder's edits are (for example one agent's instructions, a tool node's folder, a loop's maximum rounds). One parameter can set several fields of the same kind. The connections the template needs are worked out from the workflow. Fields that change what a run may do (gates, tool grants, outward writers, expressions) cannot be parameters.
+
+Every publish is a new, immutable template version that points at one workflow version, and it replaces the previous one in the gallery. The tech lead can unpublish it, which also keeps older versions from coming back. The gallery shows published templates beside the built-in ones. A teammate starts one, fills in the parameters, and the run records the values it ran with, shown in the run's Input. The Flow Architect can read a published template's parameters and fill them when it starts from the template.
+
 ## 7. Repositories, GitHub and Jira
 
 All repo access goes through a GitHub App the user installs on chosen repos; Jira connects through Atlassian OAuth. No personal access tokens are stored.

@@ -148,6 +148,16 @@ const ACTIONS: Record<AuditAction, ActionInfo> = {
     category: "workflows",
   },
   "template.hidden": { label: "Template hidden", icon: EyeOffIcon, category: "workflows" },
+  "template.published": {
+    label: "Published as a template",
+    icon: BookmarkPlusIcon,
+    category: "workflows",
+  },
+  "template.unpublished": {
+    label: "Template unpublished",
+    icon: BookmarkMinusIcon,
+    category: "workflows",
+  },
   "connection.added": { label: "Connection added", icon: PlugIcon, category: "settings" },
   "connection.removed": { label: "Connection removed", icon: UnplugIcon, category: "settings" },
   "connection.needs_attention": {
@@ -553,6 +563,23 @@ export function describe(event: AuditEvent): string {
       }
       const replaces = count(d, "replaces");
       return `${which} is now offered as a template${replaces > 0 ? ` in place of v${replaces}` : ""}`;
+    }
+    case "template.published":
+    case "template.unpublished": {
+      const workflow = text(d, "workflow_id") ?? "A workflow";
+      const version = count(d, "version");
+      const templateVersion = count(d, "template_version");
+      const which = `${workflow}${version > 0 ? ` v${version}` : ""}`;
+      if (event.action === "template.unpublished") {
+        return `Unpublished the template ${which}${templateVersion > 0 ? ` (template version ${templateVersion})` : ""}`;
+      }
+      const parameters = count(d, "parameters");
+      const replaces = count(d, "replaces");
+      return join(
+        `Published ${which} as a template${templateVersion > 0 ? ` (version ${templateVersion})` : ""}`,
+        parameters > 0 ? `${parameters} parameter${parameters === 1 ? "" : "s"}` : "no parameters",
+        replaces > 0 ? `replaces v${replaces}` : null,
+      );
     }
     case "connection.added":
     case "connection.removed": {

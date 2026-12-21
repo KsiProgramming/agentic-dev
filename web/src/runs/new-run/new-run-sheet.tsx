@@ -21,7 +21,7 @@ import {
 import { ErrorState, LoadingState } from "@/components/states";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
@@ -151,6 +151,7 @@ export function sheetPath(templateId: string) {
 function NewRunForm({
   source,
   fields,
+  published = false,
   readiness,
   workspaceId,
   baseUrl,
@@ -163,6 +164,8 @@ function NewRunForm({
   source: RunSource;
   /** The template's options; none for a stored workflow. */
   fields: FieldSpec[];
+  /** A published template's version (15.2): `fields` are its parameters, sent with the run. */
+  published?: boolean;
   readiness: Readiness;
   workspaceId: string;
   baseUrl?: string;
@@ -179,6 +182,7 @@ function NewRunForm({
   const repoId = useId();
   const inputId = useId();
   const budgetId = useId();
+  const [offerChanged, setOfferChanged] = useState(false);
   const policy = usePolicy({ workspaceId, baseUrl });
   const defaultBudget = policy.data?.effective.budget_usd ?? null;
   const needsRepo = requiresOf(source).includes("github");
@@ -318,6 +322,7 @@ function NewRunForm({
 
   async function onSubmit(values: Values) {
     let result;
+    setOfferChanged(false);
     try {
       result = await createApiClient(baseUrl).POST("/runs", {
         body: {
@@ -329,7 +334,11 @@ function NewRunForm({
                 },
               }
             : {
-                stored_workflow: { id: source.workflow.id, version: source.workflow.version },
+                stored_workflow: {
+                  id: source.workflow.id,
+                  version: source.workflow.version,
+                  ...(published ? { parameters: toParameters(fields, values.params) } : {}),
+                },
               }),
           input: specInput ? "" : values.input,
           ...(specInput && specFileError(values.specFile) === null
@@ -363,6 +372,27 @@ function NewRunForm({
         return;
       }
       const code = codeOf(error);
+      if (
+        published &&
+        response.status === 409 &&
+        (code ?? message ?? "").startsWith("template_not_offered")
+      ) {
+        setOfferChanged(true);
+        return;
+      }
+      if (published && response.status === 422) {
+        // FastAPI's own shape: loc `["body", "stored_workflow", "parameters", <key>, ...]`.
+        let shown = false;
+        for (const issue of validationIssues(error)) {
+          const at = issue.loc.indexOf("parameters");
+          const key = at >= 0 ? issue.loc[at + 1] : undefined;
+          if (typeof key === "string" && fields.some((f) => f.name === key)) {
+            form.setError(`params.${key}`, { message: issue.msg });
+            shown = true;
+          }
+        }
+        if (shown) return;
+      }
       // The API names these as `code` in an object, or as a string detail "code: message".
       const copilotCode = COPILOT_REFUSALS.find((c) => c === code || message?.startsWith(`${c}:`));
       if (copilotCode) {
@@ -470,12 +500,29 @@ function NewRunForm({
           </TabsContent>
         </Tabs>
       ) : null}
-      <SchemaFields
-        fields={fields}
-        control={form.control}
-        prefix="params"
-        disabled={isSubmitting}
-      />
+      {offerChanged ? (
+        <Alert variant="destructive" data-testid="template-not-offered">
+          <AlertDescription>This template changed; reopen it from the gallery.</AlertDescription>
+        </Alert>
+      ) : null}
+      {published && fields.length > 0 ? (
+        <FieldSet>
+          <FieldLegend variant="label">Parameters</FieldLegend>
+          <SchemaFields
+            fields={fields}
+            control={form.control}
+            prefix="params"
+            disabled={isSubmitting}
+          />
+        </FieldSet>
+      ) : (
+        <SchemaFields
+          fields={fields}
+          control={form.control}
+          prefix="params"
+          disabled={isSubmitting}
+        />
+      )}
       {showInput && specInput ? (
         <SpecFileField
           control={form.control}
@@ -800,6 +847,9 @@ export function WorkflowRunSheet({
 interface WorkflowSheetProps {
   onOpenChange: (open: boolean) => void;
   workflow: StoredWorkflowSource;
+  /** The JSON Schema of a published template's parameters (15.2); undefined for a plain
+   * stored workflow or a promoted template. */
+  parameters?: Record<string, unknown>;
   workspaceId: string;
   baseUrl?: string;
   navigate?: (url: string) => void;
@@ -808,10 +858,12 @@ interface WorkflowSheetProps {
 function WorkflowSheetBody({
   onOpenChange,
   workflow,
+  parameters,
   workspaceId,
   baseUrl,
   navigate,
 }: WorkflowSheetProps) {
+  const parsed = useMemo(() => (parameters ? parseSchema(parameters) : null), [parameters]);
   const readiness = useReadiness({ workspaceId, baseUrl });
   const formId = useId();
   const [pending, setPending] = useState(false);
@@ -842,22 +894,29 @@ function WorkflowSheetBody({
             navigate={navigate}
           />
         ) : null}
-        <NewRunForm
-          source={{ workflow }}
-          fields={NO_FIELDS}
-          readiness={readiness}
-          workspaceId={workspaceId}
-          baseUrl={baseUrl}
-          formId={formId}
-          onPendingChange={setPending}
-          onBlockedChange={setBlocked}
-          onProviderChange={setProvider}
-          navigate={navigate}
-        />
+        {parsed && "error" in parsed ? (
+          <ErrorState
+            message={`This template's parameters cannot be shown here (${parsed.error}).`}
+          />
+        ) : (
+          <NewRunForm
+            source={{ workflow }}
+            fields={parsed ? parsed.fields : NO_FIELDS}
+            published={parsed !== null}
+            readiness={readiness}
+            workspaceId={workspaceId}
+            baseUrl={baseUrl}
+            formId={formId}
+            onPendingChange={setPending}
+            onBlockedChange={setBlocked}
+            onProviderChange={setProvider}
+            navigate={navigate}
+          />
+        )}
       </div>
       <StartFooter
         formId={formId}
-        canStart={ready && !blocked}
+        canStart={ready && !blocked && !(parsed && "error" in parsed)}
         pending={pending}
         onCancel={() => onOpenChange(false)}
       />

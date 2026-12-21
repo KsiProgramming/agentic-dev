@@ -232,6 +232,140 @@ test("keeping it closes the dialog and sends nothing", async () => {
   expect(screen.getByTestId("workspace-template-card")).toBeDefined();
 });
 
+const PUBLISHED: Template = {
+  ...MINE,
+  id: "workspace:audit-1",
+  name: "Security audit",
+  description: "Audits a repo for one concern.",
+  origin: "published",
+  icon: "shield-check",
+  template_version: 2,
+  published_at: "2026-12-20T10:00:00Z",
+  workflow: { id: "audit-1", version: 4 },
+  evidence: { runs: 0, completed: 0, ups: 0, downs: 0 },
+};
+
+function openMenu(name: string) {
+  const card = within(screen.getByTestId("workspace-template-card"));
+  fireEvent.pointerDown(card.getByRole("button", { name: `More actions for ${name}` }), {
+    button: 0,
+    ctrlKey: false,
+  });
+}
+
+test("a published card shows its icon, its workflow and version, and when it was published", async () => {
+  stubApi(routes([PUBLISHED]));
+  show();
+
+  const card = within(await screen.findByTestId("workspace-template-card"));
+  expect(card.getByRole("heading", { name: "Security audit" })).toBeDefined();
+  expect(card.getByText("Audits a repo for one concern.")).toBeDefined();
+  expect(card.getByText("audit-1 · version 4").className).toContain("font-mono");
+  expect(card.getByTestId("template-published").textContent).toContain("Published");
+  expect(card.queryByTestId("template-evidence")).toBeNull();
+  expect(card.getByText("Claude")).toBeDefined();
+  expect(
+    screen.getByTestId("workspace-template-card").querySelector("svg.lucide-shield-check"),
+  ).not.toBeNull();
+});
+
+test("a published card with counted runs shows the evidence, not the date", async () => {
+  stubApi(routes([{ ...PUBLISHED, evidence: { runs: 3, completed: 2, ups: 1, downs: 0 } }]));
+  show();
+
+  const card = within(await screen.findByTestId("workspace-template-card"));
+  expect(card.getByTestId("template-evidence").textContent).toBe(
+    "2 of 3 runs completed · 1 rated useful",
+  );
+  expect(card.queryByTestId("template-published")).toBeNull();
+});
+
+test("a published card's menu offers Edit in builder and Unpublish, not Hide", async () => {
+  stubApi(routes([PUBLISHED]));
+  show();
+
+  await screen.findByTestId("workspace-template-card");
+  openMenu("Security audit");
+  const edit = await screen.findByRole("menuitem", { name: "Edit in builder" });
+  expect(edit.getAttribute("href")).toBe("/workflows/audit-1?version=4");
+  expect(screen.getByRole("menuitem", { name: "Unpublish" })).toBeDefined();
+  expect(screen.queryByRole("menuitem", { name: "Hide" })).toBeNull();
+});
+
+test("a promoted card keeps Hide only", async () => {
+  stubApi(routes([{ ...MINE, origin: "promoted" }]));
+  show();
+
+  await screen.findByTestId("workspace-template-card");
+  openMenu("Weekly report");
+  expect(await screen.findByRole("menuitem", { name: "Hide" })).toBeDefined();
+  expect(screen.queryByRole("menuitem", { name: "Unpublish" })).toBeNull();
+});
+
+test("Unpublish asks first, then takes the card away", async () => {
+  let listed = [PUBLISHED];
+  const fetch = stubApi(
+    routes([], {
+      [SCOPED]: () => json(200, listed),
+      [`POST /workflows/audit-1/template/unpublish?workspace_id=${DEFAULT_WORKSPACE_ID}`]: () => {
+        listed = [];
+        return new Response(null, { status: 204 });
+      },
+    }),
+  );
+  show();
+
+  await screen.findByTestId("workspace-template-card");
+  openMenu("Security audit");
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Unpublish" }));
+
+  const dialog = within(await screen.findByRole("alertdialog"));
+  expect(dialog.getByText("Unpublish this template?")).toBeDefined();
+  expect(dialog.getByText(/leaves the gallery and the Architect/)).toBeDefined();
+  expect(requested(fetch).some((r) => r.startsWith("POST"))).toBe(false);
+  fireEvent.click(dialog.getByRole("button", { name: "Unpublish" }));
+
+  await waitFor(() => expect(screen.queryByTestId("workspace-template-card")).toBeNull());
+  expect(
+    requested(fetch).some((r) => r.startsWith("POST /workflows/audit-1/template/unpublish")),
+  ).toBe(true);
+});
+
+test("keeping a published template sends nothing", async () => {
+  const fetch = stubApi(routes([PUBLISHED]));
+  show();
+
+  await screen.findByTestId("workspace-template-card");
+  openMenu("Security audit");
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Unpublish" }));
+  fireEvent.click(
+    within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Keep it" }),
+  );
+
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(requested(fetch).some((r) => r.startsWith("POST"))).toBe(false);
+  expect(screen.getByTestId("workspace-template-card")).toBeDefined();
+});
+
+test("a refused unpublish is shown in the dialog, which stays open", async () => {
+  stubApi(
+    routes([PUBLISHED], {
+      [`POST /workflows/audit-1/template/unpublish?workspace_id=${DEFAULT_WORKSPACE_ID}`]: () =>
+        json(404, { detail: "This workflow is not published as a template." }),
+    }),
+  );
+  show();
+
+  await screen.findByTestId("workspace-template-card");
+  openMenu("Security audit");
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Unpublish" }));
+  const dialog = within(await screen.findByRole("alertdialog"));
+  fireEvent.click(dialog.getByRole("button", { name: "Unpublish" }));
+
+  expect(await dialog.findByText(/not published as a template/)).toBeDefined();
+  expect(screen.getByRole("alertdialog")).toBeDefined();
+});
+
 test("a failed list shows the page's error state with Retry", async () => {
   stubApi(routes([], { [SCOPED]: () => json(500, { detail: "boom" }) }));
   show();

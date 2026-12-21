@@ -10,6 +10,12 @@ no spec: a version is immutable (5.1), so what was rated is what is offered.
 
 A version a person hid is never offered again, and a newer version that passes is. A version that
 stops passing is withdrawn, and the newest older version that passes takes its place.
+
+15.2 adds the template a person publishes (`publish`): a row with `origin = "published"`, its own
+name, description, icon and parameters, and a `template_version` (1, 2, ... per workflow). The
+person's choice wins over the rule: while a workflow has a live published row, `refresh` only brings
+its evidence up to date, and a publish replaces whatever row is live. `unpublish` withdraws it and
+hides its version and every older one. The withdrawn published rows are the template's history.
 """
 
 from dataclasses import dataclass
@@ -19,6 +25,7 @@ from uuid import UUID
 
 from pydantic import JsonValue
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from agentic_engine.learning import Evidence, is_highly_rated
@@ -40,6 +47,10 @@ class TemplateNotOfferedError(Exception):
     """The version is not the one the workflow's template offers."""
 
 
+class TemplateVersionNotFoundError(LookupError):
+    """The workflow, or the version, to publish as a template does not exist."""
+
+
 @dataclass(frozen=True)
 class OfferedTemplate:
     """A live workspace template: the version it points at (and that version's spec, read from
@@ -50,6 +61,26 @@ class OfferedTemplate:
     spec: dict[str, JsonValue]
     evidence: dict[str, JsonValue]
     promoted_at: datetime
+    origin: Literal["promoted", "published"] = "promoted"
+    name: str | None = None
+    description: str | None = None
+    icon: str | None = None
+    parameters: tuple[dict[str, JsonValue], ...] = ()
+    template_version: int | None = None
+    published_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class TemplateHistoryEntry:
+    """One published template version, live or withdrawn."""
+
+    template_version: int
+    version: int
+    name: str
+    published_at: datetime
+    withdrawn_at: datetime | None
+    withdrawn_reason: str | None
+    replaced_by: int | None
 
 
 def _evidence_json(evidence: Evidence) -> dict[str, JsonValue]:
@@ -152,11 +183,17 @@ async def refresh(session: AsyncSession, workspace_id: UUID, workflow_id: str) -
     chosen = max(passing) if passing else None
     live = await _live(session, workspace_id, workflow_id)
 
+    if live is not None and live.origin == "published":
+        # A person published it: the rule never moves or withdraws it, it only counts its runs.
+        seen = evidence.get(live.version)
+        live.evidence = _evidence_json(seen if seen is not None else Evidence(0, 0, 0, 0, 0))
+        return "unchanged"
     if chosen is not None and live is not None and live.version == chosen:
         live.evidence = _evidence_json(evidence[chosen])
         return "unchanged"
     if live is not None:
         live.withdrawn_at = func.now()
+        live.withdrawn_reason = "moved"
         if chosen is None:
             seen = evidence.get(live.version)
             reason = (
@@ -165,6 +202,7 @@ async def refresh(session: AsyncSession, workspace_id: UUID, workflow_id: str) -
                 else (is_highly_rated(seen) if seen is not None else "too_few_runs")
             )
             live.evidence = _evidence_json(seen) if seen is not None else live.evidence
+            live.withdrawn_reason = reason if isinstance(reason, str) else "withdrawn"
             audit(
                 session,
                 workspace_id,
@@ -209,6 +247,13 @@ def _offered(row: WorkspaceTemplate, spec: dict[str, JsonValue]) -> OfferedTempl
         spec=spec,
         evidence=row.evidence,
         promoted_at=row.promoted_at,
+        origin="published" if row.origin == "published" else "promoted",
+        name=row.name,
+        description=row.description,
+        icon=row.icon,
+        parameters=tuple(p for p in row.parameters if isinstance(p, dict)),
+        template_version=row.template_version,
+        published_at=row.published_at,
     )
 
 
@@ -260,7 +305,8 @@ async def hide(session: AsyncSession, workspace_id: UUID, workflow_id: str, vers
         .with_for_update()
     )
     live = await _live(session, workspace_id, workflow_id)
-    if live is None or live.version != version:
+    if live is None or live.version != version or live.origin == "published":
+        # A published template is withdrawn with `unpublish`, not hidden.
         raise TemplateNotOfferedError(f"{workflow_id} version {version} is not offered")
     session.add(
         WorkspaceTemplateHidden(workspace_id=workspace_id, workflow_id=workflow_id, version=version)
@@ -279,13 +325,167 @@ async def hide(session: AsyncSession, workspace_id: UUID, workflow_id: str, vers
     await refresh(session, workspace_id, workflow_id)
 
 
+async def _lock(session: AsyncSession, workspace_id: UUID, workflow_id: str) -> bool:
+    """Lock the workflow (as `refresh` does); `False` when it does not exist."""
+    found = await session.scalar(
+        select(Workflow.id)
+        .where(Workflow.workspace_id == workspace_id, Workflow.id == workflow_id)
+        .with_for_update()
+    )
+    return found is not None
+
+
+async def publish(
+    session: AsyncSession,
+    workspace_id: UUID,
+    workflow_id: str,
+    version: int,
+    *,
+    name: str,
+    description: str,
+    icon: str,
+    parameters: list[dict[str, JsonValue]],
+) -> OfferedTemplate:
+    """Offer the version as a template a person published, in the caller's transaction. The
+    workflow's live row (promoted or published) is withdrawn as `replaced` and the new row takes
+    its place, as template version N + 1; both in one transaction, serialised by the workflow's
+    lock. Audits `template.published` (the number of parameters, never their text). The caller
+    has checked that the version can run and that the parameters bind to it. Raises
+    `TemplateVersionNotFoundError`."""
+    if not await _lock(session, workspace_id, workflow_id):
+        raise TemplateVersionNotFoundError(f"no workflow {workflow_id!r}")
+    row = await session.get(WorkflowVersion, (workspace_id, workflow_id, version))
+    if row is None:
+        raise TemplateVersionNotFoundError(f"workflow {workflow_id!r} has no version {version}")
+    live = await _live(session, workspace_id, workflow_id)
+    if live is not None:
+        live.withdrawn_at = func.now()
+        live.withdrawn_reason = "replaced"
+        # The partial unique index allows one live row: the old one leaves first.
+        await session.flush()
+    latest = await session.scalar(
+        select(func.max(WorkspaceTemplate.template_version)).where(
+            WorkspaceTemplate.workspace_id == workspace_id,
+            WorkspaceTemplate.workflow_id == workflow_id,
+        )
+    )
+    template_version = (latest or 0) + 1
+    seen = (await evidence_by_version(session, workspace_id, workflow_id)).get(version)
+    template = WorkspaceTemplate(
+        workspace_id=workspace_id,
+        workflow_id=workflow_id,
+        version=version,
+        evidence=_evidence_json(seen if seen is not None else Evidence(0, 0, 0, 0, 0)),
+        origin="published",
+        name=name,
+        description=description,
+        icon=icon,
+        parameters=cast(list[JsonValue], parameters),
+        template_version=template_version,
+        published_at=func.now(),
+    )
+    session.add(template)
+    details: dict[str, JsonValue] = {
+        "workflow_id": workflow_id,
+        "version": version,
+        "template_version": template_version,
+        "parameters": len(parameters),
+    }
+    if live is not None:
+        details["replaces"] = live.version
+        if live.template_version is not None:
+            details["replaces_template_version"] = live.template_version
+    audit(session, workspace_id, "template.published", details=details)
+    await session.flush()
+    await session.refresh(template)
+    found = await get_offered(session, workspace_id, workflow_id)
+    assert found is not None
+    return found
+
+
+async def unpublish(session: AsyncSession, workspace_id: UUID, workflow_id: str) -> None:
+    """Withdraw the workflow's published template (`unpublished`) and hide its version and every
+    older one, so the promotion rule does not bring an older version back; a newer version that
+    passes may still come. The workflow and its versions are untouched. Raises
+    `TemplateNotOfferedError` when nothing is published."""
+    await _lock(session, workspace_id, workflow_id)
+    live = await _live(session, workspace_id, workflow_id)
+    if live is None or live.origin != "published":
+        raise TemplateNotOfferedError(f"{workflow_id} has no published template")
+    live.withdrawn_at = func.now()
+    live.withdrawn_reason = "unpublished"
+    older = await session.scalars(
+        select(WorkflowVersion.version).where(
+            WorkflowVersion.workspace_id == workspace_id,
+            WorkflowVersion.workflow_id == workflow_id,
+            WorkflowVersion.version <= live.version,
+        )
+    )
+    for version in older:
+        await session.execute(
+            insert(WorkspaceTemplateHidden)
+            .values(workspace_id=workspace_id, workflow_id=workflow_id, version=version)
+            .on_conflict_do_nothing()
+        )
+    audit(
+        session,
+        workspace_id,
+        "template.unpublished",
+        details={
+            "workflow_id": workflow_id,
+            "version": live.version,
+            "template_version": cast(JsonValue, live.template_version),
+        },
+    )
+    await session.flush()
+
+
+async def template_history(
+    session: AsyncSession, workspace_id: UUID, workflow_id: str
+) -> list[TemplateHistoryEntry]:
+    """The workflow's published template versions, newest first: when each was published and,
+    when it is no longer live, why and by which template version it was replaced."""
+    rows = list(
+        await session.scalars(
+            select(WorkspaceTemplate)
+            .where(
+                WorkspaceTemplate.workspace_id == workspace_id,
+                WorkspaceTemplate.workflow_id == workflow_id,
+                WorkspaceTemplate.origin == "published",
+            )
+            .order_by(WorkspaceTemplate.template_version.desc())
+        )
+    )
+    entries: list[TemplateHistoryEntry] = []
+    for index, row in enumerate(rows):
+        newer = rows[index - 1] if index > 0 else None
+        replaced = row.withdrawn_reason == "replaced" and newer is not None
+        entries.append(
+            TemplateHistoryEntry(
+                template_version=cast(int, row.template_version),
+                version=row.version,
+                name=row.name or workflow_id,
+                published_at=cast(datetime, row.published_at),
+                withdrawn_at=row.withdrawn_at,
+                withdrawn_reason=row.withdrawn_reason,
+                replaced_by=newer.template_version if replaced and newer else None,
+            )
+        )
+    return entries
+
+
 __all__ = [
     "OfferedTemplate",
     "Refreshed",
+    "TemplateHistoryEntry",
     "TemplateNotOfferedError",
+    "TemplateVersionNotFoundError",
     "evidence_by_version",
     "get_offered",
     "hide",
     "list_offered",
+    "publish",
     "refresh",
+    "template_history",
+    "unpublish",
 ]

@@ -9,42 +9,64 @@ from agentic_api.runs.routes import existing_workspace
 from agentic_api.workflows.models import (
     CreateWorkflowRequest,
     ExtractedWorkflowRef,
+    InvalidParametersDetail,
     OpErrorDetail,
+    PublishedTemplateOut,
+    PublishTemplateRequest,
     PublishWorkflowRequest,
     RestoreWorkflowRequest,
+    TemplateHistoryItem,
+    TemplateReplaces,
     UpdateWorkflowRequest,
     ValidateWorkflowRequest,
     ValidateWorkflowResponse,
+    VersionEvidence,
     WorkflowCallerItem,
     WorkflowCallersResponse,
     WorkflowErrorDetail,
     WorkflowsResponse,
     WorkflowSummary,
+    WorkflowTemplateResponse,
     WorkflowVersionItem,
     WorkflowVersionResponse,
     WorkflowVersionsResponse,
 )
 from agentic_api.workspaces.models import RunLimits, to_usd
-from agentic_engine.spec import OpError, ValidationIssue, schema_issues
+from agentic_engine.spec import OpError, ValidationIssue, WorkflowSpec, schema_issues
+from agentic_engine.templates.parameters import (
+    TEMPLATE_ICONS,
+    TemplateParameter,
+    check_parameters,
+    parameters_schema,
+)
+from agentic_engine.templates.requires import requires_of
 from agentic_store import (
     DEFAULT_WORKSPACE_ID,
     AlreadyLatestError,
     AlreadyPublishedError,
+    OfferedTemplate,
     StoredWorkflowVersion,
+    TemplateNotOfferedError,
+    TemplateVersionNotFoundError,
     VersionConflictError,
     WorkflowExistsError,
     WorkflowNotFoundError,
     WorkspaceNotFoundError,
     check_workflow,
     create_workflow,
+    evidence_by_version,
     get_draft,
+    get_offered,
     get_workflow_version,
     list_callers,
     list_github_user_connections,
     list_workflow_versions,
     list_workflows,
+    publish_template,
     publish_workflow,
     restore_workflow,
+    template_history,
+    unpublish_template,
     update_workflow,
 )
 
@@ -209,6 +231,163 @@ async def publish(
         )
         raise HTTPException(status.HTTP_409_CONFLICT, detail.model_dump()) from e
     return await _response(request, workspace_id, stored)
+
+
+def _published_out(
+    offered: OfferedTemplate, replaces: TemplateReplaces | None = None
+) -> PublishedTemplateOut:
+    spec = WorkflowSpec.model_validate(offered.spec)
+    parameters = [TemplateParameter.model_validate(p) for p in offered.parameters]
+    return PublishedTemplateOut(
+        workflow_id=offered.workflow_id,
+        version=offered.version,
+        template_version=offered.template_version or 0,
+        name=offered.name or spec.name,
+        description=offered.description or "",
+        icon=offered.icon or TEMPLATE_ICONS[0],
+        parameters=parameters,
+        parameters_schema=parameters_schema(offered.spec, parameters),
+        requires=requires_of(spec),
+        published_at=offered.published_at or offered.promoted_at,
+        replaces=replaces,
+    )
+
+
+@router.post(
+    "/{workflow_id}/template",
+    operation_id="publishWorkflowTemplate",
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        404: {"description": "No such workspace, workflow or version"},
+        422: {
+            "model": WorkflowErrorDetail | InvalidParametersDetail,
+            "description": "`cannot_publish` (the version could not run, with its issues) or "
+            "`invalid_parameters` (with the reason for each)",
+        },
+    },
+)
+async def publish_as_template(
+    workflow_id: str, body: PublishTemplateRequest, request: Request, workspace_id: Workspace
+) -> PublishedTemplateOut:
+    """Offer a saved version as a template of the workspace (15.2): it appears in the gallery
+    with its name, description and icon, and a person who starts it fills in its parameters, each
+    set on the version's spec by path. It replaces the workflow's template (a promoted one or an
+    earlier publish), which stays in its history as the previous template version. It writes no
+    composite publication (6.6). Audited as `template.published`: the number of parameters, never
+    their text."""
+    sessions = _sessions(request)
+    try:
+        stored = await get_workflow_version(sessions, workspace_id, workflow_id, body.version)
+    except WorkflowNotFoundError as e:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, _not_found(workflow_id, body.version)) from e
+    _, issues = await check_workflow(sessions, workspace_id, stored.spec)
+    if issues:
+        detail = WorkflowErrorDetail(
+            code="cannot_publish",
+            message=f"version {body.version} cannot run, so it cannot be published as a "
+            f"template; fix its {len(issues)} issue{'s' if len(issues) != 1 else ''} first",
+            issues=issues,
+        )
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail.model_dump())
+    if parameter_issues := check_parameters(stored.spec, body.parameters):
+        detail = InvalidParametersDetail(
+            message="some parameters cannot be bound to this version",
+            parameter_issues=parameter_issues,
+        )
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail.model_dump())
+    async with sessions() as session:
+        before = await get_offered(session, workspace_id, workflow_id)
+    try:
+        async with sessions.begin() as session:
+            offered = await publish_template(
+                session,
+                workspace_id,
+                workflow_id,
+                body.version,
+                name=body.name.strip(),
+                description=body.description.strip(),
+                icon=body.icon,
+                parameters=[p.model_dump(mode="json") for p in body.parameters],
+            )
+    except TemplateVersionNotFoundError as e:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, _not_found(workflow_id, body.version)) from e
+    replaces = (
+        TemplateReplaces(version=before.version, template_version=before.template_version)
+        if before is not None
+        else None
+    )
+    return _published_out(offered, replaces)
+
+
+@router.post(
+    "/{workflow_id}/template/unpublish",
+    operation_id="unpublishWorkflowTemplate",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        404: {"description": "No such workspace, or the workflow has no published template"}
+    },
+)
+async def unpublish(workflow_id: str, request: Request, workspace_id: Workspace) -> None:
+    """Withdraw the workflow's published template from the gallery and the Architect. Its version
+    and every older one are hidden, so the learning rule does not bring one back; a newer version
+    that passes it may. The workflow and its versions are untouched. Audited as
+    `template.unpublished`."""
+    try:
+        async with _sessions(request).begin() as session:
+            await unpublish_template(session, workspace_id, workflow_id)
+    except TemplateNotOfferedError as e:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(e)) from e
+
+
+@router.get(
+    "/{workflow_id}/template",
+    operation_id="getWorkflowTemplate",
+    responses={404: {"description": "No such workspace or workflow"}},
+)
+async def get_template(
+    workflow_id: str,
+    request: Request,
+    workspace_id: Workspace,
+    version: Annotated[
+        int | None,
+        Query(ge=1, description="Also give this version's counted runs (`evidence`)."),
+    ] = None,
+) -> WorkflowTemplateResponse:
+    """The workflow's published template, if it has one, and every template version it was
+    published as, newest first (15.2)."""
+    sessions = _sessions(request)
+    try:
+        await get_workflow_version(sessions, workspace_id, workflow_id, None)
+    except WorkflowNotFoundError as e:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, _not_found(workflow_id, None)) from e
+    async with sessions() as session:
+        offered = await get_offered(session, workspace_id, workflow_id)
+        history = await template_history(session, workspace_id, workflow_id)
+        counted = (
+            (await evidence_by_version(session, workspace_id, workflow_id)).get(version)
+            if version is not None
+            else None
+        )
+    evidence = None
+    if version is not None:
+        runs = counted.runs - counted.cancelled_by_person if counted else 0
+        evidence = VersionEvidence(runs=runs, completed=counted.completed if counted else 0)
+    return WorkflowTemplateResponse(
+        live=_published_out(offered) if offered and offered.origin == "published" else None,
+        history=[
+            TemplateHistoryItem(
+                template_version=h.template_version,
+                version=h.version,
+                name=h.name,
+                published_at=h.published_at,
+                withdrawn_at=h.withdrawn_at,
+                withdrawn_reason=h.withdrawn_reason,
+                replaced_by=h.replaced_by,
+            )
+            for h in history
+        ],
+        evidence=evidence,
+    )
 
 
 @router.patch(

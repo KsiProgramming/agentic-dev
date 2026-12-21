@@ -105,9 +105,25 @@ function item(n: number, extra: object = {}) {
   };
 }
 
+const TEMPLATE_ROUTE = `GET /workflows/flow/template?workspace_id=${DEFAULT_WORKSPACE_ID}`;
+const PUBLISHED_TEMPLATE = {
+  workflow_id: "flow",
+  version: 1,
+  template_version: 2,
+  name: "Flow",
+  description: "",
+  icon: "workflow",
+  parameters: [],
+  parameters_schema: {},
+  requires: ["claude"],
+  published_at: "2026-12-01T10:00:00Z",
+  replaces: null,
+};
+
 function show(routes: Routes) {
   const fetch = stubApi({
     [`GET ${PATH}`]: () => json(200, version(1)),
+    [TEMPLATE_ROUTE]: () => json(200, { live: null, history: [] }),
     [NODE_TYPES_ROUTE]: () => json(200, NODE_TYPES),
     [VERSIONS]: () => json(200, { items: [item(1)] }),
     ...routes,
@@ -919,6 +935,88 @@ test("Run waits for unsaved edits to be saved and issues to be fixed", async () 
   expect(document.getElementById(run.getAttribute("aria-describedby")!)?.textContent).toBe(
     "Fix the issue first.",
   );
+});
+
+test("Publish as template waits for saved edits and issues to be fixed, then opens its sheet", async () => {
+  show({
+    [`${TEMPLATE_ROUTE}&version=1`]: () =>
+      json(200, { live: null, history: [], evidence: { runs: 2, completed: 1 } }),
+  });
+  await screen.findByRole("heading", { name: "Flow" });
+
+  const button = screen.getByRole("button", { name: "Publish as template" });
+  expect(button).toHaveProperty("disabled", false);
+  fireEvent.click(button);
+  const sheet = within(await screen.findByTestId("publish-template-sheet"));
+  expect(await sheet.findByLabelText("Name")).toHaveProperty("value", "Flow");
+  fireEvent.click(sheet.getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByTestId("publish-template-sheet")).toBeNull());
+
+  menu("c");
+  fireEvent.click(screen.getByRole("menuitem", { name: "Move up" }));
+  const waiting = screen.getByRole("button", { name: "Publish as template" });
+  expect(waiting).toHaveProperty("disabled", true);
+  expect(document.getElementById(waiting.getAttribute("aria-describedby")!)?.textContent).toBe(
+    "Save your changes first.",
+  );
+});
+
+test("Publish as template is disabled while the version has issues", async () => {
+  show({
+    [`GET ${PATH}`]: () =>
+      json(200, {
+        ...version(1),
+        valid: false,
+        issues: [{ code: "policy_limit", path: "root", node_id: null, message: "Too many." }],
+      }),
+  });
+  await screen.findByRole("heading", { name: "Flow" });
+  const button = screen.getByRole("button", { name: "Publish as template" });
+  expect(button).toHaveProperty("disabled", true);
+  expect(document.getElementById(button.getAttribute("aria-describedby")!)?.textContent).toBe(
+    "Fix the issue first.",
+  );
+});
+
+test("an older version has no Publish as template", async () => {
+  navigation.search = new URLSearchParams({ version: "1" });
+  show(HISTORY);
+  await screen.findByRole("heading", { name: "Flow" });
+  expect(screen.queryByRole("button", { name: "Publish as template" })).toBeNull();
+});
+
+test("a workflow offered as a template is marked in the status line and the history", async () => {
+  show({
+    [`GET ${PATH}`]: () => json(200, version(2, SPEC)),
+    [TEMPLATE_ROUTE]: () =>
+      json(200, {
+        live: PUBLISHED_TEMPLATE,
+        history: [
+          {
+            template_version: 2,
+            version: 1,
+            name: "Flow",
+            published_at: "2026-12-01T10:00:00Z",
+            withdrawn_at: null,
+            withdrawn_reason: null,
+            replaced_by: null,
+          },
+        ],
+      }),
+    [VERSIONS]: () => json(200, { items: [item(2), item(1)] }),
+  });
+  await screen.findByRole("heading", { name: "Flow" });
+  await waitFor(() =>
+    expect(
+      within(screen.getByTestId("builder-status")).getByTestId("template-badge"),
+    ).toBeDefined(),
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "History" }));
+  const links = within(await screen.findByTestId("version-list")).getAllByRole("link");
+  expect(within(links[0]).queryByTestId("template-badge")).toBeNull();
+  expect(within(links[1]).getByTestId("template-badge").textContent).toBe("Template");
+  expect(within(screen.getByTestId("template-list")).getByText("Live")).toBeDefined();
 });
 
 test("Run opens the run sheet for the version shown, and waits for a save", async () => {

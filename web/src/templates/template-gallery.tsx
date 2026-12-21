@@ -2,6 +2,7 @@
 
 import {
   EllipsisIcon,
+  CircleAlertIcon,
   EyeOffIcon,
   LayoutTemplateIcon,
   PencilRulerIcon,
@@ -9,15 +10,18 @@ import {
   PlusIcon,
   SparklesIcon,
   SquareDashedIcon,
+  Undo2Icon,
 } from "lucide-react";
+import Link from "next/link";
 
 import { createElement, useState } from "react";
 import { toast } from "sonner";
 
 import { useHideTemplate, useTemplates, type Template } from "@/api/queries";
-import { Percent } from "@/components/display";
+import { Percent, RelativeTime } from "@/components/display";
 import { EmptyState, ErrorState } from "@/components/states";
 import { useWorkspaceId } from "@/workspace";
+import { useUnpublishTemplate } from "@/workflows/api";
 import { useEditShare } from "@/workflows/edit-share";
 import {
   AlertDialog,
@@ -29,6 +33,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -38,7 +43,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
-import { templateIcon } from "@/templates/icons";
+import { publishedTemplateIcon, templateIcon } from "@/templates/icons";
 import { ConnectionChip } from "@/runs/new-run/connection-chip";
 import { REQUIREMENT_LABEL, type Readiness } from "@/runs/new-run/readiness";
 
@@ -153,16 +158,24 @@ function WorkspaceTemplateCard({
   onStart,
   onHide,
   hiding,
+  workspaceId,
+  baseUrl,
 }: {
   template: Template;
   readiness: Readiness;
   onStart: (id: string) => void;
   onHide: (template: Template) => void;
   hiding: boolean;
+  workspaceId?: string;
+  baseUrl?: string;
 }) {
   const [confirming, setConfirming] = useState(false);
+  const [unpublishing, setUnpublishing] = useState(false);
   const headingId = `template-${template.id}`;
   const workflow = template.workflow;
+  const published = template.origin === "published";
+  const unpublish = useUnpublishTemplate(workspaceId ?? "", workflow?.id ?? "", baseUrl);
+  const icon = published ? publishedTemplateIcon(template.icon) : templateIcon(template.id);
   return (
     <Card
       role="article"
@@ -173,10 +186,7 @@ function WorkspaceTemplateCard({
       <CardHeader className="flex flex-1 flex-col gap-3">
         <div className="flex items-start justify-between gap-3">
           <span className="flex size-9 items-center justify-center rounded-md border bg-surface-subtle">
-            {createElement(templateIcon(template.id), {
-              "aria-hidden": true,
-              className: "size-4",
-            })}
+            {createElement(icon, { "aria-hidden": true, className: "size-4" })}
           </span>
           {/* Not modal: a modal menu hides the page with `aria-hidden` while it stays focusable. */}
           <DropdownMenu modal={false}>
@@ -191,10 +201,27 @@ function WorkspaceTemplateCard({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => setConfirming(true)}>
-                <EyeOffIcon aria-hidden="true" />
-                Hide
-              </DropdownMenuItem>
+              {published && workflow ? (
+                <>
+                  <DropdownMenuItem asChild>
+                    <Link
+                      href={`/workflows/${encodeURIComponent(workflow.id)}?version=${workflow.version}`}
+                    >
+                      <PencilRulerIcon aria-hidden="true" />
+                      Edit in builder
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setUnpublishing(true)}>
+                    <Undo2Icon aria-hidden="true" />
+                    Unpublish
+                  </DropdownMenuItem>
+                </>
+              ) : (
+                <DropdownMenuItem onSelect={() => setConfirming(true)}>
+                  <EyeOffIcon aria-hidden="true" />
+                  Hide
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -207,9 +234,13 @@ function WorkspaceTemplateCard({
             {workflow.id} · version {workflow.version}
           </p>
         ) : null}
-        {template.evidence ? (
+        {template.evidence && template.evidence.runs > 0 ? (
           <p data-testid="template-evidence" className="text-meta text-foreground-secondary">
             {evidenceLine(template.evidence)}
+          </p>
+        ) : published && template.published_at ? (
+          <p data-testid="template-published" className="text-meta text-foreground-secondary">
+            <RelativeTime iso={template.published_at} prefix="Published " focusable={false} />
           </p>
         ) : null}
       </CardHeader>
@@ -248,6 +279,48 @@ function WorkspaceTemplateCard({
               onClick={() => onHide(template)}
             >
               Hide
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog
+        open={unpublishing}
+        onOpenChange={(next) => {
+          setUnpublishing(next);
+          if (!next) unpublish.reset();
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Unpublish this template?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {template.name} leaves the gallery and the Architect. The workflow and its versions
+              are untouched.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {unpublish.isError ? (
+            <Alert variant="destructive">
+              <CircleAlertIcon aria-hidden="true" />
+              <AlertDescription>{unpublish.error.message}</AlertDescription>
+            </Alert>
+          ) : null}
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep it</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={unpublish.isPending}
+              onClick={(event) => {
+                // Stays open on a failure, so the error is read where the action was taken.
+                event.preventDefault();
+                unpublish.mutate(undefined, {
+                  onSuccess: () => {
+                    setUnpublishing(false);
+                    toast.success(`${template.name} is no longer a template`);
+                  },
+                });
+              }}
+            >
+              Unpublish
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -401,7 +474,8 @@ export function TemplateGallery({
               From your workspace
             </h2>
             <p className="text-meta text-foreground-secondary">
-              Workflows of yours whose runs mostly completed and that people rated useful.
+              Workflows of yours that a person published, or whose runs mostly completed and that
+              people rated useful.
             </p>
           </div>
           <div className="grid gap-4 md:grid-cols-2">
@@ -413,6 +487,8 @@ export function TemplateGallery({
                 onStart={onStart}
                 onHide={hideTemplate}
                 hiding={hide.isPending}
+                workspaceId={workspaceId}
+                baseUrl={baseUrl}
               />
             ))}
           </div>

@@ -705,5 +705,6 @@ function runContext(run: RunDetail | null | undefined): RunContextView | null {
     review: run.pr_review_brief ?? null,
     spec: run.spec_file ?? null,
     rules: run.rule_files ?? null,
+    templateParameters: run.template_parameters ?? null,
   };
 }
