@@ -112,6 +112,11 @@ _ARCHITECT_MANIFESTS: tuple[ToolManifest, ...] = (
         "architect.get_repo_profile",
         "Reads the stored profile of a repo of the workspace.",
     ),
+    _read(
+        "architect.list_skills",
+        "Lists the workspace's published skills at their latest published version (15.3).",
+        untrusted=False,
+    ),
     _inert("architect.validate", "Checks a workflow, or graph ops on one, without storing it."),
     _read(
         "architect.search_templates",

@@ -1,0 +1,14 @@
+{
+  "skills": [
+    {
+      "skill_id": "adr",
+      "version": 2,
+      "name": "adr",
+      "description": "How we write architecture decision records. Use it when asked for an ADR.",
+      "tools": [
+        "repo.read_file"
+      ]
+    }
+  ],
+  "truncated": false
+}

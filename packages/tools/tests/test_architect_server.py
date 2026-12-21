@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from agentic_engine.architect_catalog import known_kinds, primitive_catalog, primitive_detail
 from agentic_engine.spec import PLATFORM_TOOLS, GraphOp
 from agentic_engine.tool_manifests import ARCHITECT_MANIFESTS, ARCHITECT_TOOLS
+from agentic_runtime.skills import parse_skill_md
 from agentic_store import (
     AuditEvent,
     ProfileKey,
@@ -26,6 +27,7 @@ from agentic_store import (
     set_summary,
     update_workflow,
 )
+from agentic_store.skills import add_version, create_skill, publish_version
 from agentic_tools.architect import (
     ARCHITECT_TOOL_NAMES,
     MAX_ANSWER_CHARS,
@@ -163,6 +165,60 @@ async def test_an_unknown_kind_gets_a_fixed_text_listing_the_kinds(
 
     assert is_error
     assert text == f"unknown kind 'no_such_kind'; the kinds are: {', '.join(known_kinds())}"
+
+
+# --- list_skills (15.3)
+
+ADR_MD = (
+    "---\nname: adr\ndescription: How we write architecture decision records. Use it when asked "
+    "for an ADR.\n---\n\n{body}\n"
+)
+
+
+async def test_only_published_skills_are_listed_at_their_latest_published_version(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    mine, other = await new_workspace(sessions), await new_workspace(sessions)
+    assert (await answer(sessions, mine, "list_skills")) == {"skills": [], "truncated": False}
+    for n in (1, 2, 3):
+        parsed = parse_skill_md(ADR_MD.format(body=f"Version {n}."), [])
+        if n == 1:
+            await create_skill(sessions, mine, parsed, ["repo.read_file"])
+        else:
+            await add_version(sessions, mine, "adr", parsed, ["repo.read_file"])
+    await publish_version(sessions, mine, "adr", 1)
+    await publish_version(sessions, mine, "adr", 2)  # version 3 stays a draft
+    draft_only = parse_skill_md(
+        ADR_MD.replace("name: adr", "name: draft-only").format(body="x"), []
+    )
+    await create_skill(sessions, mine, draft_only, [])
+    await create_skill(sessions, other, parse_skill_md(ADR_MD.format(body="x"), []), [])
+
+    found = await answer(sessions, mine, "list_skills")
+
+    assert found == fixture("list-skills.json")
+    assert "Version" not in json.dumps(found)  # the body is loaded by the agent, never listed
+    assert (await answer(sessions, other, "list_skills"))["skills"] == []
+
+
+async def test_a_draft_that_attaches_an_unknown_skill_fails_its_round(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    ops = [
+        {
+            "op": "setParam",
+            "node_id": "plan",
+            "path": "skills",
+            "value": [{"id": "ghost", "version": 1}],
+        }
+    ]
+
+    found = await answer(
+        sessions, await new_workspace(sessions), "validate", spec=workflow("w"), ops=ops
+    )
+
+    assert found["valid"] is False
+    assert [i["code"] for i in found["issues"]] == ["unknown_skill"]
 
 
 # --- list_custom_nodes

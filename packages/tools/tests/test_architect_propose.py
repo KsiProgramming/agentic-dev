@@ -292,6 +292,7 @@ async def test_a_draft_session_has_no_validate_and_a_plain_one_has_no_propose_op
     assert in_draft == {
         "list_primitives",
         "list_custom_nodes",
+        "list_skills",
         "get_repo_profile",
         "search_templates",
         "search_runs",
