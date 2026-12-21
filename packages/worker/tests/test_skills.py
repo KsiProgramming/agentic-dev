@@ -22,6 +22,7 @@ from agentic_runtime.skills import PinnedSkills, SkillRef, parse_skill_md
 from agentic_sandbox import FakeSandboxManager, RepoSource, SandboxError
 from agentic_sandbox.testing import make_repo
 from agentic_store import (
+    PolicyViolationError,
     RerunFromStep,
     Workspace,
     create_rerun,
@@ -182,6 +183,21 @@ async def test_a_resume_and_a_rerun_from_a_step_tell_the_version_the_run_was_cre
         await wait_for_status(sessions, from_step, "completed")
 
     assert [[s.version for s in r.skills] for r in agents.of("reviewer")] == [[1], [1]]
+
+    # A pin set on a rerun from a step is checked as a new run's is.
+    def pin(version: int) -> RerunFromStep:
+        return RerunFromStep(
+            node_id="reviewer", set_params=[("skills", [{"id": "adr", "version": version}])]
+        )
+
+    with pytest.raises(PolicyViolationError, match=r"unknown_skill|99"):
+        await create_rerun(sessions, run_id, from_step=pin(99))
+    bumped = await create_rerun(sessions, run_id, from_step=pin(2))
+    again = await get_run(sessions, bumped)
+    assert again is not None and again.skills == {
+        "writer": [{"id": "adr", "version": 1}],
+        "reviewer": [{"id": "adr", "version": 2}],
+    }
 
 
 async def test_a_pinned_version_that_is_not_stored_fails_the_run_setup(
