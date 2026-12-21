@@ -706,7 +706,7 @@ Use these headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Secur
   - `Status` column in `specs/roadmap.md` (phase 0.1 marked done), and a CI check (`scripts/check_roadmap.py`) that requires a PR implementing a phase to mark it done.
 
 ### Changed
-- Roadmap: phases 15.8 (MCP explorer: a connection's tools, resources and prompts, read and tried from its page) and 15.9 (MCP resources granted to agents, and prompts as published, frozen versions in flows) added to Milestone 15, worked after 15.5, from the new idea "Explore an MCP server's tools, resources and prompts" in `specs/ideas.md`.
+- Roadmap: phases 15.8 (MCP explorer: a connection's tools, resources and prompts, read and tried from its page) and 15.9 (MCP resources granted to agents, and prompts as published, frozen versions in flows) added to Milestone 15, worked after 15.5, from the new idea "Explore an MCP server's tools, resources and prompts" in `specs/ideas.md`. ([#304](https://github.com/KsiProgramming/agentic-dev/pull/304))
 - Roadmap: 13.13 marked done ([#275](https://github.com/KsiProgramming/agentic-dev/pull/275)); "Next up" now names Milestone 9 then 14, as Milestones 8 and 13 are done. ([#276](https://github.com/KsiProgramming/agentic-dev/pull/276))
 - Roadmap: "Next up" is Milestone 8 (Second provider) at 8.1, then Milestone 13 (Verification and guardrails); Milestone 7 is done (7.8 merged in #246) ([#247](https://github.com/KsiProgramming/agentic-dev/pull/247)).
 - Roadmap: "Next up" is Milestone 7 at 7.3, then Milestone 13 (Verification and guardrails); Milestones 6 and 12 are done.
