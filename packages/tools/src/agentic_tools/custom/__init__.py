@@ -2,7 +2,7 @@
 
 from .errors import CallError
 from .executor import CustomToolExecutor
-from .mcp import McpSession, RemoteTool, list_remote_tool
+from .mcp import McpSession, RemoteTool, list_remote_tool, list_remote_tools
 from .net import (
     ALLOWED_NETWORKS_ENV,
     GuardPolicy,
@@ -21,6 +21,7 @@ __all__ = [
     "RemoteTool",
     "allowed_networks_from_env",
     "list_remote_tool",
+    "list_remote_tools",
     "parse_allowed_networks",
     "probe_version",
 ]

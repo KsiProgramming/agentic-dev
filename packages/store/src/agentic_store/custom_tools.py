@@ -515,6 +515,25 @@ async def publish_version(
         return _out(row, connection, publications.get(version), published=True)
 
 
+async def audit_connection_listed(
+    sessions: async_sessionmaker[AsyncSession],
+    workspace_id: UUID,
+    connection_id: str,
+    *,
+    host: str,
+    count: int,
+) -> None:
+    """Record a listing of an MCP connection's tools (`tool_connection.listed`): the id, host and
+    how many tools, never their names, schemas or descriptions."""
+    async with sessions.begin() as session:
+        audit(
+            session,
+            workspace_id,
+            "tool_connection.listed",
+            details={"connection_id": connection_id, "host": host, "count": count},
+        )
+
+
 async def audit_tool_tested(
     sessions: async_sessionmaker[AsyncSession],
     workspace_id: UUID,

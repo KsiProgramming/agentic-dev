@@ -2376,6 +2376,7 @@
                       "skill.published",
                       "tool_connection.created",
                       "tool_connection.secret_set",
+                      "tool_connection.listed",
                       "tool.created",
                       "tool.versioned",
                       "tool.published",
@@ -7280,6 +7281,71 @@
         }
       }
     },
+    "/tool-connections/{connection_id}/remote-tools": {
+      "get": {
+        "tags": [
+          "tools"
+        ],
+        "summary": "Remote Tools",
+        "description": "The tools an MCP connection's server lists, for the definition form's select. It goes\nthrough the guarded client like version creation. `422 not_mcp` for an HTTP connection, and\nthe call's own fixed code when the server cannot be reached. Audited as\n`tool_connection.listed`: id, host and count, never names or schemas.",
+        "operationId": "listRemoteTools",
+        "parameters": [
+          {
+            "name": "connection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Connection Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteToolsResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace, tool, version or connection"
+          },
+          "422": {
+            "description": "A fixed refusal code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolErrorDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/tools": {
       "post": {
         "tags": [
@@ -8587,6 +8653,7 @@
               "skill.published",
               "tool_connection.created",
               "tool_connection.secret_set",
+              "tool_connection.listed",
               "tool.created",
               "tool.versioned",
               "tool.published",
@@ -16115,6 +16182,87 @@
           "unrecorded"
         ]
       },
+      "RemoteToolOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "input_schema": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Input Schema"
+          },
+          "output_schema": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Schema"
+          },
+          "annotations": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annotations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "input_schema",
+          "output_schema",
+          "annotations"
+        ],
+        "title": "RemoteToolOut",
+        "description": "A tool an MCP server lists: its name, description, schemas and annotations as the server\ngave them (data written by the team, shown as text)."
+      },
+      "RemoteToolsResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RemoteToolOut"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "In the order the server lists them."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "RemoteToolsResponse"
+      },
       "RemoveNode": {
         "properties": {
           "op": {
@@ -19860,7 +20008,7 @@
           "value"
         ],
         "title": "SetParam",
-        "description": "Set one parameter of a node, or of the document without `node_id` (`name`,\n`description`, `budget_usd`, `provider`, `input`, `input_schema`, `output_schema`, `on_review`,\n`breakers`). `null` unsets it. Ids, types and the slots that hold nodes change through the\nother ops."
+        "description": "Set one parameter of a node, or of the document without `node_id` (`name`,\n`description`, `budget_usd`, `provider`, `input`, `input_schema`, `output_schema`, `on_review`,\n`breakers`, `custom_tools`). `null` unsets it. Ids, types and the slots that hold nodes\nchange through the other ops."
       },
       "SetSecretRequest": {
         "properties": {
