@@ -2026,6 +2026,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tool-connections/{connection_id}/remote-tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Remote Tools
+         * @description The tools an MCP connection's server lists, for the definition form's select. It goes
+         *     through the guarded client like version creation. `422 not_mcp` for an HTTP connection, and
+         *     the call's own fixed code when the server cannot be reached. Audited as
+         *     `tool_connection.listed`: id, host and count, never names or schemas.
+         */
+        get: operations["listRemoteTools"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tools": {
         parameters: {
             query?: never;
@@ -2444,7 +2467,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "workspace.agent_rules_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "template.promoted" | "template.withdrawn" | "template.hidden" | "template.published" | "template.unpublished" | "skill.created" | "skill.versioned" | "skill.published" | "tool_connection.created" | "tool_connection.secret_set" | "tool.created" | "tool.versioned" | "tool.published" | "tool.tested";
+            action: "run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "workspace.agent_rules_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "template.promoted" | "template.withdrawn" | "template.hidden" | "template.published" | "template.unpublished" | "skill.created" | "skill.versioned" | "skill.published" | "tool_connection.created" | "tool_connection.secret_set" | "tool_connection.listed" | "tool.created" | "tool.versioned" | "tool.published" | "tool.tested";
             actor: components["schemas"]["AuditActor"];
             /** Run Id */
             run_id?: string | null;
@@ -5733,6 +5756,37 @@ export interface components {
         /** @enum {string} */
         RefKind: "call" | "gate_edit" | "merge" | "unrecorded";
         /**
+         * RemoteToolOut
+         * @description A tool an MCP server lists: its name, description, schemas and annotations as the server
+         *     gave them (data written by the team, shown as text).
+         */
+        RemoteToolOut: {
+            /** Name */
+            name: string;
+            /** Description */
+            description: string | null;
+            /** Input Schema */
+            input_schema: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Output Schema */
+            output_schema: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
+            /** Annotations */
+            annotations: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
+        };
+        /** RemoteToolsResponse */
+        RemoteToolsResponse: {
+            /**
+             * Items
+             * @description In the order the server lists them.
+             */
+            items: components["schemas"]["RemoteToolOut"][];
+        };
+        /**
          * RemoveNode
          * @description Remove a node and everything under it. Its sequence's neighbours join up. A loop's or
          *     map's body, or a route's `then`, must be given another node in the same batch.
@@ -7452,8 +7506,8 @@ export interface components {
          * SetParam
          * @description Set one parameter of a node, or of the document without `node_id` (`name`,
          *     `description`, `budget_usd`, `provider`, `input`, `input_schema`, `output_schema`, `on_review`,
-         *     `breakers`). `null` unsets it. Ids, types and the slots that hold nodes change through the
-         *     other ops.
+         *     `breakers`, `custom_tools`). `null` unsets it. Ids, types and the slots that hold nodes
+         *     change through the other ops.
          */
         SetParam: {
             /**
@@ -10895,7 +10949,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Only these actions; may be given several times. */
-                action?: ("run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "workspace.agent_rules_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "template.promoted" | "template.withdrawn" | "template.hidden" | "template.published" | "template.unpublished" | "skill.created" | "skill.versioned" | "skill.published" | "tool_connection.created" | "tool_connection.secret_set" | "tool.created" | "tool.versioned" | "tool.published" | "tool.tested")[] | null;
+                action?: ("run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "workspace.agent_rules_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "template.promoted" | "template.withdrawn" | "template.hidden" | "template.published" | "template.unpublished" | "skill.created" | "skill.versioned" | "skill.published" | "tool_connection.created" | "tool_connection.secret_set" | "tool_connection.listed" | "tool.created" | "tool.versioned" | "tool.published" | "tool.tested")[] | null;
                 /** @description Only entries about this run. */
                 run_id?: string | null;
                 /** @description Entries at or after this time. */
@@ -14098,6 +14152,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ToolConnectionResponse"];
+                };
+            };
+            /** @description No such workspace, tool, version or connection */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A fixed refusal code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolErrorDetail"];
+                };
+            };
+        };
+    };
+    listRemoteTools: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteToolsResponse"];
                 };
             };
             /** @description No such workspace, tool, version or connection */

@@ -176,6 +176,11 @@ const ACTIONS: Record<AuditAction, ActionInfo> = {
     icon: PlugZapIcon,
     category: "settings",
   },
+  "tool_connection.listed": {
+    label: "Tool connection listed",
+    icon: PlugIcon,
+    category: "settings",
+  },
   "tool.created": { label: "Tool created", icon: WrenchIcon, category: "workflows" },
   "tool.versioned": { label: "Tool version added", icon: FilePlusIcon, category: "workflows" },
   "tool.published": {
@@ -639,6 +644,14 @@ export function describe(event: AuditEvent): string {
     case "tool_connection.secret_set": {
       const hint = text(d, "key_hint");
       return `Set the secret of ${text(d, "connection_id") ?? "a tool connection"}${hint ? ` (····${hint})` : ""}`;
+    }
+    case "tool_connection.listed": {
+      const n = count(d, "count");
+      return join(
+        `Listed the tools of ${text(d, "connection_id") ?? "a tool connection"}`,
+        `${n} tool${n === 1 ? "" : "s"}`,
+        text(d, "host"),
+      );
     }
     case "tool.created":
     case "tool.versioned":

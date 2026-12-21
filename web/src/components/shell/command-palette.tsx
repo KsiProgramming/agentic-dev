@@ -9,6 +9,7 @@ import {
   PencilRulerIcon,
   PlusIcon,
   SearchIcon,
+  WrenchIcon,
   type LucideIcon,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -35,6 +36,7 @@ import { SETTINGS_PAGES } from "@/settings/pages";
 import { badgeStatus, expiredLabel, repoLabel, type RunSummary } from "@/runs/summaries";
 import { runIdFromText } from "@/runs/commit-trailers";
 import { useRunSearch } from "@/runs/use-run-search";
+import { useTools } from "@/tools/api";
 import { useWorkspaceId } from "@/workspace";
 
 import { useClientNow } from "./attention";
@@ -134,6 +136,7 @@ export function CommandPalette({
   const pastedId = runIdFromText(query);
   const runs = useRunSearch(pastedId ?? query, { workspaceId, baseUrl });
   const waitingRuns = useWaitingRuns({ workspaceId, baseUrl });
+  const tools = useTools(workspaceId, baseUrl);
   // Leaves out a gate past its time to live, even before its run is cancelled. Read only in the
   // browser: the shell prerenders, where the clock may not be read.
   const now = useClientNow(30_000);
@@ -167,6 +170,7 @@ export function CommandPalette({
       icon: PencilRulerIcon,
       href: "/workflows?blank=1",
     },
+    { id: "new-tool", label: "New tool", icon: WrenchIcon, href: "/tools?new=1" },
     {
       id: "theme",
       label: resolvedTheme === "dark" ? "Switch to light theme" : "Switch to dark theme",
@@ -177,6 +181,13 @@ export function CommandPalette({
       },
     },
   ].filter((c) => matches(c.label, query));
+  // A tool by its id (`custom.<id>`), once something is typed.
+  const foundTools =
+    query === ""
+      ? []
+      : (tools.data ?? []).filter(
+          (t) => matches(t.tool_id, query) || matches(`custom.${t.tool_id}`, query),
+        );
   const pages: PaletteCommand[] = [
     ...NAV_ITEMS.map((item) => ({
       id: item.href,
@@ -267,6 +278,20 @@ export function CommandPalette({
                 >
                   <c.icon aria-hidden="true" />
                   {c.label}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          ) : null}
+          {foundTools.length > 0 ? (
+            <CommandGroup heading="Tools">
+              {foundTools.slice(0, 8).map((tool) => (
+                <CommandItem
+                  key={tool.tool_id}
+                  value={`tool-${tool.tool_id}`}
+                  onSelect={() => go(`/tools/${encodeURIComponent(tool.tool_id)}`)}
+                >
+                  <WrenchIcon aria-hidden="true" />
+                  <span className="min-w-0 truncate font-mono">custom.{tool.tool_id}</span>
                 </CommandItem>
               ))}
             </CommandGroup>

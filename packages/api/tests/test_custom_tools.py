@@ -307,6 +307,124 @@ async def test_an_mcp_tool_is_read_from_the_server_when_a_version_is_created(
     assert missing.json()["detail"]["code"] == "remote_tool_not_listed"
 
 
+async def test_remote_tools_lists_an_mcp_servers_tools_and_audits_no_content(
+    client: AsyncClient, workspace: UUID
+) -> None:
+    server = MCPServer("team")
+
+    @server.tool(description="Find the owner of a service.")
+    def owners(q: str) -> str:
+        return q
+
+    @server.tool(description="Post a note.")
+    def post_note(text: str) -> str:
+        return text
+
+    async with mcp_server(server) as url:
+        await client.post(
+            "/tool-connections",
+            params=params(workspace),
+            json={
+                "connection_id": "team-mcp",
+                "name": "Team MCP",
+                "kind": "mcp",
+                "base_url": url,
+                "auth": "none",
+            },
+        )
+        listed = await client.get(
+            "/tool-connections/team-mcp/remote-tools", params=params(workspace)
+        )
+    assert listed.status_code == 200, listed.text
+    items = listed.json()["items"]
+    assert {i["name"] for i in items} == {"owners", "post_note"}
+    owners_tool = next(i for i in items if i["name"] == "owners")
+    assert owners_tool["description"] == "Find the owner of a service."
+    assert owners_tool["input_schema"]["properties"]["q"]["type"] == "string"
+    assert set(owners_tool) == {
+        "name",
+        "description",
+        "input_schema",
+        "output_schema",
+        "annotations",
+    }
+
+
+async def test_remote_tools_refuses_http_other_workspaces_and_unreachable_servers(
+    client: AsyncClient,
+    workspace: UUID,
+    sessions: Sessions,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async with stub_server(echo) as stub:
+        await connect(client, workspace, stub.url)
+    http = await client.get("/tool-connections/team-api/remote-tools", params=params(workspace))
+    assert http.status_code == 422 and http.json()["detail"]["code"] == "not_mcp"
+
+    other = uuid4()
+    async with sessions.begin() as session:
+        session.add(Workspace(id=other, name=f"other-{other.hex[:6]}"))
+    foreign = await client.get("/tool-connections/team-api/remote-tools", params=params(other))
+    assert foreign.status_code == 404
+
+    await client.post(
+        "/tool-connections",
+        params=params(workspace),
+        json={
+            "connection_id": "dead-mcp",
+            "name": "Dead",
+            "kind": "mcp",
+            "base_url": "http://127.0.0.1:9/mcp",
+            "auth": "none",
+        },
+    )
+    dead = await client.get("/tool-connections/dead-mcp/remote-tools", params=params(workspace))
+    assert dead.status_code == 422
+    assert dead.json()["detail"]["code"] == "connect_failed"
+
+    monkeypatch.setenv("USER_TOOLS_ALLOWED_NETWORKS", "")
+    refused = await client.get("/tool-connections/dead-mcp/remote-tools", params=params(workspace))
+    assert refused.status_code == 422
+    assert refused.json()["detail"]["code"] == "address_refused"
+    async with sessions() as session:
+        rows = list(
+            await session.scalars(select(AuditEvent).where(AuditEvent.workspace_id == workspace))
+        )
+    assert not [r for r in rows if r.action == "tool_connection.listed"]  # failures list nothing
+
+
+async def test_a_listing_is_audited_with_ids_and_a_count_only(
+    client: AsyncClient, workspace: UUID, sessions: Sessions
+) -> None:
+    server = MCPServer("team")
+
+    @server.tool(description="SECRET-DESCRIPTION-NOBODY-MAY-AUDIT")
+    def owners(q: str) -> str:
+        return q
+
+    async with mcp_server(server) as url:
+        await client.post(
+            "/tool-connections",
+            params=params(workspace),
+            json={
+                "connection_id": "team-mcp",
+                "name": "Team MCP",
+                "kind": "mcp",
+                "base_url": url,
+                "auth": "none",
+            },
+        )
+        await client.get("/tool-connections/team-mcp/remote-tools", params=params(workspace))
+    async with sessions() as session:
+        rows = list(
+            await session.scalars(select(AuditEvent).where(AuditEvent.workspace_id == workspace))
+        )
+    listed = [r for r in rows if r.action == "tool_connection.listed"]
+    assert len(listed) == 1
+    assert listed[0].details == {"connection_id": "team-mcp", "host": "127.0.0.1", "count": 1}
+    assert "SECRET-DESCRIPTION" not in json.dumps([r.details for r in rows])
+
+
 def workflow(*pins: tuple[str, int], tool: str = "custom.lookup_owner") -> dict[str, Any]:
     root = {
         "type": "sequence",

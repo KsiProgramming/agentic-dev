@@ -495,6 +495,7 @@ test("each category has its actions", () => {
   expect(actionsOf("settings")).toEqual([
     "tool_connection.created",
     "tool_connection.secret_set",
+    "tool_connection.listed",
     "connection.added",
     "connection.removed",
     "connection.needs_attention",

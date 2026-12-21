@@ -24,7 +24,7 @@ import {
   type WidgetProps,
 } from "@rjsf/utils";
 import { ChevronRightIcon, CircleAlertIcon, PlusIcon, XIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -43,6 +43,9 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
+import type { FieldSpec } from "@/forms/schema-form/schema";
+
+import { ToolArgsForm } from "./tool-args-form";
 import { ToolLegs, toolFromRegistry } from "./tool-legs";
 import { WorkflowRefField } from "./workflow-ref-field";
 
@@ -396,53 +399,73 @@ function SwitchWidget(props: WidgetProps) {
   );
 }
 
-/** A list of choices (an agent's tools), one checkbox each; ids and tool names in mono. */
+/** A list of choices (an agent's tools), one checkbox each; ids and tool names in mono. The
+ * team's tools (`custom.*`, 15.7) are a group of their own; one the node may not be granted
+ * (`formContext.disabledTools`: a tool that writes, for an agent) is listed and disabled, with
+ * the reason under it. A tool that is granted already can always be unticked. */
 function CheckboxesWidget(props: WidgetProps) {
   const { id, value, disabled, readonly, onChange, options, registry } = props;
   const enumOptions = options.enumOptions ?? [];
   const chosen = Array.isArray(value) ? value : [];
-  return (
-    <div
-      role="group"
-      aria-describedby={ariaDescribedByIds(id)}
-      className="grid gap-2 @sm:grid-cols-2"
-    >
-      {enumOptions.map((option, i) => {
-        const optionId = `${id}-${i}`;
-        const checked = enumOptionsIsSelected(option.value, chosen);
-        const tool = toolFromRegistry(registry, option.value);
-        const legsId = `${optionId}-legs`;
-        return (
-          <div key={optionId} className="flex min-w-0 flex-col gap-1">
-            <div className="flex min-w-0 items-center gap-2">
-              <Checkbox
-                id={optionId}
-                checked={checked}
-                aria-describedby={tool ? legsId : undefined}
-                disabled={disabled || readonly}
-                onCheckedChange={(next) =>
-                  onChange(
-                    next === true
-                      ? enumOptionsSelectValue(i, chosen, enumOptions)
-                      : enumOptionsDeselectValue(i, chosen, enumOptions),
-                  )
-                }
-              />
-              <Label
-                htmlFor={optionId}
-                className="min-w-0 truncate font-mono text-caption font-normal"
-              >
-                {String(option.label)}
-              </Label>
-            </div>
-            {tool ? (
-              <div className="pl-6">
-                <ToolLegs tool={tool} id={legsId} />
-              </div>
-            ) : null}
+  const context = registry.formContext as { disabledTools?: Record<string, string> } | undefined;
+  const isTeam = (option: { value: unknown }) =>
+    typeof option.value === "string" && option.value.startsWith("custom.");
+
+  const row = (option: (typeof enumOptions)[number], i: number) => {
+    const optionId = `${id}-${i}`;
+    const checked = enumOptionsIsSelected(option.value, chosen);
+    const tool = toolFromRegistry(registry, option.value);
+    const legsId = `${optionId}-legs`;
+    const reason = typeof option.value === "string" ? context?.disabledTools?.[option.value] : "";
+    const reasonId = `${optionId}-reason`;
+    return (
+      <div key={optionId} className="flex min-w-0 flex-col gap-1">
+        <div className="flex min-w-0 items-center gap-2">
+          <Checkbox
+            id={optionId}
+            checked={checked}
+            aria-describedby={
+              [tool ? legsId : "", reason ? reasonId : ""].filter(Boolean).join(" ") || undefined
+            }
+            disabled={disabled || readonly || (Boolean(reason) && !checked)}
+            onCheckedChange={(next) =>
+              onChange(
+                next === true
+                  ? enumOptionsSelectValue(i, chosen, enumOptions)
+                  : enumOptionsDeselectValue(i, chosen, enumOptions),
+              )
+            }
+          />
+          <Label htmlFor={optionId} className="min-w-0 truncate font-mono text-caption font-normal">
+            {String(option.label)}
+          </Label>
+        </div>
+        {tool ? (
+          <div className="pl-6">
+            <ToolLegs tool={tool} id={legsId} />
           </div>
-        );
-      })}
+        ) : null}
+        {reason ? (
+          <p id={reasonId} className="pl-6 text-caption text-foreground-secondary">
+            {reason}
+          </p>
+        ) : null}
+      </div>
+    );
+  };
+
+  const entries = enumOptions.map((option, i) => ({ option, i }));
+  const platform = entries.filter((e) => !isTeam(e.option));
+  const team = entries.filter((e) => isTeam(e.option));
+  return (
+    <div role="group" aria-describedby={ariaDescribedByIds(id)} className="flex flex-col gap-3">
+      <div className="grid gap-2 @sm:grid-cols-2">{platform.map((e) => row(e.option, e.i))}</div>
+      {team.length > 0 ? (
+        <div role="group" aria-label="Team tools" className="flex flex-col gap-2">
+          <p className="text-caption font-medium text-muted-foreground">Team tools</p>
+          <div className="grid gap-2 @sm:grid-cols-2">{team.map((e) => row(e.option, e.i))}</div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -565,7 +588,34 @@ export const widgets: RegistryWidgetsType = {
   usd: UsdWidget,
 };
 
-export const fields: RegistryFieldsType = { json: JsonField, workflow_ref: WorkflowRefField };
+/** A custom tool's `args` (15.7), drawn from its pinned version's input schema when the panel has
+ * one (`formContext.argFields`), else as JSON. */
+function ToolArgsField(props: FieldProps) {
+  const { formData, onChange, fieldPathId, registry, disabled, readonly } = props;
+  const context = registry.formContext as { argFields?: FieldSpec[]; argKey?: string } | undefined;
+  const handle = useCallback(
+    (args: Record<string, unknown> | undefined) => onChange(args, fieldPathId.path),
+    [onChange, fieldPathId.path],
+  );
+  if (!context?.argFields) return <JsonField {...props} />;
+  const args =
+    formData && typeof formData === "object" ? (formData as Record<string, unknown>) : {};
+  return (
+    <ToolArgsForm
+      key={context.argKey}
+      fields={context.argFields}
+      args={args}
+      disabled={disabled || readonly}
+      onChange={handle}
+    />
+  );
+}
+
+export const fields: RegistryFieldsType = {
+  json: JsonField,
+  workflow_ref: WorkflowRefField,
+  tool_args: ToolArgsField,
+};
 
 /** Form props every panel form shares. */
 export const formDefaults = {

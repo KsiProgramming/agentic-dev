@@ -45,6 +45,7 @@ const DOCUMENT_PARAMS = new Set([
   "input_schema",
   "output_schema",
   "breakers",
+  "custom_tools",
   "run_record",
   "repo_rules",
 ]);

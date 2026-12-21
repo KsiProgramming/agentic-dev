@@ -244,6 +244,21 @@ def _wrap(error: BaseException, transport: GuardedTransport) -> CallError:
     return classify(error, transport)
 
 
+async def list_remote_tools(
+    endpoint: ToolEndpoint,
+    secret: SecretStr | None,
+    policy: GuardPolicy,
+    *,
+    timeout_s: float = TIMEOUT_DEFAULT_S,
+) -> list[RemoteTool]:
+    """Every tool the server lists, through the guarded client. Raises `CallError`."""
+    session = McpSession(endpoint, secret, policy, timeout_s=timeout_s)
+    try:
+        return await session.list_tools()
+    finally:
+        await session.aclose()
+
+
 async def list_remote_tool(
     endpoint: ToolEndpoint,
     secret: SecretStr | None,
@@ -254,12 +269,7 @@ async def list_remote_tool(
 ) -> RemoteTool:
     """What the server lists for `remote_tool` (read when a version is created). Raises
     `CallError`: `remote_tool_not_listed` when the server does not list it."""
-    session = McpSession(endpoint, secret, policy, timeout_s=timeout_s)
-    try:
-        listed = await session.list_tools()
-    finally:
-        await session.aclose()
-    for tool in listed:
+    for tool in await list_remote_tools(endpoint, secret, policy, timeout_s=timeout_s):
         if tool.name == remote_tool:
             return tool
     raise CallError(REMOTE_TOOL_NOT_LISTED)

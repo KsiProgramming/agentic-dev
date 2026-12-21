@@ -8,15 +8,19 @@ entry. An MCP version is read from the server when it is created."""
 
 import logging
 from typing import Annotated, Any, NoReturn
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_api.custom_tools.models import (
     CreateConnectionRequest,
     CreateToolRequest,
     PublishToolRequest,
+    RemoteToolOut,
+    RemoteToolsResponse,
     SetSecretRequest,
     TestToolRequest,
     TestToolResponse,
@@ -38,6 +42,7 @@ from agentic_store import (
     ConnectionNotFoundError,
     CustomToolVersionOut,
     NewToolVersion,
+    ToolConnectionOut,
     ToolExistsError,
     ToolNotFoundError,
     ToolVersionInvalidError,
@@ -51,6 +56,7 @@ from agentic_store import (
 )
 from agentic_store.custom_tools import (
     add_version,
+    audit_connection_listed,
     audit_tool_tested,
     connection_secret,
     list_versions,
@@ -59,7 +65,13 @@ from agentic_store.custom_tools import (
     set_connection_secret,
 )
 from agentic_store.workflows import AlreadyPublishedError
-from agentic_tools.custom import CallError, GuardPolicy, list_remote_tool, probe_version
+from agentic_tools.custom import (
+    CallError,
+    GuardPolicy,
+    list_remote_tool,
+    list_remote_tools,
+    probe_version,
+)
 
 log = logging.getLogger(__name__)
 
@@ -174,6 +186,62 @@ async def list_connections_route(
     return ToolConnectionsResponse(
         items=[ToolConnectionResponse.model_validate(r.model_dump()) for r in rows]
     )
+
+
+async def _connection_secret(
+    request: Request, workspace_id: UUID, connection: ToolConnectionOut
+) -> SecretStr | None:
+    if not connection.has_secret:
+        return None
+    try:
+        return await connection_secret(
+            _sessions(request), _keys(request), workspace_id, connection.connection_id
+        )
+    except SecretDecryptError:
+        return None
+
+
+@connections_router.get(
+    "/{connection_id}/remote-tools",
+    operation_id="listRemoteTools",
+    responses={**_NOT_FOUND, **_REFUSED},
+)
+async def remote_tools(
+    connection_id: str, request: Request, workspace_id: Workspace
+) -> RemoteToolsResponse:
+    """The tools an MCP connection's server lists, for the definition form's select. It goes
+    through the guarded client like version creation. `422 not_mcp` for an HTTP connection, and
+    the call's own fixed code when the server cannot be reached. Audited as
+    `tool_connection.listed`: id, host and count, never names or schemas."""
+    sessions = _sessions(request)
+    try:
+        connection = await get_tool_connection(sessions, workspace_id, connection_id)
+    except ConnectionNotFoundError as e:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, f"connection {connection_id} not found"
+        ) from e
+    if connection.kind != "mcp":
+        _refuse(
+            "not_mcp",
+            f"connection {connection_id} is an HTTP connection: only an MCP server lists tools",
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+        )
+    secret = await _connection_secret(request, workspace_id, connection)
+    endpoint = ToolEndpoint.model_validate(
+        {k: getattr(connection, k) for k in ToolEndpoint.model_fields}
+    )
+    try:
+        listed = await list_remote_tools(endpoint, secret, GuardPolicy.from_env())
+    except CallError as e:
+        _refuse(e.code, e.text(), status.HTTP_422_UNPROCESSABLE_CONTENT)
+    await audit_connection_listed(
+        sessions,
+        workspace_id,
+        connection_id,
+        host=urlsplit(connection.base_url).hostname or "",
+        count=len(listed),
+    )
+    return RemoteToolsResponse(items=[RemoteToolOut.model_validate(t.model_dump()) for t in listed])
 
 
 # Tools ------------------------------------------------------------------------------------------

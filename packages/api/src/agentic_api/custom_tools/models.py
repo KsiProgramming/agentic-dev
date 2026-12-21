@@ -74,6 +74,21 @@ class ToolConnectionsResponse(BaseModel):
     items: list[ToolConnectionResponse] = Field(description="By id.")
 
 
+class RemoteToolOut(BaseModel):
+    """A tool an MCP server lists: its name, description, schemas and annotations as the server
+    gave them (data written by the team, shown as text)."""
+
+    name: str
+    description: str | None
+    input_schema: dict[str, JsonValue]
+    output_schema: dict[str, JsonValue] | None
+    annotations: dict[str, JsonValue] | None
+
+
+class RemoteToolsResponse(BaseModel):
+    items: list[RemoteToolOut] = Field(description="In the order the server lists them.")
+
+
 class ToolVersionRequest(BaseModel):
     """The definition of a version. `writes` and the three legs are required: the platform never
     assumes a tool is harmless. For an MCP connection `remote_tool` names the tool on the server,

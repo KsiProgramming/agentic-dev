@@ -138,6 +138,13 @@ Mistakes that reached a real run, and the rule each one left. Read this before y
 - Wording the index and the tool description is the whole of the loading mechanism: a skill's `description` says when to use it ("Use when asked to ..."). A `load: always` mode stays unbuilt until a real run shows an agent that skips the call.
 - What enforces it: `test_skills_run.py` (what the agent receives) and this run; read it again when the index wording changes.
 
+### 26. A screen built from tested parts can still be unusable in a browser
+*From 15.7 (2026-12-21), the first e2e run on the dev stack.* The Add connection dialog passed its component tests (jsdom) and was impossible to use: a `<select>` had been nested in `NativeSelect`, which is itself a `<select>`, so the labelled one was invisible. The tool page also called a version of a never-published tool "Published", because the API's `published` means "a workflow may pin this" (true for every version of a tool never published), not "was published" (`published_at`). Each version list or table also had to be read at 375 px, where the table is hidden and the first text match is not visible.
+- Run the new screens' Playwright path against the real API before calling a UI phase done; component tests with a stubbed `fetch` do not see a hidden control or a flag whose meaning the stub made up.
+- Show "published" from `published_at`, never from `published`. A test fixture for a version must set both the way the API does (`published: true, published_at: null` for a draft of a tool never published).
+- In e2e, pick the visible match (`.filter({ visible: true })`) where a page draws a table and cards.
+- What enforces it: `web/e2e/tools.spec.ts`, `a11y.spec.ts` and `layout.spec.ts` (tools), and the VersionList test for a draft that a workflow may pin.
+
 ## Rules for writing workflows and templates
 
 - **Name the input.** Declare `input` (label, example) when the first step works on a request; mark it `required` when the workflow cannot do anything without it (rule 3).

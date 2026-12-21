@@ -27,6 +27,7 @@ import {
   withRecordEvent,
   WRITER,
 } from "./runs";
+import { ensureShownTool } from "./tools";
 import { publishedTemplate, workflowFromTemplate } from "./workflows";
 import { mockEditShare } from "./edit-share-mock";
 import { mockWhyGate, WHY_RUN } from "./why-mock";
@@ -77,6 +78,29 @@ for (const colorScheme of ["light", "dark"] as const) {
       await open(page, "/templates");
       await expect(page.getByTestId("template-card").first()).toBeVisible();
       await expect(page.getByRole("status")).toHaveCount(0); // the gallery has loaded
+      await expectNoSeriousIssues(page);
+    });
+
+    test("tools: the list, the connections, the definition sheet and a tool have no serious a11y issues", async ({
+      page,
+      request,
+    }) => {
+      const toolId = await ensureShownTool(request);
+      await open(page, "/tools");
+      await expect(
+        page.getByText(`custom.${toolId}`).filter({ visible: true }).first(),
+      ).toBeVisible();
+      await expectNoSeriousIssues(page);
+      await open(page, "/tools?tab=connections");
+      await expect(page.getByText("e2e-shown").filter({ visible: true }).first()).toBeVisible();
+      await expectNoSeriousIssues(page);
+      await open(page, "/tools?new=1");
+      const sheet = page.getByRole("dialog");
+      await expect(sheet.getByLabel("Tool id")).toBeVisible();
+      await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+      await expectNoSeriousIssues(page);
+      await open(page, `/tools/${toolId}`);
+      await expect(page.getByRole("heading", { level: 1 })).toContainText(`custom.${toolId}`);
       await expectNoSeriousIssues(page);
     });
 

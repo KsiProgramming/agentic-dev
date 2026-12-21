@@ -4,14 +4,19 @@ import Form, { type IChangeEvent } from "@rjsf/core";
 import type { RJSFSchema, UiSchema } from "@rjsf/utils";
 import validator from "@rjsf/validator-ajv8";
 import { CircleAlertIcon, SlidersHorizontalIcon, XIcon } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import { JsonView } from "@/components/json-view";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
+import { parseSchema } from "@/forms/schema-form/schema";
 import { isKnownKind, KindIcon, kindLabel } from "@/runs/graph/node-kinds";
 import type { NodeKind, SpecNode, WorkflowSpec } from "@/runs/graph/spec-graph";
 
+import { useToolVersion } from "@/tools/api";
+import { CUSTOM_PREFIX, manifestOf, useTeamTools, type TeamTool } from "@/tools/team-tools";
+
+import { pinEdit, pinsOf, withPins } from "./custom-pins";
 import type { ValueChange } from "./diff";
 import type { Edit } from "./edits";
 import { formDefaults } from "./form/theme";
@@ -45,6 +50,7 @@ export function ParamForm({
   readOnly = false,
   context,
   tools,
+  extraContext,
   onChange,
 }: {
   idPrefix: string;
@@ -57,6 +63,8 @@ export function ParamForm({
   context?: BuilderFormContext;
   /** The tools the node may be granted, with their legs (13.9): the manifest's `tools`. */
   tools?: ToolManifest[];
+  /** More for the form's fields (the team tools' reasons and argument fields, 15.7). */
+  extraContext?: Record<string, unknown>;
   onChange: (next: Json) => void;
 }) {
   const [draft, setDraft] = useState(values);
@@ -79,7 +87,7 @@ export function ParamForm({
       uiSchema={{ ...GLOBAL_UI, ...ui }}
       formData={draft}
       readonly={readOnly}
-      formContext={{ ...context, tools }}
+      formContext={{ ...context, tools, ...extraContext }}
       validator={validator}
       className="flex flex-col gap-4"
       onChange={(event: IChangeEvent<Json>) => {
@@ -123,6 +131,67 @@ function PanelHeader({
   );
 }
 
+/** The team tools (`custom.<id>`) a node names, as ids. */
+function namedBy(node: SpecNode): string[] {
+  const names: string[] =
+    node.type === "agent" ? (node.tools ?? []) : node.type === "tool" ? [node.tool] : [];
+  return names.filter((n) => n.startsWith(CUSTOM_PREFIX)).map((n) => n.slice(CUSTOM_PREFIX.length));
+}
+
+const WRITES_REASON =
+  "Writes outside the run. Use it as a tool node after a gate: an agent cannot be granted it.";
+
+/** What the form offers beside the platform's tools (15.7): the team's published tools (and any
+ * the node names already), their legs, and for an agent the reason a tool that writes is off. */
+function teamToolChoices(node: SpecNode, manifest: NodeManifest | undefined, team: TeamTool[]) {
+  const kind = node.type;
+  const offers = kind === "agent" || kind === "tool";
+  const names = offers
+    ? [
+        ...new Set([
+          ...team.map((t) => t.name),
+          ...namedBy(node).map((id) => `${CUSTOM_PREFIX}${id}`),
+        ]),
+      ]
+    : [];
+  const known = new Set((manifest?.tools ?? []).map((t) => t.name));
+  const extra = offers ? team.filter((t) => !known.has(t.name)).map(manifestOf) : [];
+  const disabled: Record<string, string> =
+    kind === "agent"
+      ? Object.fromEntries(team.filter((t) => t.writes).map((t) => [t.name, WRITES_REASON]))
+      : {};
+  return { names, manifests: [...(manifest?.tools ?? []), ...extra], disabled };
+}
+
+/** The manifest's schema with the team's tools among the choices of the agent's `tools` or the
+ * tool node's `tool`. */
+function withTeamChoices(schema: Schema, kind: string, names: string[]): Schema {
+  if (names.length === 0) return schema;
+  const properties = schema.properties as Record<string, Schema> | undefined;
+  const add = (list: unknown) => [
+    ...(Array.isArray(list) ? list : []),
+    ...names.filter((n) => !(Array.isArray(list) && list.includes(n))),
+  ];
+  if (kind === "agent" && properties?.tools) {
+    const tools = properties.tools;
+    const items = (tools.items ?? {}) as Schema;
+    return {
+      ...schema,
+      properties: {
+        ...properties,
+        tools: { ...tools, items: { ...items, enum: add(items.enum) } },
+      },
+    };
+  }
+  if (kind === "tool" && properties?.tool) {
+    return {
+      ...schema,
+      properties: { ...properties, tool: { ...properties.tool, enum: add(properties.tool.enum) } },
+    };
+  }
+  return schema;
+}
+
 /** What changed in a node or the workflow since the version compared with (5.7). */
 function ChangedSince({
   changes,
@@ -164,6 +233,7 @@ export function NodePanel({
   changes = null,
   readOnly = false,
   context,
+  spec,
   onEdit,
   onClose,
 }: {
@@ -180,6 +250,8 @@ export function NodePanel({
   readOnly?: boolean;
   /** The workspace and the workflow being edited, for a subflow's workflow picker (6.5). */
   context?: BuilderFormContext;
+  /** The workflow being edited: a team tool picked here is pinned in it (15.7). */
+  spec?: WorkflowSpec;
   onEdit: (edit: Edit) => void;
   onClose?: () => void;
 }) {
@@ -192,6 +264,23 @@ export function NodePanel({
     <ManifestIcon name={manifest?.icon ?? ""} className="size-4" />
   );
   const values = nodeParams(node, manifest);
+  const team = useTeamTools(context?.workspaceId);
+  const teamTools = useMemo(() => teamToolChoices(node, manifest, team), [node, manifest, team]);
+  const named = namedBy(node);
+  // The pinned version of the team tool a tool node calls draws its arguments (15.7).
+  const calledId = node.type === "tool" && named[0] ? named[0] : null;
+  const pinnedVersion =
+    calledId && spec ? (pinsOf(spec).find((p) => p.id === calledId)?.version ?? null) : null;
+  const pinnedTool = useToolVersion(
+    context?.workspaceId ?? "",
+    calledId ?? "",
+    context?.workspaceId ? pinnedVersion : null,
+  );
+  const argFields = useMemo(() => {
+    const parsed = pinnedTool.data ? parseSchema(pinnedTool.data.input_schema) : null;
+    return parsed && "fields" in parsed ? parsed.fields : undefined;
+  }, [pinnedTool.data]);
+  const published = useMemo(() => new Map(team.map((t) => [t.id, t.version])), [team]);
 
   let body: React.ReactNode;
   if (pending) body = <LoadingState label="Loading node types…" />;
@@ -204,20 +293,38 @@ export function NodePanel({
       </div>
     );
   } else {
-    const schema = manifest.parameters as Schema;
+    const schema = withTeamChoices(manifest.parameters as Schema, node.type, teamTools.names);
+    const ui = { ...(manifest.ui ?? {}) } as UiSchema;
+    if (calledId && argFields) ui.args = { "ui:field": "tool_args" };
     body = (
       <ParamForm
         key={node.id}
         idPrefix={`param-${node.id}`}
         schema={schema}
-        ui={(manifest.ui ?? {}) as UiSchema}
+        ui={ui}
         values={values}
         readOnly={readOnly}
         context={context}
-        tools={manifest.tools}
+        tools={teamTools.manifests}
+        extraContext={{
+          disabledTools: teamTools.disabled,
+          argFields,
+          argKey: `${calledId}@${pinnedVersion}`,
+        }}
         onChange={(next) => {
           const edit = paramEdit(node.id, values, next, schema);
-          if (edit) onEdit(edit);
+          if (!edit) return;
+          // Another tool takes none of the last one's arguments.
+          const swapped = node.type === "tool" && next.tool !== values.tool;
+          const cleared =
+            swapped && !edit.ops.some((op) => op.op === "setParam" && op.path.startsWith("args"));
+          const full: Edit = cleared
+            ? {
+                ...edit,
+                ops: [...edit.ops, { op: "setParam", node_id: node.id, path: "args", value: null }],
+              }
+            : edit;
+          onEdit(spec ? withPins(spec, full, published) : full);
         }}
       />
     );
@@ -254,6 +361,32 @@ export function NodePanel({
           </ul>
         ) : null}
         {changes && changes.changes.length > 0 ? <ChangedSince {...changes} /> : null}
+        {spec && !readOnly
+          ? named.map((id) => {
+              const pin = pinsOf(spec).find((p) => p.id === id);
+              const latest = team.find((t) => t.id === id)?.version;
+              if (!pin || latest === undefined || latest <= pin.version) return null;
+              return (
+                <div
+                  key={id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-surface-subtle p-3"
+                >
+                  <p className="min-w-0 text-meta text-foreground-secondary">
+                    <span className="font-mono">{`${CUSTOM_PREFIX}${id}`}</span>{" "}
+                    {`v${pin.version} pinned · v${latest} available`}
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => onEdit(pinEdit(id, latest, spec))}
+                  >
+                    {`Use v${latest}`}
+                  </Button>
+                </div>
+              );
+            })
+          : null}
         {body}
       </div>
     </div>

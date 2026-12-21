@@ -742,6 +742,7 @@ function Editor({
         }
         readOnly={readOnly || previewing}
         context={{ workspaceId, workflowId: version.workflow_id }}
+        spec={spec}
         onEdit={apply}
         onClose={onClose}
       />

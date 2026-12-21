@@ -81,6 +81,7 @@ AuditAction = Literal[
     "skill.published",
     "tool_connection.created",
     "tool_connection.secret_set",
+    "tool_connection.listed",
     "tool.created",
     "tool.versioned",
     "tool.published",

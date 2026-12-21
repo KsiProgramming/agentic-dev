@@ -7,6 +7,7 @@ the repo profile (9.1) to schemas/repo-profile.v1.json and the Architect's estim
 schemas/estimate.v1.json, and the Architect evaluation's case and report (9.10) to
 schemas/architect-eval-case.v1.json and schemas/architect-eval-report.v1.json;
 the template parameter cases (15.2) to schemas/fixtures/template-parameters.json;
+the tool schema cases (15.7) to schemas/fixtures/tool-schemas.json;
 the node manifests (5.3) to schemas/fixtures/node-types.json, which the web's palette tests
 read as `GET /node-types` answers, and the Architect's catalog answers (9.2) to
 schemas/fixtures/architect/."""
@@ -25,6 +26,7 @@ from agentic_engine.nodes import NODE_MANIFESTS
 from agentic_engine.run_record import RunRecord
 from agentic_engine.spec import GraphOps, WorkflowSpec
 from agentic_engine.templates.parameters_cases import template_parameter_cases
+from agentic_engine.tool_schema_cases import tool_schema_cases
 from agentic_runtime.findings import FindingsReport
 from agentic_runtime.plans import WritePlan
 from agentic_tools.build.report import BuildReport
@@ -92,6 +94,10 @@ def main() -> None:
     out = SCHEMAS / "fixtures" / "template-parameters.json"
     cases = json.dumps(template_parameter_cases(), indent=2, ensure_ascii=False) + "\n"
     out.write_text(cases, encoding="utf-8", newline="\n")
+    print(f"wrote {out}")
+    out = SCHEMAS / "fixtures" / "tool-schemas.json"
+    schemas = json.dumps(tool_schema_cases(), indent=2, ensure_ascii=False) + "\n"
+    out.write_text(schemas, encoding="utf-8", newline="\n")
     print(f"wrote {out}")
     out = SCHEMAS / "fixtures" / "adapt-classify.json"
     classified = json.dumps(classify_cases(), indent=2, ensure_ascii=False) + "\n"
