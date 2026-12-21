@@ -4578,9 +4578,9 @@ export interface components {
             enabled: boolean;
         };
         /** @enum {string} */
-        PendingKind: "links" | "review_notes";
+        PendingKind: "links" | "review_notes" | "record";
         /** @enum {string} */
-        PlanAction: "open_pr" | "push_to_pr" | "create_repo" | "comment" | "transition";
+        PlanAction: "open_pr" | "push_to_pr" | "create_repo" | "comment" | "transition" | "push_record";
         /**
          * PlanError
          * @description Why the write would fail now: a fixed code and text, never the service's own words.
@@ -7988,6 +7988,12 @@ export interface components {
                 [key: string]: components["schemas"]["JsonValue"];
             };
             error?: components["schemas"]["PlanError"] | null;
+            /**
+             * Optional
+             * @description Approving the gate does not make this write (14.5, the run record): the approval must list it in `approve_writes`, else it is skipped.
+             * @default false
+             */
+            optional: boolean;
         };
         /** WorkflowRef */
         agentic_api__runs__models__WorkflowRef: {

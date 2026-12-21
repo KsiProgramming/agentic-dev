@@ -12791,7 +12791,8 @@
         "type": "string",
         "enum": [
           "links",
-          "review_notes"
+          "review_notes",
+          "record"
         ]
       },
       "PlanAction": {
@@ -12801,7 +12802,8 @@
           "push_to_pr",
           "create_repo",
           "comment",
-          "transition"
+          "transition",
+          "push_record"
         ]
       },
       "PlanError": {
@@ -20339,6 +20341,12 @@
                 "type": "null"
               }
             ]
+          },
+          "optional": {
+            "type": "boolean",
+            "title": "Optional",
+            "description": "Approving the gate does not make this write (14.5, the run record): the approval must list it in `approve_writes`, else it is skipped.",
+            "default": false
           }
         },
         "type": "object",
