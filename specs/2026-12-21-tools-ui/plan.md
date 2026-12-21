@@ -34,7 +34,7 @@ Before group 2, read `web/AGENTS.md`, `tech-stack.md` → "UI design system", `d
 - [x] Component tests for the side panel and the picker.
 
 ## 6. End to end, specs and real run
-- [ ] e2e: start `scripts/dev/team_tool_stub.py` from the e2e setup (or as a compose service), with `USER_TOOLS_ALLOWED_NETWORKS` set for the stack. Add `web/e2e/tools.spec.ts`: add a connection, define an HTTP tool with the builder, test it, publish it, grant it to an agent node, and validate green with no JSON typed.
+- [x] e2e: start `scripts/dev/team_tool_stub.py` from the e2e setup (or as a compose service), with `USER_TOOLS_ALLOWED_NETWORKS` set for the stack. Add `web/e2e/tools.spec.ts`: add a connection, define an HTTP tool with the builder, test it, publish it, grant it to an agent node, and validate green with no JSON typed.
 - [x] Add the new pages to `a11y.spec.ts` and `layout.spec.ts` (375/768/1440, light and dark).
 - [x] Specs:
   - tech-stack: "Tools in the UI (15.7)" under the UI design system, the new endpoint, and a decisions-log row for the schema builder;
