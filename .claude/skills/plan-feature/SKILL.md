@@ -115,3 +115,5 @@ How we know the implementation succeeded and can be merged. Start from the roadm
 ## 6. Wrap up
 
 Summarise for the user: the phase, the branch name, the folder path, and one line per file on what it contains. Do not commit unless the user asks; offer to commit the three files on the planning branch.
+
+Do not start implementing. The build is a separate step that the user starts with `/implement-feature`. It runs in a fresh `feature-implementer` agent on Sonnet at medium effort, while planning runs on Opus at high. Tell the user that this is the next step.

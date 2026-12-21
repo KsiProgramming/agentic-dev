@@ -16,7 +16,7 @@ Read this before every task. It is short on purpose: the details live in `specs/
 
 **Learn from real runs.** `specs/lessons.md` records the mistakes that reached a real run and the rule each one left. Read it before changing the engine, the runtime or the tools, or writing a workflow or template. When a real run goes wrong in a way tests did not catch, add an entry (what happened, the rule, what enforces it) in the same PR as the fix. A phase that changes what agents receive is done only once a real run with a real provider (Claude or Copilot) has been read step by step in the console.
 
-Work happens one roadmap phase at a time: plan it with the `plan-feature` skill (`specs/YYYY-MM-DD-<slug>/` with requirements, plan, validation), build it, open it with the `open-pr` skill.
+Work happens one roadmap phase at a time: plan it with the `plan-feature` skill (`specs/YYYY-MM-DD-<slug>/` with requirements, plan, validation), build it with `/implement-feature`, which only the user starts. It hands the build to the `feature-implementer` agent (Sonnet, medium effort, fresh context), which verifies the work against the phase's intent and has it reviewed by a second agent, while planning runs on Opus at high effort. Open it with the `open-pr` skill.
 
 ## Frontend (`web/`)
 
