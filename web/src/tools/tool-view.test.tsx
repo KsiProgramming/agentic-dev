@@ -150,3 +150,30 @@ test("a version of a never-published tool is a draft even though a workflow may 
   expect(screen.getByText("Draft")).toBeTruthy();
   expect(screen.queryByText("Published")).toBeNull();
 });
+
+test("an MCP version that is not marked read-only keeps its warning after a reload", () => {
+  // The server's `warnings` come only with the create response; the stored version has none.
+  const mcp = toolVersion({
+    version: 1,
+    writes: false,
+    annotations: null,
+    warnings: [],
+    endpoint: {
+      connection_id: "wiki",
+      kind: "mcp",
+      base_url: "https://x.test/mcp",
+      auth: "none",
+      header_name: null,
+    },
+  });
+  const { rerender } = render(<VersionList versions={[mcp]} selected={1} onSelect={() => {}} />);
+  expect(screen.getByText(/readOnlyHint/)).toBeTruthy();
+  rerender(
+    <VersionList
+      versions={[{ ...mcp, annotations: { readOnlyHint: true } }]}
+      selected={1}
+      onSelect={() => {}}
+    />,
+  );
+  expect(screen.queryByText(/readOnlyHint/)).toBeNull();
+});

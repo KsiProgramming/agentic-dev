@@ -145,6 +145,12 @@ Mistakes that reached a real run, and the rule each one left. Read this before y
 - In e2e, pick the visible match (`.filter({ visible: true })`) where a page draws a table and cards.
 - What enforces it: `web/e2e/tools.spec.ts`, `a11y.spec.ts` and `layout.spec.ts` (tools), and the VersionList test for a draft that a workflow may pin.
 
+### 27. A warning only a response carried is lost on the next page load
+*From 15.7 (2026-12-21), the DeepWiki MCP run.* `warnings` (the server does not say a tool is read-only) is returned by the create and add-version responses only, so the tool page, opened after the redirect, never showed it. DeepWiki lists its tools with no `readOnlyHint`, so every tool made from it should have warned.
+- Anything the UI must keep showing is worked out from stored data (`annotations`, `writes`), not from a response that is gone after navigation.
+- Other things the run showed: a public MCP host through the guarded client needs no network setting; the model's call carried the platform's intent `description` beside `repoName`, and only `repoName` reached the server (47 bytes); the first Copilot call came about 33 s after the step started.
+- What enforces it: the VersionList test for an MCP version with no `readOnlyHint`.
+
 ## Rules for writing workflows and templates
 
 - **Name the input.** Declare `input` (label, example) when the first step works on a request; mark it `required` when the workflow cannot do anything without it (rule 3).

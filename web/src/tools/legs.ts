@@ -22,3 +22,21 @@ export const LEGS: readonly { key: LegKey; label: string; question: string; help
     help: "It can send data out of the run.",
   },
 ];
+
+const NOT_READ_ONLY =
+  "the server does not say this tool is read-only (`readOnlyHint`), but `writes` is false; check that it never changes anything";
+
+/** The warnings of a version: the server's (they come only with the response that created it), and
+ * for an MCP version, the one the server would have given, worked out from what is stored, so
+ * the warning stays on the page after a reload. */
+export function warningsOf(v: {
+  warnings?: string[];
+  endpoint: { kind: string };
+  writes: boolean;
+  annotations: Record<string, unknown> | null;
+}): string[] {
+  const given = v.warnings ?? [];
+  if (given.length > 0) return given;
+  const readOnly = v.annotations?.readOnlyHint === true;
+  return v.endpoint.kind === "mcp" && !v.writes && !readOnly ? [NOT_READ_ONLY] : [];
+}

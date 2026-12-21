@@ -37,7 +37,9 @@
 - [ ] Builder: tick `custom.owner` on an agent node, and see validation pass with no `custom_tool_unpinned`. Add a second version, publish it, and see "v1 pinned · v2 available"; "Use v2" updates the pin.
 - [ ] MCP connection: the remote tool select lists `lookup_owner`; its schema is read-only; the warning about `readOnlyHint` shows for `post_release_note` marked as not writing.
 - [ ] Real Copilot run of that workflow: the agent calls `custom.owner`. Read it step by step in the console; the stub's `GET /received` shows the call, and no event carries the token.
-- [ ] Look at every new screen at 375 and 1440 px, in light and dark.
+- [x] Look at every new screen at 375 and 1440 px, in light and dark (layout screenshots read, 2026-12-21).
+- [x] Real Copilot run of the HTTP stub flow: run `a01d97a0-ae25-4630-bda4-0d48c7147f41` called `custom.owner_...`, the stub's `GET /received` shows it, and no event carries the token.
+- [x] Real Copilot run of the MCP path against a public server (DeepWiki, `https://mcp.deepwiki.com/mcp`, no auth), built from the UI: connection, tool from the server's list (`read_wiki_structure`, legs no/yes/yes, writes no), Test on `modelcontextprotocol/python-sdk` (HTTP 200, 4069 B, schema checks pass), publish, grant from the side panel. Run `53164a25-6afa-47ae-9893-61f7827da5c9` on Copilot (`said-labani_clza`): `tool_call`, `custom_tool_request` (host `mcp.deepwiki.com`, status 200, 2014 ms), `tool_result`, and a two-sentence answer, read in the Activity and Events tabs; no secret in any event.
 
 ## Merge criteria
 - [ ] All checks above pass in CI.
