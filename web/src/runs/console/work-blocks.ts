@@ -26,7 +26,8 @@ export interface AgentTurn {
 }
 
 /** A call shown inside a folded group: quiet (no preview) and with no intent of its own. */
-const folds = (turn: ToolTurn) => turn.intent === null && toolPreview(turn) === null;
+const folds = (turn: ToolTurn) =>
+  turn.intent === null && toolPreview(turn) === null && turn.ruleFiles.length === 0;
 
 /** The step's turns: work, then an answer. A step that only answered has no work. */
 export function agentTurns(step: Step): AgentTurn[] {

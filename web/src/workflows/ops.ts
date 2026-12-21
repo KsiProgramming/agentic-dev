@@ -46,6 +46,7 @@ const DOCUMENT_PARAMS = new Set([
   "output_schema",
   "breakers",
   "run_record",
+  "repo_rules",
 ]);
 const DEFAULT_ROUTE = "default";
 

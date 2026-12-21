@@ -441,6 +441,7 @@ test("each category has its actions", () => {
     "pricing.updated",
     "workspace.settings_changed",
     "workspace.run_record_changed",
+    "workspace.agent_rules_changed",
   ]);
 });
 

@@ -53,6 +53,21 @@ export interface ToolTurn {
   status: "running" | "completed" | "failed";
   startedAt: string;
   endedAt: string | null;
+  /** The folder rule files that came with the call's result (15.1), from `rule_file_loaded`. */
+  ruleFiles: RuleFileLoaded[];
+}
+
+/** A rule file of the root, given to an agent at its start (15.1), from its `node_started`. */
+export interface RuleFileUse {
+  path: string;
+  chars: number;
+  cut: boolean;
+}
+
+/** A folder rule file added to a repo tool result (15.1); `notLoaded` when the rules budget was
+ * spent, so the file was named but not given. */
+export interface RuleFileLoaded extends RuleFileUse {
+  notLoaded: boolean;
 }
 
 /** The model's reasoning (Claude's summarized thinking), merged from `reasoning_delta` chunks. */
@@ -194,6 +209,11 @@ export interface Step {
   port: PortFailure | null;
   /** The run artifacts the step wrote (4.3), from its `artifact_written` events. */
   artifactsWritten: ArtifactVersion[];
+  /** The root rule files the agent was told as the repo's conventions (15.1), from its
+   * `node_started`'s `rule_files`; empty for a step that was told none. */
+  ruleFiles: RuleFileUse[];
+  /** True when the agent was given the workspace's rules (15.1). */
+  workspaceRules: boolean;
   /** The versions of run artifacts the step read, from its `node_started`'s `reads`. */
   artifactsRead: ArtifactVersion[];
   /** The writers that ran before the step and that it may read (13.1), from its `node_started`'s
@@ -440,6 +460,16 @@ function parseProtectedPaths(value: unknown): ProtectedPaths | null {
   };
 }
 
+function parseRuleFiles(value: unknown): RuleFileUse[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((f): RuleFileUse[] => {
+    if (typeof f !== "object" || f === null) return [];
+    const file = f as Record<string, unknown>;
+    const path = str(file.path);
+    return path === null ? [] : [{ path, chars: num(file.chars) ?? 0, cut: file.cut === true }];
+  });
+}
+
 function parseWriters(value: unknown): WorkBefore[] | null {
   if (!Array.isArray(value)) return null;
   return value.flatMap((w): WorkBefore[] => {
@@ -519,6 +549,8 @@ function newStep(id: string, at: string): Step {
     writeCheck: null,
     runRecord: null,
     protectedPaths: null,
+    ruleFiles: [],
+    workspaceRules: false,
     gate: null,
     prUrl: null,
     createdRepo: null,
@@ -904,6 +936,8 @@ class Builder {
       step.pausedNow = false;
       step.writers = parseWriters(payload.writers);
       step.protectedPaths = parseProtectedPaths(payload.protected);
+      step.ruleFiles = parseRuleFiles(payload.rule_files);
+      step.workspaceRules = payload.workspace_rules === true;
       step.reviewInput = parseReviewInput(payload.review);
       if (payload.items !== undefined) {
         step.items ??= [];
@@ -1085,8 +1119,25 @@ class Builder {
           status: "running",
           startedAt: at,
           endedAt: null,
+          ruleFiles: [],
         });
         return;
+      case "rule_file_loaded": {
+        // Under the call it came with; without a known call, under the node's latest one.
+        const callId = str(payload.call_id);
+        const tools = step.turns.filter((t): t is ToolTurn => t.kind === "tool");
+        const call =
+          (callId ? tools.findLast((t) => t.callId === callId) : undefined) ?? tools.at(-1);
+        const path = str(payload.path);
+        if (!call || path === null) return;
+        call.ruleFiles.push({
+          path,
+          chars: num(payload.chars) ?? 0,
+          cut: payload.cut === true,
+          notLoaded: payload.budget_spent === true,
+        });
+        return;
+      }
       case "tool_result": {
         const callId = str(payload.call_id);
         const call = step.turns.findLast(

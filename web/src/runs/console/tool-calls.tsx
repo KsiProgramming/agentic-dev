@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 
 import type { ToolTurn } from "../timeline";
+import { RuleFileLine } from "./rule-files";
 import { describeTool, summarizeTools, toolPreview } from "./tool-describe";
 import { UnifiedDiff } from "./unified-diff";
 
@@ -131,6 +132,9 @@ export function ToolCallRow({ turn }: { turn: ToolTurn }) {
           </span>
         </CollapsibleTrigger>
         {preview ? <Preview text={preview} failed={turn.status === "failed"} /> : null}
+        {turn.ruleFiles.map((file) => (
+          <RuleFileLine key={file.path} file={file} />
+        ))}
         <CollapsibleContent className="mt-1 mb-2 ml-3.5 flex flex-col gap-2 border-l pl-4">
           <section className="flex flex-col gap-1">
             <h4 className="text-caption font-medium text-muted-foreground">Arguments</h4>

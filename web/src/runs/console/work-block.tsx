@@ -11,6 +11,7 @@ import type { ReasoningTurn, Step, ToolTurn } from "../timeline";
 import { useNow } from "../use-now";
 import { AgentMessage } from "./agent-message";
 import { DotMarker, IconMarker, Rail, RailItem, StatusMarker } from "./rail";
+import { RulesNote } from "./rule-files";
 import { ToolCallGroup } from "./tool-calls";
 import {
   agentTurns,
@@ -229,6 +230,7 @@ export function AgentTurns({
   }, [marked, turnSeq]);
   return (
     <div className="flex min-w-0 flex-col gap-3">
+      <RulesNote step={step} />
       {turns.map((turn, i) => {
         const last = i === turns.length - 1;
         return (

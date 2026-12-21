@@ -25,6 +25,7 @@ export const DOCUMENT_FIELDS = [
   "input_schema",
   "output_schema",
   "run_record",
+  "repo_rules",
 ] as const;
 
 const isObject = (value: unknown): value is Json =>

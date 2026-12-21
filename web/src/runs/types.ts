@@ -71,6 +71,7 @@ export const EVENT_TYPES = [
   "review_collected",
   "features_checked",
   "protected_path_refused",
+  "rule_file_loaded",
   "text_delta",
   "reasoning_delta",
   "message",
