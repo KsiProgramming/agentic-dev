@@ -1,8 +1,8 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect, useMemo } from "react";
-import { useForm } from "react-hook-form";
+import { useEffect, useMemo, useRef } from "react";
+import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 
 import { SchemaFields } from "@/forms/schema-form/schema-fields";
@@ -49,15 +49,18 @@ export function ToolArgsForm({
     defaultValues: { args: valuesOf(fields, args) },
     mode: "onChange",
   });
+  // What was last passed up: a new `onChange` identity alone must not send it again.
+  const sent = useRef(JSON.stringify(args));
+  const watched = useWatch({ control: form.control, name: "args" });
   useEffect(() => {
-    const sub = form.watch((values) => {
-      const parsed = schema.safeParse({ args: values.args });
-      if (!parsed.success) return;
-      const next = toParameters(fields, parsed.data.args);
-      onChange(Object.keys(next).length > 0 ? next : undefined);
-    });
-    return () => sub.unsubscribe();
-  }, [form, schema, fields, onChange]);
+    const parsed = schema.safeParse({ args: watched });
+    if (!parsed.success) return;
+    const next = toParameters(fields, parsed.data.args);
+    const key = JSON.stringify(next);
+    if (key === sent.current) return;
+    sent.current = key;
+    onChange(Object.keys(next).length > 0 ? next : undefined);
+  }, [watched, schema, fields, onChange]);
 
   if (fields.length === 0) {
     return <p className="text-meta text-foreground-secondary">This tool takes no arguments.</p>;
