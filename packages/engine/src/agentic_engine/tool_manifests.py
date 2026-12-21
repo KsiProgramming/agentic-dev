@@ -117,6 +117,11 @@ _ARCHITECT_MANIFESTS: tuple[ToolManifest, ...] = (
         "Lists the workspace's published skills at their latest published version (15.3).",
         untrusted=False,
     ),
+    _read(
+        "architect.list_tools",
+        "Lists the workspace's published user tools at their latest published version (15.4).",
+        untrusted=False,
+    ),
     _inert("architect.validate", "Checks a workflow, or graph ops on one, without storing it."),
     _read(
         "architect.search_templates",
