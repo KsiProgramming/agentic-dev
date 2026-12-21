@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
 import type { ToolVersion } from "./api";
+import { warningsOf } from "./legs";
 
 /** The versions of a tool, newest first. Each is a draft or published (neutral badges: colour
  * means status only, and a draft is not a run status); the MCP warnings sit under their version. */
@@ -41,7 +42,7 @@ export function VersionList({
               </Badge>
             </span>
           </button>
-          {(v.warnings ?? []).map((warning) => (
+          {warningsOf(v).map((warning) => (
             <p
               key={warning}
               className="flex items-start gap-1.5 px-3 text-meta text-foreground-secondary"

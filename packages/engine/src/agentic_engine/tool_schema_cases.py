@@ -21,6 +21,7 @@ _OBJECT: dict[str, JsonValue] = {"type": "object"}
 def _root(
     properties: dict[str, JsonValue] | None = None,
     required: list[str] | None = None,
+    extra: dict[str, JsonValue] | None = None,
     **more: JsonValue,
 ) -> dict[str, JsonValue]:
     schema: dict[str, JsonValue] = {"type": "object"}
@@ -28,6 +29,7 @@ def _root(
         schema["properties"] = properties
     if required:
         schema["required"] = list(required)
+    schema.update(extra or {})
     schema.update(more)
     return schema
 
@@ -65,7 +67,7 @@ _CASES: list[tuple[str, dict[str, JsonValue], bool]] = [
     ("remote ref", _root({"q": {"$ref": "https://example.com/s.json"}}), False),
     (
         "local ref",
-        _root({"q": {"$ref": "#/$defs/q"}}, **{"$defs": {"q": {"type": "string"}}}),
+        _root({"q": {"$ref": "#/$defs/q"}}, extra={"$defs": {"q": {"type": "string"}}}),
         False,
     ),
     ("one of", _root({"q": {"oneOf": [{"type": "string"}, {"type": "integer"}]}}), False),
@@ -87,7 +89,11 @@ _CASES: list[tuple[str, dict[str, JsonValue], bool]] = [
         {"type": "object", "properties": {"q": {"type": "string"}}, "required": "q"},
         False,
     ),
-    ("another dialect", _root({}, **{"$schema": "http://json-schema.org/draft-07/schema#"}), False),
+    (
+        "another dialect",
+        _root({}, extra={"$schema": "http://json-schema.org/draft-07/schema#"}),
+        False,
+    ),
 ]
 
 
