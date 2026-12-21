@@ -37,6 +37,7 @@ from agentic_store.audit import audit
 from agentic_store.connections import WorkspaceNotFoundError
 from agentic_store.models import Run, RunEventRow, Workspace, WorkspacePolicy
 from agentic_store.pricing import price_table
+from agentic_store.skills import load_skill_catalogue
 from agentic_store.subflows import load_drafts, load_subflows
 
 
@@ -146,6 +147,7 @@ async def check_workflow(
         prices = await price_table(session, workspace_id)
         called = await load_subflows(session, workspace_id, raw)
         drafts = await load_drafts(session, workspace_id, called.keys())
+        skills = await load_skill_catalogue(session, workspace_id, raw, called)
     policy = with_budget(effective_policy(overrides), budget_usd, _document_budget(raw))
     issues = validate_workflow(
         raw,
@@ -154,6 +156,7 @@ async def check_workflow(
         default_model=DEFAULT_MODEL,
         resolve=resolve_from(called),
         drafts=drafts,
+        skills=skills,
         workspace_default="copilot" if default_provider == "copilot" else None,
         has_copilot_connection=has_copilot_connection,
     )

@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_engine.policy import PLATFORM_POLICY, Policy
 from agentic_engine.providers import ResolvedProviders
-from agentic_engine.spec import OrchestratorNode, WorkflowSpec, iter_nodes
+from agentic_engine.spec import OrchestratorNode, WorkflowSpec, iter_nodes, skill_pins
 from agentic_runtime import Provider
 from agentic_sandbox import RepoSource, workflow_ref
 from agentic_store.audit import audit, usd
@@ -29,6 +29,7 @@ from agentic_store.record_setting import (
     frozen_run_record,
     resolve_run_record,
 )
+from agentic_store.skills import pins_column
 from agentic_store.subflows import run_spec
 
 
@@ -73,6 +74,9 @@ class StoredRun:
     spec_file: dict[str, JsonValue] | None = None
     # The rule files its agents are told (15.1), once read.
     rule_files: dict[str, JsonValue] | None = None
+    # The skill versions each agent node is pinned to (15.3), `{node_id: [{id, version}]}`, as they
+    # were when the run was created; None when no node attaches a skill.
+    skills: dict[str, list[dict[str, JsonValue]]] | None = None
     # The person's GitHub connection whose Copilot the run uses (8.2), and their login; unset: the
     # run is on Claude.
     copilot_connection_id: UUID | None = None
@@ -184,6 +188,8 @@ async def create_run_in(
         workflow_id=workflow_version[0] if workflow_version else None,
         workflow_version=workflow_version[1] if workflow_version else None,
         subflows=subflows or None,
+        # `spec` is the expanded one: the pins of called workflows are here under their run ids.
+        skills=pins_column(skill_pins(spec.root)),
         cost_baselines=baselines,
         plan_baselines=plans,
         trigger=trigger,
@@ -288,6 +294,7 @@ def stored_run(run: Run) -> StoredRun:
         pr_review_brief=run.pr_review_brief,
         spec_file=run.spec_file,
         rule_files=run.rule_files,
+        skills=_pins(run.skills),
         copilot_connection_id=run.copilot_connection_id,
         copilot_login=run.copilot_login,
         provider=_provider(run.provider),
@@ -300,6 +307,16 @@ def stored_run(run: Run) -> StoredRun:
         workflow_ref=workflow_ref(run.workflow_id, run.workflow_version, run.template_id),
         run_record=frozen_run_record(run),
     )
+
+
+def _pins(stored: dict[str, JsonValue] | None) -> dict[str, list[dict[str, JsonValue]]] | None:
+    if not stored:
+        return None
+    pins: dict[str, list[dict[str, JsonValue]]] = {}
+    for node_id, refs in stored.items():
+        if isinstance(refs, list):
+            pins[node_id] = [dict(ref) for ref in refs if isinstance(ref, dict)]
+    return pins or None
 
 
 def _provider(value: str) -> Provider:

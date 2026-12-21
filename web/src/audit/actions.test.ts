@@ -348,6 +348,19 @@ describe("describe", () => {
       "Published report v3 as a template (version 2) · 2 parameters · replaces v2",
     ],
     [
+      "a skill created",
+      {
+        action: "skill.created",
+        details: { skill_id: "adr-writer", version: 1, file_count: 2, tools: ["repo.read_file"] },
+      },
+      "Created the skill adr-writer v1 · 2 files · 1 tool",
+    ],
+    [
+      "a skill version published",
+      { action: "skill.published", details: { skill_id: "adr-writer", version: 2, file_count: 0 } },
+      "Published the skill adr-writer v2",
+    ],
+    [
       "a template unpublished",
       {
         action: "template.unpublished",
@@ -447,6 +460,9 @@ test("each category has its actions", () => {
     "template.hidden",
     "template.published",
     "template.unpublished",
+    "skill.created",
+    "skill.versioned",
+    "skill.published",
   ]);
   expect(actionsOf("settings")).toEqual([
     "connection.added",

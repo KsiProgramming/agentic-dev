@@ -2370,7 +2370,10 @@
                       "template.withdrawn",
                       "template.hidden",
                       "template.published",
-                      "template.unpublished"
+                      "template.unpublished",
+                      "skill.created",
+                      "skill.versioned",
+                      "skill.published"
                     ],
                     "type": "string"
                   }
@@ -5212,6 +5215,536 @@
         }
       }
     },
+    "/skills": {
+      "post": {
+        "tags": [
+          "skills"
+        ],
+        "summary": "Create",
+        "description": "Import a `SKILL.md` and its text files as version 1 of the skill its `name` names. The\nversion is a draft until it is published. Audited as `skill.created`: ids, counts and sizes,\nnever text.",
+        "operationId": "createSkill",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportSkillRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillVersionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace with this id"
+          },
+          "409": {
+            "description": "`skill_exists`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillErrorDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The parser's code, or `unknown_tool`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillErrorDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "skills"
+        ],
+        "summary": "List All",
+        "description": "The workspace's skills by id, each with its latest version's name and description and its\nhighest published version.",
+        "operationId": "listSkills",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillsResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/skills/{skill_id}": {
+      "get": {
+        "tags": [
+          "skills"
+        ],
+        "summary": "Get",
+        "description": "One version of a skill, the latest by default: its body, its files without their content,\nthe tools it needs and when it was published.",
+        "operationId": "getSkill",
+        "parameters": [
+          {
+            "name": "skill_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Skill Id"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the latest.",
+              "title": "Version"
+            },
+            "description": "Default: the latest."
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillVersionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace, skill or version"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/skills/{skill_id}/versions": {
+      "get": {
+        "tags": [
+          "skills"
+        ],
+        "summary": "Versions",
+        "description": "Every version of a skill, newest first.",
+        "operationId": "listSkillVersions",
+        "parameters": [
+          {
+            "name": "skill_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Skill Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillVersionsResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace, skill or version"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "skills"
+        ],
+        "summary": "Add",
+        "description": "Import a `SKILL.md` as the next version of a skill. Its `name` must be the skill's id.\nAudited as `skill.versioned`.",
+        "operationId": "addSkillVersion",
+        "parameters": [
+          {
+            "name": "skill_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Skill Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportSkillRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillVersionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace, skill or version"
+          },
+          "422": {
+            "description": "The parser's code, `unknown_tool` or `skill_name_mismatch`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillErrorDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/skills/{skill_id}/publish": {
+      "post": {
+        "tags": [
+          "skills"
+        ],
+        "summary": "Publish",
+        "description": "Publish a version. Once a skill has a published version, its other versions are drafts\nthat no node can attach; a skill never published can be attached at any version. There is no\nunpublish. Audited as `skill.published`.",
+        "operationId": "publishSkill",
+        "parameters": [
+          {
+            "name": "skill_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Skill Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishSkillRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillVersionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace, skill or version"
+          },
+          "409": {
+            "description": "`already_published`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillErrorDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/skills/{skill_id}/files/{path}": {
+      "get": {
+        "tags": [
+          "skills"
+        ],
+        "summary": "File",
+        "description": "One file of a skill version as plain text, with `X-Content-Type-Options: nosniff`: it\nis a team's text, shown as text and never run.",
+        "operationId": "getSkillFile",
+        "parameters": [
+          {
+            "name": "skill_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Skill Id"
+            }
+          },
+          {
+            "name": "path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Path"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the latest.",
+              "title": "Version"
+            },
+            "description": "Default: the latest."
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace, skill or version"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/architect/drafts": {
       "post": {
         "tags": [
@@ -6923,6 +7456,30 @@
             "title": "Start From",
             "description": "Start this writer's branch on top of the earlier writer's (13.5): its files are frozen for this node, which can read but not change them. A gate must come between them."
           },
+          "skills": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SkillRef"
+                },
+                "type": "array",
+                "maxItems": 8
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skills",
+            "description": "Published skills this agent may load when its task matches (15.3), each pinned to a version. The agent is told their names and descriptions, and loads one with `skills.load`; a skill never grants a tool, so grant the tools it needs in `tools`.",
+            "examples": [
+              [
+                {
+                  "id": "adr-writing",
+                  "version": 1
+                }
+              ]
+            ]
+          },
           "review": {
             "anyOf": [
               {
@@ -7292,7 +7849,10 @@
               "template.withdrawn",
               "template.hidden",
               "template.published",
-              "template.unpublished"
+              "template.unpublished",
+              "skill.created",
+              "skill.versioned",
+              "skill.published"
             ],
             "title": "Action"
           },
@@ -11033,6 +11593,38 @@
         ],
         "title": "HideIn"
       },
+      "ImportSkillRequest": {
+        "properties": {
+          "skill_md": {
+            "type": "string",
+            "title": "Skill Md",
+            "description": "The `SKILL.md`: YAML frontmatter with a `name` (the skill's id) and a `description`, then the Markdown body."
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/SkillFileIn"
+            },
+            "type": "array",
+            "title": "Files",
+            "description": "Text files at relative paths, at most 50."
+          },
+          "tools": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tools",
+            "description": "The platform tools the skill needs, such as `repo.read_file`. A node that attaches the skill must grant them itself; a skill never grants a tool."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "skill_md"
+        ],
+        "title": "ImportSkillRequest",
+        "description": "A `SKILL.md` and its files, as `POST /skills` and `POST /skills/{id}/versions` take them."
+      },
       "InstallUrlOut": {
         "properties": {
           "install_url": {
@@ -11284,7 +11876,11 @@
           "unknown_section",
           "adapt_frozen",
           "not_in_place",
-          "invalid_run_record"
+          "invalid_run_record",
+          "unknown_skill",
+          "skill_unpublished",
+          "duplicate_skill",
+          "skill_tool_not_granted"
         ]
       },
       "JiraConnectionOut": {
@@ -13528,6 +14124,22 @@
         ],
         "title": "ProviderSettings",
         "description": "The workspace's provider settings (8.3): where a run's agents run when nothing narrower\nsays, and what Copilot usage costs."
+      },
+      "PublishSkillRequest": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version",
+            "description": "The version to publish."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "title": "PublishSkillRequest"
       },
       "PublishTemplateRequest": {
         "properties": {
@@ -18333,6 +18945,262 @@
         ],
         "title": "ShareBucketOut",
         "description": "The counted runs of a group: how many, their approved gates and summed lines."
+      },
+      "SkillErrorDetail": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "skill_md_invalid",
+              "skill_name_invalid",
+              "skill_description_missing",
+              "skill_too_large",
+              "skill_path_invalid",
+              "skill_file_not_text",
+              "unknown_tool",
+              "skill_name_mismatch",
+              "skill_exists",
+              "already_published"
+            ],
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "SkillErrorDetail",
+        "description": "The `detail` of a refused import or publish. `code` is the parser's (`skill_md_invalid`,\n`skill_name_invalid`, `skill_description_missing`, `skill_too_large`, `skill_path_invalid`,\n`skill_file_not_text`), or `unknown_tool` (a tool outside the platform's), `skill_name_mismatch`\n(a new version's `name` is not the skill's id), `skill_exists` or `already_published`."
+      },
+      "SkillFileIn": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "description": "A relative path, such as `references/adr-template.md`. `..`, absolute paths, backslashes, `.git` and `SKILL.md` itself are refused."
+          },
+          "content": {
+            "type": "string",
+            "title": "Content",
+            "description": "The file's text (UTF-8)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path",
+          "content"
+        ],
+        "title": "SkillFileIn",
+        "description": "A text file that comes with a skill, at a relative path."
+      },
+      "SkillFileOut": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size",
+            "description": "Bytes, as UTF-8."
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "size",
+          "sha256"
+        ],
+        "title": "SkillFileOut",
+        "description": "A file of a skill version, without its content (`GET /skills/{id}/files/{path}`)."
+      },
+      "SkillRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+            "title": "Id",
+            "description": "The skill's id (its `name`)."
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version",
+            "description": "The version the node is pinned to."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "version"
+        ],
+        "title": "SkillRef",
+        "description": "One skill a node attaches: its id and the version it is pinned to. There is no \"latest\"."
+      },
+      "SkillSummaryOut": {
+        "properties": {
+          "skill_id": {
+            "type": "string",
+            "title": "Skill Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "latest_version": {
+            "type": "integer",
+            "title": "Latest Version"
+          },
+          "published_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published Version",
+            "description": "The highest published version; null while none is."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At",
+            "description": "When the latest version was imported."
+          }
+        },
+        "type": "object",
+        "required": [
+          "skill_id",
+          "name",
+          "description",
+          "latest_version",
+          "published_version",
+          "updated_at"
+        ],
+        "title": "SkillSummaryOut",
+        "description": "A skill in the workspace's list."
+      },
+      "SkillVersionResponse": {
+        "properties": {
+          "skill_id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+            "title": "Skill Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "body": {
+            "type": "string",
+            "title": "Body"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/SkillFileOut"
+            },
+            "type": "array",
+            "title": "Files"
+          },
+          "tools": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tools"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At",
+            "description": "When this version was published; null for a draft."
+          }
+        },
+        "type": "object",
+        "required": [
+          "skill_id",
+          "version",
+          "name",
+          "description",
+          "body",
+          "files",
+          "tools",
+          "created_at",
+          "published_at"
+        ],
+        "title": "SkillVersionResponse",
+        "description": "One version of a skill."
+      },
+      "SkillVersionsResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SkillVersionResponse"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "Newest first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "SkillVersionsResponse"
+      },
+      "SkillsResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SkillSummaryOut"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "By id."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "SkillsResponse"
       },
       "SpecFileFromRepo": {
         "properties": {

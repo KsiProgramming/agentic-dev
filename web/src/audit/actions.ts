@@ -158,6 +158,13 @@ const ACTIONS: Record<AuditAction, ActionInfo> = {
     icon: BookmarkMinusIcon,
     category: "workflows",
   },
+  "skill.created": { label: "Skill created", icon: SparklesIcon, category: "workflows" },
+  "skill.versioned": { label: "Skill version added", icon: FilePlusIcon, category: "workflows" },
+  "skill.published": {
+    label: "Skill version published",
+    icon: BadgeCheckIcon,
+    category: "workflows",
+  },
   "connection.added": { label: "Connection added", icon: PlugIcon, category: "settings" },
   "connection.removed": { label: "Connection removed", icon: UnplugIcon, category: "settings" },
   "connection.needs_attention": {
@@ -579,6 +586,26 @@ export function describe(event: AuditEvent): string {
         `Published ${which} as a template${templateVersion > 0 ? ` (version ${templateVersion})` : ""}`,
         parameters > 0 ? `${parameters} parameter${parameters === 1 ? "" : "s"}` : "no parameters",
         replaces > 0 ? `replaces v${replaces}` : null,
+      );
+    }
+    case "skill.created":
+    case "skill.versioned":
+    case "skill.published": {
+      const skill = text(d, "skill_id") ?? "A skill";
+      const version = count(d, "version");
+      const at = version > 0 ? ` v${version}` : "";
+      const files = count(d, "file_count");
+      const tools = Array.isArray(d.tools) ? d.tools.length : 0;
+      const verb =
+        event.action === "skill.created"
+          ? "Created"
+          : event.action === "skill.versioned"
+            ? "Added a version of"
+            : "Published";
+      return join(
+        `${verb} the skill ${skill}${at}`,
+        files > 0 ? `${files} file${files === 1 ? "" : "s"}` : null,
+        tools > 0 ? `${tools} tool${tools === 1 ? "" : "s"}` : null,
       );
     }
     case "connection.added":

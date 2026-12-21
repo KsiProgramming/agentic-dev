@@ -499,6 +499,9 @@ class Run(Base):
     # workspace's rules and the repo's root and folder files at the base commit, read once before
     # the first step. Null until read; reused by resumes and by a rerun from a step.
     rule_files: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
+    # The skill versions each agent node is pinned to (15.3), `{node_id: [{id, version}]}`, frozen
+    # when the run was created: a resume or a rerun tells the same ones. Null: no node has skills.
+    skills: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
     # The person's GitHub connection whose Copilot the run uses (8.2), and their login as it was
     # when the run started (it outlives the connection). Null: the run is on Claude.
     copilot_connection_id: Mapped[UUID | None] = mapped_column(
@@ -963,6 +966,69 @@ class WorkflowPublication(Base):
 
     workspace_id: Mapped[UUID] = mapped_column(primary_key=True)
     workflow_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    published_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class Skill(Base):
+    """A skill of a workspace (15.3), keyed by its id (its `SKILL.md`'s `name`). Its versions are
+    in `skill_versions`; `latest_version` is the one a new import follows."""
+
+    __tablename__ = "skills"
+
+    workspace_id: Mapped[UUID] = mapped_column(ForeignKey("workspaces.id"), primary_key=True)
+    skill_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    latest_version: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SkillVersion(Base):
+    """One version of a skill, append only (a trigger refuses `UPDATE` and `DELETE`): its
+    description and body, its text `files` as `[{path, content, size, sha256}]` and the platform
+    `tools` it needs."""
+
+    __tablename__ = "skill_versions"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["workspace_id", "skill_id"],
+            ["skills.workspace_id", "skills.skill_id"],
+            name="fk_skill_versions_skill",
+        ),
+        CheckConstraint("version >= 1", name="ck_skill_versions_version"),
+    )
+
+    workspace_id: Mapped[UUID] = mapped_column(primary_key=True)
+    skill_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(64))
+    description: Mapped[str] = mapped_column(Text)
+    body: Mapped[str] = mapped_column(Text)
+    files: Mapped[list[dict[str, JsonValue]]] = mapped_column(JSONB, server_default="[]")
+    tools: Mapped[list[str]] = mapped_column(JSONB, server_default="[]")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SkillPublication(Base):
+    """A published version of a skill (15.3), append only (a trigger refuses `UPDATE` and
+    `DELETE`). Once a skill has one, its other versions are drafts that cannot be attached."""
+
+    __tablename__ = "skill_publications"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["workspace_id", "skill_id", "version"],
+            [
+                "skill_versions.workspace_id",
+                "skill_versions.skill_id",
+                "skill_versions.version",
+            ],
+            name="fk_skill_publications_version",
+        ),
+    )
+
+    workspace_id: Mapped[UUID] = mapped_column(primary_key=True)
+    skill_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     version: Mapped[int] = mapped_column(Integer, primary_key=True)
     published_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
