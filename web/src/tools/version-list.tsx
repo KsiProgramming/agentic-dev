@@ -35,11 +35,9 @@ export function VersionList({
           >
             <span className="font-medium text-foreground">v{v.version}</span>
             <span className="flex min-w-0 items-center gap-2 text-meta text-foreground-secondary">
-              {v.published && v.published_at ? (
-                <RelativeTime iso={v.published_at} focusable={false} />
-              ) : null}
+              {v.published_at ? <RelativeTime iso={v.published_at} focusable={false} /> : null}
               <Badge variant="outline" className="text-foreground">
-                {v.published ? "Published" : "Draft"}
+                {v.published_at !== null ? "Published" : "Draft"}
               </Badge>
             </span>
           </button>

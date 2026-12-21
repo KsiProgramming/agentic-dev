@@ -93,7 +93,11 @@ export function ToolView({
               <FlaskConicalIcon aria-hidden="true" data-icon="inline-start" />
               Test
             </Button>
-            <Button type="button" disabled={current.published} onClick={() => setPublishOpen(true)}>
+            <Button
+              type="button"
+              disabled={current.published_at !== null}
+              onClick={() => setPublishOpen(true)}
+            >
               <SendIcon aria-hidden="true" data-icon="inline-start" />
               Publish
             </Button>
@@ -172,9 +176,9 @@ export function VersionDefinition({ version }: { version: ToolVersion }) {
     <div className="flex flex-col gap-5" data-testid="version-definition">
       <p className="flex flex-wrap items-center gap-2 text-meta text-foreground-secondary">
         <Badge variant="outline" className="text-foreground">
-          {version.published ? "Published" : "Draft"}
+          {version.published_at !== null ? "Published" : "Draft"}
         </Badge>
-        {version.published && version.published_at ? (
+        {version.published_at ? (
           <RelativeTime iso={version.published_at} prefix="Published " />
         ) : null}
         <RelativeTime iso={version.created_at} prefix="Saved " />
@@ -220,12 +224,12 @@ export function VersionDefinition({ version }: { version: ToolVersion }) {
       </dl>
       <div className="flex flex-col gap-2">
         <h3 className="text-caption font-medium text-muted-foreground">Input schema</h3>
-        <JsonView value={version.input_schema} openDepth={2} />
+        <JsonView value={version.input_schema} openDepth={1} />
       </div>
       <div className="flex flex-col gap-2">
         <h3 className="text-caption font-medium text-muted-foreground">Output schema</h3>
         {version.output_schema ? (
-          <JsonView value={version.output_schema} openDepth={2} />
+          <JsonView value={version.output_schema} openDepth={1} />
         ) : (
           <p className="text-meta text-foreground-secondary">None.</p>
         )}

@@ -209,10 +209,10 @@ test("tools: the list, the connections, the definition sheet and a tool", async 
 }) => {
   const toolId = await ensureShownTool(request);
   await page.goto("/tools");
-  await expect(page.getByText(`custom.${toolId}`).first()).toBeVisible();
+  await expect(page.getByText(`custom.${toolId}`).filter({ visible: true }).first()).toBeVisible();
   await checkPage(page, "tools");
   await page.goto("/tools?tab=connections");
-  await expect(page.getByText("e2e-shown").first()).toBeVisible();
+  await expect(page.getByText("e2e-shown").filter({ visible: true }).first()).toBeVisible();
   await checkPage(page, "tools-connections");
   await page.goto(`/tools/${toolId}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(`custom.${toolId}`);

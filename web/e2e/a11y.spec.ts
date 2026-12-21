@@ -87,10 +87,12 @@ for (const colorScheme of ["light", "dark"] as const) {
     }) => {
       const toolId = await ensureShownTool(request);
       await open(page, "/tools");
-      await expect(page.getByText(`custom.${toolId}`).first()).toBeVisible();
+      await expect(
+        page.getByText(`custom.${toolId}`).filter({ visible: true }).first(),
+      ).toBeVisible();
       await expectNoSeriousIssues(page);
       await open(page, "/tools?tab=connections");
-      await expect(page.getByText("e2e-shown").first()).toBeVisible();
+      await expect(page.getByText("e2e-shown").filter({ visible: true }).first()).toBeVisible();
       await expectNoSeriousIssues(page);
       await open(page, "/tools?new=1");
       const sheet = page.getByRole("dialog");

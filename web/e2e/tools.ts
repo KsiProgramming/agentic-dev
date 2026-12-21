@@ -4,7 +4,7 @@ import { apiURL, e2eWorkspaceId } from "./workspace";
 
 /** A published HTTP tool on a connection nobody calls (an address that is never reached), for the
  * screens that only show tools (a11y, layout). Made once per stack; a second call keeps it. */
-export const SHOWN_TOOL = "e2e-shown";
+export const SHOWN_TOOL = "e2e_shown";
 
 export async function ensureShownTool(request: APIRequestContext): Promise<string> {
   const params = { workspace_id: e2eWorkspaceId() };

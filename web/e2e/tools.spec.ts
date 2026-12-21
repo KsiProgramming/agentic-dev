@@ -53,7 +53,7 @@ test("add a connection, define, test and publish a tool, grant it to an agent: n
   test.slow();
   const stamp = Date.now();
   const connectionId = `e2e-team-${stamp}`;
-  const toolId = `owner-${stamp}`;
+  const toolId = `owner_${stamp}`;
 
   // 1. Add the connection.
   await page.goto("/tools?tab=connections");
@@ -120,8 +120,8 @@ test("add a connection, define, test and publish a tool, grant it to an agent: n
     },
   });
   await page.goto(`/workflows/${workflowId}`);
-  await page.getByTestId("builder-node").first().click();
-  const panel = page.getByTestId("node-panel");
+  await page.getByRole("button", { name: "Edit parameters of lookup" }).click();
+  const panel = page.getByTestId("node-panel").filter({ visible: true });
   await panel.getByLabel(`custom.${toolId}`).check();
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByTestId("builder-status")).toContainText("Version 2");

@@ -137,3 +137,16 @@ test("New version opens the form from the selected version", async () => {
   expect(await screen.findByRole("heading", { name: "New version of custom.owner" })).toBeTruthy();
   expect(((await screen.findByLabelText("Path")) as HTMLInputElement).value).toBe("/owner-two");
 });
+
+test("a version of a never-published tool is a draft even though a workflow may pin it", () => {
+  // The API's `published` says a workflow may pin the version; `published_at` says it was published.
+  render(
+    <VersionList
+      versions={[toolVersion({ version: 1, published: true, published_at: null })]}
+      selected={1}
+      onSelect={() => {}}
+    />,
+  );
+  expect(screen.getByText("Draft")).toBeTruthy();
+  expect(screen.queryByText("Published")).toBeNull();
+});

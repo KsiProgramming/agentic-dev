@@ -147,16 +147,15 @@ function SelectField({
   return (
     <Field data-invalid={error ? true : undefined}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <NativeSelect className="w-full">
-        <select
-          id={id}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? `${id}-error` : undefined}
-          disabled={disabled}
-          {...registration}
-        >
-          {children}
-        </select>
+      <NativeSelect
+        className="w-full"
+        id={id}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
+        disabled={disabled}
+        {...registration}
+      >
+        {children}
       </NativeSelect>
       {error ? <FieldMessage id={`${id}-error`}>{error}</FieldMessage> : null}
     </Field>
