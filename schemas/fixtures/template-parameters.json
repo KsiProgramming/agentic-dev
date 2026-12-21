@@ -1,0 +1,882 @@
+{
+  "spec": {
+    "spec_version": "0",
+    "id": "docs-flow",
+    "name": "Docs flow",
+    "description": "Documents a folder.",
+    "root": {
+      "type": "sequence",
+      "id": "main",
+      "steps": [
+        {
+          "type": "tool",
+          "id": "lint",
+          "tool": "scan.lint",
+          "args": {
+            "path": "src",
+            "ecosystems": [
+              "python"
+            ],
+            "limit": 20,
+            "strict": false
+          },
+          "reads": []
+        },
+        {
+          "type": "agent",
+          "id": "writer",
+          "role": "Writer",
+          "instructions": "Document the folder.",
+          "tools": [
+            "repo.read_file"
+          ],
+          "reads": []
+        },
+        {
+          "type": "loop",
+          "id": "fix",
+          "body": {
+            "type": "agent",
+            "id": "fixer",
+            "role": "Fixer",
+            "instructions": "Fix what the linter found.",
+            "model": "claude-sonnet-4-5",
+            "tools": [],
+            "reads": []
+          },
+          "until": "iteration >= 2",
+          "max_iterations": 3
+        },
+        {
+          "type": "gate",
+          "id": "approve",
+          "title": "Approve"
+        },
+        {
+          "type": "tool",
+          "id": "open_pr",
+          "tool": "jira.comment",
+          "args": {
+            "issue": "ABC-1",
+            "body": "Done."
+          },
+          "reads": []
+        }
+      ]
+    }
+  },
+  "bindable": {
+    "agent": [
+      "role",
+      "instructions",
+      "model"
+    ],
+    "tool": [
+      "args."
+    ],
+    "router": [
+      "classifier.instructions",
+      "classifier.model",
+      "routes[].description"
+    ],
+    "loop": [
+      "max_iterations"
+    ],
+    "orchestrator": [
+      "hub.role",
+      "hub.instructions",
+      "hub.model"
+    ],
+    "reduce": [
+      "strategy",
+      "separator",
+      "agent.instructions",
+      "agent.model"
+    ]
+  },
+  "kinds": [
+    {
+      "node_id": "writer",
+      "path": "instructions",
+      "kind": "long_text",
+      "max_length": 20000,
+      "min_length": 1
+    },
+    {
+      "node_id": "writer",
+      "path": "role",
+      "kind": "text",
+      "max_length": 200,
+      "min_length": 1
+    },
+    {
+      "node_id": "writer",
+      "path": "model",
+      "kind": "text",
+      "max_length": 200,
+      "min_length": 1
+    },
+    {
+      "node_id": "writer",
+      "path": "tools",
+      "refused": "parameter_path_not_allowed"
+    },
+    {
+      "node_id": "writer",
+      "path": "provider",
+      "refused": "parameter_path_not_allowed"
+    },
+    {
+      "node_id": "writer",
+      "path": "paths",
+      "refused": "parameter_path_not_allowed"
+    },
+    {
+      "node_id": "writer",
+      "path": "id",
+      "refused": "parameter_path_not_allowed"
+    },
+    {
+      "node_id": "writer",
+      "path": "type",
+      "refused": "parameter_path_not_allowed"
+    },
+    {
+      "node_id": "writer",
+      "path": "start_from",
+      "refused": "parameter_path_not_allowed"
+    },
+    {
+      "node_id": "lint",
+      "path": "tool",
+      "refused": "parameter_path_not_allowed"
+    },
+    {
+      "node_id": "lint",
+      "path": "args.path",
+      "kind": "text",
+      "max_length": 200
+    },
+    {
+      "node_id": "lint",
+      "path": "args.ecosystems",
+      "kind": "text_list"
+    },
+    {
+      "node_id": "lint",
+      "path": "args.limit",
+      "kind": "integer"
+    },
+    {
+      "node_id": "lint",
+      "path": "args.strict",
+      "kind": "boolean"
+    },
+    {
+      "node_id": "lint",
+      "path": "args.nothing",
+      "refused": "parameter_invalid_path"
+    },
+    {
+      "node_id": "fix",
+      "path": "max_iterations",
+      "kind": "integer",
+      "minimum": 1,
+      "maximum": 1000
+    },
+    {
+      "node_id": "fix",
+      "path": "until",
+      "refused": "parameter_path_not_allowed"
+    },
+    {
+      "node_id": "fix",
+      "path": "body",
+      "refused": "parameter_path_not_allowed"
+    },
+    {
+      "node_id": "fixer",
+      "path": "instructions",
+      "kind": "long_text",
+      "max_length": 20000,
+      "min_length": 1
+    },
+    {
+      "node_id": "approve",
+      "path": "title",
+      "refused": "parameter_path_not_allowed"
+    },
+    {
+      "node_id": "approve",
+      "path": "prompt",
+      "refused": "parameter_path_not_allowed"
+    },
+    {
+      "node_id": "open_pr",
+      "path": "args.title",
+      "refused": "parameter_path_not_allowed"
+    },
+    {
+      "node_id": "missing",
+      "path": "instructions",
+      "refused": "parameter_unknown_node"
+    },
+    {
+      "node_id": "writer",
+      "path": "instructions[0]",
+      "refused": "parameter_path_not_allowed"
+    },
+    {
+      "node_id": "writer",
+      "path": "no such",
+      "refused": "parameter_invalid_path"
+    },
+    {
+      "node_id": null,
+      "path": "name",
+      "kind": "text",
+      "max_length": 200
+    },
+    {
+      "node_id": null,
+      "path": "description",
+      "kind": "long_text",
+      "max_length": 20000
+    },
+    {
+      "node_id": null,
+      "path": "provider",
+      "refused": "parameter_path_not_allowed"
+    },
+    {
+      "node_id": null,
+      "path": "budget_usd",
+      "refused": "parameter_path_not_allowed"
+    },
+    {
+      "node_id": null,
+      "path": "breakers",
+      "refused": "parameter_path_not_allowed"
+    }
+  ],
+  "issues": [
+    {
+      "name": "one text parameter",
+      "parameters": [
+        {
+          "key": "focus",
+          "title": "Focus",
+          "required": false,
+          "targets": [
+            {
+              "node_id": "writer",
+              "path": "instructions"
+            }
+          ]
+        }
+      ],
+      "issues": []
+    },
+    {
+      "name": "one parameter, two targets of one kind",
+      "parameters": [
+        {
+          "key": "folder",
+          "title": "Folder",
+          "required": true,
+          "targets": [
+            {
+              "node_id": "lint",
+              "path": "args.path"
+            },
+            {
+              "node_id": "fixer",
+              "path": "role"
+            }
+          ]
+        }
+      ],
+      "issues": []
+    },
+    {
+      "name": "two targets of different kinds",
+      "parameters": [
+        {
+          "key": "mixed",
+          "title": "Mixed",
+          "required": false,
+          "targets": [
+            {
+              "node_id": "writer",
+              "path": "instructions"
+            },
+            {
+              "node_id": "fix",
+              "path": "max_iterations"
+            }
+          ]
+        }
+      ],
+      "issues": [
+        [
+          0,
+          "targets[1]",
+          "parameter_kinds_differ"
+        ]
+      ]
+    },
+    {
+      "name": "the same path twice",
+      "parameters": [
+        {
+          "key": "a",
+          "title": "A",
+          "required": false,
+          "targets": [
+            {
+              "node_id": "writer",
+              "path": "role"
+            }
+          ]
+        },
+        {
+          "key": "b",
+          "title": "B",
+          "required": false,
+          "targets": [
+            {
+              "node_id": "writer",
+              "path": "role"
+            }
+          ]
+        }
+      ],
+      "issues": [
+        [
+          1,
+          "targets[0]",
+          "parameter_target_twice"
+        ]
+      ]
+    },
+    {
+      "name": "a duplicate key",
+      "parameters": [
+        {
+          "key": "a",
+          "title": "A",
+          "required": false,
+          "targets": [
+            {
+              "node_id": "writer",
+              "path": "role"
+            }
+          ]
+        },
+        {
+          "key": "a",
+          "title": "A",
+          "required": false,
+          "targets": [
+            {
+              "node_id": "fixer",
+              "path": "role"
+            }
+          ]
+        }
+      ],
+      "issues": [
+        [
+          1,
+          "key",
+          "parameter_duplicate_key"
+        ]
+      ]
+    },
+    {
+      "name": "paths that change what a run may do",
+      "parameters": [
+        {
+          "key": "tools",
+          "title": "Tools",
+          "required": false,
+          "targets": [
+            {
+              "node_id": "writer",
+              "path": "tools"
+            }
+          ]
+        },
+        {
+          "key": "tool",
+          "title": "Tool",
+          "required": false,
+          "targets": [
+            {
+              "node_id": "lint",
+              "path": "tool"
+            }
+          ]
+        },
+        {
+          "key": "gate",
+          "title": "Gate",
+          "required": false,
+          "targets": [
+            {
+              "node_id": "approve",
+              "path": "title"
+            }
+          ]
+        },
+        {
+          "key": "pr",
+          "title": "Pr",
+          "required": false,
+          "targets": [
+            {
+              "node_id": "open_pr",
+              "path": "args.title"
+            }
+          ]
+        },
+        {
+          "key": "until",
+          "title": "Until",
+          "required": false,
+          "targets": [
+            {
+              "node_id": "fix",
+              "path": "until"
+            }
+          ]
+        }
+      ],
+      "issues": [
+        [
+          0,
+          "targets[0]",
+          "parameter_path_not_allowed"
+        ],
+        [
+          1,
+          "targets[0]",
+          "parameter_path_not_allowed"
+        ],
+        [
+          2,
+          "targets[0]",
+          "parameter_path_not_allowed"
+        ],
+        [
+          3,
+          "targets[0]",
+          "parameter_path_not_allowed"
+        ],
+        [
+          4,
+          "targets[0]",
+          "parameter_path_not_allowed"
+        ]
+      ]
+    },
+    {
+      "name": "an unknown node and a bad path",
+      "parameters": [
+        {
+          "key": "x",
+          "title": "X",
+          "required": false,
+          "targets": [
+            {
+              "node_id": "nope",
+              "path": "role"
+            }
+          ]
+        },
+        {
+          "key": "y",
+          "title": "Y",
+          "required": false,
+          "targets": [
+            {
+              "node_id": "writer",
+              "path": "a b"
+            }
+          ]
+        }
+      ],
+      "issues": [
+        [
+          0,
+          "targets[0]",
+          "parameter_unknown_node"
+        ],
+        [
+          1,
+          "targets[0]",
+          "parameter_invalid_path"
+        ]
+      ]
+    }
+  ],
+  "binds": [
+    {
+      "name": "a value that differs from the default sets every target",
+      "parameters": [
+        {
+          "key": "folder",
+          "title": "Folder",
+          "required": false,
+          "targets": [
+            {
+              "node_id": "lint",
+              "path": "args.path"
+            },
+            {
+              "node_id": "fixer",
+              "path": "role"
+            }
+          ]
+        },
+        {
+          "key": "rounds",
+          "title": "Rounds",
+          "required": false,
+          "targets": [
+            {
+              "node_id": "fix",
+              "path": "max_iterations"
+            }
+          ]
+        }
+      ],
+      "values": {
+        "folder": "docs",
+        "rounds": 2
+      },
+      "schema": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "title": "Folder",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "default": "src"
+          },
+          "rounds": {
+            "title": "Rounds",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 3
+          }
+        },
+        "required": []
+      },
+      "ops": [
+        {
+          "op": "setParam",
+          "node_id": "lint",
+          "path": "args.path",
+          "value": "docs"
+        },
+        {
+          "op": "setParam",
+          "node_id": "fixer",
+          "path": "role",
+          "value": "docs"
+        },
+        {
+          "op": "setParam",
+          "node_id": "fix",
+          "path": "max_iterations",
+          "value": 2
+        }
+      ]
+    },
+    {
+      "name": "a value equal to the default makes no op",
+      "parameters": [
+        {
+          "key": "folder",
+          "title": "Folder",
+          "required": false,
+          "targets": [
+            {
+              "node_id": "lint",
+              "path": "args.path"
+            }
+          ]
+        }
+      ],
+      "values": {
+        "folder": "src"
+      },
+      "schema": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "title": "Folder",
+            "type": "string",
+            "maxLength": 200,
+            "default": "src"
+          }
+        },
+        "required": []
+      },
+      "ops": []
+    },
+    {
+      "name": "no value makes no op",
+      "parameters": [
+        {
+          "key": "folder",
+          "title": "Folder",
+          "required": false,
+          "targets": [
+            {
+              "node_id": "lint",
+              "path": "args.path"
+            }
+          ]
+        }
+      ],
+      "values": {},
+      "schema": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "title": "Folder",
+            "type": "string",
+            "maxLength": 200,
+            "default": "src"
+          }
+        },
+        "required": []
+      },
+      "ops": []
+    },
+    {
+      "name": "a required parameter with no value",
+      "parameters": [
+        {
+          "key": "folder",
+          "title": "Folder",
+          "required": true,
+          "targets": [
+            {
+              "node_id": "lint",
+              "path": "args.path"
+            }
+          ]
+        }
+      ],
+      "values": {},
+      "schema": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "title": "Folder",
+            "type": "string",
+            "maxLength": 200,
+            "default": "src"
+          }
+        },
+        "required": [
+          "folder"
+        ]
+      },
+      "error": "folder"
+    },
+    {
+      "name": "a number out of its bounds",
+      "parameters": [
+        {
+          "key": "rounds",
+          "title": "Rounds",
+          "required": false,
+          "targets": [
+            {
+              "node_id": "fix",
+              "path": "max_iterations"
+            }
+          ]
+        }
+      ],
+      "values": {
+        "rounds": 0
+      },
+      "schema": {
+        "type": "object",
+        "properties": {
+          "rounds": {
+            "title": "Rounds",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 3
+          }
+        },
+        "required": []
+      },
+      "error": "rounds"
+    },
+    {
+      "name": "text where a number goes",
+      "parameters": [
+        {
+          "key": "rounds",
+          "title": "Rounds",
+          "required": false,
+          "targets": [
+            {
+              "node_id": "fix",
+              "path": "max_iterations"
+            }
+          ]
+        }
+      ],
+      "values": {
+        "rounds": "two"
+      },
+      "schema": {
+        "type": "object",
+        "properties": {
+          "rounds": {
+            "title": "Rounds",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 3
+          }
+        },
+        "required": []
+      },
+      "error": "rounds"
+    },
+    {
+      "name": "a key the template does not have",
+      "parameters": [
+        {
+          "key": "rounds",
+          "title": "Rounds",
+          "required": false,
+          "targets": [
+            {
+              "node_id": "fix",
+              "path": "max_iterations"
+            }
+          ]
+        }
+      ],
+      "values": {
+        "other": 1
+      },
+      "schema": {
+        "type": "object",
+        "properties": {
+          "rounds": {
+            "title": "Rounds",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 3
+          }
+        },
+        "required": []
+      },
+      "error": "other"
+    },
+    {
+      "name": "a list of text",
+      "parameters": [
+        {
+          "key": "ecosystems",
+          "title": "Ecosystems",
+          "required": false,
+          "targets": [
+            {
+              "node_id": "lint",
+              "path": "args.ecosystems"
+            }
+          ]
+        }
+      ],
+      "values": {
+        "ecosystems": [
+          "python",
+          "node"
+        ]
+      },
+      "schema": {
+        "type": "object",
+        "properties": {
+          "ecosystems": {
+            "title": "Ecosystems",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "maxItems": 50,
+            "default": [
+              "python"
+            ]
+          }
+        },
+        "required": []
+      },
+      "ops": [
+        {
+          "op": "setParam",
+          "node_id": "lint",
+          "path": "args.ecosystems",
+          "value": [
+            "python",
+            "node"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "yes or no",
+      "parameters": [
+        {
+          "key": "strict",
+          "title": "Strict",
+          "required": false,
+          "targets": [
+            {
+              "node_id": "lint",
+              "path": "args.strict"
+            }
+          ]
+        }
+      ],
+      "values": {
+        "strict": true
+      },
+      "schema": {
+        "type": "object",
+        "properties": {
+          "strict": {
+            "title": "Strict",
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": []
+      },
+      "ops": [
+        {
+          "op": "setParam",
+          "node_id": "lint",
+          "path": "args.strict",
+          "value": true
+        }
+      ]
+    }
+  ]
+}
