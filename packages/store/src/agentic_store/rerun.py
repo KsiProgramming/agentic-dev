@@ -31,6 +31,7 @@ from agentic_store.models import Run
 from agentic_store.policy import run_policy
 from agentic_store.pr_review import FollowUp, check_follow_up
 from agentic_store.providers import resolve_for_rerun, stored_resolution
+from agentic_store.record_setting import resolve_run_record
 from agentic_store.subflows import run_spec
 
 
@@ -113,6 +114,10 @@ async def create_rerun(
             follow_up=follow_up is not None,
         )
         policy = await run_policy(session, original.workspace_id, new_spec, budget_usd, resolved)
+        # As the policy is: the setting as it is now, not the original's (14.5).
+        run_record = await resolve_run_record(
+            session, original.workspace_id, new_spec, original.repo_url
+        )
         baselines = await baselines_in(
             session,
             original.workspace_id,
@@ -126,6 +131,7 @@ async def create_rerun(
                 status="queued",
                 spec=spec,
                 policy=policy.model_dump(mode="json"),
+                run_record=run_record,
                 input=original.input,
                 repo=original.repo,
                 repo_url=original.repo_url,

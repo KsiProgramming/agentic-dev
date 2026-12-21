@@ -1,6 +1,12 @@
 "use client";
 
-import { CircleAlertIcon, CirclePauseIcon, HourglassIcon, TimerOffIcon } from "lucide-react";
+import {
+  CircleAlertIcon,
+  CirclePauseIcon,
+  HourglassIcon,
+  TimerOffIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -12,6 +18,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 
 import type { PendingGate } from "../gates";
+import { failedReason } from "../run-record";
 import { DOCK_ID } from "./approval-dock";
 import { ApproveButton, GateDecisionDialogs, RejectButton } from "./decision-controls";
 import { useGateDecision } from "./use-gate-decision";
@@ -24,7 +31,8 @@ export type BannerState =
   | { kind: "waiting"; gate: PendingGate; runId: string }
   | { kind: "paused"; gate: PendingGate; runId: string; step: StepRow | null }
   | { kind: "answers"; gate: PendingGate; runId: string; waitingMs: number }
-  | { kind: "expired"; reason: string };
+  | { kind: "expired"; reason: string }
+  | { kind: "record_failed"; code: string; message: string | null };
 
 export function RunBanner({
   banner,
@@ -38,6 +46,19 @@ export function RunBanner({
   if (banner.kind === "answers") return <AnswersBanner banner={banner} baseUrl={baseUrl} />;
   if (banner.kind === "paused") {
     return <PausedBanner banner={banner} onGoToStep={onGoToStep} baseUrl={baseUrl} />;
+  }
+  if (banner.kind === "record_failed") {
+    // The run is done and its PR is open: a warning, not a failure (14.5).
+    return (
+      <Alert variant="waiting" role={undefined} data-testid="run-banner" data-kind="record_failed">
+        <TriangleAlertIcon aria-hidden="true" />
+        <AlertTitle>The run record was not pushed</AlertTitle>
+        <AlertDescription className="min-w-0 break-words">
+          {failedReason(banner.code)}
+          {banner.message ? `: ${banner.message}` : ""}. The run itself completed.
+        </AlertDescription>
+      </Alert>
+    );
   }
   if (banner.kind === "failed") {
     return (

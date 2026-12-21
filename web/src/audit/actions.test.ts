@@ -392,6 +392,9 @@ test("each category has its actions", () => {
     "github.review_ignored",
     "jira.trigger_fired",
     "jira.trigger_failed",
+    "run_record.pushed",
+    "run_record.skipped",
+    "run_record.failed",
   ]);
   expect(actionsOf("approvals")).toEqual([
     "gate.approved",
@@ -437,6 +440,7 @@ test("each category has its actions", () => {
     "policy.updated",
     "pricing.updated",
     "workspace.settings_changed",
+    "workspace.run_record_changed",
   ]);
 });
 

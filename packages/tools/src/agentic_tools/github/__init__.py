@@ -7,11 +7,12 @@ from uuid import UUID
 
 from mcp import Client
 
-from agentic_github import push_bundle
+from agentic_github import push_bundle, push_record
 from agentic_sandbox import Sandbox
 from agentic_tools.github.server import (
     CREATE_TOOLS,
     PUBLISH_TOOLS,
+    RECORD_TOOLS,
     SERVER_NAME,
     CreatedRepoOut,
     GithubPublisher,
@@ -19,6 +20,10 @@ from agentic_tools.github.server import (
     PullRequestOut,
     PullRequestTarget,
     PushBranch,
+    PushRecord,
+    RecordOut,
+    RunRecordFiles,
+    RunRecordSource,
     build_github_server,
     review_reply,
 )
@@ -40,12 +45,28 @@ async def open_github_tools(
     run_id: UUID,
     writers: Collection[str],
     push: PushBranch = push_bundle,
+    record: RunRecordSource | None = None,
+    push_run_record: PushRecord = push_record,
 ) -> AsyncGenerator[McpToolExecutor]:
     """The `github.*` tools for one run, connected in memory; only `github.createRepo` without a
-    sandbox. The client closes on exit, before the caller closes the sandbox."""
-    server = build_github_server(github, target, sandbox, run_id=run_id, writers=writers, push=push)
+    sandbox. With `record`, `github.pushRunRecord` too (14.5). The client closes on exit, before
+    the caller closes the sandbox."""
+    server = build_github_server(
+        github,
+        target,
+        sandbox,
+        run_id=run_id,
+        writers=writers,
+        push=push,
+        record=record,
+        push_run_record=push_run_record,
+    )
     async with Client(server) as client:
         yield await McpToolExecutor.connect(client, SERVER_NAME)
+
+
+RECORD_TOOL_NAMES = frozenset(f"{SERVER_NAME}.{tool}" for tool in RECORD_TOOLS)
+"""The platform name of the run record's push (`github.pushRunRecord`, 14.5)."""
 
 
 __all__ = [
@@ -53,6 +74,8 @@ __all__ = [
     "CREATE_TOOL_NAMES",
     "PUBLISH_TOOLS",
     "PUBLISH_TOOL_NAMES",
+    "RECORD_TOOLS",
+    "RECORD_TOOL_NAMES",
     "SERVER_NAME",
     "CreatedRepoOut",
     "GithubPublisher",
@@ -60,6 +83,10 @@ __all__ = [
     "PullRequestOut",
     "PullRequestTarget",
     "PushBranch",
+    "PushRecord",
+    "RecordOut",
+    "RunRecordFiles",
+    "RunRecordSource",
     "build_github_server",
     "open_github_tools",
     "review_reply",

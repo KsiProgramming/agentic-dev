@@ -286,6 +286,7 @@ from agentic_worker.integrate import SandboxIntegrator
 from agentic_worker.providers import ProviderRouter, RoutedRuntimes, run_providers
 from agentic_worker.repo_profile import ensure_profile, profile_reader
 from agentic_worker.review import SandboxGateReview
+from agentic_worker.run_record import StoredRecordSource
 from agentic_worker.why import RunWhy
 
 log = logging.getLogger("agentic_worker")
@@ -1106,6 +1107,10 @@ async def _attempt(
         log.warning("run %s cannot start: %s", run.id, e)
         await _fail(run, sink, last_seq, str(e))
         return "failed"
+    if run.run_record.enabled and target is None:
+        # The record is pushed with the workspace's GitHub App installation (14.5).
+        log.warning("run %s keeps a record, but its repo has no GitHub installation", run.id)
+        run = replace(run, run_record=replace(run.run_record, enabled=False))
     to_create = creates_repo(run.spec.root) and not await repo_created(worker.sessions, run.id)
     async with contextlib.AsyncExitStack() as stack:
         tools: ToolExecutor | None = None
@@ -1202,12 +1207,22 @@ async def _attempt(
                     open_build_tools(sandbox, readable=readable)
                 )
                 tools = RunTools([tools, building])
-            if target is not None and uses_github(run.spec):
+            if target is not None and (uses_github(run.spec) or run.run_record.enabled):
                 assert worker.github is not None  # `_github_target` checked it
+                record = (
+                    StoredRecordSource(worker.sessions, run.id, run.run_record.include_prompts)
+                    if run.run_record.enabled
+                    else None
+                )
                 publishing = await stack.enter_async_context(
                     # An orchestrator whose tasks write publishes its integration branch (6.3).
                     open_github_tools(
-                        worker.github, target, sandbox, run_id=run.id, writers=writers | tasked
+                        worker.github,
+                        target,
+                        sandbox,
+                        run_id=run.id,
+                        writers=writers | tasked,
+                        record=record,
                     )
                 )
                 tools = RunTools([tools, publishing])
@@ -1706,6 +1721,7 @@ async def _graph(
                 readable=readable,
                 protected=protected,
                 cost_baselines=run.cost_baselines,
+                run_record=run.run_record.enabled,
             )
         except (StepNotFoundError, StepNotReachedError) as e:
             log.warning("run %s cannot start from its step: %s", run.id, e)
@@ -1737,6 +1753,7 @@ async def _graph(
             cost_baselines=run.cost_baselines,
             next_seq=last_seq + 1,
             adaptation=adaptation,
+            run_record=run.run_record.enabled,
         )
     log.info("run %s resumed (attempt %d)", run.id, run.attempt)
     return await resume_workflow(
@@ -1765,6 +1782,7 @@ async def _graph(
         breaker=breaker,
         adapt=adaptation,
         adaptation=adapted,
+        run_record=run.run_record.enabled,
     )
 
 

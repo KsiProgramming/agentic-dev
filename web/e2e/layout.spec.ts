@@ -21,7 +21,9 @@ import {
   TYPED_READER,
   TYPED_WRITER,
   withEvidence,
+  PLANS_WITH_RECORD,
   withPlans,
+  withRecordEvent,
   WRITER,
 } from "./runs";
 import { workflowFromTemplate } from "./workflows";
@@ -141,6 +143,24 @@ test("inbox, a gate that guards three writes", async ({ page, request }) => {
   await expect(review.getByTestId("write-plan")).toHaveCount(3, { timeout: 30_000 });
   await checkPage(page, "inbox-plans");
   await request.post(`${apiURL}/runs/${runId}/cancel`);
+});
+
+test("inbox, a gate with the run record item", async ({ page, request }) => {
+  const runId = await startReviewRun(request, "E2E record layout");
+  await withPlans(page, PLANS_WITH_RECORD);
+  await page.goto(`/inbox?run=${runId}`);
+  const review = page.getByTestId("inbox-review").filter({ visible: true });
+  await expect(review.getByTestId("plan-public-warning")).toBeVisible({ timeout: 30_000 });
+  await checkPage(page, "inbox-record");
+  await request.post(`${apiURL}/runs/${runId}/cancel`);
+});
+
+test("run console, a failed run record push", async ({ page, request }) => {
+  const runId = await startRun(request, [WRITER], "E2E record failed layout");
+  await withRecordEvent(page, "run_record_failed", { code: "push_refused", message: "no" });
+  await page.goto(`/runs/${runId}`);
+  await expect(page.getByTestId("run-banner")).toContainText("run record", { timeout: 60_000 });
+  await checkPage(page, "run-record-failed");
 });
 
 for (const failing of [false, true]) {

@@ -571,3 +571,22 @@ async def test_a_follow_ups_comment_lists_the_trailers_of_what_it_pushed(
     assert comment == plan.body
     assert f"Agentic-Run: {run_id}\nAgentic-Workflow: build@v3\nAgentic-Node: writer" in comment
     assert "Edited-by" not in comment and "alice" in comment
+
+
+async def test_the_body_names_the_run_record_when_the_engine_plans_it(
+    open_provenance_tools: OpenTools, run_id: UUID, github: FakeGithub
+) -> None:
+    """14.5: `record` is the engine's (no agent sees it); the line goes before the trailers."""
+    async with open_provenance_tools() as tools:
+        definition = next(d for d in tools.definitions() if d.name == "github.openPR")
+        await write_and_commit(tools)
+        plan = plan_data(await open_pr(tools, body="Please review.", plan=True, record=True))
+        real = await open_pr(tools, body="Please review.", expect=plan.expect, record=True)
+
+    properties = definition.input_schema["properties"]
+    assert isinstance(properties, dict) and "record" not in properties
+    body = github.opened[0]["body"]
+    assert f"Its run record: `runs/{run_id}/` on the `agentic/runs/v1` branch" in body
+    assert parse_trailers(body)[-1] == "Agentic-Node: writer"
+    assert plan.body == body
+    assert real.data is not None and compare(plan, real.data) == []

@@ -45,6 +45,7 @@ const DOCUMENT_PARAMS = new Set([
   "input_schema",
   "output_schema",
   "breakers",
+  "run_record",
 ]);
 const DEFAULT_ROUTE = "default";
 

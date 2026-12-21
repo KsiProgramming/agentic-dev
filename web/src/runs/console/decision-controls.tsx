@@ -37,16 +37,22 @@ import { MD_UP, useMediaQuery } from "@/lib/use-media-query";
 import { ArtifactCards } from "../artifacts/artifact-cards";
 import { BreakerDetails } from "./breaker-details";
 import type { PendingGate } from "../gates";
+import { optionalWrites } from "../plans";
 import { AdaptationCard, acceptLabel } from "./adaptation-card";
 import { AgentMessage } from "./agent-message";
 import type { GateFile } from "./gate-files";
 import { EvidenceStrip } from "./evidence-strip";
 import { ProtectedAttempts } from "./protected-attempts";
-import { WritePlans } from "./write-plans";
+import { WritePlans, type WriteChoice } from "./write-plans";
 import { ReviewComments } from "./review-comments";
 import { GateReviewSheet } from "./gate-review-sheet";
 import { SelectionChecklist } from "./selection-checklist";
 import type { GateDecision } from "./use-gate-decision";
+
+/** The optional writes of a gate as the plans list offers them (14.5). */
+export function writeChoice(decision: GateDecision): WriteChoice {
+  return { chosen: decision.writes, onChange: decision.setWrite, disabled: decision.busy };
+}
 
 /** Longest reject comment, as the API accepts. */
 const COMMENT_MAX = 2000;
@@ -381,7 +387,7 @@ export function GateDecisionDialogs({ decision }: { decision: GateDecision }) {
               gate.runArtifacts.length > 0 ||
               gate.protectedAttempts.length > 0 ? (
               <div className="flex flex-col gap-3">
-                <WritePlans plans={gate.plans} />
+                <WritePlans plans={gate.plans} choice={writeChoice(decision)} />
                 <EvidenceStrip evidence={gate.evidence} review={gate.review} />
                 <ProtectedAttempts attempts={gate.protectedAttempts} />
                 <GateRunArtifacts runId={decision.runId} gate={gate} baseUrl={decision.baseUrl} />
@@ -435,7 +441,7 @@ export function GateDecisionDialogs({ decision }: { decision: GateDecision }) {
                 />
               ) : null}
               {gate.breaker ? <BreakerDetails trip={gate.breaker} /> : null}
-              <WritePlans plans={gate.plans} />
+              <WritePlans plans={gate.plans} choice={writeChoice(decision)} />
               <EvidenceStrip evidence={gate.evidence} review={gate.review} />
               <ProtectedAttempts attempts={gate.protectedAttempts} />
               <ReviewComments
@@ -448,6 +454,18 @@ export function GateDecisionDialogs({ decision }: { decision: GateDecision }) {
               </div>
               <GateRunArtifacts runId={decision.runId} gate={gate} baseUrl={decision.baseUrl} />
             </div>
+            {optionalWrites(gate.plans).length > 0 ? (
+              // An optional write is ticked here, so the decision is made here too (14.5).
+              <div className="flex flex-col gap-2 border-t px-4 py-3 md:flex-row md:items-center md:justify-end">
+                {error && !rejecting ? (
+                  <Alert variant="destructive" className="md:mr-auto">
+                    <AlertDescription>{error}</AlertDescription>
+                  </Alert>
+                ) : null}
+                <RejectButton decision={decision} shortcut={false} />
+                <ApproveButton decision={decision} shortcut={false} />
+              </div>
+            ) : null}
           </SheetContent>
         </Sheet>
       )}

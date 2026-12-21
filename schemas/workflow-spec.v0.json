@@ -1960,6 +1960,40 @@
       "title": "RouterNode",
       "type": "object"
     },
+    "RunRecordSpec": {
+      "additionalProperties": false,
+      "description": "Whether a run of this workflow writes its record into the repo (14.5), over the\nworkspace's setting. Unset fields keep the workspace's.",
+      "properties": {
+        "enabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Turns the run record on or off for this workflow, over the workspace's.",
+          "title": "Enabled"
+        },
+        "include_prompts": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Includes each agent step's instructions and input and the approvers' comments in the record, over the workspace's setting.",
+          "title": "Include Prompts"
+        }
+      },
+      "title": "RunRecordSpec",
+      "type": "object"
+    },
     "SequenceNode": {
       "additionalProperties": false,
       "description": "Runs its steps in order.",
@@ -2765,6 +2799,18 @@
         }
       ],
       "title": "Root"
+    },
+    "run_record": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RunRecordSpec"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Whether a run writes its record into the repo (`agentic/runs/v1`), over the workspace's setting (14.5)."
     },
     "spec_version": {
       "const": "0",

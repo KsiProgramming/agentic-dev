@@ -15,7 +15,7 @@ from collections.abc import Mapping
 
 from pydantic import JsonValue, ValidationError
 
-from agentic_engine.spec import ToolNode
+from agentic_engine.spec import RECORD_TOOLS, ToolNode
 from agentic_runtime import ToolExecutor
 from agentic_runtime.plans import (
     EXPECT_ARG,
@@ -33,6 +33,7 @@ ACTIONS: Mapping[str, PlanAction] = {
     "github.createRepo": "create_repo",
     "jira.comment": "comment",
     "jira.transition": "transition",
+    "github.pushRunRecord": "push_record",
 }
 
 _CODE = re.compile(r"(?:Error executing tool \w+:\s*)?([a-z][a-z_]*):\s*(.*)", re.DOTALL)
@@ -57,6 +58,14 @@ def pending_parts(node: ToolNode) -> list[PlanPending]:
     """What the platform adds to the write only after approval, from its own results, never from
     a model: a comment's links (`links_from`) and a pull request's review notes (`notes_from`)."""
     parts: list[PlanPending] = []
+    if node.tool in RECORD_TOOLS:
+        parts.append(
+            PlanPending(
+                kind="record",
+                text="The pull request's link, the final cost and the steps after this gate are "
+                "added to the record when it is pushed.",
+            )
+        )
     if "links_from" in node.args:
         parts.append(
             PlanPending(

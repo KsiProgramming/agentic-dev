@@ -9,7 +9,7 @@ from mcp.server.mcpserver.tools import Tool
 from mcp.server.mcpserver.utilities.func_metadata import ArgModelBase
 from pydantic import ConfigDict, Field
 
-from agentic_runtime.plans import ENGINE_ONLY_ARGS, STALE_PREFIX, WritePlan
+from agentic_runtime.plans import ENGINE_ONLY_ARGS, RECORD_ARG, STALE_PREFIX, WritePlan
 
 INTENT_ARG = "description"
 """The optional argument in which an agent says why it makes a call. The console shows it as the
@@ -59,7 +59,8 @@ def strict_tool(
     if with_intent:
         tool.parameters = strict.model_json_schema(by_alias=True)
     if plannable:
-        for hidden in ENGINE_ONLY_ARGS:
+        # `record` (14.5) is engine-only too, on `github.openPR` alone.
+        for hidden in ENGINE_ONLY_ARGS | {RECORD_ARG}:
             tool.parameters.get("properties", {}).pop(hidden, None)
             required = cast(list[str], tool.parameters.get("required", []))
             tool.parameters["required"] = [r for r in required if r != hidden]

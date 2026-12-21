@@ -1,12 +1,14 @@
 "use client";
 
 import {
+  ArchiveIcon,
   ExternalLinkIcon,
   FolderPlusIcon,
   GitPullRequestIcon,
   MessageSquareIcon,
   MoveRightIcon,
   PackageCheckIcon,
+  TriangleAlertIcon,
   type LucideIcon,
 } from "lucide-react";
 import { useId, useState } from "react";
@@ -14,10 +16,18 @@ import { useId, useState } from "react";
 import { TruncatedPath } from "@/components/display";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 
-import { transitionOf, type PlanAction, type WriteCheck, type WritePlan } from "../plans";
+import {
+  exposesPrompts,
+  transitionOf,
+  type PlanAction,
+  type WriteCheck,
+  type WritePlan,
+} from "../plans";
 import { AgentMessage } from "./agent-message";
 import { isLongOutput } from "./long-output";
 
@@ -28,6 +38,7 @@ const ICON: Record<PlanAction, LucideIcon> = {
   create_repo: FolderPlusIcon,
   comment: MessageSquareIcon,
   transition: MoveRightIcon,
+  push_record: ArchiveIcon,
 };
 
 /** The comment or pull request text as sanitised Markdown (raw HTML and images are dropped),
@@ -112,7 +123,35 @@ function Branches({ plan }: { plan: WritePlan }) {
   );
 }
 
-function PlanCard({ plan }: { plan: WritePlan }) {
+/** The optional writes ticked at the gate (14.5): without it a plan is only shown. */
+export interface WriteChoice {
+  chosen: ReadonlySet<string>;
+  onChange: (id: string, on: boolean) => void;
+  disabled?: boolean;
+}
+
+/** The checkbox of an optional write, unticked until the approver ticks it. */
+function OptionalWrite({ plan, choice }: { plan: WritePlan; choice: WriteChoice }) {
+  const id = useId();
+  if (!plan.nodeId) return null;
+  const nodeId = plan.nodeId;
+  return (
+    <div className="flex min-w-0 items-start gap-2 pl-6">
+      <Checkbox
+        id={id}
+        checked={choice.chosen.has(nodeId)}
+        disabled={choice.disabled}
+        onCheckedChange={(on) => choice.onChange(nodeId, on === true)}
+      />
+      <label htmlFor={id} className="text-meta text-foreground">
+        Also do this when I approve
+        <span className="block text-foreground-secondary">Approving without it skips it.</span>
+      </label>
+    </div>
+  );
+}
+
+function PlanCard({ plan, choice }: { plan: WritePlan; choice?: WriteChoice }) {
   const Icon = ICON[plan.action];
   const move = transitionOf(plan);
   const title = typeof plan.fields.title === "string" ? plan.fields.title : null;
@@ -156,6 +195,15 @@ function PlanCard({ plan }: { plan: WritePlan }) {
           </p>
         ))}
       </div>
+      {exposesPrompts(plan) ? (
+        <Alert variant="waiting" data-testid="plan-public-warning" className="ml-6 w-auto">
+          <TriangleAlertIcon aria-hidden="true" />
+          <AlertDescription>
+            This record includes prompts and comments, and the repo is public: anyone can read them.
+          </AlertDescription>
+        </Alert>
+      ) : null}
+      {plan.optional && choice ? <OptionalWrite plan={plan} choice={choice} /> : null}
     </li>
   );
 }
@@ -175,6 +223,7 @@ export function WritePlans({
   error,
   onRetry,
   empty = false,
+  choice,
   className,
 }: {
   plans: WritePlan[];
@@ -183,6 +232,8 @@ export function WritePlans({
   onRetry?: () => void;
   /** Show the empty state when there are no plans, instead of nothing. */
   empty?: boolean;
+  /** Offers a checkbox on each optional write (14.5); without it they are only shown. */
+  choice?: WriteChoice;
   className?: string;
 }) {
   const headingId = useId();
@@ -208,7 +259,7 @@ export function WritePlans({
       </h3>
       <ul className="flex min-w-0 flex-col gap-2">
         {plans.map((plan, i) => (
-          <PlanCard key={`${plan.nodeId ?? plan.tool}:${i}`} plan={plan} />
+          <PlanCard key={`${plan.nodeId ?? plan.tool}:${i}`} plan={plan} choice={choice} />
         ))}
       </ul>
     </section>

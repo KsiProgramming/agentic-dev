@@ -23,7 +23,7 @@ decision.
 
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import cast
+from typing import Literal, cast
 from uuid import UUID
 
 from pydantic import JsonValue, TypeAdapter, ValidationError
@@ -62,6 +62,7 @@ from agentic_engine.gate import (
 from agentic_engine.review_gate import ReviewShown
 from agentic_runtime.plans import WritePlan
 from agentic_store.audit import AuditAction, audit
+from agentic_store.expiry import EXPIRED_DECIDER
 from agentic_store.models import (
     Approval,
     ArchitectDraftRow,
@@ -142,6 +143,17 @@ class InvalidSendBackError(ApprovalError):
     def __init__(self, code: SendBackErrorCode, message: str) -> None:
         super().__init__(message)
         self.code: SendBackErrorCode = code
+
+
+WritesErrorCode = Literal["unknown_write", "write_not_optional", "approve_writes_with_reject"]
+
+
+class InvalidWritesError(ApprovalError):
+    """The decision's `approve_writes` do not fit the writes the gate planned (14.5)."""
+
+    def __init__(self, code: WritesErrorCode, message: str) -> None:
+        super().__init__(message)
+        self.code: WritesErrorCode = code
 
 
 class NoRoundsLeftError(ApprovalError):
@@ -261,7 +273,8 @@ async def record_approval(
                 raise InvalidSendBackError(e.code, str(e)) from e
             if sends and (shown_review is None or shown_review.rounds_left < 1):
                 raise NoRoundsLeftError(f"gate {node_id!r} has no round left to send findings back")
-            decision = decision.model_copy(update={"edits": edits})
+            writes = check_approve_writes(payload, decision)
+            decision = decision.model_copy(update={"edits": edits, "approve_writes": writes})
             workspace_id = run.workspace_id
             counted = _count_edits(payload, changes, decision, edits, skip=breaker or adapting)
             if counted is not None:
@@ -288,6 +301,7 @@ async def record_approval(
                     comments=[c.model_dump(mode="json") for c in decision.comments] or None,
                     dismissed=decision.dismissed or None,
                     send_back=decision.send_back or None,
+                    approved_writes=decision.approve_writes or None,
                 )
             )
             await session.execute(
@@ -359,6 +373,38 @@ _ADAPTATION_AUDIT_ACTION: dict[str, AuditAction] = {
     "approve": "adaptation.applied",
     "reject": "adaptation.rejected",
 }
+
+
+def check_approve_writes(payload: dict[str, JsonValue], decision: GateDecision) -> list[str]:
+    """The optional writes (14.5) `decision` approves, checked against the plans the gate showed
+    (`payload["plans"]`, whose `node_id` is the write id). Raises `InvalidWritesError`:
+    `approve_writes_with_reject` for a decision other than an approval, `unknown_write` for an id
+    that is not one of the gate's plans, `write_not_optional` for a plan that needs no approval of
+    its own (every plan is approved with the gate)."""
+    ids = decision.approve_writes
+    if not ids:
+        return []
+    if decision.decision != "approve":
+        raise InvalidWritesError(
+            "approve_writes_with_reject",
+            f"a {decision.decision} decision cannot approve writes",
+        )
+    shown = payload.get("plans")
+    optional: dict[str, bool] = {}
+    for item in shown if isinstance(shown, list) else []:
+        if isinstance(item, dict) and isinstance(node_id := item.get("node_id"), str):
+            optional[node_id] = item.get("optional") is True
+    for write_id in ids:
+        if write_id not in optional:
+            raise InvalidWritesError(
+                "unknown_write", f"{write_id!r} is not a write this gate planned"
+            )
+        if not optional[write_id]:
+            raise InvalidWritesError(
+                "write_not_optional",
+                f"{write_id!r} is approved with the gate: it is not listed in `approve_writes`",
+            )
+    return list(dict.fromkeys(ids))
 
 
 def _check_adaptation_decision(decision: GateDecision, revision: PendingRevision | None) -> None:
@@ -434,6 +480,8 @@ def _audit_details(
         details["dismissed"] = len(decision.dismissed)  # a count: the comments are model output
     if decision.send_back:
         details["sent_back"] = len(decision.send_back)
+    if decision.approve_writes:
+        details["approved_writes"] = list[JsonValue](decision.approve_writes)  # ids, no content
     if counted is not None:
         # Numbers only (14.3): never the lines.
         details["edit_counts"] = counted.model_dump(mode="json", exclude={"by_file"})
@@ -670,6 +718,9 @@ async def pending_decision(
             "comments": approval.comments or [],
             "dismissed": approval.dismissed,
             "send_back": approval.send_back,
+            "approve_writes": approval.approved_writes or [],
+            # The platform's rejection of an expired run record gate (14.5).
+            "source": "expired" if approval.decided_by == EXPIRED_DECIDER else None,
         }
     )
 

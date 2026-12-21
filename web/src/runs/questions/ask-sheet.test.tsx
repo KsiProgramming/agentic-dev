@@ -172,8 +172,12 @@ describe("Ask about this run (14.4)", () => {
     expect((box as HTMLTextAreaElement).value).toBe(
       "Why did engineer change lines 4–9 of src/app.py?",
     );
-    fireEvent.click(screen.getByRole("button", { name: "Remove the lines this question is about" }));
-    expect(screen.queryByRole("button", { name: "Remove the lines this question is about" })).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove the lines this question is about" }),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Remove the lines this question is about" }),
+    ).toBeNull();
   });
 
   it("says when the questions cannot be loaded, and retries", async () => {

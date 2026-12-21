@@ -35,6 +35,9 @@ from agentic_engine.events import (
     RUN_CANCELLED,
     RUN_END_STATUS,
     RUN_FAILED,
+    RUN_RECORD_FAILED,
+    RUN_RECORD_PUSHED,
+    RUN_RECORD_SKIPPED,
     RUN_RESUMED,
     RUN_STARTED,
     WRITE_CHECKED,
@@ -42,14 +45,22 @@ from agentic_engine.events import (
     RunStatus,
 )
 from agentic_runtime import Usage
-from agentic_store.audit import audit, usd
+from agentic_store.audit import AuditAction, audit, usd
 from agentic_store.learning import status_of, write_record
 from agentic_store.models import AuditEvent, Run, RunEventRow
+from agentic_store.record_setting import RecordStatus, apply_outcome
 from agentic_store.workspace_templates import refresh
 
 logger = logging.getLogger(__name__)
 
 USAGE: Final = "usage"
+
+# The run record's events (14.5): the outcome each sets and the audit action it writes.
+RUN_RECORD_EVENTS: Final[dict[str, tuple[RecordStatus, AuditAction]]] = {
+    RUN_RECORD_PUSHED: ("pushed", "run_record.pushed"),
+    RUN_RECORD_SKIPPED: ("skipped", "run_record.skipped"),
+    RUN_RECORD_FAILED: ("failed", "run_record.failed"),
+}
 
 SANDBOX_KEPT_UNTIL: Final = "sandbox_kept_until"
 """The end event's payload field saying until when the run's sandbox is kept (12.3); the worker
@@ -272,6 +283,8 @@ class PostgresEventSink:
                 await _audit_adaptation(session, event)
             elif event.type == GATE_DECIDED and event.payload.get("source") in ("checks", "review"):
                 await _audit_sent_back(session, event)
+            elif event.type in RUN_RECORD_EVENTS:
+                await _record_outcome(session, event)
             elif event.type == WRITE_CHECKED and event.payload.get("outcome") != "as_planned":
                 await _audit_write_checked(session, event)
             # Delivered on commit, so a listener that wakes up can already read the row.
@@ -363,6 +376,47 @@ async def _audit_sent_back(session: AsyncSession, event: RunEvent) -> None:
             at=event.created_at,
             details={"findings": found},
         )
+
+
+def _text(value: object, limit: int = 200) -> str | None:
+    return value[:limit] if isinstance(value, str) else None
+
+
+async def _record_outcome(session: AsyncSession, event: RunEvent) -> None:
+    """The outcome of the run's record (14.5): `runs.run_record` gets the status and what the event
+    says, and `run_record.pushed`, `run_record.skipped` or `run_record.failed` is audited. The
+    entries hold the branch, path, commit and url, a reason or a failure code: no content."""
+    run = await session.get(Run, event.run_id)
+    if run is None:
+        return
+    status, action = RUN_RECORD_EVENTS[event.type]
+    payload = event.payload
+    details: dict[str, JsonValue] = {}
+    if status == "pushed":
+        for name in ("branch", "path", "commit", "url"):
+            details[name] = _text(payload.get(name), 500)
+    elif status == "skipped":
+        details["reason"] = _text(payload.get("reason"))
+    else:
+        details["code"] = _text(payload.get("code"))
+    await apply_outcome(
+        session,
+        run.id,
+        status,
+        reason=_text(payload.get("code" if status == "failed" else "reason")),
+        url=_text(payload.get("url"), 500) if status == "pushed" else None,
+        commit=_text(payload.get("commit"), 64) if status == "pushed" else None,
+    )
+    audit(
+        session,
+        run.workspace_id,
+        action,
+        actor_type="system",
+        run_id=run.id,
+        node_id=event.node_id,
+        at=event.created_at,
+        details=details,
+    )
 
 
 async def _audit_write_checked(session: AsyncSession, event: RunEvent) -> None:

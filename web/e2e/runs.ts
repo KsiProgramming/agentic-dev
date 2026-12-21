@@ -361,3 +361,53 @@ export async function withPlans(
     return route.fulfill({ response, json: { ...body, plans } });
   });
 }
+
+/** The run record's plan as the PR's gate shows it (14.5): an optional item beside the pull
+ * request, unticked until the approver ticks it. The engine's own plan has the same shape. */
+export const RECORD_PLAN = {
+  node_id: "run_record",
+  tool: "github.pushRunRecord",
+  action: "push_record",
+  optional: true,
+  summary: "Push the run record to agentic/runs/v1 on e2e-org/docs-demo",
+  target: {
+    kind: "repo",
+    label: "e2e-org/docs-demo",
+    url: "https://github.com/e2e-org/docs-demo",
+  },
+  fields: { include_prompts: true, public: true },
+  body: "# Run record\n\nThe steps, their cost and the pull request.",
+  pending: [{ kind: "links", text: "The pull request link is added once it is open." }],
+  expect: {},
+  error: null,
+};
+
+/** The gate's own pull request plan plus the optional record item. */
+export const PLANS_WITH_RECORD = [WRITE_PLANS[0]!, RECORD_PLAN] as typeof WRITE_PLANS;
+
+/** Makes the run's events end with `type` (a `run_record_*` event), as the engine's record step
+ * writes it, so the console can be seen without a real push. */
+export async function withRecordEvent(
+  page: import("@playwright/test").Page,
+  type: string,
+  payload: Record<string, unknown>,
+) {
+  await page.route("**/runs/*/events*", async (route) => {
+    const response = await route.fetch();
+    if (!response.ok()) return route.fulfill({ response });
+    const text = await response.text();
+    const seqs = [...text.matchAll(/"seq":\s*(\d+)/g)].map((m) => Number(m[1]));
+    const event = {
+      run_id: "",
+      seq: Math.max(0, ...seqs) + 1,
+      type,
+      node_id: null,
+      payload,
+      created_at: new Date().toISOString(),
+    };
+    return route.fulfill({
+      response,
+      body: `${text.trimEnd()}\n\ndata: ${JSON.stringify(event)}\n\n`,
+    });
+  });
+}

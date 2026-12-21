@@ -38,7 +38,7 @@ from agentic_engine.ports import schema_problem
 from agentic_engine.tool_manifests import legs
 from agentic_runtime.findings import FindingsReport, Severity
 from agentic_runtime.paths import glob_problem
-from agentic_runtime.plans import ENGINE_ONLY_ARGS
+from agentic_runtime.plans import ENGINE_ONLY_ARGS, RECORD_ARG
 from agentic_runtime.request import Provider
 
 NodeId = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,62}$")]
@@ -1211,6 +1211,14 @@ OUTWARD_WRITE_TOOLS = PUBLISH_TOOLS | CREATE_TOOLS | JIRA_WRITE_TOOLS
 """Every tool that writes outside the run (13.8): a pull request, a new repo, a Jira comment or
 move. Each has a plan mode, which the engine calls before a gate to show what approving does."""
 
+RECORD_TOOLS = frozenset({"github.pushRunRecord"})
+"""The run record's push (14.5): an outward write, planned at a gate like the others, but called
+only by the hidden `run_record` step the engine adds to a run that keeps a record. It is not a
+`PLATFORM_TOOL`: no spec may name it."""
+
+PLANNED_WRITE_TOOLS = OUTWARD_WRITE_TOOLS | RECORD_TOOLS
+"""The writes a gate plans (13.8): the outward writes and the run record's push."""
+
 JIRA_ISSUE_FROM = frozenset({"request"})
 """What a Jira write's `issue_from` may name: the run's request, which holds one issue key."""
 
@@ -1306,6 +1314,7 @@ type IssueCode = Literal[
     "unknown_section",
     "adapt_frozen",
     "not_in_place",
+    "invalid_run_record",
 ]
 
 
@@ -1455,7 +1464,7 @@ def engine_only_args_issues(root: Node) -> list[ValidationIssue]:
         )
         for path, node in iter_nodes(root)
         if isinstance(node, ToolNode) and node.tool in OUTWARD_WRITE_TOOLS
-        for name in sorted(ENGINE_ONLY_ARGS & set(node.args))
+        for name in sorted((ENGINE_ONLY_ARGS | {RECORD_ARG}) & set(node.args))
     ]
 
 
@@ -3765,6 +3774,35 @@ class AdaptSettings(_Base):
     )
 
 
+class RunRecordSpec(_Base):
+    """Whether a run of this workflow writes its record into the repo (14.5), over the
+    workspace's setting. Unset fields keep the workspace's."""
+
+    enabled: bool | None = Field(
+        default=None,
+        description="Turns the run record on or off for this workflow, over the workspace's.",
+    )
+    include_prompts: bool | None = Field(
+        default=None,
+        description="Includes each agent step's instructions and input and the approvers' "
+        "comments in the record, over the workspace's setting.",
+    )
+
+
+def run_record_issues(run_record: RunRecordSpec | None) -> list[ValidationIssue]:
+    """`invalid_run_record` when the workflow asks for prompts in a record it turns off."""
+    if run_record is None or not (run_record.enabled is False and run_record.include_prompts):
+        return []
+    return [
+        ValidationIssue(
+            code="invalid_run_record",
+            path="run_record.include_prompts",
+            message="run_record: `include_prompts` is on, but `enabled` is off; turn the record "
+            "on or `include_prompts` off",
+        )
+    ]
+
+
 def paths_issues(root: Node) -> list[ValidationIssue]:
     """Why a node's `paths` (13.7) cannot work: a malformed glob (`invalid_paths`), or an agent
     with no write tool to limit (`paths_without_writes`)."""
@@ -3867,6 +3905,11 @@ class WorkflowSpec(_Base):
         description="Lets the Architect propose changes to a run at checkpoints (a step fails, a "
         "reviewer rejects twice, a plan is off the estimate), over the workspace's setting (9.8).",
     )
+    run_record: RunRecordSpec | None = Field(
+        default=None,
+        description="Whether a run writes its record into the repo (`agentic/runs/v1`), over the "
+        "workspace's setting (14.5).",
+    )
     root: Node
 
     @model_validator(mode="after")
@@ -3881,6 +3924,7 @@ class WorkflowSpec(_Base):
             + on_review_issues(self.root, self.on_review)
             + protect_issues(self.root, self.protect)
             + breakers_issues(self.breakers)
+            + run_record_issues(self.run_record)
             + paths_issues(self.root)
         ):
             raise ValueError("; ".join(messages(issues)))
@@ -3915,7 +3959,7 @@ def planned_writes(root: Node) -> dict[str, list[str]]:
         if not decides(node):
             continue
         for later, (write_path, write) in enumerate(nodes[at + 1 :], start=at + 1):
-            if not (isinstance(write, ToolNode) and write.tool in OUTWARD_WRITE_TOOLS):
+            if not (isinstance(write, ToolNode) and write.tool in PLANNED_WRITE_TOOLS):
                 continue
             if _exclusive_routes(path, write_path):
                 continue
@@ -3928,6 +3972,21 @@ def planned_writes(root: Node) -> dict[str, list[str]]:
             if not decided_between:
                 planned.setdefault(node.id, []).append(write.id)
     return planned
+
+
+def certain_nodes(root: Node) -> set[str]:
+    """The ids of the nodes under `root` that every run reaches unless it stops first: those in no
+    parallel branch, router route, or map body, a loop's body counting as at its loop's place (a
+    loop runs its body at least once). A gate among them certainly runs before what follows it in
+    the root sequence (14.5: the gate that plans the run record)."""
+    loops: set[str] = set()
+    found: set[str] = set()
+    for path, node in iter_nodes(root):
+        if isinstance(node, LoopNode):
+            loops.add(path)
+        if scope_of(_runs_in(path, loops)) == "":
+            found.add(node.id)
+    return found
 
 
 _ROUTE = re.compile(r"\.(routes\[\d+\]\.then|default)")

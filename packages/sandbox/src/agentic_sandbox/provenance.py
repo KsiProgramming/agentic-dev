@@ -97,15 +97,31 @@ def is_node_key(value: str) -> bool:
     return _NODE.match(value) is not None
 
 
+RECORD_BRANCH = "agentic/runs/v1"
+"""The branch a run's record is pushed to (14.5), one folder per run: `runs/<run id>/`."""
+
+
 def provenance_section(
-    run_id: UUID, run_url: str | None, workflow: str, nodes: Sequence[str]
+    run_id: UUID,
+    run_url: str | None,
+    workflow: str,
+    nodes: Sequence[str],
+    *,
+    record: bool = False,
 ) -> str:
     """The text `github.openPR` adds to a pull request's body (14.1): a readable line, then a
     trailer block (one `Agentic-Node` per node) that a squash merge using the pull request's
-    description keeps. Ids only: nothing an agent wrote."""
+    description keeps. Ids only: nothing an agent wrote. With `record` (14.5: the run record is
+    planned at the same gate), a line names where the record goes, before the trailer block."""
     link = f"[{str(run_id)[:8]}]({run_url})" if run_url else f"`{run_id}`"
     names = ", ".join(f"`{n}`" for n in nodes) or "none"
     trailers = [(RUN_KEY, str(run_id)), (WORKFLOW_KEY, workflow)]
     trailers += [(NODE_KEY, n) for n in nodes]
     block = "\n".join(f"{k}: {v}" for k, v in trailers)
-    return f"Opened by agentic-dev run {link} (workflow `{workflow}`; nodes: {names}).\n\n{block}"
+    line = f"Opened by agentic-dev run {link} (workflow `{workflow}`; nodes: {names})."
+    if record:
+        line += (
+            f"\n\nIts run record: `runs/{run_id}/` on the `{RECORD_BRANCH}` branch, pushed if "
+            "approved at the gate."
+        )
+    return f"{line}\n\n{block}"

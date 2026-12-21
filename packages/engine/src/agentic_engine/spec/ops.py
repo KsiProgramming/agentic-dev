@@ -221,6 +221,7 @@ _DOCUMENT_PARAMS = frozenset(
         "output_schema",
         "on_review",
         "breakers",
+        "run_record",
     }
 )
 

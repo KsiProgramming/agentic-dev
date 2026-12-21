@@ -40,7 +40,7 @@ async def test_upgrade_head_creates_run_tables(postgres_url: str) -> None:
         table_names = list(tables)
     await engine.dispose()
 
-    assert version == "0058_run_questions"
+    assert version == "0059_run_record"
     assert {
         "runs",
         "run_events",
@@ -112,6 +112,17 @@ async def test_the_architect_drafts_revision_downgrades_and_upgrades(postgres_ur
     assert not {"architect_drafts", "architect_draft_events"} & await table_names(postgres_url)
     await asyncio.to_thread(command.upgrade, config, "head")
     assert {"architect_drafts", "architect_draft_events"} <= await table_names(postgres_url)
+
+
+async def test_the_run_record_revision_downgrades_and_upgrades(postgres_url: str) -> None:
+    config = Config(str(ALEMBIC_INI))
+    config.set_main_option("sqlalchemy.url", postgres_url)
+    await asyncio.to_thread(command.upgrade, config, "head")
+
+    await asyncio.to_thread(command.downgrade, config, "0058_run_questions")
+    assert "run_record" not in await run_columns(postgres_url)
+    await asyncio.to_thread(command.upgrade, config, "head")
+    assert "run_record" in await run_columns(postgres_url)
 
 
 async def run_columns(postgres_url: str) -> set[str]:

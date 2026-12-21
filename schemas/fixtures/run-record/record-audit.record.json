@@ -1,0 +1,70 @@
+{
+  "breakers_tripped": 1,
+  "gates": [
+    {
+      "actor": "workspace",
+      "decided_at": "2026-12-20T11:03:00Z",
+      "decision": "approved",
+      "edit_counts": null,
+      "edited_files": [],
+      "evidence": null,
+      "node_id": "run_record.gate",
+      "review": null,
+      "selection_count": null,
+      "waiting_ms": 180000
+    }
+  ],
+  "prompts": null,
+  "protected_path_attempts": 0,
+  "run": {
+    "base": "main",
+    "base_sha": "fedcba9876543210fedcba9876543210fedcba98",
+    "id": "run-audit-1",
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "provider": "claude",
+    "recorded_at": "2026-12-20T11:00:00Z",
+    "repo": "acme/shop",
+    "rerun_from_step": null,
+    "rerun_of": null,
+    "status": "completed",
+    "template": "audit",
+    "trigger": "jira",
+    "workflow_name": "Audit",
+    "workflow_ref": "audit@1",
+    "workflow_version": 1
+  },
+  "schema_version": 1,
+  "steps": [
+    {
+      "active_ms": 90000,
+      "name": "Scan the repo",
+      "node_id": "scan",
+      "status": "completed",
+      "type": "agent",
+      "usage": {
+        "cost_complete": false,
+        "estimated_usd": "0.4000",
+        "input_tokens": 50000,
+        "output_tokens": 6000
+      }
+    }
+  ],
+  "totals": {
+    "active_ms": 90000,
+    "usage": {
+      "cost_complete": false,
+      "estimated_usd": "0.4000",
+      "input_tokens": 50000,
+      "output_tokens": 6000
+    },
+    "waiting_ms": 0
+  },
+  "truncated": false,
+  "writes": {
+    "branches": [],
+    "checks": [],
+    "pull_request": null
+  }
+}

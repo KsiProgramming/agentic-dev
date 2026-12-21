@@ -93,6 +93,7 @@ _PLAN_ACTIONS: dict[str, PlanAction] = {
     "github.createRepo": "create_repo",
     "jira.comment": "comment",
     "jira.transition": "transition",
+    "github.pushRunRecord": "push_record",
 }
 
 

@@ -46,6 +46,8 @@ class AgentNodeResult(BaseModel):
     artifact: ArtifactRef | None = None
     # A gate rejected with `on_reject: end` (6.7): the run ends here, completed.
     ends_run: bool = False
+    # A gate's approval (14.5): the optional writes it approves (`approve_writes`), by write id.
+    approved_writes: list[str] | None = None
 
 
 TOOL_INTENT_INSTRUCTION = (

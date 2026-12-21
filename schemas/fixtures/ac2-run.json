@@ -1420,7 +1420,8 @@
             "body": "Agents planned, built and reviewed this change; the run was approved at a gate before this pull request was opened. Review it as you would any change: agents can be wrong.\n\n",
             "pending": [],
             "expect": {},
-            "error": null
+            "error": null,
+            "optional": false
           }
         ]
       },
@@ -1480,7 +1481,8 @@
             "body": "Agents planned, built and reviewed this change; the run was approved at a gate before this pull request was opened. Review it as you would any change: agents can be wrong.\n\n",
             "pending": [],
             "expect": {},
-            "error": null
+            "error": null,
+            "optional": false
           }
         ],
         "expires_at": "2026-11-13T12:01:37Z"
@@ -1605,7 +1607,8 @@
           "body": "Agents planned, built and reviewed this change; the run was approved at a gate before this pull request was opened. Review it as you would any change: agents can be wrong.\n\n",
           "pending": [],
           "expect": {},
-          "error": null
+          "error": null,
+          "optional": false
         },
         "result": {
           "url": "https://github.com/acme/shop/pull/12",

@@ -15,9 +15,11 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, JsonValue
 
-type PlanAction = Literal["open_pr", "push_to_pr", "create_repo", "comment", "transition"]
+type PlanAction = Literal[
+    "open_pr", "push_to_pr", "create_repo", "comment", "transition", "push_record"
+]
 type TargetKind = Literal["repo", "issue", "pull_request"]
-type PendingKind = Literal["links", "review_notes"]
+type PendingKind = Literal["links", "review_notes", "record"]
 type Outcome = Literal["as_planned", "differs", "stale"]
 
 PLAN_ARG = "plan"
@@ -25,6 +27,10 @@ EXPECT_ARG = "expect"
 ENGINE_ONLY_ARGS = frozenset({PLAN_ARG, EXPECT_ARG})
 """The arguments only the engine passes: a spec's `args` may not set them, and the tool manifests
 do not list them."""
+
+RECORD_ARG = "record"
+"""The engine-only argument of `github.openPR` saying the run record (14.5) is planned at the same
+gate: the provenance section then names the record's path. A spec's `args` may not set it."""
 
 STALE_PREFIX = "plan_stale"
 """A tool refuses with `plan_stale: <what changed>` when an `expect` no longer holds."""
@@ -75,6 +81,11 @@ class WritePlan(BaseModel):
         description="The preconditions handed back to the tool at apply time.",
     )
     error: PlanError | None = None
+    optional: bool = Field(
+        default=False,
+        description="Approving the gate does not make this write (14.5, the run record): the "
+        "approval must list it in `approve_writes`, else it is skipped.",
+    )
 
 
 class Difference(BaseModel):
@@ -122,15 +133,28 @@ COMPARED: dict[PlanAction, tuple[str, ...]] = {
     "open_pr": ("repo", "head", "base", "commit", "title", "body"),
     "push_to_pr": ("repo", "head", "base", "commit"),
     "create_repo": ("full_name", "private"),
+    "push_record": ("branch", "path"),
 }
 """The fields of a plan's `fields` that a tool's result is compared with, per action. The names
 are those of both the plan's `fields` and the tool's structured result."""
 
 
-SHOWN_ONLY = frozenset({"commits", "offered", "created", "number", "provenance"})
+SHOWN_ONLY = frozenset(
+    {
+        "commits",
+        "offered",
+        "created",
+        "number",
+        "provenance",
+        "include_prompts",
+        "public",
+        "already_recorded",
+    }
+)
 """Fields a plan shows but that are no precondition, so a change in them is not a stale plan: how
 many commits a push has (a gate edit adds one), the moves a workflow offers, whether this run
-posted a comment already (a step run again after a crash has), and a pull request's number."""
+posted a comment already (a step run again after a crash has), a pull request's number, and what
+the run record (14.5) says about prompts and the repo's visibility."""
 
 
 def same_plan(shown: WritePlan, again: WritePlan) -> list[Difference]:
@@ -138,6 +162,9 @@ def same_plan(shown: WritePlan, again: WritePlan) -> list[Difference]:
     its body (which has none of its `pending` parts) and whether it would fail. Anything else
     (`summary`, `target`) follows from these."""
     differences: list[Difference] = []
+    # The run record's preview (14.5) grows with the run (the pull request, the cost, the steps
+    # after the gate): only its branch and path are a precondition (lessons rule 22).
+    record = shown.action == "push_record"
     for name in sorted((set(shown.fields) | set(again.fields)) - SHOWN_ONLY):
         before, after = shown.fields.get(name), again.fields.get(name)
         if name == "body":  # the provenance section follows the nodes (see below)
@@ -152,7 +179,7 @@ def same_plan(shown: WritePlan, again: WritePlan) -> list[Difference]:
     # The provenance section (14.1) follows the nodes on the branch, which a gate's edit adds to.
     before_body = _without(shown.body, shown.fields.get("provenance"))
     after_body = _without(again.body, again.fields.get("provenance"))
-    if before_body != after_body:
+    if before_body != after_body and not record:
         differences.append(Difference(field="body", planned=shown.body, actual=again.body))
     before_error = shown.error.code if shown.error else None
     after_error = again.error.code if again.error else None

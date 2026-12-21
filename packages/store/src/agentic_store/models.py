@@ -67,6 +67,8 @@ class Workspace(Base):
     copilot_model: Mapped[str | None] = mapped_column(String(128))
     # USD one Copilot AI credit is priced at, for the cost of Copilot usage; null is $0.01.
     copilot_credit_usd: Mapped[Decimal | None] = mapped_column(Numeric(10, 6))
+    # The run record setting (14.5): `{enabled, include_prompts}`; null is off.
+    run_record: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -432,6 +434,9 @@ class Run(Base):
     status: Mapped[str] = mapped_column(String(32))
     spec: Mapped[dict[str, JsonValue]] = mapped_column(JSONB)
     policy: Mapped[dict[str, JsonValue]] = mapped_column(JSONB)
+    # The run record (14.5): the setting frozen at creation (`enabled`, `include_prompts`) and the
+    # outcome the event sink adds (`status`, `reason`, `url`, `commit`); null on older runs.
+    run_record: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
     input: Mapped[str] = mapped_column(Text, server_default="")
     # The `RepoSource` the run works on, if any.
     repo: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
@@ -993,6 +998,8 @@ class Approval(Base):
     # A review gate's request for changes: the fingerprints of the findings the approver
     # sent back to the writer (13.12).
     send_back: Mapped[list[str] | None] = mapped_column(JSONB)
+    # The optional writes the approver approved, by write id (14.5); NULL when none.
+    approved_writes: Mapped[list[str] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

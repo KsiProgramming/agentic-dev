@@ -40,6 +40,7 @@ import { StatusMarker } from "./rail";
 import { lastMessage, stepOutline, type StepEntry, type StepRow } from "./step-entries";
 import { ErrorLine } from "./step-view";
 import { WorkBlock } from "./work-block";
+import { RunRecordOutcome } from "./run-record-outcome";
 import { WriteChecked } from "./write-plans";
 import { agentTurns, mapTotals, workStart } from "./work-blocks";
 import { writtenFiles, type WrittenFile } from "./written-files";
@@ -327,6 +328,8 @@ export function StepOutput({
   if (step.gate) parts.push(<GateDecision key="gate" gate={step.gate} />);
   // How an outward write went against the plan its gate showed (13.8).
   if (step.writeCheck) parts.push(<WriteChecked key="write-checked" check={step.writeCheck} />);
+  // How the run's record in the repo went (14.5), on the record step.
+  if (step.runRecord) parts.push(<RunRecordOutcome key="run-record" result={step.runRecord} />);
   // Why a circuit breaker paused the step (13.7), also once it was resumed.
   if (step.paused) parts.push(<BreakerDetails key="breaker" trip={step.paused} />);
   if (extra) parts.push(<div key="extra">{extra}</div>);

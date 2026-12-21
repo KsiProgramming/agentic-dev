@@ -147,6 +147,16 @@ class GateDecision(BaseModel):
         description="A review gate's request for changes (13.12): the fingerprints of the review "
         "comments the approver sends back to the writer, whatever their severity.",
     )
+    approve_writes: list[str] = Field(
+        default_factory=list[str],
+        description="The optional writes the approver approves, by write id (the node id of the "
+        "plan, 14.5); an optional write not listed is skipped.",
+    )
+    source: Literal["expired"] | None = Field(
+        default=None,
+        description="Who decided when no person did: `expired`, the platform's rejection of the "
+        "run record's own gate once its time to live passed (14.5). Never set by a request.",
+    )
 
     @model_validator(mode="after")
     def _comments_with_changes(self) -> Self:
@@ -530,8 +540,21 @@ def decided_payload(decision: GateDecision, commits: dict[str, str]) -> dict[str
     """The `gate_decided` payload: the decision, plus its selection if it has one, and its edits
     and the commits they made if it has edits."""
     payload: dict[str, JsonValue] = decision.model_dump(
-        mode="json", exclude={"edits", "selection", "comments", "dismissed", "send_back"}
+        mode="json",
+        exclude={
+            "edits",
+            "selection",
+            "comments",
+            "dismissed",
+            "send_back",
+            "approve_writes",
+            "source",
+        },
     )
+    if decision.source is not None:
+        payload["source"] = decision.source
+    if decision.approve_writes:
+        payload["approve_writes"] = list[JsonValue](decision.approve_writes)
     if decision.send_back:
         payload["source"] = "person"
         payload["send_back"] = list[JsonValue](decision.send_back)
@@ -658,6 +681,8 @@ async def run_gate_node(
             data["dismissed"] = list[JsonValue](dismissed)
         return AgentNodeResult(status="completed", text=text, usage=None, data=data)
     if decision.decision == "approve":
+        # The optional writes (14.5) it approves; every other write is approved with the gate.
+        approved = list(decision.approve_writes) or None
         if node.select is None:
             # A gate that can send the work back says which way it went (`until` reads it).
             went: dict[str, JsonValue] | None = (
@@ -675,12 +700,20 @@ async def run_gate_node(
                     **(went or {"decision": "approve"}),
                     "commits": dict[str, JsonValue](commits),
                 }
-            return AgentNodeResult(status="completed", text=input, usage=None, data=went)
+            return AgentNodeResult(
+                status="completed", text=input, usage=None, data=went, approved_writes=approved
+            )
         data = selected_document(node.select, document, chosen)
         text = json.dumps(data, indent=2, ensure_ascii=False)
-        return AgentNodeResult(status="completed", text=text, usage=None, data=data)
+        return AgentNodeResult(
+            status="completed", text=text, usage=None, data=data, approved_writes=approved
+        )
     if node.on_reject == "end":
-        return AgentNodeResult(status="completed", text=input, usage=None, ends_run=True)
+        # The platform's own rejection says so (14.5: an expired run record gate).
+        why: dict[str, JsonValue] | None = (
+            {"decision": "reject", "source": decision.source} if decision.source else None
+        )
+        return AgentNodeResult(status="completed", text=input, usage=None, data=why, ends_run=True)
     reason = f"rejected at gate: {decision.comment}" if decision.comment else "rejected at gate"
     return AgentNodeResult(status="cancelled", text=input, usage=None, error=reason)
 

@@ -327,6 +327,32 @@ const DOCUMENT_SCHEMA: Schema = {
         "A JSON Schema the input must match (6.6). A workflow that calls this one checks what it " +
         "gives it, and the step before the call must declare what it requires.",
     },
+    run_record: {
+      type: "object",
+      title: "Run record",
+      description:
+        "Whether a run of this workflow writes a record of itself into the repo, over the " +
+        "workspace's setting (Settings › Integrations). An approver still decides each push.",
+      properties: {
+        enabled: {
+          type: "boolean",
+          title: "Write a run record",
+          oneOf: [
+            { const: true, title: "On" },
+            { const: false, title: "Off" },
+          ],
+        },
+        include_prompts: {
+          type: "boolean",
+          title: "Include prompts",
+          description: "Prompts in a public repo can be read by anyone.",
+          oneOf: [
+            { const: true, title: "On" },
+            { const: false, title: "Off" },
+          ],
+        },
+      },
+    },
     output_schema: {
       type: "object",
       title: "Output schema",
@@ -345,6 +371,11 @@ const DOCUMENT_UI: UiSchema = {
     "ui:order": ["label", "required", "description", "example"],
     description: { "ui:widget": "textarea", "ui:options": { rows: 2 } },
     example: { "ui:widget": "textarea", "ui:options": { rows: 2 } },
+  },
+  run_record: {
+    "ui:order": ["enabled", "include_prompts"],
+    enabled: { "ui:widget": "select", "ui:placeholder": "Workspace default" },
+    include_prompts: { "ui:widget": "select", "ui:placeholder": "Workspace default" },
   },
   input_schema: { "ui:field": "json", "ui:options": { advanced: true } },
   output_schema: { "ui:field": "json", "ui:options": { advanced: true } },

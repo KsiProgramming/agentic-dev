@@ -2263,7 +2263,8 @@
               }
             ],
             "expect": {},
-            "error": null
+            "error": null,
+            "optional": false
           }
         ]
       },
@@ -2383,7 +2384,8 @@
               }
             ],
             "expect": {},
-            "error": null
+            "error": null,
+            "optional": false
           }
         ],
         "expires_at": "2026-11-26T12:02:30Z"
@@ -2553,7 +2555,8 @@
             }
           ],
           "expect": {},
-          "error": null
+          "error": null,
+          "optional": false
         },
         "result": {
           "url": "https://github.com/acme/shop/pull/12",

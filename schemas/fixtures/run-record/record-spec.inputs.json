@@ -1,0 +1,171 @@
+{
+  "run": {
+    "id": "run-spec-1",
+    "recorded_at": "2026-12-20T10:30:00Z",
+    "status": "completed",
+    "trigger": "manual",
+    "workflow_ref": "build-from-spec@3",
+    "workflow_name": "Build from a spec file",
+    "workflow_version": 3,
+    "template": "build-from-spec",
+    "provider": "copilot",
+    "models": [
+      "gpt-5"
+    ],
+    "repo": "acme/shop",
+    "base": "main",
+    "base_sha": "0123456789abcdef0123456789abcdef01234567"
+  },
+  "totals": {
+    "active_ms": 412000,
+    "waiting_ms": 95000,
+    "usage": {
+      "input_tokens": 120000,
+      "output_tokens": 18000,
+      "estimated_usd": "1.2400",
+      "cost_complete": true
+    }
+  },
+  "steps": [
+    {
+      "node_id": "plan",
+      "name": "Plan the work",
+      "type": "agent",
+      "status": "completed",
+      "active_ms": 52000,
+      "usage": {
+        "input_tokens": 30000,
+        "output_tokens": 4000,
+        "estimated_usd": "0.2100",
+        "cost_complete": true
+      },
+      "instructions": "Read the spec file and plan the tasks.",
+      "input": "Spec: build the cart page."
+    },
+    {
+      "node_id": "build",
+      "name": "Write the code",
+      "type": "agent",
+      "status": "completed",
+      "active_ms": 300000,
+      "usage": {
+        "input_tokens": 90000,
+        "output_tokens": 14000,
+        "estimated_usd": "1.0300",
+        "cost_complete": true
+      },
+      "instructions": "Implement the plan.",
+      "input": "Plan from the previous step."
+    },
+    {
+      "node_id": "pr",
+      "name": "Open the pull request",
+      "type": "tool",
+      "status": "completed",
+      "active_ms": 4000
+    }
+  ],
+  "approvals": [
+    {
+      "node_id": "pr.gate",
+      "decision": "approved",
+      "decided_at": "2026-12-20T10:29:00Z",
+      "waiting_ms": 95000,
+      "actor": "workspace",
+      "edited_files": [
+        "src/cart.py"
+      ],
+      "edit_counts": {
+        "gates": 1,
+        "gates_unedited": 0,
+        "files": 1,
+        "files_skipped": 0,
+        "diff_fallback": false
+      },
+      "selection_count": 3,
+      "comment": "Looks good, ship it."
+    }
+  ],
+  "branches": [
+    {
+      "name": "agent/run-spec-1/build",
+      "head": "89abcdef0123456789abcdef0123456789abcdef",
+      "version": 2,
+      "commit_log": [
+        {
+          "sha": "89abcdef0123456789abcdef0123456789abcdef",
+          "subject": "Add the cart page",
+          "node_id": "build"
+        },
+        {
+          "sha": "1111111111111111111111111111111111111111",
+          "subject": "Add cart tests",
+          "node_id": "build"
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "type": "evidence_collected",
+      "node_id": "pr.gate",
+      "payload": {
+        "gate": "pr.gate",
+        "checks": [
+          {
+            "name": "tests",
+            "status": "passed"
+          },
+          {
+            "name": "lint",
+            "status": "passed"
+          }
+        ],
+        "sent_back": false
+      }
+    },
+    {
+      "type": "review_collected",
+      "node_id": "pr.gate",
+      "payload": {
+        "counts": {
+          "low": 2,
+          "high": 0
+        },
+        "blocking": 0,
+        "sent_back": false
+      }
+    },
+    {
+      "type": "write_checked",
+      "node_id": "pr.gate",
+      "payload": {
+        "gate": "pr.gate",
+        "plan": {
+          "action": "open_pr"
+        },
+        "outcome": "as_planned",
+        "differences": []
+      }
+    },
+    {
+      "type": "pr_opened",
+      "node_id": "pr",
+      "payload": {
+        "url": "https://github.com/acme/shop/pull/7",
+        "number": 7,
+        "head": "agent/run-spec-1/build",
+        "base": "main",
+        "commit": "89abcdef"
+      }
+    },
+    {
+      "type": "protected_path_refused",
+      "node_id": "build",
+      "payload": {
+        "tool": "repo.write_file",
+        "path": ".github/workflows/ci.yml"
+      }
+    }
+  ]
+}

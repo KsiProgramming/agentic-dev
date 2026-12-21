@@ -22,7 +22,9 @@ import {
   TYPED_READER,
   TYPED_WRITER,
   withEvidence,
+  PLANS_WITH_RECORD,
   withPlans,
+  withRecordEvent,
   WRITER,
 } from "./runs";
 import { workflowFromTemplate } from "./workflows";
@@ -455,6 +457,42 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expect(review.getByTestId("write-plan")).toHaveCount(3, { timeout: 30_000 });
       await expectNoSeriousIssues(page);
       await request.post(`${apiURL}/runs/${runId}/cancel`);
+    });
+
+    test("the inbox, a gate with the run record item, has no serious a11y issues", async ({
+      page,
+      request,
+    }) => {
+      const runId = await startReviewRun(request, "E2E record a11y");
+      await withPlans(page, PLANS_WITH_RECORD);
+      await open(page, `/inbox?run=${runId}`);
+      const review = page.getByTestId("inbox-review").filter({ visible: true });
+      await expect(review.getByTestId("plan-public-warning")).toBeVisible({ timeout: 30_000 });
+      await expectNoSeriousIssues(page);
+      await request.post(`${apiURL}/runs/${runId}/cancel`);
+    });
+
+    test("a run with a failed record push has no serious a11y issues", async ({
+      page,
+      request,
+    }) => {
+      const runId = await startRun(request, [WRITER], "E2E record failed a11y");
+      await withRecordEvent(page, "run_record_failed", { code: "push_refused", message: "no" });
+      await open(page, `/runs/${runId}`);
+      await expect(page.getByTestId("run-banner")).toContainText("run record", {
+        timeout: 60_000,
+      });
+      await expectNoSeriousIssues(page);
+    });
+
+    test("Settings › Integrations, with the run records card, has no serious a11y issues", async ({
+      page,
+    }) => {
+      await open(page, "/settings/integrations");
+      await expect(page.getByTestId("run-record-card").getByRole("switch")).toHaveCount(2, {
+        timeout: 30_000,
+      });
+      await expectNoSeriousIssues(page);
     });
 
     test("the inbox, a gate with coverage and criteria, has no serious a11y issues", async ({

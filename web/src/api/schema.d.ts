@@ -623,6 +623,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspace_id}/run-record": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Run Record
+         * @description Whether the workspace's new runs write a record of themselves into their GitHub repo
+         *     (`agentic/runs/v1`, 14.5) and whether it holds prompts. Both are off by default; a workflow
+         *     may override either.
+         */
+        get: operations["getRunRecordSetting"];
+        /**
+         * Put Run Record
+         * @description Replace the setting. New runs get it, as resolved with their workflow's; a run keeps the
+         *     setting it was created with. Recorded in the audit log (`workspace.run_record_changed`, with
+         *     `before` and `after`).
+         */
+        put: operations["putRunRecordSetting"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspace_id}/policy": {
         parameters: {
             query?: never;
@@ -1966,6 +1994,11 @@ export interface components {
             /** @description Accepting a proposal at a checkpoint (9.8): which of its ops to take (all when unset). Refused (`422`) with `adaptation_decision_invalid` for ops that are not the proposal's or do not apply together, and (`409`) when the run is no longer on the revision the proposal was made against. */
             adaptation?: components["schemas"]["AdaptationChoice"] | null;
             /**
+             * Approve Writes
+             * @description The optional writes this approval approves, by write id (the `node_id` of a plan in the gate's `plans` with `optional: true`, 14.5), such as the run record. An optional write not listed is skipped. Refused (`422`) with `unknown_write`, `write_not_optional` and `approve_writes_with_reject`.
+             */
+            approve_writes?: string[];
+            /**
              * Send Back
              * @description A review gate's request for changes (13.12): the `fingerprint`s of the review comments to send back to the writer, whatever their severity, with `decision` `changes`. They count on the gate's rounds (`review.rounds_left`): refused (`409`) when none is left. Refused (`422`) with `send_back_not_allowed` on a gate with no review or another decision, `unknown_send_back`, `duplicate_send_back` and `send_back_and_dismiss`.
              */
@@ -2030,7 +2063,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "template.promoted" | "template.withdrawn" | "template.hidden";
+            action: "run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "template.promoted" | "template.withdrawn" | "template.hidden";
             actor: components["schemas"]["AuditActor"];
             /** Run Id */
             run_id?: string | null;
@@ -2957,7 +2990,7 @@ export interface components {
          */
         EditErrorDetail: {
             /** Code */
-            code: components["schemas"]["EditErrorCode"] | components["schemas"]["SelectionErrorCode"] | components["schemas"]["DismissalErrorCode"] | components["schemas"]["SendBackErrorCode"] | "breaker_decision_invalid" | "adaptation_decision_invalid";
+            code: components["schemas"]["EditErrorCode"] | components["schemas"]["SelectionErrorCode"] | components["schemas"]["DismissalErrorCode"] | components["schemas"]["SendBackErrorCode"] | ("unknown_write" | "write_not_optional" | "approve_writes_with_reject") | "breaker_decision_invalid" | "adaptation_decision_invalid";
             /** Message */
             message: string;
             /** Path */
@@ -3812,7 +3845,7 @@ export interface components {
             description: string;
         };
         /** @enum {string} */
-        IssueCode: "schema" | "id_mismatch" | "duplicate_node_id" | "invalid_expression" | "not_allowed_in_loop" | "not_allowed_in_map" | "not_allowed_in_parallel" | "reference" | "publish_not_tool_node" | "publish_without_gate" | "create_not_tool_node" | "create_without_gate" | "create_not_first" | "unknown_tool" | "policy_limit" | "budget_unpriced_model" | "invalid_schema" | "port_mismatch" | "artifact_unknown" | "artifact_conflict" | "invalid_vote" | "invalid_router" | "not_allowed_in_orchestrator" | "subflow_unknown" | "subflow_cycle" | "subflow_unpublished" | "invalid_gate" | "jira_write_not_tool_node" | "jira_write_without_gate" | "jira_write_not_shown" | "on_review_invalid" | "copilot_connection_required" | "no_writer_before" | "tool_node_only" | "evidence_not_in_loop" | "evidence_unknown_writer" | "invalid_evidence" | "invalid_protect" | "allow_unknown_writer" | "protected_change_without_gate" | "start_from_unknown_writer" | "start_from_without_gate" | "start_from_not_allowed" | "invalid_review" | "review_unknown_writer" | "review_not_in_loop" | "invalid_gate_review" | "breakers_out_of_range" | "paths_without_writes" | "invalid_paths" | "lethal_trifecta" | "features_invalid" | "features_without_frozen_tests" | "features_cap_exceeded" | "missing_rationale" | "missing_citation" | "unknown_section" | "adapt_frozen" | "not_in_place";
+        IssueCode: "schema" | "id_mismatch" | "duplicate_node_id" | "invalid_expression" | "not_allowed_in_loop" | "not_allowed_in_map" | "not_allowed_in_parallel" | "reference" | "publish_not_tool_node" | "publish_without_gate" | "create_not_tool_node" | "create_without_gate" | "create_not_first" | "unknown_tool" | "policy_limit" | "budget_unpriced_model" | "invalid_schema" | "port_mismatch" | "artifact_unknown" | "artifact_conflict" | "invalid_vote" | "invalid_router" | "not_allowed_in_orchestrator" | "subflow_unknown" | "subflow_cycle" | "subflow_unpublished" | "invalid_gate" | "jira_write_not_tool_node" | "jira_write_without_gate" | "jira_write_not_shown" | "on_review_invalid" | "copilot_connection_required" | "no_writer_before" | "tool_node_only" | "evidence_not_in_loop" | "evidence_unknown_writer" | "invalid_evidence" | "invalid_protect" | "allow_unknown_writer" | "protected_change_without_gate" | "start_from_unknown_writer" | "start_from_without_gate" | "start_from_not_allowed" | "invalid_review" | "review_unknown_writer" | "review_not_in_loop" | "invalid_gate_review" | "breakers_out_of_range" | "paths_without_writes" | "invalid_paths" | "lethal_trifecta" | "features_invalid" | "features_without_frozen_tests" | "features_cap_exceeded" | "missing_rationale" | "missing_citation" | "unknown_section" | "adapt_frozen" | "not_in_place" | "invalid_run_record";
         /**
          * JiraConnectionOut
          * @description The workspace's Jira connection. Its tokens are never returned.
@@ -4545,9 +4578,9 @@ export interface components {
             enabled: boolean;
         };
         /** @enum {string} */
-        PendingKind: "links" | "review_notes";
+        PendingKind: "links" | "review_notes" | "record";
         /** @enum {string} */
-        PlanAction: "open_pr" | "push_to_pr" | "create_repo" | "comment" | "transition";
+        PlanAction: "open_pr" | "push_to_pr" | "create_repo" | "comment" | "transition" | "push_record";
         /**
          * PlanError
          * @description Why the write would fail now: a fixed code and text, never the service's own words.
@@ -5703,6 +5736,8 @@ export interface components {
             protected_attempts: number;
             /** @description The share of the agent's lines people edited at the run's approved gates (14.3), summed. `null` until a gate with editable files is approved. */
             edit_counts?: components["schemas"]["EditCountsOut"] | null;
+            /** @description Whether the run writes a record of itself into its repo and what became of it (14.5); `null` for runs from before 14.5. */
+            run_record?: components["schemas"]["RunRecordOut"] | null;
             /**
              * Breaker Trips
              * @description How many times a circuit breaker paused the run (13.7), counted once per pause. 0 for most runs.
@@ -6150,6 +6185,76 @@ export interface components {
             rated_at: string;
         };
         /**
+         * RunRecordOut
+         * @description The run's record in the repo (14.5): the setting it was created with and its outcome.
+         */
+        RunRecordOut: {
+            /**
+             * Enabled
+             * @description Whether the run writes a record (frozen at creation).
+             */
+            enabled: boolean;
+            /**
+             * Include Prompts
+             * @description Whether the record holds prompts and approvers' comments.
+             * @default false
+             */
+            include_prompts: boolean;
+            /**
+             * Status
+             * @description `pending` until the record step ends, then `pushed`, `skipped` or `failed`; `null` when `enabled` is false.
+             */
+            status?: ("pending" | "pushed" | "skipped" | "failed") | null;
+            /**
+             * Reason
+             * @description Why it was skipped (`not_approved`, `rejected`, `expired`) or the code of the failure (`push_refused`, `push_failed`, `retries_exhausted`).
+             */
+            reason?: string | null;
+            /**
+             * Url
+             * @description The `summary.md` on GitHub, when pushed.
+             */
+            url?: string | null;
+            /**
+             * Commit
+             * @description The record's commit, when pushed.
+             */
+            commit?: string | null;
+        };
+        /**
+         * RunRecordSetting
+         * @description The workspace's run record setting (14.5).
+         */
+        RunRecordSetting: {
+            /**
+             * Enabled
+             * @description Write a record of each run on a GitHub repo to the branch `agentic/runs/v1`; an approver still decides each push at the run's gate.
+             */
+            enabled: boolean;
+            /**
+             * Include Prompts
+             * @description Include each agent step's instructions and input and approvers' comments. Anyone who can read the repo can read them.
+             */
+            include_prompts: boolean;
+        };
+        /**
+         * RunRecordSpec
+         * @description Whether a run of this workflow writes its record into the repo (14.5), over the
+         *     workspace's setting. Unset fields keep the workspace's.
+         */
+        RunRecordSpec: {
+            /**
+             * Enabled
+             * @description Turns the run record on or off for this workflow, over the workspace's.
+             */
+            enabled?: boolean | null;
+            /**
+             * Include Prompts
+             * @description Includes each agent step's instructions and input and the approvers' comments in the record, over the workspace's setting.
+             */
+            include_prompts?: boolean | null;
+        };
+        /**
          * RunSandbox
          * @description What became of the run's sandbox (12.3). A failed or cancelled run keeps it for its
          *     policy's `sandbox_ttl_s`, then a worker removes it; a run that completed loses it when it
@@ -6378,6 +6483,8 @@ export interface components {
             protected_attempts: number;
             /** @description The share of the agent's lines people edited at the run's approved gates (14.3), summed. `null` until a gate with editable files is approved. */
             edit_counts?: components["schemas"]["EditCountsOut"] | null;
+            /** @description Whether the run writes a record of itself into its repo and what became of it (14.5); `null` for runs from before 14.5. */
+            run_record?: components["schemas"]["RunRecordOut"] | null;
             /**
              * Breaker Trips
              * @description How many times a circuit breaker paused the run (13.7), counted once per pause. 0 for most runs.
@@ -7629,6 +7736,8 @@ export interface components {
             on_review?: components["schemas"]["OnReview"] | null;
             /** @description Lets the Architect propose changes to a run at checkpoints (a step fails, a reviewer rejects twice, a plan is off the estimate), over the workspace's setting (9.8). */
             adapt?: components["schemas"]["AdaptSettings"] | null;
+            /** @description Whether a run writes its record into the repo (`agentic/runs/v1`), over the workspace's setting (14.5). */
+            run_record?: components["schemas"]["RunRecordSpec"] | null;
             /** Root */
             root: components["schemas"]["AgentNode"] | components["schemas"]["ToolNode"] | components["schemas"]["GateNode"] | components["schemas"]["WaitForNode"] | components["schemas"]["SequenceNode"] | components["schemas"]["LoopNode"] | components["schemas"]["MapNode"] | components["schemas"]["ReduceNode"] | components["schemas"]["ParallelNode"] | components["schemas"]["RouterNode"] | components["schemas"]["OrchestratorNode"] | components["schemas"]["SubflowNode"];
         };
@@ -7879,6 +7988,12 @@ export interface components {
                 [key: string]: components["schemas"]["JsonValue"];
             };
             error?: components["schemas"]["PlanError"] | null;
+            /**
+             * Optional
+             * @description Approving the gate does not make this write (14.5, the run record): the approval must list it in `approve_writes`, else it is skipped.
+             * @default false
+             */
+            optional: boolean;
         };
         /** WorkflowRef */
         agentic_api__runs__models__WorkflowRef: {
@@ -9259,6 +9374,86 @@ export interface operations {
             };
         };
     };
+    getRunRecordSetting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunRecordSetting"];
+                };
+            };
+            /** @description No workspace with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    putRunRecordSetting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunRecordSetting"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunRecordSetting"];
+                };
+            };
+            /** @description No workspace with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     getPolicy: {
         parameters: {
             query?: never;
@@ -9341,7 +9536,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Only these actions; may be given several times. */
-                action?: ("run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "template.promoted" | "template.withdrawn" | "template.hidden")[] | null;
+                action?: ("run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "template.promoted" | "template.withdrawn" | "template.hidden")[] | null;
                 /** @description Only entries about this run. */
                 run_id?: string | null;
                 /** @description Entries at or after this time. */

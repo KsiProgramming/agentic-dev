@@ -335,7 +335,11 @@ function SelectWidget(props: WidgetProps) {
       onFocus={(e) => onFocus(id, toValue(e.target.value))}
     >
       {required ? null : (
-        <NativeSelectOption value="">{placeholder || "Not set"}</NativeSelectOption>
+        <NativeSelectOption value="">
+          {placeholder ||
+            (typeof options.placeholder === "string" ? options.placeholder : "") ||
+            "Not set"}
+        </NativeSelectOption>
       )}
       {enumOptions.map((option, i) => (
         <NativeSelectOption key={i} value={String(i)}>

@@ -100,7 +100,7 @@ export function QuestionComposer({
       {anchor ? (
         <div className="flex items-center gap-2 self-start rounded-md border px-2 py-1 text-caption">
           <TruncatedPath path={anchor.path} />
-          <span className="tabular-nums text-foreground-secondary">
+          <span className="text-foreground-secondary tabular-nums">
             lines {anchor.start_line}–{anchor.end_line}
           </span>
           <Button
@@ -141,7 +141,10 @@ export function QuestionComposer({
                 : "Answered from the run's record, read-only. Enter sends, Shift+Enter adds a line.")}
           </FieldDescription>
           <span
-            className={cn("text-caption tabular-nums text-muted-foreground", over && "text-status-failed")}
+            className={cn(
+              "text-caption text-muted-foreground tabular-nums",
+              over && "text-status-failed",
+            )}
           >
             {text.length}/{MAX_QUESTION_CHARS}
           </span>
