@@ -40,4 +40,4 @@ Before group 2, read `web/AGENTS.md`, `tech-stack.md` → "UI design system", `d
   - tech-stack: "Tools in the UI (15.7)" under the UI design system, the new endpoint, and a decisions-log row for the schema builder;
   - roadmap: the 15.7 row links its plan;
   - `CHANGELOG.md` under `[Unreleased]`.
-- [ ] A real Copilot run of the flow built from the UI, where the agent calls the stub's `owner` tool, read step by step in the console. Record anything it teaches in `lessons.md`.
+- [x] A real Copilot run of the flow built from the UI, where the agent calls the stub's `owner` tool, read step by step in the console. Record anything it teaches in `lessons.md`.
