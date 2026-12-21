@@ -26,6 +26,7 @@ import {
   withRecordEvent,
   WRITER,
 } from "./runs";
+import { ensureShownTool } from "./tools";
 import { publishedTemplate, workflowFromTemplate } from "./workflows";
 import { mockEditShare } from "./edit-share-mock";
 import { mockWhyGate, WHY_RUN } from "./why-mock";
@@ -200,6 +201,25 @@ test("templates", async ({ page }) => {
   await expect(page.getByTestId("template-card").first()).toBeVisible();
   await expect(page.getByRole("status")).toHaveCount(0); // the gallery has loaded
   await checkPage(page, "templates");
+});
+
+test("tools: the list, the connections, the definition sheet and a tool", async ({
+  page,
+  request,
+}) => {
+  const toolId = await ensureShownTool(request);
+  await page.goto("/tools");
+  await expect(page.getByText(`custom.${toolId}`).first()).toBeVisible();
+  await checkPage(page, "tools");
+  await page.goto("/tools?tab=connections");
+  await expect(page.getByText("e2e-shown").first()).toBeVisible();
+  await checkPage(page, "tools-connections");
+  await page.goto(`/tools/${toolId}`);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(`custom.${toolId}`);
+  await checkPage(page, "tool");
+  await page.goto("/tools?new=1");
+  await expect(page.getByRole("dialog").getByLabel("Tool id")).toBeVisible();
+  await checkSheetOpen(page, "definition-sheet");
 });
 
 test("published templates: the gallery card, the run sheet and the publish sheet", async ({
