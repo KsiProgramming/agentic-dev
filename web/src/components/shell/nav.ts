@@ -5,6 +5,7 @@ import {
   ScrollTextIcon,
   SettingsIcon,
   WorkflowIcon,
+  WrenchIcon,
   type LucideIcon,
 } from "lucide-react";
 
@@ -23,6 +24,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/runs", label: "Runs", icon: HistoryIcon },
   { href: "/workflows", label: "Workflows", icon: WorkflowIcon },
   { href: "/templates", label: "Templates", icon: LayoutTemplateIcon },
+  { href: "/tools", label: "Tools", icon: WrenchIcon },
   { href: "/settings", label: "Settings", icon: SettingsIcon },
   { href: "/audit", label: "Audit log", icon: ScrollTextIcon },
 ];
@@ -45,8 +47,8 @@ export interface Crumb {
 /** Ids longer than this are cut to their first 8 characters in breadcrumbs. */
 const LONG_SEGMENT = 12;
 
-/** Sections whose ids are readable slugs, shown in full (`Workflows › generate-docs`, 5.8). */
-const READABLE_IDS: readonly string[] = ["/workflows"];
+/** Sections whose ids are readable slugs, shown in full (`Workflows › generate-docs`, 5.8; `Tools › lookup-owner`, 15.7). */
+const READABLE_IDS: readonly string[] = ["/workflows", "/tools"];
 
 /** Breadcrumbs for a path: the section, then the item inside it, if any (`Runs › 1a2b3c4d`, or
  * `Settings › Integrations` for a settings sub-page). */

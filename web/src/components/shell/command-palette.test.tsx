@@ -46,6 +46,11 @@ beforeEach(() => {
     "fetch",
     vi.fn(async (request: Request) => {
       const url = new URL(request.url);
+      if (url.pathname === "/tools") {
+        return Response.json({
+          items: [{ tool_id: "lookup-owner", connection_id: "team-api" }],
+        });
+      }
       if (url.pathname !== "/runs") {
         return Response.json([{ id: DEFAULT_WORKSPACE_ID, name: "Default", created_at: "" }]);
       }
@@ -238,4 +243,34 @@ test("New workflow opens the blank workflow dialog; Workflows is a place to go",
   );
   fireEvent.click(within(dialog).getByRole("option", { name: "New workflow" }));
   expect(nav.push).toHaveBeenCalledWith("/workflows?blank=1");
+});
+
+test("New tool opens the tools page with its sheet", async () => {
+  render(<AppShell>page</AppShell>);
+  const dialog = await openPalette();
+
+  type(dialog, "new tool");
+  fireEvent.click(await within(dialog).findByRole("option", { name: "New tool" }));
+
+  expect(nav.push).toHaveBeenCalledWith("/tools?new=1");
+});
+
+test("a tool is found by its id and opens its page", async () => {
+  render(<AppShell>page</AppShell>);
+  const dialog = await openPalette();
+
+  type(dialog, "lookup");
+  const row = await within(dialog).findByRole("option", { name: "custom.lookup-owner" });
+  fireEvent.click(row);
+
+  expect(nav.push).toHaveBeenCalledWith("/tools/lookup-owner");
+});
+
+test("Tools is one of the pages to go to", async () => {
+  render(<AppShell>page</AppShell>);
+  const dialog = await openPalette();
+
+  fireEvent.click(await within(dialog).findByRole("option", { name: "Tools" }));
+
+  expect(nav.push).toHaveBeenCalledWith("/tools");
 });

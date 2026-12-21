@@ -27,8 +27,8 @@ describe("the shared cases", () => {
     expect(c.problem).toBeNull();
     const again = written(opened.fields);
     const reopened = fromSchema(again);
-    expect("fields" in reopened && reopened.fields.map(({ key: _k, ...f }) => f)).toEqual(
-      opened.fields.map(({ key: _k, ...f }) => f),
+    expect("fields" in reopened && reopened.fields.map((f) => ({ ...f, key: "" }))).toEqual(
+      opened.fields.map((f) => ({ ...f, key: "" })),
     );
     // A closed object comes back as it was.
     if (c.schema.additionalProperties === false) expect(again).toEqual(c.schema);

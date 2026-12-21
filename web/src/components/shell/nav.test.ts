@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { breadcrumbsFor, isActive } from "./nav";
+import { breadcrumbsFor, isActive, NAV_ITEMS } from "./nav";
 
 describe("isActive", () => {
   test.each([
@@ -26,6 +26,20 @@ describe("breadcrumbsFor", () => {
       { label: "Workflows", href: "/workflows" },
       { label: "audit-codebase", title: undefined, mono: true },
     ]);
+  });
+
+  test("a tool links back to Tools, with its id in full", () => {
+    expect(breadcrumbsFor("/tools")).toEqual([{ label: "Tools" }]);
+    expect(breadcrumbsFor("/tools/lookup-the-repository-owner")).toEqual([
+      { label: "Tools", href: "/tools" },
+      { label: "lookup-the-repository-owner", title: undefined, mono: true },
+    ]);
+  });
+
+  test("Tools sits between Templates and Settings", () => {
+    const hrefs = NAV_ITEMS.map((item) => item.href);
+    expect(hrefs.indexOf("/tools")).toBe(hrefs.indexOf("/templates") + 1);
+    expect(hrefs.indexOf("/settings")).toBe(hrefs.indexOf("/tools") + 1);
   });
 
   test("a run links back to Runs and shortens its id", () => {
