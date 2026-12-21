@@ -351,6 +351,14 @@ async def test_parameters_for_a_version_no_template_offers_are_refused(
     assert other_version.status_code == 409
 
 
+async def test_a_name_of_spaces_is_refused(
+    client: AsyncClient, sessions: async_sessionmaker[AsyncSession], workspace: UUID
+) -> None:
+    workflow_id = await a_workflow(sessions, client, workspace)
+    refused = await publish(client, workspace, workflow_id, 2, name="   ")
+    assert refused.status_code == 422, refused.text
+
+
 async def test_publishing_is_refused_with_its_reasons(
     client: AsyncClient, sessions: async_sessionmaker[AsyncSession], workspace: UUID
 ) -> None:

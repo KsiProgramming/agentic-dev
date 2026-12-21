@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import Any, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator, model_validator
 
 from agentic_api.runs.models import TemplateRun
 from agentic_api.workspaces.models import RunLimits, budget_field
@@ -287,6 +287,12 @@ class PublishTemplateRequest(BaseModel):
         description="What a person fills in when they start it, each bound by path to the "
         "version's spec (`setParam`'s addressing). Refused with `invalid_parameters`.",
     )
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _stripped_name(cls, value: object) -> object:
+        """A name of spaces is no name."""
+        return value.strip() if isinstance(value, str) else value
 
 
 class TemplateReplaces(BaseModel):
