@@ -131,6 +131,13 @@ Mistakes that reached a real run, and the rule each one left. Read this before y
 
 - Anything the repo tools keep per agent must say what identifies the agent, and what happens when two runs of a node overlap.
 
+### 25. A skill the agent is only told about is loaded; its event comes before its call
+*From 15.3 (2026-12-21), first real Copilot run read in the event log.* One read-only agent, run three times on a real repo: with no skill, with `module-brief` v1 and with v2 pinned. With the index alone in its prompt (name and description, no `load: always`), the agent called `skills.load` first in both runs and followed the loaded text (v1: the three-row table and its marker line; v2: the same plus a `Risks` list). The version it was given is the one pinned (`node_started.skills`, `skill_loaded.version`, `runs.skills`), and the sandbox copy under `/workspace/skills/module-brief/v2/` was root-owned and read-only. One thing the tests did not show: the `skill_loaded` event has a lower `seq` than the `tool_call` of the same call, because the tool runs before Copilot forwards its call event.
+
+- A console that shows a skill load (15.6) joins `skill_loaded` to its call by node and `skill`, never by order, and shows it even when no call row exists yet.
+- Wording the index and the tool description is the whole of the loading mechanism: a skill's `description` says when to use it ("Use when asked to ..."). A `load: always` mode stays unbuilt until a real run shows an agent that skips the call.
+- What enforces it: `test_skills_run.py` (what the agent receives) and this run; read it again when the index wording changes.
+
 ## Rules for writing workflows and templates
 
 - **Name the input.** Declare `input` (label, example) when the first step works on a request; mark it `required` when the workflow cannot do anything without it (rule 3).
