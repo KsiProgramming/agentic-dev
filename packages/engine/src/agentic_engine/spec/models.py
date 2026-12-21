@@ -35,7 +35,8 @@ from agentic_engine.policy import (
     PolicyLimit,
 )
 from agentic_engine.ports import schema_problem
-from agentic_engine.tool_manifests import SKILL_TOOLS, legs
+from agentic_engine.tool_manifests import SKILL_TOOLS, CustomPins, legs
+from agentic_runtime.custom_tools import MAX_PINS, CustomToolRef, is_custom
 from agentic_runtime.findings import FindingsReport, Severity
 from agentic_runtime.paths import glob_problem
 from agentic_runtime.plans import ENGINE_ONLY_ARGS, RECORD_ARG
@@ -216,10 +217,28 @@ class ToolNode(_NodeBase):
         default_factory=list[str], max_length=8, description=_READS_DESCRIPTION
     )
     writes: ArtifactName | None = Field(default=None, description=_WRITES_DESCRIPTION)
+    args_from: ArtifactName | None = Field(
+        default=None,
+        description="A user tool's (`custom.<id>`) arguments from a JSON run artifact written "
+        "before this node (15.4): the artifact's object is the call's arguments, so a gate "
+        "before a write shows the exact payload. Not with `args`.",
+    )
 
     @model_validator(mode="after")
     def _unique_reads(self) -> Self:
         return _check_unique_reads(self)
+
+    @model_validator(mode="after")
+    def _args_from(self) -> Self:
+        if self.args_from is None:
+            return self
+        if not is_custom(self.tool):
+            raise ValueError(f"node {self.id!r}: `args_from` is for user tools (`custom.<id>`)")
+        if not self.args_from.endswith(".json"):
+            raise ValueError(f"node {self.id!r}: `args_from` must name a .json artifact")
+        if self.args:
+            raise ValueError(f"node {self.id!r}: give `args` or `args_from`, not both")
+        return self
 
 
 def _check_unique_reads[N: AgentNode | ToolNode](node: N) -> N:
@@ -1328,6 +1347,13 @@ type IssueCode = Literal[
     "skill_unpublished",
     "duplicate_skill",
     "skill_tool_not_granted",
+    "custom_tool_unpinned",
+    "unknown_custom_tool",
+    "custom_tool_unpublished",
+    "custom_tool_conflict",
+    "custom_write_not_tool_node",
+    "custom_write_without_gate",
+    "invalid_args",
 ]
 
 
@@ -1604,8 +1630,98 @@ def _pick(found: list[tuple[str, str]], avoid: str | None = None) -> tuple[str, 
     return next((f for f in found if f[0] != avoid), found[0])
 
 
+def custom_write_issues(root: Node, custom: CustomPins) -> list[ValidationIssue]:
+    """Why the writing user tools (15.4) under `root` are not safe to run, in run order: one named
+    by anything but a tool node (`custom_write_not_tool_node`), with no gate before it in its scope
+    (`custom_write_without_gate`), or inside a loop, map, parallel or orchestrator, where one
+    approval would be repeated (`not_allowed_in_loop`, `_map`, `_parallel`, `_orchestrator`).
+    `custom` holds the tools the workflow pins; any user tool may not set `plan` or `expect`, which
+    only the engine passes."""
+    writing = {name for name, entry in custom.items() if entry.writes}
+    issues: list[ValidationIssue] = []
+    seen: list[tuple[str, Node]] = []
+    loops: set[str] = set()
+    placed = list(iter_nodes(root))
+    for path, node in placed:
+        if isinstance(node, LoopNode):
+            loops.add(path)
+        if isinstance(node, ToolNode) and is_custom(node.tool):
+            for name in sorted((ENGINE_ONLY_ARGS) & set(node.args)):
+                issues.append(
+                    ValidationIssue(
+                        code="reference",
+                        path=f"{path}.args.{name}",
+                        node_id=node.id,
+                        message=f"node {node.id!r}: `{name}` is passed by the engine only; "
+                        "remove it from `args`",
+                    )
+                )
+        for tool in sorted(writing.intersection(node_tools(node))):
+            if not isinstance(node, ToolNode):
+                issues.append(
+                    ValidationIssue(
+                        code="custom_write_not_tool_node",
+                        path=path,
+                        node_id=node.id,
+                        message=f"node {node.id!r}: {tool} writes, so only a tool node may call "
+                        "it, after a gate",
+                    )
+                )
+                continue
+            for above_path, above in placed:
+                if above_path == path or not path.startswith((f"{above_path}.", f"{above_path}[")):
+                    continue
+                match above:
+                    case LoopNode():
+                        kind = "loop"
+                    case MapNode():
+                        kind = "map"
+                    case ParallelNode():
+                        kind = "parallel"
+                    case OrchestratorNode():
+                        kind = "orchestrator"
+                    case _:
+                        kind = None
+                inside = path.startswith((f"{above_path}.body", f"{above_path}.branches["))
+                if kind is not None and inside:
+                    issues.append(
+                        ValidationIssue(
+                            code=_NOT_ALLOWED[kind],
+                            path=path,
+                            node_id=node.id,
+                            message=f"{kind} {above.id!r} at {above_path}: {tool} writes, and a "
+                            f"{kind} would repeat it after one approval; call it from a step "
+                            "after the gate instead",
+                        )
+                    )
+            earlier = [(at, n) for at, n in seen if within(path, scope_of(at))]
+            if not any(isinstance(n, GateNode) for _, n in earlier):
+                issues.append(
+                    ValidationIssue(
+                        code="custom_write_without_gate",
+                        path=path,
+                        node_id=node.id,
+                        message=f"node {node.id!r}: {tool} writes, so it must come after a gate "
+                        "a person decides at",
+                    )
+                )
+        seen.append((_runs_in(path, loops), node))
+    return issues
+
+
+_NOT_ALLOWED: dict[str, IssueCode] = {
+    "loop": "not_allowed_in_loop",
+    "map": "not_allowed_in_map",
+    "parallel": "not_allowed_in_parallel",
+    "orchestrator": "not_allowed_in_orchestrator",
+}
+
+
 def trifecta_issues(
-    root: Node, input_kind: str = "text", repo_rules: bool = True
+    root: Node,
+    input_kind: str = "text",
+    repo_rules: bool = True,
+    custom: CustomPins | None = None,
 ) -> list[ValidationIssue]:
     """`lethal_trifecta` (13.9) on each node that can send data out where the flow has given a
     model private data and untrusted input it could send, in run order.
@@ -1645,6 +1761,7 @@ def trifecta_issues(
                 *(SKILL_TOOLS if isinstance(node, AgentNode) and node.skills else ()),
             ],
             f"{node.id!r}",
+            custom,
         )
         gives = bool(own.private or own.untrusted)
         if own.sends_out:
@@ -2510,7 +2627,7 @@ def tool_issues(root: Node, known_tools: Collection[str] = PLATFORM_TOOLS) -> li
     known = ", ".join(sorted(known_tools))
     for path, node in iter_nodes(root):
         for tool in node_tools(node):
-            if tool in known_tools:
+            if tool in known_tools or is_custom(tool):  # a user tool is checked on its own (15.4)
                 continue
             message = (
                 f"{node.type} {node.id!r} at {path}: unknown tool {tool!r}; use one of {known}"
@@ -2894,6 +3011,8 @@ def _walk_artifacts(root: Node, inputs: Collection[str] = ()) -> _ArtifactFlow:
                 )
                 if isinstance(title_from, str) and title_from not in seen:
                     unknown(node, f"{path}.args.title_from", title_from, "takes its title from")
+                if isinstance(node, ToolNode) and node.args_from and node.args_from not in seen:
+                    unknown(node, f"{path}.args_from", node.args_from, "takes its arguments from")
                 spec_from = (
                     node.review.spec_from if isinstance(node, AgentNode) and node.review else None
                 )
@@ -3232,6 +3351,7 @@ def structure_issues(
     inputs: Collection[str] = (),
     input_kind: str = "text",
     repo_rules: bool = True,
+    custom: CustomPins | None = None,
 ) -> list[ValidationIssue]:
     """Why the spec under `root` cannot run anywhere, in run order: duplicate node ids, the loop,
     map, parallel and router rules, references to other nodes, a gate before every publisher, the
@@ -3243,7 +3363,9 @@ def structure_issues(
     issues += parallel_issues(root) + router_issues(root) + orchestrator_issues(root)
     issues += publish_gate_issues(root) + create_repo_issues(root) + jira_write_issues(root)
     issues += commit_artifacts_issues(root) + build_tool_issues(root)
-    issues += engine_only_args_issues(root) + trifecta_issues(root, input_kind, repo_rules)
+    issues += engine_only_args_issues(root)
+    issues += trifecta_issues(root, input_kind, repo_rules, custom)
+    issues += custom_write_issues(root, custom or {})
     issues += port_issues(root) + artifact_issues(root, inputs) + subflow_issues(root)
     issues += gate_issues(root) + start_from_issues(root) + review_issues(root)
     return in_run_order(root, issues)
@@ -3964,7 +4086,21 @@ class WorkflowSpec(_Base):
         "`CLAUDE.md`, `.github/copilot-instructions.md`) as its conventions; on unless "
         "`load` is false (15.1).",
     )
+    custom_tools: list[CustomToolRef] | None = Field(
+        default=None,
+        max_length=MAX_PINS,
+        description="The team's own tools this workflow uses (15.4), each pinned to a published "
+        "version, once for the whole workflow. Nodes name one `custom.<id>`.",
+        examples=[[{"id": "lookup_owner", "version": 1}]],
+    )
     root: Node
+
+    @model_validator(mode="after")
+    def _unique_custom_tools(self) -> Self:
+        ids = [ref.id for ref in self.custom_tools or []]
+        if len(set(ids)) != len(ids):
+            raise ValueError("`custom_tools` pins a tool twice; pin each tool once")
+        return self
 
     @model_validator(mode="after")
     def _can_run(self) -> Self:
@@ -3990,7 +4126,7 @@ class WorkflowSpec(_Base):
         return self
 
 
-def planned_writes(root: Node) -> dict[str, list[str]]:
+def planned_writes(root: Node, custom_writes: Collection[str] = ()) -> dict[str, list[str]]:
     """Each gate under `root` → the outward writes it shows a plan of (13.8), in run order.
 
     A gate plans every outward write that comes after it, up to the next gate that certainly runs
@@ -4001,7 +4137,8 @@ def planned_writes(root: Node) -> dict[str, list[str]]:
     is no decision.
 
     SDD's `approve_pr` sits in a route of a router in a loop, so it plans the pull request and
-    both Jira writes, while `post_questions` plans only the comment that asks."""
+    both Jira writes, while `post_questions` plans only the comment that asks. `custom_writes`
+    are the names of the pinned user tools that write (15.4): planned like any outward write."""
     nodes = list(iter_nodes(root))
     loops: set[str] = set()
     runs_at: list[str] = []
@@ -4018,7 +4155,10 @@ def planned_writes(root: Node) -> dict[str, list[str]]:
         if not decides(node):
             continue
         for later, (write_path, write) in enumerate(nodes[at + 1 :], start=at + 1):
-            if not (isinstance(write, ToolNode) and write.tool in PLANNED_WRITE_TOOLS):
+            if not (
+                isinstance(write, ToolNode)
+                and (write.tool in PLANNED_WRITE_TOOLS or write.tool in custom_writes)
+            ):
                 continue
             if _exclusive_routes(path, write_path):
                 continue

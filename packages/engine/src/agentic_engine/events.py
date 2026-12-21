@@ -181,6 +181,12 @@ SKILL_LOADED: Final = "skill_loaded"
 for a load), `chars`, `cut`, `tool` and `call_id` of the call (when the engine saw it). Never the
 skill's text."""
 
+CUSTOM_TOOL_REQUEST: Final = "custom_tool_request"
+"""A call of a team's own tool went out (15.4): `tool` (`custom.<id>`), `version`, `connection`,
+`kind` (`http` or `mcp`), `method`, `host`, `path`, `status`, `ms`, `bytes_out`, `bytes_in` and
+`call_id` of the agent's call (when the engine saw it). Never the arguments, the body or a
+header."""
+
 ARTIFACT_WRITTEN: Final = "artifact_written"
 """A node wrote a run artifact (4.3), before its `node_completed`: `name`, `version`,
 `media_type`, `size` (bytes) and `sha256`. The content is in the run's artifact store."""

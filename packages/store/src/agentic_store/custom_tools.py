@@ -28,6 +28,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_engine.ports import schema_problem
+from agentic_engine.spec import WorkflowSpec, custom_refs
+from agentic_engine.tool_manifests import CustomCatalogue, CustomEntry, custom_manifest
 from agentic_runtime.custom_tools import (
     CONNECTION_ID_PATTERN,
     DESCRIPTION_CAP,
@@ -37,6 +39,7 @@ from agentic_runtime.custom_tools import (
     TIMEOUT_MAX_S,
     CustomToolVersionData,
     ToolEndpoint,
+    custom_tools_column,
     schema_digest,
     writes_need_sends_out,
 )
@@ -330,7 +333,7 @@ async def connection_secret(
 
 
 async def connections_usable(
-    sessions: async_sessionmaker[AsyncSession],
+    sessions: async_sessionmaker[AsyncSession] | AsyncSession,
     workspace_id: UUID,
     connection_ids: Iterable[str],
 ) -> list[str]:
@@ -339,17 +342,85 @@ async def connections_usable(
     wanted = sorted(set(connection_ids))
     if not wanted:
         return []
+    if isinstance(sessions, AsyncSession):
+        return await _unusable(sessions, workspace_id, wanted)
     async with sessions() as session:
-        rows = await session.execute(
-            select(
-                ToolConnection.connection_id, ToolConnection.auth, ToolConnection.secret_nonce
-            ).where(
-                ToolConnection.workspace_id == workspace_id,
-                ToolConnection.connection_id.in_(wanted),
-            )
+        return await _unusable(session, workspace_id, wanted)
+
+
+async def _unusable(session: AsyncSession, workspace_id: UUID, wanted: list[str]) -> list[str]:
+    rows = await session.execute(
+        select(
+            ToolConnection.connection_id, ToolConnection.auth, ToolConnection.secret_nonce
+        ).where(
+            ToolConnection.workspace_id == workspace_id,
+            ToolConnection.connection_id.in_(wanted),
         )
-        usable = {cid for cid, auth, nonce in rows if auth == "none" or nonce is not None}
+    )
+    usable = {cid for cid, auth, nonce in rows if auth == "none" or nonce is not None}
     return [cid for cid in wanted if cid not in usable]
+
+
+class ToolConnectionNotUsableError(Exception):
+    """A pinned tool's connection needs a secret it does not have (or is gone): the run is not
+    created (`409 tool_connection_not_usable`). `connections` names them."""
+
+    def __init__(self, connections: list[str]) -> None:
+        super().__init__("; ".join(connections))
+        self.connections = connections
+
+
+def catalogue_of(
+    versions: Mapping[tuple[str, int], CustomToolVersionData],
+) -> CustomCatalogue:
+    """`versions` as the engine's checks read them."""
+    return {
+        key: CustomEntry(
+            manifest=custom_manifest(
+                v.name, v.description, v.reads_private, v.reads_untrusted, v.sends_out
+            ),
+            writes=v.writes,
+            input_schema=v.input_schema,
+            attachable=v.published,
+        )
+        for key, v in versions.items()
+    }
+
+
+async def load_custom_catalogue(
+    session: AsyncSession,
+    workspace_id: UUID,
+    raw: object,
+    called_documents: Mapping[str, JsonValue] | None = None,
+) -> CustomCatalogue:
+    """The catalogue for the decoded workflow document `raw` and the documents it calls: the tool
+    versions any of them pins."""
+    refs = set(custom_refs(raw))
+    for document in (called_documents or {}).values():
+        refs.update(custom_refs(document))
+    return catalogue_of(await load_custom_versions(session, workspace_id, refs))
+
+
+async def pin_custom_tools(
+    session: AsyncSession, workspace_id: UUID, spec: WorkflowSpec
+) -> dict[str, JsonValue] | None:
+    """What `runs.custom_tools` holds for `spec` (the expanded one, with the pins of the workflows
+    it calls merged): each pinned version with its endpoint, read once. Raises
+    `ToolConnectionNotUsableError` when a connection needs a secret it does not have, and
+    `LookupError` for a pin the workspace does not have (validation catches it first)."""
+    refs = [(ref.id, ref.version) for ref in spec.custom_tools or []]
+    if not refs:
+        return None
+    found = await load_custom_versions(session, workspace_id, refs)
+    missing = [ref for ref in refs if ref not in found]
+    if missing:
+        raise LookupError(f"tool {missing[0][0]!r} version {missing[0][1]} is not stored")
+    blocked = await connections_usable(
+        session, workspace_id, {v.endpoint.connection_id for v in found.values()}
+    )
+    if blocked:
+        raise ToolConnectionNotUsableError(blocked)
+    return custom_tools_column(found[ref] for ref in refs)
 
 
 # Tools ------------------------------------------------------------------------------------------

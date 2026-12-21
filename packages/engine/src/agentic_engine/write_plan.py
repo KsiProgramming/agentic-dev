@@ -17,6 +17,7 @@ from pydantic import JsonValue, ValidationError
 
 from agentic_engine.spec import RECORD_TOOLS, ToolNode
 from agentic_runtime import ToolExecutor
+from agentic_runtime.custom_tools import is_custom
 from agentic_runtime.plans import (
     EXPECT_ARG,
     PLAN_ARG,
@@ -27,6 +28,14 @@ from agentic_runtime.plans import (
     PlanTarget,
     WritePlan,
 )
+
+CALL_TOOL: PlanAction = "call_tool"
+
+
+def action_of(tool: str) -> PlanAction:
+    """The plan action of `tool`: a user tool (15.4) is `call_tool`."""
+    return CALL_TOOL if is_custom(tool) else ACTIONS[tool]
+
 
 ACTIONS: Mapping[str, PlanAction] = {
     "github.openPR": "open_pr",
@@ -87,12 +96,12 @@ def failing_plan(node: ToolNode, args: Mapping[str, JsonValue], text: str) -> Wr
     """The plan of a write whose plan mode refused (a project not picked, a missing artifact): it
     would fail, with the tool's code and text. The target is what the arguments name."""
     code, message = split_error(text)
-    kind = "issue" if node.tool.startswith("jira.") else "repo"
+    kind = "tool" if is_custom(node.tool) else "issue" if node.tool.startswith("jira.") else "repo"
     named = args.get("issue") or args.get("from_node") or args.get("name") or node.id
     return WritePlan(
         node_id=node.id,
         tool=node.tool,
-        action=ACTIONS[node.tool],
+        action=action_of(node.tool),
         summary=f"Would fail: {code}",
         target=PlanTarget(kind=kind, label=str(named)[:120]),
         pending=pending_parts(node),

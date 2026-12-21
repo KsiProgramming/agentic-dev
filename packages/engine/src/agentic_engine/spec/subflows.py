@@ -21,6 +21,12 @@ from pydantic import JsonValue, TypeAdapter, ValidationError
 
 from agentic_engine.policy import PLATFORM_POLICY
 from agentic_engine.ports import schema_problem
+from agentic_engine.spec.custom_tools import (
+    called_pins,
+    custom_tool_issues,
+    merged_pins,
+    pinned_view,
+)
 from agentic_engine.spec.models import (
     PLATFORM_TOOLS,
     IssueCode,
@@ -44,6 +50,7 @@ from agentic_engine.spec.models import (
     tool_issues,
 )
 from agentic_engine.spec.skills import SkillCatalogue, skill_issues
+from agentic_engine.tool_manifests import CustomCatalogue
 
 type Resolve = Callable[[str, int], JsonValue | None]
 """The spec document (decoded JSON) of version `version` of the workspace's workflow `id`, or
@@ -105,6 +112,7 @@ def expand_workflow(
     known_tools: Collection[str] = PLATFORM_TOOLS,
     drafts: Collection[str] = (),
     skills: SkillCatalogue | None = None,
+    custom_tools: CustomCatalogue | None = None,
 ) -> ExpandedWorkflow:
     """`spec` with every subflow resolved through `resolve`, the documents called, and why it
     cannot run: unknown and cyclic calls, then the structure and tool issues of the expanded tree
@@ -116,17 +124,25 @@ def expand_workflow(
     parsing it checked its structure already. Policy limits are the caller's to check, on the
     expanded spec."""
     root, called, issues = expand_root(spec.root, resolve, spec.id, drafts)
+    pins, conflicts = merged_pins(spec.custom_tools or [], called_pins(called))
+    catalogue: CustomCatalogue = custom_tools if custom_tools is not None else {}
+    own = custom_tool_issues(root, pins, catalogue) + conflicts if custom_tools is not None else []
     if root is spec.root:
         found = skill_issues(root, skills) if skills is not None else []
-        return ExpandedWorkflow(spec, issues=in_run_order(root, found))
+        return ExpandedWorkflow(spec, issues=in_run_order(root, found + own))
     kind = spec.input.kind if spec.input else "text"
     issues += structure_issues(
-        root, input_artifacts(spec.input), kind, loads_repo_rules(spec.repo_rules)
+        root,
+        input_artifacts(spec.input),
+        kind,
+        loads_repo_rules(spec.repo_rules),
+        pinned_view(pins, catalogue),
     )
     issues += tool_issues(root, known_tools)
     if skills is not None:
         issues += skill_issues(root, skills)
-    expanded = spec.model_copy(update={"root": root})
+    issues += own
+    expanded = spec.model_copy(update={"root": root, "custom_tools": pins or None})
     return ExpandedWorkflow(expanded, called, on_subflows(root, in_run_order(root, issues)))
 
 

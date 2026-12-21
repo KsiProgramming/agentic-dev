@@ -3,6 +3,13 @@
 reason a spec cannot run, the graph operations that change a stored spec (`apply_ops`, 5.1), and
 resolving the workflows a spec calls (`expand_workflow`, 6.5)."""
 
+from agentic_engine.spec.custom_tools import (
+    called_pins,
+    custom_refs,
+    custom_tool_issues,
+    merged_pins,
+    pinned_view,
+)
 from agentic_engine.spec.models import (
     ANSWER_TTL_S,
     ARTIFACT_TOOLS,
@@ -86,6 +93,7 @@ from agentic_engine.spec.models import (
     commits_into,
     create_repo_issues,
     creates_repo,
+    custom_write_issues,
     input_artifacts,
     iter_nodes,
     jira_write_issues,
@@ -263,12 +271,16 @@ __all__ = [
     "budget_issues",
     "build_tool_issues",
     "call_documents",
+    "called_pins",
     "certain_nodes",
     "classifier_schema",
     "commit_dir_problem",
     "commits_into",
     "create_repo_issues",
     "creates_repo",
+    "custom_refs",
+    "custom_tool_issues",
+    "custom_write_issues",
     "document_port_issues",
     "expand_workflow",
     "expression_views",
@@ -278,6 +290,7 @@ __all__ = [
     "loop_errors",
     "map_errors",
     "merge_sources",
+    "merged_pins",
     "messages",
     "no_subflows",
     "node_skills",
@@ -289,6 +302,7 @@ __all__ = [
     "output_schema",
     "parallel_issues",
     "parse_spec",
+    "pinned_view",
     "planned_writes",
     "policy_errors",
     "policy_issues",

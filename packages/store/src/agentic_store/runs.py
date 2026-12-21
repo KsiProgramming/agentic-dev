@@ -15,6 +15,7 @@ from agentic_runtime import Provider
 from agentic_sandbox import RepoSource, workflow_ref
 from agentic_store.audit import audit, usd
 from agentic_store.baselines import baselines_in, plan_baselines_in
+from agentic_store.custom_tools import pin_custom_tools
 from agentic_store.jira_triggers import JiraOrigin, add_trigger_run, lock_trigger_issue
 from agentic_store.models import DEFAULT_WORKSPACE_ID, Run
 from agentic_store.policy import run_policy
@@ -149,11 +150,14 @@ async def create_run_in(
     to Copilot and there is no `copilot_connection`.
 
     `architect_draft_id` (9.7) is the Architect draft that started the run (`trigger` `architect`).
-    `custom_tools` (15.4) is the user-tool pins (`custom_tools_column`), computed by the caller and
-    stored unchanged.
+    `custom_tools` (15.4) is the user-tool pins (`custom_tools_column`); read from the spec's
+    `custom_tools` when not given (`ToolConnectionNotUsableError` when a connection has no secret).
     The caller owns the transaction, so a run can be created with the rows it belongs to;
     `create_run` opens one."""
     run_id = uuid4()
+    if custom_tools is None:
+        # `spec` is the expanded one: the pins of called workflows are merged in (15.4).
+        custom_tools = await pin_custom_tools(session, workspace_id, spec)
     if jira_origin is not None:
         await lock_trigger_issue(session, jira_origin)
     resolved = await resolve_for_run(

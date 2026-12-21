@@ -15,7 +15,7 @@ never changes a run in flight.
 import hashlib
 import json
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from typing import Annotated, Final, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
@@ -192,6 +192,13 @@ class CustomToolVersionData(BaseModel):
         return f"{self.name}@{self.version}"
 
 
+type OnCustomRequest = Callable[
+    [str | None, str, dict[str, JsonValue], dict[str, JsonValue]], Awaitable[None]
+]
+"""Called after each call of a user tool with the node id, the tool, the arguments (only for the
+engine to find the call's id; never logged) and the request's facts."""
+
+
 class PinnedCustomTools:
     """The user tools one run is pinned to, read once when the run is created: the version of
     each `custom.<id>` and the snapshot a call needs. The workflow pins each tool once, so the
@@ -201,6 +208,19 @@ class PinnedCustomTools:
         self._by_name: dict[str, CustomToolVersionData] = {}
         for v in versions:
             self._by_name[v.name] = v
+        self.on_request: OnCustomRequest | None = None
+        """The engine's hook, which writes `custom_tool_request`."""
+
+    async def requested(
+        self,
+        node_id: str | None,
+        tool: str,
+        arguments: dict[str, JsonValue],
+        info: dict[str, JsonValue],
+    ) -> None:
+        """What the executor calls after each call: passed on to the engine's hook."""
+        if self.on_request is not None:
+            await self.on_request(node_id, tool, arguments, info)
 
     def __bool__(self) -> bool:
         return bool(self._by_name)

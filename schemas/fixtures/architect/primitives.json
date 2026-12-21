@@ -166,6 +166,11 @@
         "name": "writes",
         "type": "string",
         "description": "Write the node's output as this run artifact (a new version each time it runs); a `.json` artifact must be JSON."
+      },
+      {
+        "name": "args_from",
+        "type": "string",
+        "description": "A user tool's (`custom.<id>`) arguments from a JSON run artifact written before this node (15.4): the artifact's object is the call's arguments, so a gate befo…"
       }
     ]
   },

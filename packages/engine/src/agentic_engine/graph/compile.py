@@ -135,6 +135,7 @@ from agentic_engine.events import (
     BRANCH_INTEGRATED,
     BRANCH_SAVE_FAILED,
     BRANCH_SAVED,
+    CUSTOM_TOOL_REQUEST,
     EVIDENCE_COLLECTED,
     FEATURES_CHECKED,
     LOOP_CONDITION_EVALUATED,
@@ -267,6 +268,7 @@ from agentic_runtime import (
     ToolExecutor,
     Usage,
 )
+from agentic_runtime.custom_tools import PinnedCustomTools
 from agentic_runtime.findings import (
     SEVERITIES,
     Check,
@@ -353,6 +355,9 @@ class _Limits:
     """What gives an agent the rule files of the folders it works in, through the repo tools."""
     skills: PinnedSkills | None = None
     """The skills each agent node is pinned to (15.3), which its `skills.*` tools serve."""
+    custom_writes: frozenset[str] = frozenset()
+    """The user tools (15.4) the run is pinned to that write: planned and checked like any outward
+    write (13.8)."""
     loops: dict[str, str] = field(default_factory=dict[str, str])
     """Each router in a loop's body → the innermost loop around it (7.9: `iteration` in `when`)."""
     providers: ResolvedProviders | None = None
@@ -618,14 +623,14 @@ def creates_repo(node: Node) -> bool:
     return isinstance(node, ToolNode) and node.tool in CREATE_TOOLS
 
 
-def recursion_limit(spec: WorkflowSpec) -> int:
+def recursion_limit(spec: WorkflowSpec, custom_writes: frozenset[str] = frozenset()) -> int:
     """LangGraph's step limit for `spec`: one step per node run, with every loop run to its
     `max_iterations`, plus a margin. A map takes three steps whatever its item count, and a
     parallel whatever its branches: their workers run in one step. A runtime backstop for the
     spec's own bounds: a run that takes more steps fails (`GraphRecursionError`) instead of going
     on to LangGraph's default."""
 
-    planned = planned_writes(spec.root)
+    planned = planned_writes(spec.root, custom_writes)
 
     def steps(node: Node) -> int:
         match node:
@@ -690,6 +695,7 @@ def compile_workflow(
     run_record: bool = False,
     rules: RuleFolders | None = None,
     skills: PinnedSkills | None = None,
+    custom: PinnedCustomTools | None = None,
 ) -> CompiledWorkflow:
     """Build the graph for `spec`. Agent nodes run on `runtime`, tool nodes call `tools`, gates
     commit their edits through `review`, run artifacts go to `artifacts` (kept in memory without
@@ -741,6 +747,9 @@ def compile_workflow(
     if skills is not None:
         limits.skills = skills
         skills.on_loaded = _skill_loaded_event(log)
+    if custom is not None:
+        limits.custom_writes = custom.writing()
+        custom.on_request = _custom_request_event(log)
     limits.loops = _enclosing_loops(spec.root)
     limits.evidence_loops = _evidence_loops(spec.root)
     limits.parallel_loops = _parallel_loops(spec.root)
@@ -765,7 +774,9 @@ def compile_workflow(
         if isinstance(n, AgentNode | OrchestratorNode)
     }
 
-    planned = planned_writes(spec.root)  # gate id → the outward writes it shows plans of
+    planned = planned_writes(
+        spec.root, limits.custom_writes
+    )  # gate id → the outward writes it shows plans of
     writes = {n.id: n for _, n in iter_nodes(spec.root) if isinstance(n, ToolNode)}
     limits.record_with = frozenset(
         w
@@ -1086,7 +1097,7 @@ def _step(
 
         if isinstance(node, ToolNode) and node.tool in RECORD_TOOLS:
             return await _apply_record(node, state, tools, log, limits)
-        if isinstance(node, ToolNode) and node.tool in PLANNED_WRITE_TOOLS:
+        if isinstance(node, ToolNode) and _is_planned_write(node, limits):
             return await _apply_write(node, state, tools, log, limits, run)
         if isinstance(node, AgentNode):
             frozen: dict[str, dict[str, JsonValue]] = {}
@@ -1474,6 +1485,35 @@ def _rule_loaded_event(
     return loaded
 
 
+def _is_planned_write(node: ToolNode, limits: _Limits) -> bool:
+    """Whether `node` is a write a gate plans (13.8): an outward write, or a user tool pinned as
+    one (15.4)."""
+    return node.tool in PLANNED_WRITE_TOOLS or node.tool in limits.custom_writes
+
+
+def _custom_request_event(
+    log: RunEventLog,
+) -> Callable[[str | None, str, dict[str, JsonValue], dict[str, JsonValue]], Awaitable[None]]:
+    """What the user tool executor calls back after each call (15.4): one `custom_tool_request`
+    event with the request's facts (host, path, status, sizes), never its arguments, body or
+    headers."""
+
+    async def requested(
+        node_id: str | None, tool: str, arguments: dict[str, JsonValue], info: dict[str, JsonValue]
+    ) -> None:
+        owner = owner_node(node_id) if node_id else ""
+        payload: dict[str, JsonValue] = {**info}
+        if owner and (call_id := log.call_id(owner, tool, arguments)) is not None:
+            payload["call_id"] = call_id
+        elif owner:
+            payload["call_id"] = f"{owner}_call"
+        if node_id and owner != node_id:
+            payload["task"] = node_id
+        await log.emit(CUSTOM_TOOL_REQUEST, node_id=owner or None, payload=payload)
+
+    return requested
+
+
 def _skill_loaded_event(
     log: RunEventLog,
 ) -> Callable[[str, str, dict[str, JsonValue], dict[str, JsonValue]], Awaitable[None]]:
@@ -1722,7 +1762,8 @@ async def _resolved_call(
 ) -> ToolNode:
     """`node` as its tool is called: the artifact text, the links the platform made and the issue
     key the run was started with put in place. Raises `ArtifactError` or `ToolArgsError`."""
-    called = await _with_body_from(node, limits.artifacts, refs)
+    called = await _with_args_from(node, limits.artifacts, refs)
+    called = await _with_body_from(called, limits.artifacts, refs)
     called = _with_links(called, results)
     called = _with_issue_from(called, limits.request)
     if node.id in limits.record_with and node.tool in PUBLISH_TOOLS:
@@ -2218,6 +2259,34 @@ def _with_issue_from(node: ToolNode, request: str | None) -> ToolNode:
         )
     args = {k: v for k, v in node.args.items() if k != "issue_from"} | {"issue": key.upper()}
     return node.model_copy(update={"args": args})
+
+
+async def _with_args_from(
+    node: ToolNode, artifacts: ArtifactStore, refs: Mapping[str, ArtifactRef]
+) -> ToolNode:
+    """`node` with its `args_from` (15.4: a user tool's arguments in a JSON run artifact) put in
+    place: the artifact's object, as the run has it, becomes `args`. The plan step and the write's
+    own step both resolve it here, so a gate shows the payload that is sent. Raises
+    `ArtifactError` when the run has not written the artifact and `ToolArgsError` when it is not
+    a JSON object."""
+    name = node.args_from
+    if name is None:
+        return node
+    ref = refs.get(name)
+    stored = await artifacts.get(name, ref.version) if ref is not None else None
+    if stored is None:
+        raise ArtifactError(f"artifact {name!r} was not written")
+    try:
+        value = cast(JsonValue, json.loads(stored.content))
+    except ValueError:
+        raise ToolArgsError(
+            f"artifact {name!r} is not JSON, so it cannot be {node.tool}'s arguments"
+        ) from None
+    if not isinstance(value, dict):
+        raise ToolArgsError(
+            f"artifact {name!r} must be one JSON object: the arguments of {node.tool}"
+        )
+    return node.model_copy(update={"args": value, "args_from": None})
 
 
 async def _with_body_from(
@@ -4443,7 +4512,7 @@ def _failing(
         adaptation is None
         or not adaptation.on("step_failed")
         or not isinstance(node, AgentNode | ToolNode)
-        or (isinstance(node, ToolNode) and (node.tool in PLANNED_WRITE_TOOLS or creates_repo(node)))
+        or (isinstance(node, ToolNode) and (_is_planned_write(node, limits) or creates_repo(node)))
     ):
         return work
 

@@ -10,7 +10,7 @@ manifest: a test fails when one is missing.
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 _EGRESS_EXEMPT = (
     "package registries on an allowlist, through the egress proxy; arguments fixed by the workflow"
@@ -213,12 +213,50 @@ class Legs:
     sends_out: list[tuple[str, str]] = field(default_factory=list[tuple[str, str]])
 
 
-def legs(tools: Collection[str], where: str = "") -> Legs:
+@dataclass(frozen=True)
+class CustomEntry:
+    """One pinned user tool (15.4) as a check needs it: its declared legs (`manifest`), whether it
+    `writes`, its `input_schema` and whether it may be pinned (`attachable`: it is published, or
+    its tool was never published, as a composite's drafts are, 6.6)."""
+
+    manifest: ToolManifest
+    writes: bool
+    input_schema: Mapping[str, JsonValue] = field(default_factory=dict[str, JsonValue])
+    attachable: bool = True
+
+
+type CustomCatalogue = Mapping[tuple[str, int], CustomEntry]
+"""The stored user tool versions a check may use, by `(tool id, version)`."""
+
+type CustomPins = Mapping[str, CustomEntry]
+"""The user tools a workflow pins, by their `custom.<id>` name: what the checks read."""
+
+
+def custom_manifest(
+    name: str, description: str, reads_private: bool, reads_untrusted: bool, sends_out: bool
+) -> ToolManifest:
+    """The manifest of a user tool, from the legs its author declared."""
+    return ToolManifest(
+        name=name,
+        description=description[:200] or name,
+        reads_private=reads_private,
+        reads_untrusted=reads_untrusted,
+        sends_out=sends_out,
+    )
+
+
+def legs(tools: Collection[str], where: str = "", custom: CustomPins | None = None) -> Legs:
     """The legs `tools` hold, each tool listed with `where` it is called. An exempt outward tool
-    adds no `sends_out` leg."""
+    adds no `sends_out` leg. `custom` holds the user tools the workflow pins (15.4): their legs
+    are the ones their authors declared."""
     found = Legs()
     for name in sorted(tools):
-        manifest = TOOL_MANIFESTS.get(name) or SKILL_MANIFESTS.get(name)
+        pinned = custom.get(name) if custom else None
+        manifest = (
+            pinned.manifest
+            if pinned is not None
+            else TOOL_MANIFESTS.get(name) or SKILL_MANIFESTS.get(name)
+        )
         if manifest is None:
             continue
         if manifest.reads_private:
