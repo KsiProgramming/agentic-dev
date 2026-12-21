@@ -84,6 +84,14 @@ class StoredWorkflowRun(BaseModel):
 
     id: str = Field(description="The workflow's id in the run's workspace.")
     version: int | None = Field(default=None, ge=1, description="Default: the latest.")
+    parameters: dict[str, JsonValue] | None = Field(
+        default=None,
+        description="The values of a published template's parameters (15.2, `GET /templates` → "
+        "`parameters`), by key. Only for the version a live published template offers (`409` "
+        "`template_not_offered` otherwise; with no `version`, that one). They are checked against "
+        "the template's schema (`422`, on the parameter) and applied to the version's spec, which "
+        "is the run's spec. Unset: the version runs as it is.",
+    )
 
 
 class PolicyErrorDetail(BaseModel):
@@ -1107,6 +1115,30 @@ def rule_files_out(stored: dict[str, Any] | None) -> RuleFilesOut | None:
     )
 
 
+class RunTemplateValue(BaseModel):
+    """One parameter of a published template, as a run was started with it."""
+
+    key: str
+    title: str
+    value: JsonValue = Field(description="What it was set to (text or a number, a list, yes/no).")
+
+
+class RunTemplateParameters(BaseModel):
+    """What a run of a published workspace template (15.2) was started with. The run's `spec` is
+    the bound one."""
+
+    template_version: int
+    values: list[RunTemplateValue]
+
+
+def run_template_parameters(stored: dict[str, Any] | None) -> RunTemplateParameters | None:
+    """The API form of `runs.template_parameters` of a published template's run; `None` for any
+    other run (a built-in template's options are a flat object, with no `template_version`)."""
+    if not stored or not isinstance(stored.get("template_version"), int):
+        return None
+    return RunTemplateParameters.model_validate(stored)
+
+
 class RunDetail(RunSummary):
     input: str
     failure_reason: str | None = Field(description="Why the run failed, if it did.")
@@ -1149,6 +1181,11 @@ class RunDetail(RunSummary):
         description="The rule files every agent of the run was told (15.1): the workspace's rules, "
         "the repo's root rule file and the folder files listed; `null` for a run that has not "
         "read them yet (or from before 15.1).",
+    )
+    template_parameters: RunTemplateParameters | None = Field(
+        default=None,
+        description="For a run started from a published workspace template (15.2): the template "
+        "version and the values of its parameters; `null` for any other run.",
     )
     features: RunFeatures | None = Field(
         default=None,

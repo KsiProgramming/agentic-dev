@@ -1396,6 +1396,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workflows/{workflow_id}/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Template
+         * @description The workflow's published template, if it has one, and every template version it was
+         *     published as, newest first (15.2).
+         */
+        get: operations["getWorkflowTemplate"];
+        put?: never;
+        /**
+         * Publish As Template
+         * @description Offer a saved version as a template of the workspace (15.2): it appears in the gallery
+         *     with its name, description and icon, and a person who starts it fills in its parameters, each
+         *     set on the version's spec by path. It replaces the workflow's template (a promoted one or an
+         *     earlier publish), which stays in its history as the previous template version. It writes no
+         *     composite publication (6.6). Audited as `template.published`: the number of parameters, never
+         *     their text.
+         */
+        post: operations["publishWorkflowTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{workflow_id}/template/unpublish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unpublish
+         * @description Withdraw the workflow's published template from the gallery and the Architect. Its version
+         *     and every older one are hidden, so the learning rule does not bring one back; a newer version
+         *     that passes it may. The workflow and its versions are untouched. Audited as
+         *     `template.unpublished`.
+         */
+        post: operations["unpublishWorkflowTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workflows/{workflow_id}/restore": {
         parameters: {
             query?: never;
@@ -2102,7 +2155,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "workspace.agent_rules_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "template.promoted" | "template.withdrawn" | "template.hidden";
+            action: "run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "workspace.agent_rules_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "template.promoted" | "template.withdrawn" | "template.hidden" | "template.published" | "template.unpublished";
             actor: components["schemas"]["AuditActor"];
             /** Run Id */
             run_id?: string | null;
@@ -3836,6 +3889,25 @@ export interface components {
             route?: string | null;
         };
         /**
+         * InvalidParametersDetail
+         * @description The `detail` of a publish whose parameters cannot be bound to the version (15.2).
+         */
+        InvalidParametersDetail: {
+            /**
+             * Code
+             * @default invalid_parameters
+             * @constant
+             */
+            code: "invalid_parameters";
+            /** Message */
+            message: string;
+            /**
+             * Parameter Issues
+             * @description Why each parameter cannot be bound: its place in the list, the field, a code (`parameter_path_not_allowed`, `parameter_kinds_differ`, ...) and a sentence.
+             */
+            parameter_issues: components["schemas"]["ParameterIssue"][];
+        };
+        /**
          * IssueBrief
          * @description The Jira issue a run was started from (7.4), as the platform read it once, on the run's
          *     first attempt: what every agent of the run is told about it. Its text is Markdown written in
@@ -4611,6 +4683,38 @@ export interface components {
              */
             quorum?: number | null;
         };
+        /** @enum {string} */
+        ParameterCode: "parameter_unknown_node" | "parameter_invalid_path" | "parameter_path_not_allowed" | "parameter_kind_unsupported" | "parameter_kinds_differ" | "parameter_target_twice" | "parameter_duplicate_key";
+        /**
+         * ParameterIssue
+         * @description Why a parameter cannot be published: `index` is the parameter's place in the list, `field`
+         *     which part of it (`key`, `targets[1]`).
+         */
+        ParameterIssue: {
+            /** Index */
+            index: number;
+            /** Field */
+            field: string;
+            code: components["schemas"]["ParameterCode"];
+            /** Message */
+            message: string;
+        };
+        /**
+         * ParameterTarget
+         * @description One place a parameter sets: a node's parameter, or the document's without `node_id`.
+         */
+        ParameterTarget: {
+            /**
+             * Node Id
+             * @description Unset: the document's own params.
+             */
+            node_id?: string | null;
+            /**
+             * Path
+             * @description The parameter, by its JSON field names (as `setParam`), e.g. `instructions`.
+             */
+            path: string;
+        };
         /** PatchJiraSite */
         PatchJiraSite: {
             /** Enabled */
@@ -4774,6 +4878,34 @@ export interface components {
              */
             default_copilot_credit_usd: number;
         };
+        /**
+         * PublishTemplateRequest
+         * @description Offer a saved version as a template of the workspace (15.2).
+         */
+        PublishTemplateRequest: {
+            /**
+             * Version
+             * @description The version to offer; it must be able to run.
+             */
+            version: number;
+            /**
+             * Name
+             * @description Shown in the gallery.
+             */
+            name: string;
+            /**
+             * Description
+             * @description Shown in the gallery.
+             * @default
+             */
+            description: string;
+            icon: components["schemas"]["TemplateIcon"];
+            /**
+             * Parameters
+             * @description What a person fills in when they start it, each bound by path to the version's spec (`setParam`'s addressing). Refused with `invalid_parameters`.
+             */
+            parameters?: components["schemas"]["TemplateParameter"][];
+        };
         /** PublishWorkflowRequest */
         PublishWorkflowRequest: {
             /**
@@ -4781,6 +4913,51 @@ export interface components {
              * @description The version to publish; it must be able to run.
              */
             version: number;
+        };
+        /**
+         * PublishedTemplateOut
+         * @description A workflow version published as a template (15.2).
+         */
+        PublishedTemplateOut: {
+            /** Workflow Id */
+            workflow_id: string;
+            /**
+             * Version
+             * @description The workflow version it offers.
+             */
+            version: number;
+            /**
+             * Template Version
+             * @description 1 for the first publish, then 2, 3, ...
+             */
+            template_version: number;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Icon */
+            icon: string;
+            /** Parameters */
+            parameters: components["schemas"]["TemplateParameter"][];
+            /**
+             * Parameters Schema
+             * @description The JSON Schema of `parameters`, as `GET /templates` gives it.
+             */
+            parameters_schema: {
+                [key: string]: unknown;
+            };
+            /**
+             * Requires
+             * @description The connections its spec needs.
+             */
+            requires: components["schemas"]["Requirement"][];
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            /** @description The template this publish replaced, if there was one. */
+            replaces?: components["schemas"]["TemplateReplaces"] | null;
         };
         /** PutClaudeConnection */
         PutClaudeConnection: {
@@ -5901,6 +6078,8 @@ export interface components {
             spec_file?: components["schemas"]["RunSpecFile"] | null;
             /** @description The rule files every agent of the run was told (15.1): the workspace's rules, the repo's root rule file and the folder files listed; `null` for a run that has not read them yet (or from before 15.1). */
             rule_files?: components["schemas"]["RuleFilesOut"] | null;
+            /** @description For a run started from a published workspace template (15.2): the template version and the values of its parameters; `null` for any other run. */
+            template_parameters?: components["schemas"]["RunTemplateParameters"] | null;
             /** @description The latest grading of the run's features loop (13.10): the features, how many pass, and the passes used against the cap. `null` for a run with no features loop, or before its baseline ran. */
             features?: components["schemas"]["RunFeatures"] | null;
             /** @description How a person rated the run (9.9); `null` until they do. */
@@ -6630,6 +6809,29 @@ export interface components {
              */
             next_cursor: string | null;
         };
+        /**
+         * RunTemplateParameters
+         * @description What a run of a published workspace template (15.2) was started with. The run's `spec` is
+         *     the bound one.
+         */
+        RunTemplateParameters: {
+            /** Template Version */
+            template_version: number;
+            /** Values */
+            values: components["schemas"]["RunTemplateValue"][];
+        };
+        /**
+         * RunTemplateValue
+         * @description One parameter of a published template, as a run was started with it.
+         */
+        RunTemplateValue: {
+            /** Key */
+            key: string;
+            /** Title */
+            title: string;
+            /** @description What it was set to (text or a number, a list, yes/no). */
+            value: components["schemas"]["JsonValue"];
+        };
         /** @enum {string} */
         RunTrigger: "manual" | "api" | "rerun" | "jira" | "github" | "architect";
         /**
@@ -6972,6 +7174,13 @@ export interface components {
              * @description Default: the latest.
              */
             version?: number | null;
+            /**
+             * Parameters
+             * @description The values of a published template's parameters (15.2, `GET /templates` → `parameters`), by key. Only for the version a live published template offers (`409` `template_not_offered` otherwise; with no `version`, that one). They are checked against the template's schema (`422`, on the parameter) and applied to the version's spec, which is the run's spec. Unset: the version runs as it is.
+             */
+            parameters?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
         };
         /**
          * SubflowNode
@@ -7036,6 +7245,40 @@ export interface components {
              */
             downs: number;
         };
+        /**
+         * TemplateHistoryItem
+         * @description One published template version of a workflow.
+         */
+        TemplateHistoryItem: {
+            /** Template Version */
+            template_version: number;
+            /**
+             * Version
+             * @description The workflow version it offered.
+             */
+            version: number;
+            /** Name */
+            name: string;
+            /**
+             * Published At
+             * Format: date-time
+             */
+            published_at: string;
+            /** Withdrawn At */
+            withdrawn_at?: string | null;
+            /**
+             * Withdrawn Reason
+             * @description `replaced` (a newer publish), `unpublished`, or why the learning rule withdrew it. `null` while it is live.
+             */
+            withdrawn_reason?: string | null;
+            /**
+             * Replaced By
+             * @description The template version that replaced it.
+             */
+            replaced_by?: number | null;
+        };
+        /** @enum {string} */
+        TemplateIcon: "file-text" | "shield-check" | "bug" | "git-pull-request" | "wrench" | "flask-conical" | "book-open" | "rocket" | "search" | "package" | "layers" | "workflow";
         /** TemplateOut */
         TemplateOut: {
             /**
@@ -7072,6 +7315,61 @@ export interface components {
             workflow?: components["schemas"]["TemplateWorkflow"] | null;
             /** @description For a workspace template, why it is offered. */
             evidence?: components["schemas"]["TemplateEvidence"] | null;
+            /**
+             * Origin
+             * @description For a workspace template: `promoted` (the learning rule found it, 9.9) or `published` (a person published it with a name, an icon and parameters, 15.2). `null` for a built-in one.
+             */
+            origin?: ("promoted" | "published") | null;
+            /**
+             * Icon
+             * @description A published template's icon (a lucide name from a fixed set, 15.2).
+             */
+            icon?: string | null;
+            /**
+             * Template Version
+             * @description A published template's version, 1 for its first publish.
+             */
+            template_version?: number | null;
+            /**
+             * Published At
+             * @description When a published template was published.
+             */
+            published_at?: string | null;
+        };
+        /**
+         * TemplateParameter
+         * @description What a person fills in when they start the template.
+         */
+        TemplateParameter: {
+            /** Key */
+            key: string;
+            /** Title */
+            title: string;
+            /** Description */
+            description?: string | null;
+            /**
+             * Required
+             * @default false
+             */
+            required: boolean;
+            /** Targets */
+            targets: components["schemas"]["ParameterTarget"][];
+        };
+        /**
+         * TemplateReplaces
+         * @description The template a publish replaced.
+         */
+        TemplateReplaces: {
+            /**
+             * Version
+             * @description The workflow version it offered.
+             */
+            version: number;
+            /**
+             * Template Version
+             * @description Its template version; `null` for a template the learning rule promoted.
+             */
+            template_version: number | null;
         };
         /**
          * TemplateRun
@@ -7438,6 +7736,20 @@ export interface components {
              * @description What the spec would reach.
              */
             observed?: number | null;
+        };
+        /**
+         * VersionEvidence
+         * @description What the version's runs say, as the gallery's evidence line does: the dialog warns when
+         *     none completed.
+         */
+        VersionEvidence: {
+            /**
+             * Runs
+             * @description Ended runs of the version, those a person cancelled left out.
+             */
+            runs: number;
+            /** Completed */
+            completed: number;
         };
         /** VersionShareOut */
         VersionShareOut: {
@@ -7880,6 +8192,21 @@ export interface components {
              * @description Its latest published version (6.6); unset when it is not a composite.
              */
             published_version?: number | null;
+        };
+        /**
+         * WorkflowTemplateResponse
+         * @description A workflow's published template and its history (15.2).
+         */
+        WorkflowTemplateResponse: {
+            /** @description What the gallery offers now, if any. */
+            live: components["schemas"]["PublishedTemplateOut"] | null;
+            /**
+             * History
+             * @description Every published version, newest first.
+             */
+            history: components["schemas"]["TemplateHistoryItem"][];
+            /** @description With `?version=`: that version's counted runs. */
+            evidence?: components["schemas"]["VersionEvidence"] | null;
         };
         /** WorkflowVersionItem */
         WorkflowVersionItem: {
@@ -9723,7 +10050,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Only these actions; may be given several times. */
-                action?: ("run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "workspace.agent_rules_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "template.promoted" | "template.withdrawn" | "template.hidden")[] | null;
+                action?: ("run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "workspace.agent_rules_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "template.promoted" | "template.withdrawn" | "template.hidden" | "template.published" | "template.unpublished")[] | null;
                 /** @description Only entries about this run. */
                 run_id?: string | null;
                 /** @description Entries at or after this time. */
@@ -11409,6 +11736,133 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkflowErrorDetail"];
+                };
+            };
+        };
+    };
+    getWorkflowTemplate: {
+        parameters: {
+            query?: {
+                /** @description Also give this version's counted runs (`evidence`). */
+                version?: number | null;
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowTemplateResponse"];
+                };
+            };
+            /** @description No such workspace or workflow */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publishWorkflowTemplate: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishTemplateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishedTemplateOut"];
+                };
+            };
+            /** @description No such workspace, workflow or version */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `cannot_publish` (the version could not run, with its issues) or `invalid_parameters` (with the reason for each) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowErrorDetail"] | components["schemas"]["InvalidParametersDetail"];
+                };
+            };
+        };
+    };
+    unpublishWorkflowTemplate: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such workspace, or the workflow has no published template */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

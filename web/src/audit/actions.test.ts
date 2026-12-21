@@ -334,6 +334,28 @@ describe("describe", () => {
       "Hid report v2 from the templates",
     ],
     [
+      "a template published",
+      {
+        action: "template.published",
+        details: {
+          workflow_id: "report",
+          version: 3,
+          template_version: 2,
+          parameters: 2,
+          replaces: 2,
+        },
+      },
+      "Published report v3 as a template (version 2) · 2 parameters · replaces v2",
+    ],
+    [
+      "a template unpublished",
+      {
+        action: "template.unpublished",
+        details: { workflow_id: "report", version: 3, template_version: 2 },
+      },
+      "Unpublished the template report v3 (template version 2)",
+    ],
+    [
       "workflow extracted from another",
       {
         action: "workflow.created",
@@ -423,6 +445,8 @@ test("each category has its actions", () => {
     "template.promoted",
     "template.withdrawn",
     "template.hidden",
+    "template.published",
+    "template.unpublished",
   ]);
   expect(actionsOf("settings")).toEqual([
     "connection.added",

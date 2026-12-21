@@ -690,15 +690,15 @@ def bind(
     try:
         return apply_ops(spec, ops)
     except OpError as e:
+        # The op that failed, else the node the batch's result is about (a limit on the result).
+        op = ops[e.op_index] if e.op_index is not None else None
         owner = next(
             (
                 p.key
                 for p in parameters
-                if e.op_index is not None
-                and any(
-                    (t.node_id, t.path) == (ops[e.op_index].node_id, ops[e.op_index].path)
-                    for t in p.targets
-                )
+                for t in p.targets
+                if (op is not None and (t.node_id, t.path) == (op.node_id, op.path))
+                or (op is None and e.node_id is not None and t.node_id == e.node_id)
             ),
             parameters[0].key if parameters else "",
         )

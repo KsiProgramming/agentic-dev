@@ -1,6 +1,7 @@
 """Ratings and the workspace templates they promote (9.9), on a real Postgres."""
 
 from datetime import UTC, datetime
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 import pytest
@@ -29,6 +30,7 @@ from agentic_store import (
     refresh,
     set_rating,
     template_history,
+    template_start_in,
     unpublish_template,
 )
 from agentic_store.models import (
@@ -630,3 +632,29 @@ async def test_the_audit_rows_carry_counts_and_never_text(
     assert [r.action for r in rows] == ["template.published", "template.unpublished"]
     assert "SECRET-TEMPLATE-NAME" not in str([r.details for r in rows])
     assert "instructions" not in str([r.details for r in rows])
+
+
+async def test_a_draft_from_a_published_template_starts_from_the_bound_spec(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    """Accepting or launching the draft makes version 1 from the spec the Architect saw, even
+    after the template was replaced or unpublished."""
+    workflow_id = await a_workflow(sessions)
+    await publish_it(sessions, workflow_id, 1)
+    based_on: dict[str, JsonValue] = {
+        "template_id": f"workspace:{workflow_id}",
+        "parameters": {"focus": "Only the API."},
+        "workflow": {"id": workflow_id, "version": 1},
+        "bindings": cast(JsonValue, PARAMETERS),
+    }
+    async with sessions.begin() as session:
+        await unpublish_template(session, DEFAULT_WORKSPACE_ID, workflow_id)
+
+    async with sessions() as session:
+        start = await template_start_in(
+            session, DEFAULT_WORKSPACE_ID, {"id": "mine", "name": "Mine"}, based_on
+        )
+
+    assert (start["id"], start["name"]) == ("mine", "Mine")
+    steps = cast(dict[str, Any], start["root"])["steps"]
+    assert steps[0]["instructions"] == "Only the API."

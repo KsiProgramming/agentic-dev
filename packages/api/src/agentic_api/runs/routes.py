@@ -4,7 +4,7 @@ import logging
 from collections.abc import AsyncIterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Annotated, Any
+from typing import Annotated, Any, cast
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -61,6 +61,7 @@ from agentic_api.runs.models import (
     edit_counts_out,
     rule_files_out,
     run_record_out,
+    run_template_parameters,
     uses_github,
     uses_jira,
 )
@@ -84,6 +85,12 @@ from agentic_engine.spec import (
 )
 from agentic_engine.spec.ops import OpError
 from agentic_engine.templates import wrap_with_create_repo
+from agentic_engine.templates.parameters import (
+    ParameterValueError,
+    TemplateParameter,
+    bind,
+    parameter_default,
+)
 from agentic_github import (
     GithubApiError,
     github_remote,
@@ -109,6 +116,7 @@ from agentic_store import (
     InvalidWritesError,
     JiraOrigin,
     NoteTooLongError,
+    OfferedTemplate,
     PendingRevision,
     PolicyViolationError,
     ProviderGapError,
@@ -135,6 +143,7 @@ from agentic_store import (
     get_github_installation,
     get_github_user_connection,
     get_jira_connection,
+    get_offered,
     get_run,
     get_run_artifact,
     get_run_summary,
@@ -439,6 +448,7 @@ async def get(run_id: UUID, request: Request) -> RunDetail:
         ),
         spec_file=RunSpecFile.model_validate(row.spec_file) if row.spec_file else None,
         rule_files=rule_files_out(row.rule_files),
+        template_parameters=run_template_parameters(row.template_parameters),
         features=await _features(request, run_id, row.spec),
         rating=await _rating(request, row.workspace_id, run_id),
     )
@@ -634,6 +644,8 @@ class PreparedRun:
     repo: RepoSource | None
     stored: tuple[str, int] | None
     called: dict[str, Any] | None
+    template_parameters: dict[str, JsonValue] | None = None
+    """For a published template's run (15.2): `{template_version, values}`."""
 
 
 async def start_run(
@@ -661,7 +673,13 @@ async def start_run(
             prepared.repo,
             prepared.workspace_id,
             template_id=body.template.id if body.template else None,
-            template_parameters=dict(body.template.parameters) if body.template else None,
+            template_parameters=(
+                prepared.template_parameters
+                if prepared.template_parameters is not None
+                else dict(body.template.parameters)
+                if body.template
+                else None
+            ),
             budget_usd=to_usd(body.budget_usd),
             trigger=body.trigger,
             workflow_version=prepared.stored,
@@ -722,8 +740,9 @@ async def prepare_run(request: Request, body: CreateRunRequest) -> PreparedRun:
     if await get_workspace(sessions, workspace_id) is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"workspace {workspace_id} not found")
     stored: tuple[str, int] | None = None
+    bound: dict[str, JsonValue] | None = None
     if body.stored_workflow is not None:
-        body, stored = await _with_stored_spec(sessions, workspace_id, body)
+        body, stored, bound = await _with_stored_spec(sessions, workspace_id, body)
     spec, repo = body.spec(), body.repo
     # A spec file input (7.7) is checked with the file, once the run is about to be created.
     if (
@@ -760,35 +779,91 @@ async def prepare_run(request: Request, body: CreateRunRequest) -> PreparedRun:
         repo=repo,
         stored=stored,
         called=resolved.called or None,
+        template_parameters=bound,
     )
 
 
 async def _with_stored_spec(
     sessions: async_sessionmaker[AsyncSession], workspace_id: UUID, body: CreateRunRequest
-) -> tuple[CreateRunRequest, tuple[str, int]]:
-    """`body` with the spec of the stored workflow version it names, and that version. A version
-    with issues is refused as a `workflow` with them would be."""
+) -> tuple[CreateRunRequest, tuple[str, int], dict[str, JsonValue] | None]:
+    """`body` with the spec of the stored workflow version it names, that version, and, when the
+    request gave a published template's parameters (15.2), what the run keeps of them. The values
+    are bound to the version's spec by path (`bind`); the result is validated like any run's. A
+    version with issues is refused as a `workflow` with them would be."""
     ref = body.stored_workflow
     assert ref is not None
+    version = ref.version
+    published: OfferedTemplate | None = None
+    if ref.parameters is not None:
+        async with sessions() as session:
+            offered = await get_offered(session, workspace_id, ref.id)
+        if (
+            offered is None
+            or offered.origin != "published"
+            or version not in (None, offered.version)
+        ):
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                f"template_not_offered: workflow {ref.id} has no published template at "
+                f"version {version}; it may have changed, so reopen it from the gallery",
+            )
+        published, version = offered, offered.version
     try:
-        stored = await get_workflow_version(sessions, workspace_id, ref.id, ref.version)
+        stored = await get_workflow_version(sessions, workspace_id, ref.id, version)
     except WorkflowNotFoundError:
         missing = f"workflow {ref.id} not found"
         if ref.version is not None:
             missing = f"workflow {ref.id} has no version {ref.version}"
         raise HTTPException(status.HTTP_404_NOT_FOUND, missing) from None
+    spec_document: dict[str, JsonValue] = stored.spec
+    kept: dict[str, JsonValue] | None = None
+    if published is not None:
+        spec_document, kept = _bind_template(published, stored.spec, ref.parameters or {})
     try:
-        body = body.with_spec(WorkflowSpec.model_validate(stored.spec))
+        body = body.with_spec(WorkflowSpec.model_validate(spec_document))
     except ValidationError as e:
         reasons = "; ".join(str(err["msg"]).removeprefix("Value error, ") for err in e.errors())
     except ValueError as e:
         reasons = str(e)
     else:
-        return body, (stored.workflow_id, stored.version)
+        return body, (stored.workflow_id, stored.version), kept
     raise HTTPException(
         status.HTTP_422_UNPROCESSABLE_CONTENT,
         f"version {stored.version} of workflow {ref.id} cannot run: {reasons}",
     )
+
+
+def _bind_template(
+    offered: OfferedTemplate, document: dict[str, JsonValue], values: dict[str, JsonValue]
+) -> tuple[dict[str, JsonValue], dict[str, JsonValue]]:
+    """The version's spec with a published template's `values` bound to it, and what the run keeps
+    of them: `{template_version, values: [{key, title, value}]}`. A value that does not fit is a
+    `422` on its parameter (`loc` ends with the key), as a template's option is."""
+    parameters = [TemplateParameter.model_validate(p) for p in offered.parameters]
+    try:
+        bound = bind(document, parameters, values)
+    except ParameterValueError as e:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            [
+                {
+                    "type": "value_error",
+                    "loc": ["body", "stored_workflow", "parameters", e.key],
+                    "msg": e.message,
+                }
+            ],
+        ) from None
+    kept: list[JsonValue] = []
+    for parameter in parameters:
+        value = values.get(parameter.key)
+        if value is None:
+            value = parameter_default(document, parameter)
+        if value is not None:
+            kept.append({"key": parameter.key, "title": parameter.title, "value": value})
+    return cast(dict[str, JsonValue], bound), {
+        "template_version": offered.template_version or 0,
+        "values": kept,
+    }
 
 
 async def _on_new_repo(

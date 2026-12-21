@@ -18,7 +18,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
-from typing import Final
+from typing import Final, cast
 from uuid import UUID, uuid4
 
 from pydantic import JsonValue, ValidationError
@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from agentic_engine.nodes import blank_spec
 from agentic_engine.spec import GraphOp, WorkflowSpec, subflow_refs
 from agentic_engine.templates import get_template
+from agentic_engine.templates.parameters import ParameterValueError, TemplateParameter, bind
 from agentic_sandbox import RepoSource
 from agentic_store.models import (
     ArchitectDraftEventRow,
@@ -923,6 +924,8 @@ async def template_start_in(
     if not isinstance(workflow, dict):
         return template_start(blank, based_on)
     workflow_id, version = workflow.get("id"), workflow.get("version")
+    bound = based_on.get("parameters") if based_on else None
+    bindings = based_on.get("bindings") if based_on else None
     stored = (
         await session.get(WorkflowVersion, (workspace_id, workflow_id, version))
         if isinstance(workflow_id, str) and isinstance(version, int)
@@ -930,7 +933,23 @@ async def template_start_in(
     )
     if stored is None:
         raise TemplateGoneError(f"workflow {workflow_id!r} version {version!r} is not available")
-    return {**stored.spec, "id": blank["id"], "name": blank["name"]}
+    spec: dict[str, JsonValue] = dict(stored.spec)
+    if isinstance(bound, dict) and bound and isinstance(bindings, list):
+        # A published template's parameters (15.2): bound as they were when the draft was made.
+        try:
+            spec = cast(
+                dict[str, JsonValue],
+                bind(
+                    spec,
+                    [TemplateParameter.model_validate(b) for b in bindings],
+                    bound,
+                ),
+            )
+        except (ValidationError, ParameterValueError) as e:
+            raise TemplateGoneError(
+                f"workflow {workflow_id!r} v{version!r} no longer takes the draft's parameters"
+            ) from e
+    return {**spec, "id": blank["id"], "name": blank["name"]}
 
 
 async def _accept_in(

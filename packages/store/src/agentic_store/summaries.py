@@ -102,6 +102,9 @@ class RunSummaryRow:
     run_record: dict[str, Any] | None = None
     # The rule files the run's agents were told (15.1): `runs.rule_files`; with `spec`.
     rule_files: dict[str, Any] | None = None
+    # What a run of a published workspace template (15.2) was started with
+    # (`runs.template_parameters`: `{template_version, values}`); `None` for any other run.
+    template_parameters: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -219,6 +222,7 @@ def _summary(
     spec_revision: int = 1,
     adaptations: int = 0,
     rule_files: dict[str, Any] | None = None,
+    template_parameters: dict[str, Any] | None = None,
 ) -> RunSummaryRow:
     return RunSummaryRow(
         id=row.id,
@@ -282,6 +286,7 @@ def _summary(
         spec_revision=spec_revision,
         adaptations=adaptations,
         rule_files=rule_files,
+        template_parameters=template_parameters,
     )
 
 
@@ -456,6 +461,7 @@ async def get_run_summary(
                 Run.spec_revision,
                 Run.adaptations,
                 Run.rule_files,
+                Run.template_parameters,
             )
             .where(Run.id == run_id)
         )
@@ -472,4 +478,5 @@ async def get_run_summary(
         spec_revision=row.spec_revision,
         adaptations=row.adaptations,
         rule_files=row.rule_files,
+        template_parameters=row.template_parameters,
     )

@@ -2368,7 +2368,9 @@
                       "run.question_asked",
                       "template.promoted",
                       "template.withdrawn",
-                      "template.hidden"
+                      "template.hidden",
+                      "template.published",
+                      "template.unpublished"
                     ],
                     "type": "string"
                   }
@@ -4853,6 +4855,229 @@
         }
       }
     },
+    "/workflows/{workflow_id}/template": {
+      "post": {
+        "tags": [
+          "workflows"
+        ],
+        "summary": "Publish As Template",
+        "description": "Offer a saved version as a template of the workspace (15.2): it appears in the gallery\nwith its name, description and icon, and a person who starts it fills in its parameters, each\nset on the version's spec by path. It replaces the workflow's template (a promoted one or an\nearlier publish), which stays in its history as the previous template version. It writes no\ncomposite publication (6.6). Audited as `template.published`: the number of parameters, never\ntheir text.",
+        "operationId": "publishWorkflowTemplate",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workflow Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishTemplateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublishedTemplateOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace, workflow or version"
+          },
+          "422": {
+            "description": "`cannot_publish` (the version could not run, with its issues) or `invalid_parameters` (with the reason for each)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkflowErrorDetail"
+                    },
+                    {
+                      "$ref": "#/components/schemas/InvalidParametersDetail"
+                    }
+                  ],
+                  "title": "Response 422 Publishworkflowtemplate"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "workflows"
+        ],
+        "summary": "Get Template",
+        "description": "The workflow's published template, if it has one, and every template version it was\npublished as, newest first (15.2).",
+        "operationId": "getWorkflowTemplate",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workflow Id"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Also give this version's counted runs (`evidence`).",
+              "title": "Version"
+            },
+            "description": "Also give this version's counted runs (`evidence`)."
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowTemplateResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace or workflow"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workflows/{workflow_id}/template/unpublish": {
+      "post": {
+        "tags": [
+          "workflows"
+        ],
+        "summary": "Unpublish",
+        "description": "Withdraw the workflow's published template from the gallery and the Architect. Its version\nand every older one are hidden, so the learning rule does not bring one back; a newer version\nthat passes it may. The workflow and its versions are untouched. Audited as\n`template.unpublished`.",
+        "operationId": "unpublishWorkflowTemplate",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workflow Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such workspace, or the workflow has no published template"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/workflows/{workflow_id}/restore": {
       "post": {
         "tags": [
@@ -7065,7 +7290,9 @@
               "run.question_asked",
               "template.promoted",
               "template.withdrawn",
-              "template.hidden"
+              "template.hidden",
+              "template.published",
+              "template.unpublished"
             ],
             "title": "Action"
           },
@@ -10884,6 +11111,35 @@
         "title": "Into",
         "description": "Into a container: a sequence's step or a parallel's branch at `index`; a loop's, map's or\norchestrator's body, which must be empty; a router route's `then`, or its `default`, which must\nbe empty."
       },
+      "InvalidParametersDetail": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "const": "invalid_parameters",
+            "title": "Code",
+            "default": "invalid_parameters"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "parameter_issues": {
+            "items": {
+              "$ref": "#/components/schemas/ParameterIssue"
+            },
+            "type": "array",
+            "title": "Parameter Issues",
+            "description": "Why each parameter cannot be bound: its place in the list, the field, a code (`parameter_path_not_allowed`, `parameter_kinds_differ`, ...) and a sentence."
+          }
+        },
+        "type": "object",
+        "required": [
+          "message",
+          "parameter_issues"
+        ],
+        "title": "InvalidParametersDetail",
+        "description": "The `detail` of a publish whose parameters cannot be bound to the version (15.2)."
+      },
       "IssueBrief": {
         "properties": {
           "key": {
@@ -12894,6 +13150,78 @@
         "title": "ParallelNode",
         "description": "Runs its branches at the same time, each on the parallel's input, and joins them.\n\n`join` says when the parallel is done: `all` once every branch completed, `any` once one\ndid, `quorum` once `quorum` did. It decides as soon as the outcome is known (`all` fails on\nthe first branch that does not complete, the others once the join can no longer be met) and\nthe branches still running end `node_cancelled`. `settled` (4.6) never decides early: it\nwaits for every branch to end and completes if at least one completed, so one failed branch\ndoes not cancel the others. Its output is the completed branches' outputs in branch order.\nA branch is one `agent`, `tool` or `sequence` node (4.6: or a `parallel` or a router, and a\nreduce that writes nothing), its id names the branch, and it holds no gate, writer or\npublisher. Every agent in the branches counts toward the run's `agents_spawned` limit when\nthe parallel starts."
       },
+      "ParameterCode": {
+        "type": "string",
+        "enum": [
+          "parameter_unknown_node",
+          "parameter_invalid_path",
+          "parameter_path_not_allowed",
+          "parameter_kind_unsupported",
+          "parameter_kinds_differ",
+          "parameter_target_twice",
+          "parameter_duplicate_key"
+        ]
+      },
+      "ParameterIssue": {
+        "properties": {
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "code": {
+            "$ref": "#/components/schemas/ParameterCode"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "index",
+          "field",
+          "code",
+          "message"
+        ],
+        "title": "ParameterIssue",
+        "description": "Why a parameter cannot be published: `index` is the parameter's place in the list, `field`\nwhich part of it (`key`, `targets[1]`)."
+      },
+      "ParameterTarget": {
+        "properties": {
+          "node_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_-]{0,62}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Node Id",
+            "description": "Unset: the document's own params."
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Path",
+            "description": "The parameter, by its JSON field names (as `setParam`), e.g. `instructions`."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "ParameterTarget",
+        "description": "One place a parameter sets: a node's parameter, or the document's without `node_id`."
+      },
       "PatchJiraSite": {
         "properties": {
           "enabled": {
@@ -13201,6 +13529,51 @@
         "title": "ProviderSettings",
         "description": "The workspace's provider settings (8.3): where a run's agents run when nothing narrower\nsays, and what Copilot usage costs."
       },
+      "PublishTemplateRequest": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version",
+            "description": "The version to offer; it must be able to run."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "description": "Shown in the gallery."
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Description",
+            "description": "Shown in the gallery.",
+            "default": ""
+          },
+          "icon": {
+            "$ref": "#/components/schemas/TemplateIcon"
+          },
+          "parameters": {
+            "items": {
+              "$ref": "#/components/schemas/TemplateParameter"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Parameters",
+            "description": "What a person fills in when they start it, each bound by path to the version's spec (`setParam`'s addressing). Refused with `invalid_parameters`."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version",
+          "name",
+          "icon"
+        ],
+        "title": "PublishTemplateRequest",
+        "description": "Offer a saved version as a template of the workspace (15.2)."
+      },
       "PublishWorkflowRequest": {
         "properties": {
           "version": {
@@ -13216,6 +13589,88 @@
           "version"
         ],
         "title": "PublishWorkflowRequest"
+      },
+      "PublishedTemplateOut": {
+        "properties": {
+          "workflow_id": {
+            "type": "string",
+            "title": "Workflow Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version",
+            "description": "The workflow version it offers."
+          },
+          "template_version": {
+            "type": "integer",
+            "title": "Template Version",
+            "description": "1 for the first publish, then 2, 3, ..."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "icon": {
+            "type": "string",
+            "title": "Icon"
+          },
+          "parameters": {
+            "items": {
+              "$ref": "#/components/schemas/TemplateParameter"
+            },
+            "type": "array",
+            "title": "Parameters"
+          },
+          "parameters_schema": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Parameters Schema",
+            "description": "The JSON Schema of `parameters`, as `GET /templates` gives it."
+          },
+          "requires": {
+            "items": {
+              "$ref": "#/components/schemas/Requirement"
+            },
+            "type": "array",
+            "title": "Requires",
+            "description": "The connections its spec needs."
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Published At"
+          },
+          "replaces": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TemplateReplaces"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The template this publish replaced, if there was one."
+          }
+        },
+        "type": "object",
+        "required": [
+          "workflow_id",
+          "version",
+          "template_version",
+          "name",
+          "description",
+          "icon",
+          "parameters",
+          "parameters_schema",
+          "requires",
+          "published_at"
+        ],
+        "title": "PublishedTemplateOut",
+        "description": "A workflow version published as a template (15.2)."
       },
       "PutClaudeConnection": {
         "properties": {
@@ -15709,6 +16164,17 @@
             ],
             "description": "The rule files every agent of the run was told (15.1): the workspace's rules, the repo's root rule file and the folder files listed; `null` for a run that has not read them yet (or from before 15.1)."
           },
+          "template_parameters": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunTemplateParameters"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a run started from a published workspace template (15.2): the template version and the values of its parameters; `null` for any other run."
+          },
           "features": {
             "anyOf": [
               {
@@ -17286,6 +17752,52 @@
         ],
         "title": "RunSummaryPage"
       },
+      "RunTemplateParameters": {
+        "properties": {
+          "template_version": {
+            "type": "integer",
+            "title": "Template Version"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/RunTemplateValue"
+            },
+            "type": "array",
+            "title": "Values"
+          }
+        },
+        "type": "object",
+        "required": [
+          "template_version",
+          "values"
+        ],
+        "title": "RunTemplateParameters",
+        "description": "What a run of a published workspace template (15.2) was started with. The run's `spec` is\nthe bound one."
+      },
+      "RunTemplateValue": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "value": {
+            "$ref": "#/components/schemas/JsonValue",
+            "description": "What it was set to (text or a number, a list, yes/no)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "title",
+          "value"
+        ],
+        "title": "RunTemplateValue",
+        "description": "One parameter of a published template, as a run was started with it."
+      },
       "RunTrigger": {
         "type": "string",
         "enum": [
@@ -18005,6 +18517,21 @@
             ],
             "title": "Version",
             "description": "Default: the latest."
+          },
+          "parameters": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parameters",
+            "description": "The values of a published template's parameters (15.2, `GET /templates` \u2192 `parameters`), by key. Only for the version a live published template offers (`409` `template_not_offered` otherwise; with no `version`, that one). They are checked against the template's schema (`422`, on the parameter) and applied to the version's spec, which is the run's spec. Unset: the version runs as it is."
           }
         },
         "additionalProperties": false,
@@ -18112,6 +18639,90 @@
         "title": "TemplateEvidence",
         "description": "Why a workspace template is offered, as the record says it; the rule that judged it is\nthe engine's (`agentic_engine.learning`), never repeated by a client."
       },
+      "TemplateHistoryItem": {
+        "properties": {
+          "template_version": {
+            "type": "integer",
+            "title": "Template Version"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version",
+            "description": "The workflow version it offered."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Published At"
+          },
+          "withdrawn_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withdrawn At"
+          },
+          "withdrawn_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withdrawn Reason",
+            "description": "`replaced` (a newer publish), `unpublished`, or why the learning rule withdrew it. `null` while it is live."
+          },
+          "replaced_by": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaced By",
+            "description": "The template version that replaced it."
+          }
+        },
+        "type": "object",
+        "required": [
+          "template_version",
+          "version",
+          "name",
+          "published_at"
+        ],
+        "title": "TemplateHistoryItem",
+        "description": "One published template version of a workflow."
+      },
+      "TemplateIcon": {
+        "type": "string",
+        "enum": [
+          "file-text",
+          "shield-check",
+          "bug",
+          "git-pull-request",
+          "wrench",
+          "flask-conical",
+          "book-open",
+          "rocket",
+          "search",
+          "package",
+          "layers",
+          "workflow"
+        ]
+      },
       "TemplateOut": {
         "properties": {
           "id": {
@@ -18183,6 +18794,59 @@
               }
             ],
             "description": "For a workspace template, why it is offered."
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "promoted",
+                  "published"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin",
+            "description": "For a workspace template: `promoted` (the learning rule found it, 9.9) or `published` (a person published it with a name, an icon and parameters, 15.2). `null` for a built-in one."
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon",
+            "description": "A published template's icon (a lucide name from a fixed set, 15.2)."
+          },
+          "template_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Version",
+            "description": "A published template's version, 1 for its first publish."
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At",
+            "description": "When a published template was published."
           }
         },
         "type": "object",
@@ -18194,6 +18858,84 @@
           "requires"
         ],
         "title": "TemplateOut"
+      },
+      "TemplateParameter": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,39}$",
+            "title": "Key"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "required": {
+            "type": "boolean",
+            "title": "Required",
+            "default": false
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/ParameterTarget"
+            },
+            "type": "array",
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Targets"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "title",
+          "targets"
+        ],
+        "title": "TemplateParameter",
+        "description": "What a person fills in when they start the template."
+      },
+      "TemplateReplaces": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version",
+            "description": "The workflow version it offered."
+          },
+          "template_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Version",
+            "description": "Its template version; `null` for a template the learning rule promoted."
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "template_version"
+        ],
+        "title": "TemplateReplaces",
+        "description": "The template a publish replaced."
       },
       "TemplateRun": {
         "properties": {
@@ -19043,6 +19785,26 @@
         ],
         "title": "ValidationIssue",
         "description": "One reason a workflow cannot run: what is wrong (`code`), where (`path`, `node_id`) and\nwhat to change (`message`). A `policy_limit` issue also names the `limit`, its `value` and\nwhat the spec would reach (`observed`)."
+      },
+      "VersionEvidence": {
+        "properties": {
+          "runs": {
+            "type": "integer",
+            "title": "Runs",
+            "description": "Ended runs of the version, those a person cancelled left out."
+          },
+          "completed": {
+            "type": "integer",
+            "title": "Completed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "runs",
+          "completed"
+        ],
+        "title": "VersionEvidence",
+        "description": "What the version's runs say, as the gallery's evidence line does: the dialog warns when\nnone completed."
       },
       "VersionShareOut": {
         "properties": {
@@ -20158,6 +20920,47 @@
           "updated_at"
         ],
         "title": "WorkflowSummary"
+      },
+      "WorkflowTemplateResponse": {
+        "properties": {
+          "live": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublishedTemplateOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the gallery offers now, if any."
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/TemplateHistoryItem"
+            },
+            "type": "array",
+            "title": "History",
+            "description": "Every published version, newest first."
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VersionEvidence"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With `?version=`: that version's counted runs."
+          }
+        },
+        "type": "object",
+        "required": [
+          "live",
+          "history"
+        ],
+        "title": "WorkflowTemplateResponse",
+        "description": "A workflow's published template and its history (15.2)."
       },
       "WorkflowVersionItem": {
         "properties": {

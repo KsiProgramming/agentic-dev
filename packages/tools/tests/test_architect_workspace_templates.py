@@ -11,7 +11,7 @@ from mcp import Client
 from pydantic import JsonValue
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from agentic_store import create_workflow, create_workspace
+from agentic_store import create_workflow, create_workspace, publish_template
 from agentic_store.models import WorkspaceTemplate
 from agentic_tools.architect import DraftBase, DraftSession, build_architect_server
 
@@ -247,3 +247,156 @@ async def test_a_template_the_workspace_does_not_offer_is_refused(
 
     assert is_error and "unknown template" in text
     assert draft.rounds == []  # a refusal is not a round
+
+
+# --- published templates and their parameters (15.2) ------------------------------------------
+
+DIGEST_PARAMETERS: list[dict[str, JsonValue]] = [
+    {
+        "key": "focus",
+        "title": "What to write about",
+        "description": "The subject of the digest.",
+        "required": True,
+        "targets": [{"node_id": "write", "path": "instructions"}],
+    },
+    {
+        "key": "who",
+        "title": "Who works",
+        "required": False,
+        "targets": [
+            {"node_id": "collect", "path": "role"},
+            {"node_id": "write", "path": "role"},
+        ],
+    },
+]
+
+
+async def published(
+    sessions: async_sessionmaker[AsyncSession],
+    workspace_id: UUID,
+    parameters: list[dict[str, JsonValue]] | None = None,
+) -> str:
+    """A stored workflow a person published as a template, named and described on its own."""
+    workflow_id = f"digest-{uuid4().hex[:8]}"
+    await create_workflow(sessions, workspace_id, digest_spec(workflow_id))
+    async with sessions.begin() as session:
+        await publish_template(
+            session,
+            workspace_id,
+            workflow_id,
+            1,
+            name="Team digest",
+            description="Writes the weekly digest of merged pull requests for the team.",
+            icon="book-open",
+            parameters=DIGEST_PARAMETERS if parameters is None else parameters,
+        )
+    return workflow_id
+
+
+async def test_a_published_template_is_found_by_its_own_name_and_lists_its_parameters(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    workspace_id = await a_workspace(sessions)
+    workflow_id = await published(sessions, workspace_id)
+
+    found = await search(sessions, workspace_id, query="weekly digest of merged pull requests")
+
+    top = found["templates"][0]
+    assert top["id"] == f"workspace:{workflow_id}"
+    assert (top["name"], top["source"]) == ("Team digest", "workspace")
+    assert top["description"].startswith("Writes the weekly digest")
+    assert top["parameters"] == [
+        {
+            "key": "focus",
+            "title": "What to write about",
+            "kind": "long_text",
+            "required": True,
+            "description": "The subject of the digest.",
+            "default": "Do write.",
+        },
+        {"key": "who", "title": "Who works", "kind": "text", "default": "collect"},
+    ]
+    full = (await search(sessions, workspace_id, id=f"workspace:{workflow_id}"))["template"]
+    assert set(full["parameters_schema"]["properties"]) == {"focus", "who"}
+    assert [n["id"] for n in full["outline"]] == ["main", "collect", "write"]
+
+
+async def test_a_draft_starts_from_a_published_template_with_its_parameters(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    workspace_id = await a_workspace(sessions)
+    workflow_id = await published(sessions, workspace_id)
+    draft = await DraftSession.open(sessions, workspace_id, DraftBase(name="Digest"))
+
+    is_error, found = await call(
+        sessions,
+        workspace_id,
+        "propose_ops",
+        draft,
+        ops=[],
+        from_template={
+            "id": f"workspace:{workflow_id}",
+            "parameters": {"focus": "Security fixes only.", "who": "Sam"},
+        },
+    )
+
+    assert not is_error, found
+    assert found["valid"] is True, found
+    assert draft.last_base is not None
+    steps = draft.last_base["root"]["steps"]  # type: ignore[index]
+    assert steps[1]["instructions"] == "Security fixes only."
+    assert (steps[0]["role"], steps[1]["role"]) == ("Sam", "Sam")
+    assert draft.based_on is not None
+    assert draft.based_on["parameters"] == {"focus": "Security fixes only.", "who": "Sam"}
+    assert draft.based_on["workflow"] == {"id": workflow_id, "version": 1}
+    assert [b["key"] for b in draft.based_on["bindings"]] == ["focus", "who"]  # type: ignore[union-attr, index]
+
+
+@pytest.mark.parametrize(
+    ("parameters", "key"),
+    [
+        ({"who": "Sam"}, "focus"),  # required, not given
+        ({"focus": 3}, "focus"),  # not text
+        ({"focus": "x", "who": "a\nb"}, "who"),  # not one line
+        ({"focus": "x", "depth": 2}, "depth"),  # not a parameter
+    ],
+)
+async def test_a_value_that_does_not_fit_is_an_op_error_naming_the_parameter(
+    sessions: async_sessionmaker[AsyncSession], parameters: dict[str, JsonValue], key: str
+) -> None:
+    workspace_id = await a_workspace(sessions)
+    workflow_id = await published(sessions, workspace_id)
+    draft = await DraftSession.open(sessions, workspace_id, DraftBase(name="Digest"))
+
+    is_error, found = await call(
+        sessions,
+        workspace_id,
+        "propose_ops",
+        draft,
+        ops=[],
+        from_template={"id": f"workspace:{workflow_id}", "parameters": parameters},
+    )
+
+    assert not is_error
+    assert found["valid"] is False and found["op_error"]["code"] == "template"
+    assert key in found["op_error"]["message"]
+    assert draft.based_on is None
+
+
+async def test_a_published_template_without_parameters_takes_none(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    workspace_id = await a_workspace(sessions)
+    workflow_id = await published(sessions, workspace_id, parameters=[])
+    draft = await DraftSession.open(sessions, workspace_id, DraftBase(name="Digest"))
+
+    is_error, found = await call(
+        sessions,
+        workspace_id,
+        "propose_ops",
+        draft,
+        ops=[],
+        from_template={"id": f"workspace:{workflow_id}", "parameters": {"focus": "x"}},
+    )
+
+    assert not is_error and found["op_error"]["code"] == "template"

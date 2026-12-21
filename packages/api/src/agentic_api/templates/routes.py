@@ -1,4 +1,5 @@
 import logging
+from datetime import datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -9,6 +10,11 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from agentic_api.runs.routes import existing_workspace
 from agentic_engine.spec import WorkflowInput, WorkflowSpec
 from agentic_engine.templates import TEMPLATES, Requirement
+from agentic_engine.templates.parameters import (
+    ParameterValueError,
+    TemplateParameter,
+    parameters_schema,
+)
 from agentic_engine.templates.requires import requires_of
 from agentic_store import (
     OfferedTemplate,
@@ -73,6 +79,22 @@ class TemplateOut(BaseModel):
     evidence: TemplateEvidence | None = Field(
         default=None, description="For a workspace template, why it is offered."
     )
+    origin: Literal["promoted", "published"] | None = Field(
+        default=None,
+        description="For a workspace template: `promoted` (the learning rule found it, 9.9) or "
+        "`published` (a person published it with a name, an icon and parameters, 15.2). `null` "
+        "for a built-in one.",
+    )
+    icon: str | None = Field(
+        default=None,
+        description="A published template's icon (a lucide name from a fixed set, 15.2).",
+    )
+    template_version: int | None = Field(
+        default=None, description="A published template's version, 1 for its first publish."
+    )
+    published_at: datetime | None = Field(
+        default=None, description="When a published template was published."
+    )
 
 
 def _workspace_template(offered: OfferedTemplate) -> TemplateOut | None:
@@ -85,11 +107,29 @@ def _workspace_template(offered: OfferedTemplate) -> TemplateOut | None:
         )
         return None
     evidence = offered.evidence
+    published = offered.origin == "published"
+    schema: dict[str, Any] = {"type": "object", "properties": {}}
+    if published:
+        try:
+            schema = parameters_schema(
+                offered.spec, [TemplateParameter.model_validate(p) for p in offered.parameters]
+            )
+        except (ValidationError, ParameterValueError):
+            log.warning(
+                "published template %s v%s has parameters that do not read",
+                offered.workflow_id,
+                offered.version,
+            )
+            return None
     return TemplateOut(
         id=f"{WORKSPACE_PREFIX}{offered.workflow_id}",
-        name=spec.name,
-        description=spec.description or "",
-        parameters={"type": "object", "properties": {}},
+        name=(offered.name if published and offered.name else spec.name),
+        description=(offered.description or "") if published else (spec.description or ""),
+        parameters=schema,
+        origin=offered.origin,
+        icon=offered.icon,
+        template_version=offered.template_version,
+        published_at=offered.published_at,
         requires=requires_of(spec),
         input=spec.input,
         source="workspace",

@@ -2,7 +2,7 @@
 operations (5.1), restored from an older version (5.7), published as composites (6.6)."""
 
 from datetime import datetime
-from typing import Literal, Self
+from typing import Any, Literal, Self
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
@@ -11,6 +11,13 @@ from agentic_api.runs.models import TemplateRun
 from agentic_api.workspaces.models import RunLimits, budget_field
 from agentic_engine.nodes import blank_spec
 from agentic_engine.spec import MAX_OPS, GraphOp, NodeId, OpErrorCode, ValidationIssue
+from agentic_engine.templates import Requirement
+from agentic_engine.templates.parameters import (
+    MAX_PARAMETERS,
+    ParameterIssue,
+    TemplateIcon,
+    TemplateParameter,
+)
 from agentic_runtime import Provider
 
 
@@ -252,3 +259,96 @@ class WorkflowErrorDetail(BaseModel):
     )
     latest_version: int | None = None
     issues: list[ValidationIssue] = Field(default_factory=list[ValidationIssue])
+
+
+class InvalidParametersDetail(BaseModel):
+    """The `detail` of a publish whose parameters cannot be bound to the version (15.2)."""
+
+    code: Literal["invalid_parameters"] = "invalid_parameters"
+    message: str
+    parameter_issues: list[ParameterIssue] = Field(
+        description="Why each parameter cannot be bound: its place in the list, the field, a "
+        "code (`parameter_path_not_allowed`, `parameter_kinds_differ`, ...) and a sentence."
+    )
+
+
+class PublishTemplateRequest(BaseModel):
+    """Offer a saved version as a template of the workspace (15.2)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: int = Field(ge=1, description="The version to offer; it must be able to run.")
+    name: str = Field(min_length=1, max_length=80, description="Shown in the gallery.")
+    description: str = Field(default="", max_length=500, description="Shown in the gallery.")
+    icon: TemplateIcon
+    parameters: list[TemplateParameter] = Field(
+        default_factory=list[TemplateParameter],
+        max_length=MAX_PARAMETERS,
+        description="What a person fills in when they start it, each bound by path to the "
+        "version's spec (`setParam`'s addressing). Refused with `invalid_parameters`.",
+    )
+
+
+class TemplateReplaces(BaseModel):
+    """The template a publish replaced."""
+
+    version: int = Field(description="The workflow version it offered.")
+    template_version: int | None = Field(
+        description="Its template version; `null` for a template the learning rule promoted."
+    )
+
+
+class PublishedTemplateOut(BaseModel):
+    """A workflow version published as a template (15.2)."""
+
+    workflow_id: str
+    version: int = Field(description="The workflow version it offers.")
+    template_version: int = Field(description="1 for the first publish, then 2, 3, ...")
+    name: str
+    description: str
+    icon: str
+    parameters: list[TemplateParameter]
+    parameters_schema: dict[str, Any] = Field(
+        description="The JSON Schema of `parameters`, as `GET /templates` gives it."
+    )
+    requires: list[Requirement] = Field(description="The connections its spec needs.")
+    published_at: datetime
+    replaces: TemplateReplaces | None = Field(
+        default=None, description="The template this publish replaced, if there was one."
+    )
+
+
+class TemplateHistoryItem(BaseModel):
+    """One published template version of a workflow."""
+
+    template_version: int
+    version: int = Field(description="The workflow version it offered.")
+    name: str
+    published_at: datetime
+    withdrawn_at: datetime | None = None
+    withdrawn_reason: str | None = Field(
+        default=None,
+        description="`replaced` (a newer publish), `unpublished`, or why the learning rule "
+        "withdrew it. `null` while it is live.",
+    )
+    replaced_by: int | None = Field(
+        default=None, description="The template version that replaced it."
+    )
+
+
+class VersionEvidence(BaseModel):
+    """What the version's runs say, as the gallery's evidence line does: the dialog warns when
+    none completed."""
+
+    runs: int = Field(description="Ended runs of the version, those a person cancelled left out.")
+    completed: int
+
+
+class WorkflowTemplateResponse(BaseModel):
+    """A workflow's published template and its history (15.2)."""
+
+    live: PublishedTemplateOut | None = Field(description="What the gallery offers now, if any.")
+    history: list[TemplateHistoryItem] = Field(description="Every published version, newest first.")
+    evidence: VersionEvidence | None = Field(
+        default=None, description="With `?version=`: that version's counted runs."
+    )
