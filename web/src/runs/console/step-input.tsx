@@ -23,6 +23,7 @@ type ReviewBrief = components["schemas"]["ReviewBrief"];
 type ReviewComment = components["schemas"]["ReviewComment"];
 type RunSpecFile = components["schemas"]["RunSpecFile"];
 type RuleFiles = components["schemas"]["RuleFilesOut"];
+type TemplateParameters = components["schemas"]["RunTemplateParameters"];
 
 /** What the platform tells every agent of the run (`RunContext`, 6.8, 6.9, 7.4, 7.6, 7.7). */
 export interface RunContextView {
@@ -34,11 +35,47 @@ export interface RunContextView {
   spec?: RunSpecFile | null;
   /** The rule files the agents were told (15.1): the workspace's rules and the repo's files. */
   rules?: RuleFiles | null;
+  /** The parameters a published template's run was started with (15.2). */
+  templateParameters?: TemplateParameters | null;
 }
 
 /** Whether a run was told any rule: the workspace's text or a rule file of the repo. */
 export function hasRules(rules: RuleFiles | null | undefined): rules is RuleFiles {
   return !!rules && (!!rules.workspace?.trim() || !!rules.root || rules.folders.length > 0);
+}
+
+/** One parameter's value as the person set it: text for a string, number or yes/no, a JSON list
+ * for a list. Never HTML. */
+function ParameterValue({ title, value }: { title: string; value: unknown }) {
+  if (Array.isArray(value) || (value !== null && typeof value === "object")) {
+    return <JsonView value={value} label={`Value of ${title}`} />;
+  }
+  if (typeof value === "boolean") return <>{value ? "Yes" : "No"}</>;
+  if (value === null || value === undefined)
+    return <span className="text-muted-foreground">Not set</span>;
+  return <span className="break-words whitespace-pre-wrap">{String(value)}</span>;
+}
+
+/** The parameters of a published template the run was started with (15.2), as text. */
+function TemplateParametersContext({ parameters }: { parameters: TemplateParameters }) {
+  return (
+    <section
+      aria-labelledby="run-template-parameters-title"
+      className="flex min-w-0 flex-col gap-3"
+      data-testid="run-template-parameters"
+    >
+      <h3 id="run-template-parameters-title" className="text-section font-medium text-foreground">
+        Template parameters (template version {parameters.template_version})
+      </h3>
+      <dl className="flex min-w-0 flex-col gap-4">
+        {parameters.values.map((p) => (
+          <Field key={p.key} label={p.title}>
+            <ParameterValue title={p.title} value={p.value} />
+          </Field>
+        ))}
+      </dl>
+    </section>
+  );
 }
 
 /** The rules every agent of the run was told (15.1). The workspace's rules are plain text; the
@@ -552,6 +589,9 @@ export function StepInput({
         {node ? <ArtifactFields node={node} /> : null}
         {node ? <PortSchemas node={node} /> : null}
       </dl>
+      {first && runContext?.templateParameters ? (
+        <TemplateParametersContext parameters={runContext.templateParameters} />
+      ) : null}
       {node?.type === "agent" && runContext ? (
         <RunContextFields
           runId={runId}

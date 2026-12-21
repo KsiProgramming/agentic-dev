@@ -20,10 +20,11 @@ import { MD_UP, useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 import { isKnownKind, kindLabel } from "@/runs/graph/node-kinds";
 
-import type { WorkflowVersionItem } from "./api";
+import type { TemplateHistoryItem, WorkflowVersionItem } from "./api";
 import { summarizeDiff, type NodeChange, type SpecDiff, type ValueChange } from "./diff";
 import { PublishedBadge } from "./composites";
 import { EditShareSection, VersionShareLine, type EditShareState } from "./edit-share-view";
+import { TemplateBadge } from "./template-badge";
 
 /**
  * Workflow versions (5.7): the history of a stored workflow, and what changed between two of its
@@ -59,6 +60,7 @@ export function HistorySheet({
   shown,
   versions,
   editShare,
+  template,
   onOpen,
 }: {
   open: boolean;
@@ -73,10 +75,13 @@ export function HistorySheet({
   };
   /** The share of the agent's lines people edited at this workflow's gates (14.3). */
   editShare?: EditShareState;
+  /** The template versions this workflow was published as (15.2). */
+  template?: TemplateState;
   onOpen: (href: string, event: MouseEvent) => void;
 }) {
   const wide = useMediaQuery(MD_UP);
   const items = versions.data;
+  const templated = new Set((template?.data ?? []).map((t) => t.version));
   let body;
   if (versions.error) body = <ErrorState message={versions.error} onRetry={versions.retry} />;
   else if (!items) body = <LoadingState rows={4} label="Loading versions…" />;
@@ -102,6 +107,7 @@ export function HistorySheet({
                   Version {item.version}
                   {item.version === latest ? <Badge variant="secondary">Latest</Badge> : null}
                   {item.published_at != null ? <PublishedBadge /> : null}
+                  {templated.has(item.version) ? <TemplateBadge /> : null}
                   {current ? <span className="sr-only">(shown)</span> : null}
                 </span>
                 <span className="flex flex-wrap gap-x-1 text-meta text-foreground-secondary">
@@ -134,10 +140,69 @@ export function HistorySheet({
         </SheetHeader>
         <div className="overflow-y-auto">
           {editShare ? <EditShareSection state={editShare} /> : null}
+          {template ? <TemplateSection state={template} /> : null}
           <div className="p-2">{body}</div>
         </div>
       </SheetContent>
     </Sheet>
+  );
+}
+
+/** The workflow's template history as loaded: rows, or why they could not be. */
+export interface TemplateState {
+  data: TemplateHistoryItem[] | undefined;
+  error: string | null;
+  retry: () => void;
+}
+
+/** What became of a template version: live, replaced by a newer one, or withdrawn. */
+export function templateOutcome(item: TemplateHistoryItem): string {
+  if (!item.withdrawn_reason && !item.withdrawn_at) return "Live";
+  if (item.withdrawn_reason === "replaced" && item.replaced_by != null) {
+    return `Replaced by template version ${item.replaced_by}`;
+  }
+  if (item.withdrawn_reason === "unpublished") return "Unpublished";
+  return "Withdrawn";
+}
+
+/** Every time a version was published as a template, newest first. */
+function TemplateSection({ state }: { state: TemplateState }) {
+  let body;
+  if (state.error) body = <ErrorState message={state.error} onRetry={state.retry} />;
+  else if (!state.data) body = <LoadingState rows={2} label="Loading template history…" />;
+  else if (state.data.length === 0) {
+    body = <p className="text-meta text-foreground-secondary">Not published as a template.</p>;
+  } else {
+    body = (
+      <ol
+        aria-label="Template versions"
+        data-testid="template-list"
+        className="flex flex-col gap-2"
+      >
+        {state.data.map((item) => (
+          <li key={item.template_version} className="flex flex-col gap-0.5">
+            <span className="flex items-center gap-2 text-body font-medium text-foreground">
+              Template version {item.template_version}
+            </span>
+            <span className="flex flex-wrap gap-x-1 text-meta text-foreground-secondary">
+              <span>Version {item.version}</span>
+              <span aria-hidden="true">·</span>
+              <RelativeTime iso={item.published_at} focusable={false} />
+              <span aria-hidden="true">·</span>
+              <span>{templateOutcome(item)}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+    );
+  }
+  return (
+    <section aria-labelledby="history-template" className="flex flex-col gap-2 border-b p-4">
+      <h3 id="history-template" className="text-caption font-medium text-muted-foreground">
+        Template
+      </h3>
+      {body}
+    </section>
   );
 }
 

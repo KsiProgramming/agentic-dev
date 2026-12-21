@@ -50,6 +50,7 @@ export function WorkspaceTemplateSheet({
         input: template.input ?? null,
         spec: version.data.spec as unknown as WorkflowSpec,
       }}
+      parameters={template.origin === "published" ? template.parameters : undefined}
       workspaceId={workspaceId}
       baseUrl={baseUrl}
     />

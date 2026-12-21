@@ -48,7 +48,10 @@ describe("the kind of each target", () => {
       if (expected.refused) {
         expect(isRefusal(found) ? found.refused : null).toBe(expected.refused);
       } else {
-        const { node_id: _n, path: _p, refused: _r, ...kind } = expected;
+        const kind: Record<string, unknown> = { ...expected };
+        delete kind.node_id;
+        delete kind.path;
+        delete kind.refused;
         expect(isRefusal(found)).toBe(false);
         expect(found).toEqual(kind);
       }

@@ -3,6 +3,7 @@
 import {
   ArrowLeftIcon,
   BadgeCheckIcon,
+  LayoutTemplateIcon,
   BoxesIcon,
   CircleAlertIcon,
   EllipsisIcon,
@@ -88,6 +89,7 @@ import {
   useWorkflowCallers,
   useWorkflowVersion,
   useWorkflows,
+  useWorkflowTemplate,
   useWorkflowVersions,
   type ValidationIssue,
   type WorkflowVersion,
@@ -123,6 +125,8 @@ import {
 } from "./edits";
 import { useEditShare } from "./edit-share";
 import { ChangesStatus, DiffBadge, HistorySheet, versionHref } from "./history";
+import { PublishTemplateSheet } from "./publish-template";
+import { TemplateBadge } from "./template-badge";
 import {
   manifestByKey,
   ManifestIcon,
@@ -257,6 +261,7 @@ function Editor({
   const [range, setRange] = useState<RangeRequest | null>(null);
   const [publishOpen, setPublishOpen] = useState(false);
   const [publishError, setPublishError] = useState<string | null>(null);
+  const [templateOpen, setTemplateOpen] = useState(false);
   // The node whose parameters the panel shows; none: the workflow's own fields. A node that is
   // gone (removed, undone) is no longer selected. Below 1024 px the panel is a sheet. `?node=`
   // selects one on arrival (a new blank workflow's starter agent, 5.8).
@@ -282,6 +287,8 @@ function Editor({
   const save = useSaveWorkflow(workspaceId, version.workflow_id);
   const restore = useRestoreWorkflow(workspaceId, version.workflow_id);
   const versions = useWorkflowVersions(workspaceId, version.workflow_id);
+  // Whether the gallery offers this workflow (15.2), and the template versions it has had.
+  const template = useWorkflowTemplate(workspaceId, version.workflow_id);
   const editShare = useEditShare(workspaceId, { workflowId: version.workflow_id }, historyOpen);
   const compared = useWorkflowVersion(workspaceId, version.workflow_id, compare);
   const nodeTypes = useNodeTypes(undefined, workspaceId);
@@ -828,6 +835,7 @@ function Editor({
                   }}
                 />
               ) : null}
+              <TemplateButton reason={runReason} onPublish={() => setTemplateOpen(true)} />
               <RunButton
                 label="Run"
                 reason={runReason}
@@ -855,6 +863,7 @@ function Editor({
             Draft · version {version.published_version} is published
           </span>
         ) : null}
+        {template.data?.live ? <TemplateBadge /> : null}
         {composite ? (
           <CallersStatus
             callers={{
@@ -983,6 +992,11 @@ function Editor({
           error: editShare.isError ? editShare.error.message : null,
           retry: () => void editShare.refetch(),
         }}
+        template={{
+          data: template.data?.history,
+          error: template.isError ? template.error.message : null,
+          retry: () => void template.refetch(),
+        }}
         versions={{
           data: versions.data,
           error: versions.isError ? versions.error.message : null,
@@ -1081,6 +1095,17 @@ function Editor({
           apply(edit);
         }}
       />
+      {readOnly ? null : (
+        <PublishTemplateSheet
+          open={templateOpen}
+          onOpenChange={setTemplateOpen}
+          workspaceId={workspaceId}
+          workflowId={version.workflow_id}
+          version={version.version}
+          spec={base}
+          manifests={manifests}
+        />
+      )}
       <PublishDialog
         open={publishOpen}
         version={version.version}
@@ -1211,6 +1236,32 @@ function PublishButton({
         >
           <BadgeCheckIcon aria-hidden="true" data-icon="inline-start" />
           Publish version {version}
+        </Button>
+      </span>
+      {reason ? (
+        <span id={reasonId} className="sr-only">
+          {reason}
+        </span>
+      ) : null}
+    </>
+  );
+}
+
+/** Publish the latest version as a template (15.2), or why not, as Publish says it. */
+function TemplateButton({ reason, onPublish }: { reason: string | null; onPublish: () => void }) {
+  const reasonId = useId();
+  return (
+    <>
+      <span title={reason ?? undefined}>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={reason !== null}
+          aria-describedby={reason ? reasonId : undefined}
+          onClick={onPublish}
+        >
+          <LayoutTemplateIcon aria-hidden="true" data-icon="inline-start" />
+          Publish as template
         </Button>
       </span>
       {reason ? (
