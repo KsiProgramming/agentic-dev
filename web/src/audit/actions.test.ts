@@ -361,6 +361,30 @@ describe("describe", () => {
       "Published the skill adr-writer v2",
     ],
     [
+      "a tool connection added",
+      {
+        action: "tool_connection.created",
+        details: { connection_id: "team", kind: "http", host: "tools.example.com", auth: "bearer" },
+      },
+      "Added the tool connection team · http · tools.example.com · auth: bearer",
+    ],
+    [
+      "a tool published",
+      {
+        action: "tool.published",
+        details: { tool_id: "lookup_owner", version: 2, host: "tools.example.com", writes: true },
+      },
+      "Published the tool lookup_owner v2 · tools.example.com · writes",
+    ],
+    [
+      "a tool tested and refused",
+      {
+        action: "tool.tested",
+        details: { tool_id: "lookup_owner", version: 2, ok: false, code: "address_refused" },
+      },
+      "Tested the tool lookup_owner v2 · address_refused",
+    ],
+    [
       "a template unpublished",
       {
         action: "template.unpublished",
@@ -463,8 +487,14 @@ test("each category has its actions", () => {
     "skill.created",
     "skill.versioned",
     "skill.published",
+    "tool.created",
+    "tool.versioned",
+    "tool.published",
+    "tool.tested",
   ]);
   expect(actionsOf("settings")).toEqual([
+    "tool_connection.created",
+    "tool_connection.secret_set",
     "connection.added",
     "connection.removed",
     "connection.needs_attention",

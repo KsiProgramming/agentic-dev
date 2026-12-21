@@ -128,7 +128,7 @@ class CustomToolExecutor:
             session=lambda: self._session(version, secret),
         )
         result = self._result(version, sent, outcome)
-        await self._report(node_id, name, sent, version, outcome)
+        await self._report(node_id, name, arguments, version, outcome)
         return result
 
     def _session(self, version: CustomToolVersionData, secret: SecretStr | None) -> McpSession:

@@ -187,6 +187,7 @@ from agentic_runtime import (
     ToolExecutor,
 )
 from agentic_runtime.claude import DEFAULT_MAX_TOKENS, DEFAULT_MAX_TURNS, DEFAULT_MODEL
+from agentic_runtime.custom_tools import PinnedCustomTools
 from agentic_runtime.fake import FakeRuntime, slow_echo_script
 from agentic_runtime.rules import RuleFolders
 from agentic_runtime.skills import PinnedSkills
@@ -215,6 +216,7 @@ from agentic_store import (
     ANSWERS_EXPIRED_REASON,
     APPROVAL_EXPIRED_REASON,
     BREAKER_PAUSE_EXPIRED_REASON,
+    ConnectionNotFoundError,
     PostgresArtifactStore,
     PostgresEventSink,
     ProviderSettings,
@@ -229,6 +231,7 @@ from agentic_store import (
     claim_draft,
     claim_question,
     claim_run,
+    connection_secret,
     copy_run_artifacts,
     dequeue_job,
     drop_old_bundles,
@@ -269,6 +272,7 @@ from agentic_store import (
 from agentic_store.sink import SANDBOX_KEPT_UNTIL
 from agentic_tools.artifacts import open_artifact_tools
 from agentic_tools.build import open_build_tools
+from agentic_tools.custom import CustomToolExecutor, GuardPolicy
 from agentic_tools.github import (
     GithubPublisher,
     GithubTarget,
@@ -1247,6 +1251,9 @@ async def _attempt(
             if sandbox is not None:
                 await copy_skills(sandbox, pins)
             tools = RunTools([tools, open_skill_tools(pins)])
+        custom = PinnedCustomTools.from_column(run.custom_tools)
+        if custom:
+            tools = RunTools([tools, await _custom_tools(worker, run, custom, stack)])
         if jira is not None:
             web = worker.settings.web_base_url
             tracker = await stack.enter_async_context(
@@ -1293,6 +1300,7 @@ async def _attempt(
             protected=protected,
             rules=rules,
             skills=pins,
+            custom=custom or None,
             breaker=breaker,
             adapted=adapted,
         )
@@ -1654,6 +1662,7 @@ async def _workflow(
     protected: ProtectedPaths | None = None,
     rules: RuleFolders | None = None,
     skills: PinnedSkills | None = None,
+    custom: PinnedCustomTools | None = None,
     breaker: BreakerPause | None = None,
     adapted: AdaptationDecision | None = None,
 ) -> WorkflowRunResult:
@@ -1668,7 +1677,7 @@ async def _workflow(
     result = await _graph(
         worker, run, sink, last_seq, runtime, tools, decision, review, artifacts, integrator,
         saver, first=first, readable=readable, protected=protected, rules=rules, skills=skills,
-        breaker=breaker,
+        custom=custom, breaker=breaker,
         adaptation=adaptation, adapted=adapted,
     )  # fmt: skip
     while adaptation is not None and result.status == "waiting" and result.checkpoint is not None:
@@ -1685,7 +1694,7 @@ async def _workflow(
         result = await _graph(
             worker, run, sink, await max_event_seq(worker.sessions, run.id), runtime, tools,
             None, review, artifacts, integrator, saver, first=False, readable=readable,
-            protected=protected, rules=rules, skills=skills,
+            protected=protected, rules=rules, skills=skills, custom=custom,
             adaptation=adaptation, adapted=outcome.decision,
         )  # fmt: skip
     return result
@@ -1709,6 +1718,7 @@ async def _graph(
     protected: ProtectedPaths | None = None,
     rules: RuleFolders | None = None,
     skills: PinnedSkills | None = None,
+    custom: PinnedCustomTools | None = None,
     breaker: BreakerPause | None = None,
     adaptation: Adaptation | None = None,
     adapted: AdaptationDecision | None = None,
@@ -1757,6 +1767,7 @@ async def _graph(
                 protected=protected,
                 rules=rules,
                 skills=skills,
+                custom=custom,
                 cost_baselines=run.cost_baselines,
                 run_record=run.run_record.enabled,
             )
@@ -1789,6 +1800,7 @@ async def _graph(
             protected=protected,
             rules=rules,
             skills=skills,
+            custom=custom,
             cost_baselines=run.cost_baselines,
             next_seq=last_seq + 1,
             adaptation=adaptation,
@@ -1819,6 +1831,7 @@ async def _graph(
         protected=protected,
         rules=rules,
         skills=skills,
+        custom=custom,
         cost_baselines=run.cost_baselines,
         breaker=breaker,
         adapt=adaptation,
@@ -2028,3 +2041,29 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
+async def _custom_tools(
+    worker: Worker,
+    run: StoredRun,
+    pins: PinnedCustomTools,
+    stack: contextlib.AsyncExitStack,
+) -> CustomToolExecutor:
+    """The executor of the run's user tools (15.4): the pinned versions, called through the
+    guarded client. Each connection's secret is read when a call needs it, never kept."""
+
+    async def secret(connection_id: str) -> SecretStr | None:
+        if worker.keys is None:
+            return None
+        try:
+            return await connection_secret(
+                worker.sessions, worker.keys, run.workspace_id, connection_id
+            )
+        except (ConnectionNotFoundError, SecretDecryptError):
+            return None
+
+    executor = CustomToolExecutor(
+        pins, str(run.id), secret, GuardPolicy.from_env(), on_request=pins.requested
+    )
+    stack.push_async_callback(executor.aclose)
+    return executor

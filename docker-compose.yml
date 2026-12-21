@@ -76,6 +76,9 @@ services:
       dockerfile: packages/api/Dockerfile
     image: agentic-dev/python:dev
     environment:
+      # Networks a team's own tools may be called on (CIDRs, comma separated), besides the public
+      # internet: private ranges are refused unless listed here (phase 15.4).
+      USER_TOOLS_ALLOWED_NETWORKS: ${USER_TOOLS_ALLOWED_NETWORKS:-}
       <<: [*db-env, *master-key, *fakes]
       CLAUDE_KEY_CHECK: ${CLAUDE_KEY_CHECK:-anthropic}
       # A run queued this long with no worker holding it is shown as stalled (phase 12.1); the
@@ -207,6 +210,9 @@ services:
       SANDBOX_BACKEND: ${SANDBOX_BACKEND:-docker}
       SANDBOX_IMAGE: ${SANDBOX_IMAGE:-agentic-dev/sandbox:dev}
       SANDBOX_LOCAL_ROOT: /samples
+      # Networks a team's own tools may be called on (CIDRs, comma separated), besides the public
+      # internet: private ranges are refused unless listed here (phase 15.4).
+      USER_TOOLS_ALLOWED_NETWORKS: ${USER_TOOLS_ALLOWED_NETWORKS:-}
       # A restore job runs on its registry's network and reaches only that registry, through its
       # proxy (4.8, 13.2).
       SANDBOX_NUGET_NETWORK: agentic-nuget

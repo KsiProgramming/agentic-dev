@@ -8,6 +8,7 @@ import {
   MessageSquareIcon,
   MoveRightIcon,
   PackageCheckIcon,
+  WrenchIcon,
   TriangleAlertIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -39,6 +40,7 @@ const ICON: Record<PlanAction, LucideIcon> = {
   comment: MessageSquareIcon,
   transition: MoveRightIcon,
   push_record: ArchiveIcon,
+  call_tool: WrenchIcon,
 };
 
 /** The comment or pull request text as sanitised Markdown (raw HTML and images are dropped),
