@@ -106,13 +106,13 @@ The order follows the user's choice: models, tables and API first, then the guar
   - a write endpoint (`post_release_note {title, body}`), which records what it received and its `Idempotency-Key`;
   - the same two tools as an MCP server;
   - a bearer token.
-- [ ] Real Copilot run on a real repo, with a flow that pins both HTTP tools and one MCP tool:
+- [x] Real Copilot run on a real repo, with a flow that pins both HTTP tools and one MCP tool:
   - an agent with repo reads and `custom.lookup_owner` writes `notes.json`;
   - a gate;
   - a tool node `custom.post_release_note` with `args_from: notes.json`.
   - Read it step by step in the console, and grep the run's events, audit rows and worker logs for the token.
   - Write the results down in `findings.md` in this folder.
-- [ ] `specs/lessons.md`: add an entry if the run shows something the tests did not.
+- [x] (no entry: the run showed nothing the tests missed) `specs/lessons.md`: add an entry if the run shows something the tests did not.
 
 ## Changes from the plan (recorded during the build)
 
