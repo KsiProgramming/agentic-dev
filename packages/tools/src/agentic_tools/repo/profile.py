@@ -17,6 +17,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from agentic_runtime.rules import ROOT_RULE_FILES
 from agentic_sandbox import Sandbox
 from agentic_tools.build.stack import MANAGER_NAME, Described, Plan, as_list, as_table, plan
 from agentic_tools.build.stack import toml_table as _toml
@@ -105,7 +106,6 @@ _DOTNET_RUNNERS: tuple[tuple[str, str], ...] = (
 )
 _CI_PATTERNS = (".github/workflows/*.yml", ".github/workflows/*.yaml")
 _CI_NAMES = ("azure-pipelines.yml", ".gitlab-ci.yml", "Jenkinsfile")
-_RULE_FILES = ("AGENTS.md", "CLAUDE.md", ".github/copilot-instructions.md")
 _README_NAMES = ("README.md", "README.rst", "README.txt", "README", "readme.md")
 
 _NOT_FOLDERS = frozenset(SKIPPED_DIRS) - {"docs"}
@@ -127,7 +127,7 @@ _FILE_NAMES = " -o ".join(
     )
 )
 _CI_LOOP = " ".join(_CI_PATTERNS + _CI_NAMES)
-_RULES_LOOP = " ".join(_RULE_FILES)
+_RULES_LOOP = " ".join(ROOT_RULE_FILES)
 _README_LOOP = " ".join(_README_NAMES)
 
 # Prints the probe the scanners use (modules, configs, source files), then each section after a
@@ -360,7 +360,7 @@ def read_profile(stdout: str, sha: str, marker: str, *, truncated: bool = False)
     cut = Truncated(files=truncated)
 
     ci_files, cut.ci_files = _paths(sections.get("ci", ""), limit=MAX_CI_FILES)
-    rule_files, _ = _paths(sections.get("rules", ""), limit=len(_RULE_FILES))
+    rule_files, _ = _paths(sections.get("rules", ""), limit=len(ROOT_RULE_FILES))
     folders = sorted(
         line[2:]
         for line in probe_text.partition("::configs::")[0].partition("::dirs::")[2].splitlines()

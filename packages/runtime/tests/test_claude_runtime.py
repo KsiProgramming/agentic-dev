@@ -137,6 +137,22 @@ async def test_the_runs_context_follows_the_instructions_and_no_input_is_said() 
     assert turn["content"].startswith("There is no input for this step.")
 
 
+async def test_workspace_rules_sit_between_the_instructions_and_the_run() -> None:
+    mock = MockClaude([text_reply("a")])
+
+    await collect_and_check(
+        runtime(mock), request(context="the context", workspace_rules="Use British English.")
+    )
+
+    assert mock.requests[0]["system"] == (
+        "Your role: Writer\n\nWrite.\n\n# Workspace rules\n\nUse British English."
+        "\n\n# The run\n\nthe context"
+    )
+    # The adapter calls the API with the prompt it was given and no tool of its own: it has no
+    # way to read a rule file from a directory (15.1).
+    assert "tools" not in mock.requests[0]
+
+
 @pytest.mark.parametrize(
     "reply",
     [

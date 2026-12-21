@@ -69,6 +69,8 @@ class Workspace(Base):
     copilot_credit_usd: Mapped[Decimal | None] = mapped_column(Numeric(10, 6))
     # The run record setting (14.5): `{enabled, include_prompts}`; null is off.
     run_record: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
+    # The rules the workspace's team wrote for its agents (15.1), plain text; null is unset.
+    agent_rules: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -491,6 +493,10 @@ class Run(Base):
     # ref, size, sha256, text}`, uploaded or read from the repo when the run was created;
     # its agents are told it and it is the run artifact `spec-input.md`. A rerun keeps it.
     spec_file: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
+    # The rule files every agent of the run is told (15.1, `agentic_runtime.rules.RuleFiles`): the
+    # workspace's rules and the repo's root and folder files at the base commit, read once before
+    # the first step. Null until read; reused by resumes and by a rerun from a step.
+    rule_files: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
     # The person's GitHub connection whose Copilot the run uses (8.2), and their login as it was
     # when the run started (it outlives the connection). Null: the run is on Claude.
     copilot_connection_id: Mapped[UUID | None] = mapped_column(

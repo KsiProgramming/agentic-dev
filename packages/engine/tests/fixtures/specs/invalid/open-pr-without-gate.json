@@ -2,6 +2,7 @@
   "spec_version": "0",
   "id": "open-pr-without-gate",
   "name": "Publishes with no gate",
+  "repo_rules": { "load": false },
   "root": {
     "type": "sequence",
     "id": "main",

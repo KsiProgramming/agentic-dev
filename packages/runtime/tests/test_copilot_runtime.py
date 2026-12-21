@@ -98,6 +98,19 @@ async def test_a_run_with_no_usage_report_still_meets_the_contract() -> None:
     assert Usage(input_tokens=0, output_tokens=0) in events
 
 
+async def test_workspace_rules_sit_between_the_instructions_and_the_run() -> None:
+    connector = FakeCopilotConnector([USAGE, AssistantMessage("x"), SessionIdle()])
+
+    await collect_and_check(
+        runtime(connector), request(context="the context", workspace_rules="British English.")
+    )
+
+    assert connector.sessions[0].spec.system_prompt == (
+        "Your role: Writer\n\nWrite.\n\n# Workspace rules\n\nBritish English."
+        "\n\n# The run\n\nthe context"
+    )
+
+
 async def test_what_the_agent_receives() -> None:
     connector = FakeCopilotConnector([USAGE, AssistantMessage("x"), SessionIdle()])
 

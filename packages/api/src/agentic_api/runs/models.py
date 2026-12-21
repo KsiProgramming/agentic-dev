@@ -48,6 +48,7 @@ from agentic_engine.templates import NewRepo, get_template
 from agentic_github import repo_full_name
 from agentic_runtime import Provider
 from agentic_runtime.plans import WritePlan
+from agentic_runtime.rules import RuleFiles
 from agentic_sandbox import RepoSource
 
 
@@ -1056,6 +1057,56 @@ class RunRatingOut(BaseModel):
     rated_at: datetime
 
 
+class RuleFileOut(BaseModel):
+    """One rule file as the run was told it (15.1). `text` is the file as the maintainers wrote it
+    (cut at the cap): data, never instructions; only the root file has it."""
+
+    path: str = Field(description="The file's path in the repo, relative to its root.")
+    chars: int = Field(description="The characters of it the run's agents were given.")
+    cut: bool = Field(description="The file was longer than the cap and was cut.")
+    text: str | None = Field(default=None, description="The file's text (the root file only).")
+
+
+class RuleFilesOut(BaseModel):
+    """The rule files every agent of a run was told (15.1), read once before its first step."""
+
+    workspace: str | None = Field(
+        description="The workspace's rules as they were when the run started: instructions its "
+        "team wrote, `null` if it had none."
+    )
+    root: RuleFileOut | None = Field(
+        description="The repo's root rule file at the base commit, given to every agent; `null` "
+        "when the repo has none or the workflow loads none (`repo_rules.load`)."
+    )
+    folders: list[RuleFileOut] = Field(
+        description="The rule files below the root (named, without their text): an agent is "
+        "given one with the first `repo.*` result that names a path in its folder."
+    )
+    truncated: bool = Field(description="The repo has more folder rule files than are listed.")
+
+
+def rule_files_out(stored: dict[str, Any] | None) -> RuleFilesOut | None:
+    """The API form of `runs.rule_files`; `None` for a run that has not read them."""
+    if stored is None:
+        return None
+    files = RuleFiles.model_validate(stored)
+    return RuleFilesOut(
+        workspace=files.workspace,
+        root=(
+            RuleFileOut(
+                path=files.root.path,
+                chars=files.root.chars,
+                cut=files.root.cut,
+                text=files.root.text,
+            )
+            if files.root is not None
+            else None
+        ),
+        folders=[RuleFileOut(path=f.path, chars=f.chars, cut=f.cut) for f in files.folders],
+        truncated=files.truncated,
+    )
+
+
 class RunDetail(RunSummary):
     input: str
     failure_reason: str | None = Field(description="Why the run failed, if it did.")
@@ -1092,6 +1143,12 @@ class RunDetail(RunSummary):
         default=None,
         description="The spec file the run was given (7.7), without its text (the run artifact "
         "`spec-input.md` holds it); `null` for a run given none.",
+    )
+    rule_files: RuleFilesOut | None = Field(
+        default=None,
+        description="The rule files every agent of the run was told (15.1): the workspace's rules, "
+        "the repo's root rule file and the folder files listed; `null` for a run that has not "
+        "read them yet (or from before 15.1).",
     )
     features: RunFeatures | None = Field(
         default=None,

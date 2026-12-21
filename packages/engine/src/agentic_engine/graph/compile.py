@@ -156,6 +156,7 @@ from agentic_engine.events import (
     REPO_CREATED,
     REVIEW_COLLECTED,
     ROUTE_CHOSEN,
+    RULE_FILE_LOADED,
     RUN_RECORD_FAILED,
     RUN_RECORD_PUSHED,
     RUN_RECORD_SKIPPED,
@@ -283,6 +284,7 @@ from agentic_runtime.plans import (
     fill_for,
     same_plan,
 )
+from agentic_runtime.rules import RuleFile, RuleFolders
 
 _logger = logging.getLogger("agentic_engine")
 
@@ -341,6 +343,12 @@ class _Limits:
     request: str | None = None
     issue: IssueBrief | None = None
     spec: SpecFile | None = None
+    rule_root: RuleFile | None = None
+    """The repo's root rule file every agent is told (15.1), for what `node_started` carries."""
+    workspace_rules: str = ""
+    """The workspace's rules, in every agent's system prompt (15.1)."""
+    rules: RuleFolders | None = None
+    """What gives an agent the rule files of the folders it works in, through the repo tools."""
     loops: dict[str, str] = field(default_factory=dict[str, str])
     """Each router in a loop's body → the innermost loop around it (7.9: `iteration` in `when`)."""
     providers: ResolvedProviders | None = None
@@ -391,6 +399,20 @@ class _Limits:
 
     def __post_init__(self) -> None:
         self.alive = asyncio.Semaphore(self.policy.agents_alive)
+
+    def rules_payload(self) -> dict[str, JsonValue]:
+        """The rule files an agent-like node's `node_started` carries (15.1): the root file's
+        `path`, `scope`, `chars` and `cut`, and whether the workspace's rules were given; nothing
+        when it has neither."""
+        out: dict[str, JsonValue] = {}
+        if self.rule_root is not None:
+            file = self.rule_root
+            out["rule_files"] = [
+                {"path": file.path, "scope": "root", "chars": file.chars, "cut": file.cut}
+            ]
+        if self.workspace_rules:
+            out["workspace_rules"] = True
+        return out
 
     def provider_payload(self, node_id: str) -> dict[str, JsonValue]:
         """The `provider` and `model` an agent-like node's `node_started` carries (8.3); nothing
@@ -655,6 +677,7 @@ def compile_workflow(
     cost_baselines: Mapping[str, JsonValue] | None = None,
     adaptation: Adaptation | None = None,
     run_record: bool = False,
+    rules: RuleFolders | None = None,
 ) -> CompiledWorkflow:
     """Build the graph for `spec`. Agent nodes run on `runtime`, tool nodes call `tools`, gates
     commit their edits through `review`, run artifacts go to `artifacts` (kept in memory without
@@ -697,6 +720,12 @@ def compile_workflow(
         context.issue if context is not None else None,
         context.spec if context is not None else None,
     )
+    if context is not None:
+        limits.rule_root = context.rules
+        limits.workspace_rules = (context.workspace_rules or "").strip()
+    if rules is not None:
+        limits.rules = rules
+        rules.on_loaded = _rule_loaded_event(log)
     limits.loops = _enclosing_loops(spec.root)
     limits.evidence_loops = _evidence_loops(spec.root)
     limits.parallel_loops = _parallel_loops(spec.root)
@@ -1410,6 +1439,26 @@ def _start_gates(root: Node) -> dict[str, str]:
     return found
 
 
+def _rule_loaded_event(
+    log: RunEventLog,
+) -> Callable[[str, str, dict[str, JsonValue], Mapping[str, JsonValue]], Awaitable[None]]:
+    """What the repo tools call back for each folder rule file an agent's tool result named
+    (15.1): one `rule_file_loaded` event with the file's path and size, never its text."""
+
+    async def loaded(
+        key: str, tool: str, arguments: dict[str, JsonValue], file: Mapping[str, JsonValue]
+    ) -> None:
+        owner = owner_node(key)
+        payload: dict[str, JsonValue] = {**file, "tool": tool}
+        if (call_id := log.call_id(owner, tool, arguments)) is not None:
+            payload["call_id"] = call_id
+        if owner != key:
+            payload["task"] = key
+        await log.emit(RULE_FILE_LOADED, node_id=owner, payload=payload)
+
+    return loaded
+
+
 def _refusal_event(log: RunEventLog) -> Callable[[str, str, str, ProtectRule], Awaitable[None]]:
     """What the repo tools call back for each refused change (13.5): one `protected_path_refused`
     event with the path and the rule, never the file's content."""
@@ -1989,6 +2038,8 @@ async def _run_step(
                         route_as,
                         limits.work_text(node, writers, route_as, reviewing, paused),
                         limits.resolved(node.id),
+                        limits.workspace_rules,
+                        limits.rules,
                     )
 
     reads = [] if isinstance(node, GateNode) else node.reads
@@ -2002,6 +2053,8 @@ async def _run_step(
             started = {"reads": read}
         if isinstance(node, AgentNode) and (provider := limits.provider_payload(node.id)):
             started = {**(started or {}), **provider}
+        if isinstance(node, AgentNode) and (rules := limits.rules_payload()):
+            started = {**(started or {}), **rules}
         if isinstance(node, AgentNode) and READ_TOOLS.intersection(node.tools):
             started = {**(started or {}), "writers": _writers_payload(writers)}
         if (
@@ -3495,7 +3548,11 @@ async def _choose(
     mode = "classifier" if router.classifier is not None else "rule"
     started = _router_started(router)
     if router.classifier is not None:
-        started = {**started, **scope.limits.provider_payload(router.id)}
+        started = {
+            **started,
+            **scope.limits.provider_payload(router.id),
+            **scope.limits.rules_payload(),
+        }
     await log.emit(NODE_STARTED, node_id=router.id, payload=started, **tag)
     usage: Usage | None = None
     port: PortFailure | None = None
@@ -3787,6 +3844,8 @@ async def _classify(
                     buffer.emit,
                     context=_with_pause(limits.context, limits.take_pause(router.id)),
                     resolved=limits.resolved(router.id),
+                    workspace_rules=limits.workspace_rules,
+                    rules=limits.rules,
                 )
         finally:
             await buffer.close()
@@ -3890,6 +3949,8 @@ async def _plan(
                         paused=limits.take_pause(orchestrator.id),
                     ),
                     resolved=limits.resolved(orchestrator.id),
+                    workspace_rules=limits.workspace_rules,
+                    rules=limits.rules,
                 )
         finally:
             await buffer.close()
@@ -4075,6 +4136,7 @@ def _orchestrator_entry(
     started: dict[str, JsonValue] = {
         "max_workers": at.node.max_workers,
         **limits.provider_payload(at.id),
+        **limits.rules_payload(),
     }
     scope = _Scope(runtime, None, log, limits)
     node_id = at.id

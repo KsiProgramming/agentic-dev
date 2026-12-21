@@ -1591,13 +1591,16 @@ def _pick(found: list[tuple[str, str]], avoid: str | None = None) -> tuple[str, 
     return next((f for f in found if f[0] != avoid), found[0])
 
 
-def trifecta_issues(root: Node, input_kind: str = "text") -> list[ValidationIssue]:
+def trifecta_issues(
+    root: Node, input_kind: str = "text", repo_rules: bool = True
+) -> list[ValidationIssue]:
     """`lethal_trifecta` (13.9) on each node that can send data out where the flow has given a
     model private data and untrusted input it could send, in run order.
 
     The legs are the tools' (`agentic_engine.tool_manifests`). A node that calls a tool that sends
     out (and is not exempt) is flagged when the legs of every node that ran before it, the run's
-    context (`input_kind`: a Jira issue or a spec file from the repo) and the node itself hold
+    context (`input_kind`: a Jira issue or a spec file from the repo; `repo_rules`: the repo's
+    rule files every agent is told, 15.1, which are repo content) and the node itself hold
     private data and untrusted input, a model-driven node is among them, and no gate in its scope
     came after the last node that added a leg: a gate before the reads shows nobody what goes
     out. A flow with no model has nothing to steer, so it is never flagged."""
@@ -1616,6 +1619,9 @@ def trifecta_issues(root: Node, input_kind: str = "text") -> list[ValidationIssu
     elif input_kind == "spec_file":
         private.append(("repo.read_file", "the run's input"))
         untrusted.append(("repo.read_file", "the run's input"))
+    if repo_rules:
+        private.append(("repo.read_file", "repo rule files"))
+        untrusted.append(("repo.read_file", "repo rule files"))
     for path, node in iter_nodes(root):
         if isinstance(node, LoopNode):
             loops.add(path)
@@ -3203,18 +3209,22 @@ def _types(schema: JsonValue) -> set[str]:
 
 
 def structure_issues(
-    root: Node, inputs: Collection[str] = (), input_kind: str = "text"
+    root: Node,
+    inputs: Collection[str] = (),
+    input_kind: str = "text",
+    repo_rules: bool = True,
 ) -> list[ValidationIssue]:
     """Why the spec under `root` cannot run anywhere, in run order: duplicate node ids, the loop,
     map, parallel and router rules, references to other nodes, a gate before every publisher, the
     rules for creating the repo, typed ports and run artifacts (with `inputs`, the artifacts the
     run is given from its input: `input_artifacts`), and no flow that gives a model private data,
-    untrusted input and a way out without a gate (`trifecta_issues`, with the `input_kind`)."""
+    untrusted input and a way out without a gate (`trifecta_issues`, with the `input_kind` and
+    whether the run loads the repo's rule files)."""
     issues = duplicate_id_issues(root) + loop_issues(root) + map_issues(root)
     issues += parallel_issues(root) + router_issues(root) + orchestrator_issues(root)
     issues += publish_gate_issues(root) + create_repo_issues(root) + jira_write_issues(root)
     issues += commit_artifacts_issues(root) + build_tool_issues(root)
-    issues += engine_only_args_issues(root) + trifecta_issues(root, input_kind)
+    issues += engine_only_args_issues(root) + trifecta_issues(root, input_kind, repo_rules)
     issues += port_issues(root) + artifact_issues(root, inputs) + subflow_issues(root)
     issues += gate_issues(root) + start_from_issues(root) + review_issues(root)
     return in_run_order(root, issues)
@@ -3789,6 +3799,25 @@ class RunRecordSpec(_Base):
     )
 
 
+class RepoRulesSpec(_Base):
+    """Whether the run reads the repository's rule files (`AGENTS.md`, `CLAUDE.md`,
+    `.github/copilot-instructions.md`) and tells its agents them as the repo's conventions
+    (15.1). The workspace's own rules apply either way."""
+
+    load: bool = Field(
+        default=True,
+        description="Read the repo's rule files at the run's base commit and give them to every "
+        "agent, as data it follows for how it writes code and which commands it runs. Off, no "
+        "agent is told any repo rule file.",
+    )
+
+
+def loads_repo_rules(repo_rules: RepoRulesSpec | None) -> bool:
+    """Whether a run of a workflow with `repo_rules` reads the repo's rule files: on unless the
+    workflow says `load: false`."""
+    return repo_rules is None or repo_rules.load
+
+
 def run_record_issues(run_record: RunRecordSpec | None) -> list[ValidationIssue]:
     """`invalid_run_record` when the workflow asks for prompts in a record it turns off."""
     if run_record is None or not (run_record.enabled is False and run_record.include_prompts):
@@ -3910,6 +3939,12 @@ class WorkflowSpec(_Base):
         description="Whether a run writes its record into the repo (`agentic/runs/v1`), over the "
         "workspace's setting (14.5).",
     )
+    repo_rules: RepoRulesSpec | None = Field(
+        default=None,
+        description="Whether the run tells its agents the repo's rule files (`AGENTS.md`, "
+        "`CLAUDE.md`, `.github/copilot-instructions.md`) as its conventions; on unless "
+        "`load` is false (15.1).",
+    )
     root: Node
 
     @model_validator(mode="after")
@@ -3920,7 +3955,12 @@ class WorkflowSpec(_Base):
             return self
         inputs = input_artifacts(self.input)
         if issues := (
-            structure_issues(self.root, inputs, self.input.kind if self.input else "text")
+            structure_issues(
+                self.root,
+                inputs,
+                self.input.kind if self.input else "text",
+                loads_repo_rules(self.repo_rules),
+            )
             + on_review_issues(self.root, self.on_review)
             + protect_issues(self.root, self.protect)
             + breakers_issues(self.breakers)

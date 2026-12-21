@@ -1,6 +1,12 @@
 """Postgres persistence (models, runs, the run event sink) and the Redis run queue."""
 
 from agentic_store import run_record
+from agentic_store.agent_rules import (
+    AGENT_RULES_CAP,
+    AgentRulesTooLongError,
+    get_agent_rules,
+    put_agent_rules,
+)
 from agentic_store.answers import ANSWER_DECIDER, WaitingRun, answer_arrived, waiting_runs
 from agentic_store.approvals import (
     AdaptationNoLongerValidError,
@@ -390,7 +396,14 @@ from agentic_store.run_revisions import (
     list_revisions,
 )
 from agentic_store.run_search import MAX_RUNS, RunHit, SourceStats, run_stats_by_source, search_runs
-from agentic_store.runs import RerunFrom, StoredRun, create_run, get_run, set_run_jira_brief
+from agentic_store.runs import (
+    RerunFrom,
+    StoredRun,
+    create_run,
+    get_run,
+    set_run_jira_brief,
+    set_run_rule_files,
+)
 from agentic_store.sandboxes import (
     SandboxInfo,
     SandboxNotKeptError,
@@ -453,6 +466,7 @@ from agentic_store.workspace_templates import (
 )
 
 __all__ = [
+    "AGENT_RULES_CAP",
     "ANSWERS_EXPIRED_REASON",
     "ANSWER_DECIDER",
     "APPROVAL_EXPIRED_REASON",
@@ -483,6 +497,7 @@ __all__ = [
     "AdaptationNoLongerValidError",
     "AdaptationRecord",
     "AdaptationShown",
+    "AgentRulesTooLongError",
     "AlreadyDecidedError",
     "AlreadyLatestError",
     "AlreadyPublishedError",
@@ -702,6 +717,7 @@ __all__ = [
     "finish_draft",
     "finish_question",
     "frozen_run_record",
+    "get_agent_rules",
     "get_draft",
     "get_draft_for_update",
     "get_features_summary",
@@ -789,6 +805,7 @@ __all__ = [
     "prune_github_deliveries",
     "prune_jira_deliveries",
     "publish_workflow",
+    "put_agent_rules",
     "put_connection",
     "put_github_connection",
     "put_github_user_connection",
@@ -851,6 +868,7 @@ __all__ = [
     "set_rating",
     "set_run_jira_brief",
     "set_run_pr_review_brief",
+    "set_run_rule_files",
     "set_summary",
     "set_summary_error",
     "template_start",

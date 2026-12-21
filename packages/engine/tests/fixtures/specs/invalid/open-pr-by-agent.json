@@ -2,6 +2,7 @@
   "spec_version": "0",
   "id": "open-pr-by-agent",
   "name": "An agent that may publish",
+  "repo_rules": { "load": false },
   "root": {
     "type": "sequence",
     "id": "main",

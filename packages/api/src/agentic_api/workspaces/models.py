@@ -207,6 +207,19 @@ class ProviderSettings(BaseModel):
     )
 
 
+class AgentRules(BaseModel):
+    """The workspace's rules for its agents (15.1)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(
+        max_length=8000,
+        description="Plain Markdown the workspace's team writes for every agent of its runs, as "
+        "instructions: house style, what to avoid, where to look. Blank means no rules. New runs "
+        "read it once when they start, and a run keeps what it read.",
+    )
+
+
 class RunRecordSetting(BaseModel):
     """The workspace's run record setting (14.5)."""
 

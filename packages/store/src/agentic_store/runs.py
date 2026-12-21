@@ -71,6 +71,8 @@ class StoredRun:
     pr_review_brief: dict[str, JsonValue] | None = None
     # The spec file the run was given (7.7), with its text.
     spec_file: dict[str, JsonValue] | None = None
+    # The rule files its agents are told (15.1), once read.
+    rule_files: dict[str, JsonValue] | None = None
     # The person's GitHub connection whose Copilot the run uses (8.2), and their login; unset: the
     # run is on Claude.
     copilot_connection_id: UUID | None = None
@@ -285,6 +287,7 @@ def stored_run(run: Run) -> StoredRun:
         pr_review=run.pr_review,
         pr_review_brief=run.pr_review_brief,
         spec_file=run.spec_file,
+        rule_files=run.rule_files,
         copilot_connection_id=run.copilot_connection_id,
         copilot_login=run.copilot_login,
         provider=_provider(run.provider),
@@ -313,6 +316,18 @@ async def set_run_jira_brief(
         if run.jira_brief is None:
             run.jira_brief = brief
         return run.jira_brief
+
+
+async def set_run_rule_files(
+    sessions: async_sessionmaker[AsyncSession], run_id: UUID, files: dict[str, JsonValue]
+) -> dict[str, JsonValue]:
+    """Store the rule files of a run (15.1), unless some are stored already; the stored ones. Two
+    attempts that both read them keep the first, so every agent is told the same."""
+    async with sessions.begin() as session:
+        run = await session.get_one(Run, run_id, with_for_update=True)
+        if run.rule_files is None:
+            run.rule_files = files
+        return run.rule_files
 
 
 def _rerun_from(run: Run) -> RerunFrom | None:

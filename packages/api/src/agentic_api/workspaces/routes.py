@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_api.workspaces.claude_keys import ClaudeKeyVerifier
 from agentic_api.workspaces.models import (
+    AgentRules,
     AuditEventOut,
     AuditPage,
     BreakerOverridesIn,
@@ -42,6 +43,7 @@ from agentic_store import (
     WorkspaceNotFoundError,
     create_workspace,
     delete_connection,
+    get_agent_rules,
     get_policy_overrides,
     get_provider_settings,
     get_run_record_setting,
@@ -50,6 +52,7 @@ from agentic_store import (
     list_connections,
     list_price_overrides,
     list_workspaces,
+    put_agent_rules,
     put_connection,
     put_provider_settings,
     put_run_record_setting,
@@ -293,6 +296,30 @@ async def put_providers(
         )
     except WorkspaceNotFoundError:
         raise _not_found(workspace_id) from None
+
+
+@router.get("/{workspace_id}/agent-rules", operation_id="getAgentRules", responses=_NOT_FOUND)
+async def get_rules(workspace_id: UUID, request: Request) -> AgentRules:
+    """The workspace's rules for its agents (15.1): text its team wrote, told to every agent of
+    its new runs as instructions, after the node's own and before the run's context. Empty when
+    unset."""
+    try:
+        text = await get_agent_rules(_sessions(request), workspace_id)
+    except WorkspaceNotFoundError:
+        raise _not_found(workspace_id) from None
+    return AgentRules(text=text or "")
+
+
+@router.put("/{workspace_id}/agent-rules", operation_id="putAgentRules", responses=_NOT_FOUND)
+async def put_rules(workspace_id: UUID, body: AgentRules, request: Request) -> AgentRules:
+    """Replace the workspace's rules (at most 8,000 characters; blank unsets them). New runs
+    read them when they start; a run keeps the rules it read. Recorded in the audit log
+    (`workspace.agent_rules_changed`, with the length before and after, never the text)."""
+    try:
+        text = await put_agent_rules(_sessions(request), workspace_id, body.text)
+    except WorkspaceNotFoundError:
+        raise _not_found(workspace_id) from None
+    return AgentRules(text=text or "")
 
 
 @router.get("/{workspace_id}/run-record", operation_id="getRunRecordSetting", responses=_NOT_FOUND)

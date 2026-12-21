@@ -188,6 +188,7 @@ from agentic_runtime import (
 )
 from agentic_runtime.claude import DEFAULT_MAX_TOKENS, DEFAULT_MAX_TURNS, DEFAULT_MODEL
 from agentic_runtime.fake import FakeRuntime, slow_echo_script
+from agentic_runtime.rules import RuleFolders
 from agentic_sandbox import (
     BranchBundle,
     FakeSandboxManager,
@@ -286,6 +287,7 @@ from agentic_worker.integrate import SandboxIntegrator
 from agentic_worker.providers import ProviderRouter, RoutedRuntimes, run_providers
 from agentic_worker.repo_profile import ensure_profile, profile_reader
 from agentic_worker.review import SandboxGateReview
+from agentic_worker.rule_files import rule_context, rule_folders, with_rule_files
 from agentic_worker.run_record import StoredRecordSource
 from agentic_worker.why import RunWhy
 
@@ -1119,6 +1121,7 @@ async def _attempt(
         saver: SandboxBranchSaver | None = None
         readable: ReadableWriters | None = None
         protected: ProtectedPaths | None = None
+        rules: RuleFolders | None = None
         artifacts: ArtifactStore = PostgresArtifactStore(worker.sessions, run.id)
         mirror_dir: str | None = None
         sandbox: Sandbox | None = None
@@ -1161,6 +1164,9 @@ async def _attempt(
                 return "failed"
             if sandbox.restored:
                 last_seq = await _log_restored(run, sink, last_seq, sandbox, saved)
+            if first and run.rule_files is None:
+                run = await with_rule_files(worker.sessions, run, sandbox)
+            rules = rule_folders(run)
             mirrored = MirroredArtifactStore(artifacts, sandbox)
             await mirrored.mirror_all()
             artifacts, mirror_dir = mirrored, sandbox.artifacts_dir
@@ -1198,6 +1204,7 @@ async def _attempt(
                     protected=protected,
                     profile=profile_reader(worker.sessions, run),
                     workflow=run.workflow_ref,
+                    rules=rules,
                 )
             )
             scanning = await stack.enter_async_context(open_scan_tools(sandbox, readable=readable))
@@ -1226,6 +1233,8 @@ async def _attempt(
                     )
                 )
                 tools = RunTools([tools, publishing])
+        if first and run.rule_files is None:  # no sandbox: only the workspace's rules
+            run = await with_rule_files(worker.sessions, run, None)
         reading = await stack.enter_async_context(
             open_artifact_tools(artifacts, mirror_dir=mirror_dir)
         )
@@ -1274,6 +1283,7 @@ async def _attempt(
             first=first,
             readable=readable,
             protected=protected,
+            rules=rules,
             breaker=breaker,
             adapted=adapted,
         )
@@ -1562,9 +1572,17 @@ def run_context(run: StoredRun) -> RunContext | None:
     review = (
         ReviewBrief.model_validate(run.pr_review_brief) if run.pr_review_brief is not None else None
     )
+    rules = rule_context(run)
     if run.repo is None:
-        if request or issue or review or spec:
-            return RunContext(request=request, issue=issue, review=review, spec=spec)
+        if request or issue or review or spec or rules.workspace:
+            return RunContext(
+                request=request,
+                issue=issue,
+                review=review,
+                spec=spec,
+                rules=rules.root,
+                workspace_rules=rules.workspace,
+            )
         return None
     return RunContext(
         repo=repo_full_name(run.repo.url) or run.repo.url,
@@ -1573,6 +1591,8 @@ def run_context(run: StoredRun) -> RunContext | None:
         issue=issue,
         spec=spec,
         review=review,
+        rules=rules.root,
+        workspace_rules=rules.workspace,
     )
 
 
@@ -1623,6 +1643,7 @@ async def _workflow(
     first: bool | None = None,
     readable: ReadableWriters | None = None,
     protected: ProtectedPaths | None = None,
+    rules: RuleFolders | None = None,
     breaker: BreakerPause | None = None,
     adapted: AdaptationDecision | None = None,
 ) -> WorkflowRunResult:
@@ -1636,7 +1657,7 @@ async def _workflow(
     adaptation = run_adaptation(run)
     result = await _graph(
         worker, run, sink, last_seq, runtime, tools, decision, review, artifacts, integrator,
-        saver, first=first, readable=readable, protected=protected, breaker=breaker,
+        saver, first=first, readable=readable, protected=protected, rules=rules, breaker=breaker,
         adaptation=adaptation, adapted=adapted,
     )  # fmt: skip
     while adaptation is not None and result.status == "waiting" and result.checkpoint is not None:
@@ -1653,7 +1674,7 @@ async def _workflow(
         result = await _graph(
             worker, run, sink, await max_event_seq(worker.sessions, run.id), runtime, tools,
             None, review, artifacts, integrator, saver, first=False, readable=readable,
-            protected=protected, adaptation=adaptation, adapted=outcome.decision,
+            protected=protected, rules=rules, adaptation=adaptation, adapted=outcome.decision,
         )  # fmt: skip
     return result
 
@@ -1674,6 +1695,7 @@ async def _graph(
     first: bool | None = None,
     readable: ReadableWriters | None = None,
     protected: ProtectedPaths | None = None,
+    rules: RuleFolders | None = None,
     breaker: BreakerPause | None = None,
     adaptation: Adaptation | None = None,
     adapted: AdaptationDecision | None = None,
@@ -1720,6 +1742,7 @@ async def _graph(
                 providers=run_providers(run),
                 readable=readable,
                 protected=protected,
+                rules=rules,
                 cost_baselines=run.cost_baselines,
                 run_record=run.run_record.enabled,
             )
@@ -1750,6 +1773,7 @@ async def _graph(
             providers=run_providers(run),
             readable=readable,
             protected=protected,
+            rules=rules,
             cost_baselines=run.cost_baselines,
             next_seq=last_seq + 1,
             adaptation=adaptation,
@@ -1778,6 +1802,7 @@ async def _graph(
         providers=run_providers(run),
         readable=readable,
         protected=protected,
+        rules=rules,
         cost_baselines=run.cost_baselines,
         breaker=breaker,
         adapt=adaptation,

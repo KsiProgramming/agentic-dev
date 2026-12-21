@@ -746,6 +746,7 @@ def test_publishing_a_writer_from_inside_a_route_is_refused() -> None:
         "spec_version": "0",
         "id": "r",
         "name": "R",
+        "repo_rules": {"load": False},
         "root": {
             "type": "sequence",
             "id": "main",

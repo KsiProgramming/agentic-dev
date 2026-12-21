@@ -1628,6 +1628,20 @@
       "title": "ReduceNode",
       "type": "object"
     },
+    "RepoRulesSpec": {
+      "additionalProperties": false,
+      "description": "Whether the run reads the repository's rule files (`AGENTS.md`, `CLAUDE.md`,\n`.github/copilot-instructions.md`) and tells its agents them as the repo's conventions\n(15.1). The workspace's own rules apply either way.",
+      "properties": {
+        "load": {
+          "default": true,
+          "description": "Read the repo's rule files at the run's base commit and give them to every agent, as data it follows for how it writes code and which commands it runs. Off, no agent is told any repo rule file.",
+          "title": "Load",
+          "type": "boolean"
+        }
+      },
+      "title": "RepoRulesSpec",
+      "type": "object"
+    },
     "ReviewOf": {
       "additionalProperties": false,
       "description": "Makes an agent an independent reviewer (13.6). The engine builds its input (the spec, the\nreviewed writer's change and its evidence pack, never the previous step's output), gives it\nonly read tools, answers findings typed by the engine, and points its reads at the reviewed\nwriter's committed work.",
@@ -2741,6 +2755,18 @@
       "default": null,
       "description": "The provider of every agent that names none of its own; unset means the workspace default (8.3).",
       "title": "Provider"
+    },
+    "repo_rules": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RepoRulesSpec"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Whether the run tells its agents the repo's rule files (`AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`) as its conventions; on unless `load` is false (15.1)."
     },
     "root": {
       "discriminator": {

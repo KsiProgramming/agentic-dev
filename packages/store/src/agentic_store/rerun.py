@@ -149,6 +149,9 @@ async def create_rerun(
                 # A rerun from a step reuses the issue as its run was told it, as it reuses its
                 # code; a rerun from the beginning reads it again (7.4).
                 jira_brief=original.jira_brief if from_step is not None else None,
+                # So are the rule files (15.1): a rerun from a step tells its agents the rules
+                # its run was told; one from the beginning reads them again.
+                rule_files=original.rule_files if from_step is not None else None,
                 branch=original.repo.get("ref") if original.repo else None,
                 pr_review=follow_up.pr_review if follow_up is not None else None,
                 # The spec file as the run was given it (7.7): never read again.

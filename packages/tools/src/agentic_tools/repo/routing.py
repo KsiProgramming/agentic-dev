@@ -31,6 +31,7 @@ from uuid import UUID
 from mcp import Client
 from pydantic import JsonValue
 
+from agentic_runtime.rules import RuleFolders
 from agentic_runtime.tools import ProtectedPaths, ReadableWriters, ToolDefinition, ToolOutput
 from agentic_sandbox import Provenance, Sandbox, SandboxError, Worktree, add_worktree
 from agentic_tools.mcp_bridge import McpToolExecutor
@@ -105,7 +106,9 @@ class RepoTools:
         task_writers: Collection[str] = (),
         opener: _Opener | None = None,
         readable: ReadableWriters | None = None,
+        rules: RuleFolders | None = None,
     ) -> None:
+        self._rules = rules
         self._readable = readable
         self._sandbox = sandbox
         self._run_id = run_id
@@ -123,6 +126,17 @@ class RepoTools:
 
     async def call(
         self, name: str, arguments: dict[str, JsonValue], *, node_id: str | None = None
+    ) -> ToolOutput:
+        output = await self._call(name, arguments, node_id)
+        if self._rules is None or output.is_error or not self._rules.active(node_id):
+            return output
+        # The rule files of the folders the call is in, from the run's base commit whichever
+        # branch answered (15.1): data, quoted, once per agent.
+        text = await self._rules.given(node_id, name, arguments, output.text)
+        return output if text == output.text else output.model_copy(update={"text": text})
+
+    async def _call(
+        self, name: str, arguments: dict[str, JsonValue], node_id: str | None
     ) -> ToolOutput:
         if (
             node_id is not None
@@ -205,6 +219,7 @@ async def open_repo_tools(
     protected: ProtectedPaths | None = None,
     profile: ProfileReader | None = None,
     workflow: str | None = None,
+    rules: RuleFolders | None = None,
 ) -> AsyncGenerator[RepoTools]:
     """The `repo.*` tools for one run, connected in memory: a read-only `repo` server bound to
     `sandbox`, and for each node in `writers` (which needs `run_id`) a writable one bound to its
@@ -222,7 +237,10 @@ async def open_repo_tools(
     With `profile` (9.1), `repo.profile` returns the run's profile of its repository.
 
     With `workflow` (14.1, the run's `Agentic-Workflow` ref) and `run_id`, every writer's `commit`
-    ends with the trailers `Agentic-Run`, `Agentic-Workflow` and `Agentic-Node` (its key)."""
+    ends with the trailers `Agentic-Run`, `Agentic-Workflow` and `Agentic-Node` (its key).
+
+    With `rules` (15.1), a successful read or write of an agent that the engine registered
+    (`RuleFolders.enter`) also returns the folder rule files its path is in, once per agent."""
     if (writers or task_writers) and run_id is None:
         raise ValueError("writers need the run id, which names their branches")
 
@@ -260,7 +278,9 @@ async def open_repo_tools(
         if not task_writers:
             first = next(iter(routed.values()), None)
             definitions = first.tools.definitions() if first else ()
-            yield RepoTools(sandbox, run_id, base, routed, definitions, readable=readable)
+            yield RepoTools(
+                sandbox, run_id, base, routed, definitions, readable=readable, rules=rules
+            )
             return
         # The write tools' definitions, from a writable server that is never called (its
         # worktree is never created).
@@ -271,7 +291,7 @@ async def open_repo_tools(
         serving = asyncio.create_task(opener.serve())
         try:
             yield RepoTools(
-                sandbox, run_id, base, routed, definitions, task_writers, opener, readable
+                sandbox, run_id, base, routed, definitions, task_writers, opener, readable, rules
             )
         finally:
             opener.stop()
