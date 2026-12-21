@@ -42,7 +42,12 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(() => {
-  stub?.kill();
+  // `uv run` starts the stub as its child: on Windows, killing `uv` alone leaves the stub bound.
+  if (stub?.pid && process.platform === "win32") {
+    spawn("taskkill", ["/pid", String(stub.pid), "/T", "/F"], { stdio: "ignore" });
+  } else {
+    stub?.kill();
+  }
 });
 
 test("add a connection, define, test and publish a tool, grant it to an agent: no JSON typed", async ({
