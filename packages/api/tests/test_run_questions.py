@@ -132,9 +132,9 @@ async def test_a_question_is_queued_announced_and_read_back(
     assert (view["position"], view["status"], view["provider"]) == (1, "queued", "claude")
     assert view["question"] == "Why did w write a.py?" and view["anchor"] == anchor
     assert view["answer"] is None and view["citations"] == [] and view["usage"] is None
-    redis: Redis = client._transport.app.state.redis  # pyright: ignore[reportAttributeAccessIssue]
-    queued: list[Any] = await redis.lrange(QUESTION_QUEUE, 0, -1)  # pyright: ignore[reportUnknownMemberType]
-    assert [bytes(q).decode() for q in queued] == [view["id"]]
+    redis: Redis = client._transport.app.state.redis  # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType, reportUnknownVariableType, reportPrivateUsage]
+    queued: list[Any] = await redis.lrange(QUESTION_QUEUE, 0, -1)  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    assert [bytes(q).decode() for q in queued] == [view["id"]]  # pyright: ignore[reportUnknownArgumentType, reportUnknownVariableType]
     listed = (await client.get(f"/runs/{run_id}/questions")).json()["items"]
     assert [q["id"] for q in listed] == [view["id"]]
     assert (await client.get(f"/runs/{run_id}/questions/{view['id']}")).json()["id"] == view["id"]
