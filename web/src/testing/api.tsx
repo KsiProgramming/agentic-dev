@@ -39,10 +39,15 @@ export function requested(fetch: ReturnType<typeof stubApi>): string[] {
   return fetch.mock.calls.map(([r]) => `${r.method} ${r.url.replace(API, "")}`);
 }
 
-/** Renders `ui` with a fresh query cache (no retries, so failures show at once). */
+/** Renders `ui` with a fresh query cache (no retries, so failures show at once). The provider is
+ * the render's wrapper, so a `rerender` keeps it. */
 export function renderWithQueries(ui: ReactElement) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+  return render(ui, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  });
 }
 
 export const CONNECTIONS_PATH = `/workspaces/${DEFAULT_WORKSPACE_ID}/connections`;

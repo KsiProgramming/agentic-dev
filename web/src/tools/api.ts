@@ -57,9 +57,10 @@ export function useToolConnections(workspaceId: string, baseUrl = apiBaseUrl()) 
   });
 }
 
-export function useTools(workspaceId: string, baseUrl = apiBaseUrl()) {
+export function useTools(workspaceId: string, baseUrl = apiBaseUrl(), enabled = true) {
   return useQuery({
     queryKey: toolListKey(workspaceId),
+    enabled,
     queryFn: async () =>
       answer(
         await call(() =>
