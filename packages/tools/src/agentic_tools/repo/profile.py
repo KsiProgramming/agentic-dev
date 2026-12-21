@@ -17,7 +17,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from agentic_runtime.rules import ROOT_RULE_FILES
+from agentic_runtime.rules import ROOT_RULE_FILES as ROOT_RULE_FILES
 from agentic_sandbox import Sandbox
 from agentic_tools.build.stack import MANAGER_NAME, Described, Plan, as_list, as_table, plan
 from agentic_tools.build.stack import toml_table as _toml
