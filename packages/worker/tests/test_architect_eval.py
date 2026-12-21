@@ -364,7 +364,7 @@ async def test_the_live_path_gives_the_architect_the_goal_the_tools_and_the_seed
 
     session = connector.sessions[0]
     offered = {t.name.replace("__", ".", 1) for t in session.spec.tools}
-    assert offered == DRAFT_TOOLS and len(offered) == 6
+    assert offered == DRAFT_TOOLS and len(offered) == 7
     sent = session.prompts[0]
     assert sent.count("<goal>") == 1 and "Document the public API of the repo" in sent
     assert sent.count("<base-workflow>") == 1 and "agent_1" in sent

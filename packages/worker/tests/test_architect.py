@@ -325,7 +325,7 @@ async def test_the_agent_receives_its_tools_instructions_and_data(
     ]
     assert order == sorted(order)  # the read tools are told in the order they are used
     assert "architect.propose_ops" in prompt
-    assert len(DRAFT_TOOLS) == 6
+    assert len(DRAFT_TOOLS) == 7
     assert "from_template" in prompt and "missing_connections" in prompt
     # The workspace's own templates (9.9): what the Architect is told about them.
     assert "workspace:" in prompt and "evidence" in prompt
