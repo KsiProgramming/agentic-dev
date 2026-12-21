@@ -518,6 +518,7 @@ async def test_the_gate_view_carries_the_plans_of_the_writes_it_guards(
         },
         "fields": {"key": "API-1", "from_status": "To Do", "to_status": "Done"},
         "body": None,
+        "optional": False,
         "pending": [],
         "expect": {"status": "To Do", "transition_id": "31"},
         "error": None,
