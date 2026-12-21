@@ -147,6 +147,9 @@ class Worktree:
     async def put_artifact(self, name: str, data: bytes) -> str:
         return await self._sandbox.put_artifact(name, data)
 
+    async def put_skill(self, name: str, version: int, files: Mapping[str, bytes]) -> str:
+        return await self._sandbox.put_skill(name, version, files)
+
     @property
     def job_networks(self) -> frozenset[JobNetwork]:
         return self._sandbox.job_networks

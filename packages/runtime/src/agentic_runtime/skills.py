@@ -285,8 +285,11 @@ def load_answer(skill: SkillVersionData) -> tuple[str, int, bool]:
 
 # What one run holds ---------------------------------------------------------------------------
 
-type OnSkillLoaded = Callable[[str, dict[str, JsonValue]], Awaitable[None]]
-"""Called with the agent's key and one load's `{skill, version, path, chars, cut}`."""
+type OnSkillLoaded = Callable[
+    [str, str, dict[str, JsonValue], dict[str, JsonValue]], Awaitable[None]
+]
+"""Called with the agent's key, the tool, its arguments and one answer's `{skill, version, path,
+chars, cut}`."""
 
 
 class PinnedSkills:
@@ -356,6 +359,8 @@ class PinnedSkills:
             return None
         return next((v for v in self._active[key][1] if v.name == name), None)
 
-    async def loaded(self, key: str, info: dict[str, JsonValue]) -> None:
+    async def loaded(
+        self, key: str, tool: str, arguments: dict[str, JsonValue], info: dict[str, JsonValue]
+    ) -> None:
         if self.on_loaded is not None:
-            await self.on_loaded(key, info)
+            await self.on_loaded(key, tool, arguments, info)

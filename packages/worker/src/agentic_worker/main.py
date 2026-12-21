@@ -189,6 +189,7 @@ from agentic_runtime import (
 from agentic_runtime.claude import DEFAULT_MAX_TOKENS, DEFAULT_MAX_TURNS, DEFAULT_MODEL
 from agentic_runtime.fake import FakeRuntime, slow_echo_script
 from agentic_runtime.rules import RuleFolders
+from agentic_runtime.skills import PinnedSkills
 from agentic_sandbox import (
     BranchBundle,
     FakeSandboxManager,
@@ -278,6 +279,7 @@ from agentic_tools.jira import IssueOut, IssueReadError, open_jira_tools, read_i
 from agentic_tools.repo import WRITE_TOOL_NAMES, open_repo_tools
 from agentic_tools.routing import RunTools
 from agentic_tools.scan import open_scan_tools
+from agentic_tools.skills import open_skill_tools
 from agentic_worker.artifacts import MirroredArtifactStore
 from agentic_worker.branches import SandboxBranchSaver
 from agentic_worker.copilot import copilot_runtimes, token_loader
@@ -289,6 +291,7 @@ from agentic_worker.repo_profile import ensure_profile, profile_reader
 from agentic_worker.review import SandboxGateReview
 from agentic_worker.rule_files import rule_context, rule_folders, with_rule_files
 from agentic_worker.run_record import StoredRecordSource
+from agentic_worker.skills import copy_skills, load_pins
 from agentic_worker.why import RunWhy
 
 log = logging.getLogger("agentic_worker")
@@ -1102,6 +1105,7 @@ async def _attempt(
     try:
         target = await _github_target(worker, run)
         jira = await _jira_access(worker, run)
+        pins = await load_pins(worker.sessions, run)  # the skills its agents are pinned to (15.3)
         if first:
             run = await _with_issue_brief(worker, run)
             run = await _with_review_brief(worker, run, target)
@@ -1239,6 +1243,10 @@ async def _attempt(
             open_artifact_tools(artifacts, mirror_dir=mirror_dir)
         )
         tools = RunTools([tools, reading]) if tools is not None else reading
+        if pins is not None:
+            if sandbox is not None:
+                await copy_skills(sandbox, pins)
+            tools = RunTools([tools, open_skill_tools(pins)])
         if jira is not None:
             web = worker.settings.web_base_url
             tracker = await stack.enter_async_context(
@@ -1284,6 +1292,7 @@ async def _attempt(
             readable=readable,
             protected=protected,
             rules=rules,
+            skills=pins,
             breaker=breaker,
             adapted=adapted,
         )
@@ -1644,6 +1653,7 @@ async def _workflow(
     readable: ReadableWriters | None = None,
     protected: ProtectedPaths | None = None,
     rules: RuleFolders | None = None,
+    skills: PinnedSkills | None = None,
     breaker: BreakerPause | None = None,
     adapted: AdaptationDecision | None = None,
 ) -> WorkflowRunResult:
@@ -1657,7 +1667,8 @@ async def _workflow(
     adaptation = run_adaptation(run)
     result = await _graph(
         worker, run, sink, last_seq, runtime, tools, decision, review, artifacts, integrator,
-        saver, first=first, readable=readable, protected=protected, rules=rules, breaker=breaker,
+        saver, first=first, readable=readable, protected=protected, rules=rules, skills=skills,
+        breaker=breaker,
         adaptation=adaptation, adapted=adapted,
     )  # fmt: skip
     while adaptation is not None and result.status == "waiting" and result.checkpoint is not None:
@@ -1674,7 +1685,8 @@ async def _workflow(
         result = await _graph(
             worker, run, sink, await max_event_seq(worker.sessions, run.id), runtime, tools,
             None, review, artifacts, integrator, saver, first=False, readable=readable,
-            protected=protected, rules=rules, adaptation=adaptation, adapted=outcome.decision,
+            protected=protected, rules=rules, skills=skills,
+            adaptation=adaptation, adapted=outcome.decision,
         )  # fmt: skip
     return result
 
@@ -1696,6 +1708,7 @@ async def _graph(
     readable: ReadableWriters | None = None,
     protected: ProtectedPaths | None = None,
     rules: RuleFolders | None = None,
+    skills: PinnedSkills | None = None,
     breaker: BreakerPause | None = None,
     adaptation: Adaptation | None = None,
     adapted: AdaptationDecision | None = None,
@@ -1743,6 +1756,7 @@ async def _graph(
                 readable=readable,
                 protected=protected,
                 rules=rules,
+                skills=skills,
                 cost_baselines=run.cost_baselines,
                 run_record=run.run_record.enabled,
             )
@@ -1774,6 +1788,7 @@ async def _graph(
             readable=readable,
             protected=protected,
             rules=rules,
+            skills=skills,
             cost_baselines=run.cost_baselines,
             next_seq=last_seq + 1,
             adaptation=adaptation,
@@ -1803,6 +1818,7 @@ async def _graph(
         readable=readable,
         protected=protected,
         rules=rules,
+        skills=skills,
         cost_baselines=run.cost_baselines,
         breaker=breaker,
         adapt=adaptation,

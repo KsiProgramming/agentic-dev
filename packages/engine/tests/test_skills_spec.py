@@ -6,10 +6,12 @@ import pytest
 
 from agentic_engine.policy import PLATFORM_POLICY
 from agentic_engine.spec import (
+    AgentNode,
     SkillEntry,
     ValidationIssue,
     WorkflowSpec,
     expand_workflow,
+    iter_nodes,
     parse_spec,
     resolve_from,
     skill_pins,
@@ -61,8 +63,8 @@ def codes(issues: list[ValidationIssue]) -> list[tuple[str, str]]:
 def test_an_agent_takes_pinned_skills_and_a_spec_without_them_is_unchanged() -> None:
     spec = parse_spec(workflow(agent(skills=[pin(), pin("plain", 3)])))
 
-    node = spec.root.steps[0]  # pyright: ignore[reportAttributeAccessIssue]
-    assert [(s.id, s.version) for s in node.skills] == [("adr", 1), ("plain", 3)]
+    [node] = [n for _, n in iter_nodes(spec.root) if isinstance(n, AgentNode)]
+    assert [(s.id, s.version) for s in node.skills or []] == [("adr", 1), ("plain", 3)]
     bare = parse_spec(workflow(agent()))
     assert "skills" not in bare.model_dump(mode="json", exclude_none=True)["root"]["steps"][0]
 
@@ -158,7 +160,7 @@ def test_an_orchestrator_worker_is_checked_like_any_agent() -> None:
 
 
 def test_a_skill_in_a_called_workflow_is_reported_on_the_outermost_call() -> None:
-    child = {
+    child: Doc = {
         "spec_version": "0",
         "id": "child",
         "name": "Child",

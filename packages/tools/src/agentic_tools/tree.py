@@ -82,6 +82,9 @@ class TreeSandbox:
     async def put_artifact(self, name: str, data: bytes) -> str:
         return await self._inner.put_artifact(name, data)
 
+    async def put_skill(self, name: str, version: int, files: Mapping[str, bytes]) -> str:
+        return await self._inner.put_skill(name, version, files)
+
     async def run_job(
         self,
         argv: Sequence[str],

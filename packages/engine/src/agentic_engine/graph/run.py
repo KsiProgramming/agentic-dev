@@ -82,6 +82,7 @@ from agentic_engine.spec import INPUT_WRITER, WorkflowSpec
 from agentic_engine.spec.models import ProtectPolicy
 from agentic_runtime import AgentRuntime, ProtectedPaths, ReadableWriters, ToolExecutor
 from agentic_runtime.rules import RuleFolders
+from agentic_runtime.skills import PinnedSkills
 
 RUN_END = {"completed": RUN_COMPLETED, "failed": RUN_FAILED, "cancelled": RUN_CANCELLED}
 
@@ -121,6 +122,7 @@ async def run_workflow(
     readable: ReadableWriters | None = None,
     protected: ProtectedPaths | None = None,
     rules: RuleFolders | None = None,
+    skills: PinnedSkills | None = None,
     cost_baselines: Mapping[str, JsonValue] | None = None,
     next_seq: int = 1,
     adaptation: Adaptation | None = None,
@@ -204,6 +206,7 @@ async def run_workflow(
             readable=readable,
             protected=protected,
             rules=rules,
+            skills=skills,
             cost_baselines=cost_baselines,
             adaptation=adaptation,
         ),
@@ -239,6 +242,7 @@ async def resume_workflow(
     readable: ReadableWriters | None = None,
     protected: ProtectedPaths | None = None,
     rules: RuleFolders | None = None,
+    skills: PinnedSkills | None = None,
     cost_baselines: Mapping[str, JsonValue] | None = None,
     breaker: BreakerPause | None = None,
     adapt: Adaptation | None = None,
@@ -297,6 +301,7 @@ async def resume_workflow(
         readable=readable,
         protected=protected,
         rules=rules,
+        skills=skills,
         cost_baselines=cost_baselines,
         paused={breaker.node_id: breaker.trip} if breaker is not None and resuming else None,
         adaptation=adapt,
@@ -372,6 +377,7 @@ async def rerun_workflow(
     readable: ReadableWriters | None = None,
     protected: ProtectedPaths | None = None,
     rules: RuleFolders | None = None,
+    skills: PinnedSkills | None = None,
     cost_baselines: Mapping[str, JsonValue] | None = None,
     run_record: bool = False,
 ) -> WorkflowRunResult:
@@ -411,6 +417,7 @@ async def rerun_workflow(
         readable=readable,
         protected=protected,
         rules=rules,
+        skills=skills,
         cost_baselines=cost_baselines,
     )
     config = _config(spec, run_id)

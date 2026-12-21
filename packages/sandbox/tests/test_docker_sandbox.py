@@ -182,3 +182,19 @@ async def test_artifacts_are_readable_but_not_writable_by_the_sandbox_user(
     assert read.stdout == '{"findings": [1]}'
     assert write.exit_code != 0
     assert create.exit_code != 0
+
+
+async def test_a_skill_is_root_owned_and_read_only_for_the_sandbox_user(
+    manager: DockerSandboxManager, repos: Path
+) -> None:
+    async with manager.open(uuid4(), RepoSource(url=str(repos / "hello"))) as box:
+        where = await box.put_skill("adr", 1, {"SKILL.md": b"body", "references/a.md": b"A"})
+        read = await box.exec(["cat", f"{where}/references/a.md"])
+        write = await box.exec(["sh", "-c", f"echo x > {where}/SKILL.md"])
+        create = await box.exec(["touch", f"{where}/references/new.md"])
+        owner = await box.exec(["stat", "-c", "%U %a", f"{where}/SKILL.md"])
+
+    assert where == "/workspace/skills/adr/v1"
+    assert read.stdout == "A"
+    assert write.exit_code != 0 and create.exit_code != 0
+    assert owner.stdout.strip() == "root 444"

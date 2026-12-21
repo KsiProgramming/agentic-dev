@@ -25,6 +25,7 @@ from agentic_runtime import (
     is_terminal,
 )
 from agentic_runtime.rules import RuleFile, RuleFolders, quote
+from agentic_runtime.skills import SKILL_TOOL_NAMES, PinnedSkills
 
 type AgentNodeStatus = Literal["completed", "failed", "cancelled"]
 type OnAgentEvent = Callable[[AgentEvent], Awaitable[None]]
@@ -445,9 +446,12 @@ def to_request(
     context: str = "",
     resolved: ResolvedNode | None = None,
     workspace_rules: str = "",
+    skills: PinnedSkills | None = None,
 ) -> AgentRequest:
     """The runtime request for `node` on `input`, with the run's `context` (`RunContext.text`) and
-    the workspace's rules (15.1).
+    the workspace's rules (15.1). With `skills` (15.3), a node pinned to some is told them and
+    given `skills.load` and `skills.read_file` on top of its own tools; a skill never adds any
+    other.
     `resolved` is the provider and model the run stored for the node (8.3); without it the node's
     own, on Claude when it names no provider.
     `route_as` replaces the node id the request (and so its tool calls) is known by: a writer
@@ -461,6 +465,7 @@ def to_request(
         schema = json.dumps(node.output_schema, ensure_ascii=False)
         instructions = f"{instructions}\n\n{OUTPUT_SCHEMA_INSTRUCTION}\n\n{schema}"
     provider = resolved.provider if resolved is not None else node.provider or "claude"
+    index = skills.index(node.id) if skills is not None else []
     return AgentRequest(
         node_id=route_as or node.id,
         role=node.role,
@@ -468,9 +473,10 @@ def to_request(
         input=input,
         provider=provider,
         model=resolved.model if resolved is not None else node.model,
-        tools=list(node.tools),
+        tools=[*node.tools, *sorted(SKILL_TOOL_NAMES)] if index else list(node.tools),
         context=context,
         workspace_rules=workspace_rules,
+        skills=index,
         output_schema=node.output_schema,
     )
 
@@ -485,6 +491,7 @@ async def run_agent_node(
     resolved: ResolvedNode | None = None,
     workspace_rules: str = "",
     rules: RuleFolders | None = None,
+    skills: PinnedSkills | None = None,
 ) -> AgentNodeResult:
     """Run `node` to its terminal event and summarise the stream, with the run's `context` and
     the workspace's rules. With `rules` (15.1), the repo tools give the agent the rule files of
@@ -494,11 +501,15 @@ async def run_agent_node(
     `ContractViolation` if the runtime's stream breaks the contract. If the caller is cancelled
     while the run is in flight, the run is cancelled too.
     """
-    run = runtime.start(to_request(node, input, route_as, context, resolved, workspace_rules))
+    run = runtime.start(
+        to_request(node, input, route_as, context, resolved, workspace_rules, skills)
+    )
     events: list[AgentEvent] = []
     key = route_as or node.id
     if rules is not None:
         rules.enter(key)
+    if skills is not None:
+        skills.enter(key, node.id)
     try:
         async for event in run:
             events.append(event)
@@ -507,6 +518,8 @@ async def run_agent_node(
     finally:
         if rules is not None:
             rules.leave(key)
+        if skills is not None:
+            skills.leave(key)
         if not events or not is_terminal(events[-1]):
             run.cancel()
     check_events(events)

@@ -160,6 +160,7 @@ from agentic_engine.events import (
     RUN_RECORD_FAILED,
     RUN_RECORD_PUSHED,
     RUN_RECORD_SKIPPED,
+    SKILL_LOADED,
     TASK_COMPLETED,
     TASK_STARTED,
     WRITE_CHECKED,
@@ -285,6 +286,7 @@ from agentic_runtime.plans import (
     same_plan,
 )
 from agentic_runtime.rules import RuleFile, RuleFolders
+from agentic_runtime.skills import PinnedSkills
 
 _logger = logging.getLogger("agentic_engine")
 
@@ -349,6 +351,8 @@ class _Limits:
     """The workspace's rules, in every agent's system prompt (15.1)."""
     rules: RuleFolders | None = None
     """What gives an agent the rule files of the folders it works in, through the repo tools."""
+    skills: PinnedSkills | None = None
+    """The skills each agent node is pinned to (15.3), which its `skills.*` tools serve."""
     loops: dict[str, str] = field(default_factory=dict[str, str])
     """Each router in a loop's body → the innermost loop around it (7.9: `iteration` in `when`)."""
     providers: ResolvedProviders | None = None
@@ -413,6 +417,13 @@ class _Limits:
         if self.workspace_rules:
             out["workspace_rules"] = True
         return out
+
+    def skills_payload(self, node_id: str) -> dict[str, JsonValue]:
+        """The `skills` an agent node's `node_started` carries (15.3): the `{id, version}` it is
+        pinned to; nothing when it has none."""
+        if self.skills is None or not (refs := self.skills.refs(node_id)):
+            return {}
+        return {"skills": [{"id": r.id, "version": r.version} for r in refs]}
 
     def provider_payload(self, node_id: str) -> dict[str, JsonValue]:
         """The `provider` and `model` an agent-like node's `node_started` carries (8.3); nothing
@@ -678,6 +689,7 @@ def compile_workflow(
     adaptation: Adaptation | None = None,
     run_record: bool = False,
     rules: RuleFolders | None = None,
+    skills: PinnedSkills | None = None,
 ) -> CompiledWorkflow:
     """Build the graph for `spec`. Agent nodes run on `runtime`, tool nodes call `tools`, gates
     commit their edits through `review`, run artifacts go to `artifacts` (kept in memory without
@@ -726,6 +738,9 @@ def compile_workflow(
     if rules is not None:
         limits.rules = rules
         rules.on_loaded = _rule_loaded_event(log)
+    if skills is not None:
+        limits.skills = skills
+        skills.on_loaded = _skill_loaded_event(log)
     limits.loops = _enclosing_loops(spec.root)
     limits.evidence_loops = _evidence_loops(spec.root)
     limits.parallel_loops = _parallel_loops(spec.root)
@@ -1459,6 +1474,26 @@ def _rule_loaded_event(
     return loaded
 
 
+def _skill_loaded_event(
+    log: RunEventLog,
+) -> Callable[[str, str, dict[str, JsonValue], dict[str, JsonValue]], Awaitable[None]]:
+    """What the skill tools call back for each load or file read (15.3): one `skill_loaded` event
+    with the skill, its version, the path, the size and whether it was cut, never its text."""
+
+    async def loaded(
+        key: str, tool: str, arguments: dict[str, JsonValue], info: dict[str, JsonValue]
+    ) -> None:
+        owner = owner_node(key)
+        payload: dict[str, JsonValue] = {**info, "tool": tool}
+        if (call_id := log.call_id(owner, tool, arguments)) is not None:
+            payload["call_id"] = call_id
+        if owner != key:
+            payload["task"] = key
+        await log.emit(SKILL_LOADED, node_id=owner, payload=payload)
+
+    return loaded
+
+
 def _refusal_event(log: RunEventLog) -> Callable[[str, str, str, ProtectRule], Awaitable[None]]:
     """What the repo tools call back for each refused change (13.5): one `protected_path_refused`
     event with the path and the rule, never the file's content."""
@@ -2040,6 +2075,7 @@ async def _run_step(
                         limits.resolved(node.id),
                         limits.workspace_rules,
                         limits.rules,
+                        limits.skills,
                     )
 
     reads = [] if isinstance(node, GateNode) else node.reads
@@ -2055,6 +2091,8 @@ async def _run_step(
             started = {**(started or {}), **provider}
         if isinstance(node, AgentNode) and (rules := limits.rules_payload()):
             started = {**(started or {}), **rules}
+        if isinstance(node, AgentNode) and (pinned := limits.skills_payload(node.id)):
+            started = {**(started or {}), **pinned}
         if isinstance(node, AgentNode) and READ_TOOLS.intersection(node.tools):
             started = {**(started or {}), "writers": _writers_payload(writers)}
         if (
