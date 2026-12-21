@@ -16,9 +16,9 @@ from typing import Literal
 from pydantic import BaseModel, Field, JsonValue
 
 type PlanAction = Literal[
-    "open_pr", "push_to_pr", "create_repo", "comment", "transition", "push_record"
+    "open_pr", "push_to_pr", "create_repo", "comment", "transition", "push_record", "call_tool"
 ]
-type TargetKind = Literal["repo", "issue", "pull_request"]
+type TargetKind = Literal["repo", "issue", "pull_request", "tool"]
 type PendingKind = Literal["links", "review_notes", "record"]
 type Outcome = Literal["as_planned", "differs", "stale"]
 
@@ -134,6 +134,7 @@ COMPARED: dict[PlanAction, tuple[str, ...]] = {
     "push_to_pr": ("repo", "head", "base", "commit"),
     "create_repo": ("full_name", "private"),
     "push_record": ("branch", "path"),
+    "call_tool": ("tool", "version", "url", "method", "arguments_sha256"),
 }
 """The fields of a plan's `fields` that a tool's result is compared with, per action. The names
 are those of both the plan's `fields` and the tool's structured result."""

@@ -131,6 +131,7 @@ from agentic_store import (
     SandboxNotKeptError,
     StepNotRerunnableError,
     StoredArtifact,
+    ToolConnectionNotUsableError,
     WorkflowNotFoundError,
     WorkspaceNotFoundError,
     approval_edit_counts,
@@ -694,6 +695,8 @@ async def start_run(
         raise _over_policy(e) from e
     except ProviderGapError as e:
         raise _no_copilot(e) from e
+    except ToolConnectionNotUsableError as e:
+        raise _tool_connection_not_usable(e) from e
     redis: Redis = request.app.state.redis
     await enqueue_run(redis, run_id)
     return CreateRunResponse(
@@ -919,6 +922,20 @@ _NO_JIRA = (
     "jira_not_connected: the workflow uses jira.* tools, but the workspace's Jira connection "
     "is missing or needs attention; connect it in Settings > Integrations"
 )
+
+
+def _tool_connection_not_usable(error: ToolConnectionNotUsableError) -> HTTPException:
+    """`409 tool_connection_not_usable`: a pinned tool's connection needs a secret it does not
+    have (15.4)."""
+    names = ", ".join(repr(c) for c in error.connections)
+    return HTTPException(
+        status.HTTP_409_CONFLICT,
+        {
+            "code": "tool_connection_not_usable",
+            "message": f"the connection {names} needs a secret; set it with "
+            "PUT /tool-connections/{id}/secret",
+        },
+    )
 
 
 def _no_copilot(error: ProviderGapError) -> HTTPException:

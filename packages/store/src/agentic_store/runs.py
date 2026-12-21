@@ -15,6 +15,7 @@ from agentic_runtime import Provider
 from agentic_sandbox import RepoSource, workflow_ref
 from agentic_store.audit import audit, usd
 from agentic_store.baselines import baselines_in, plan_baselines_in
+from agentic_store.custom_tools import pin_custom_tools
 from agentic_store.jira_triggers import JiraOrigin, add_trigger_run, lock_trigger_issue
 from agentic_store.models import DEFAULT_WORKSPACE_ID, Run
 from agentic_store.policy import run_policy
@@ -77,6 +78,9 @@ class StoredRun:
     # The skill versions each agent node is pinned to (15.3), `{node_id: [{id, version}]}`, as they
     # were when the run was created; None when no node attaches a skill.
     skills: dict[str, list[dict[str, JsonValue]]] | None = None
+    # The user tools the run is pinned to (15.4), as `custom_tools_column` built them when it was
+    # created; None when the workflow pins none. Never resolved again.
+    custom_tools: dict[str, JsonValue] | None = None
     # The person's GitHub connection whose Copilot the run uses (8.2), and their login; unset: the
     # run is on Claude.
     copilot_connection_id: UUID | None = None
@@ -119,6 +123,7 @@ async def create_run_in(
     copilot_connection: tuple[UUID, str] | None = None,
     provider: Provider | None = None,
     architect_draft_id: UUID | None = None,
+    custom_tools: dict[str, JsonValue] | None = None,
 ) -> UUID:
     """In `session`, insert a `queued` run of `workspace_id` holding `spec`, `input` and `repo`, and
     the template `spec` was built from (with its options) or the stored workflow version it was read
@@ -145,9 +150,14 @@ async def create_run_in(
     to Copilot and there is no `copilot_connection`.
 
     `architect_draft_id` (9.7) is the Architect draft that started the run (`trigger` `architect`).
+    `custom_tools` (15.4) is the user-tool pins (`custom_tools_column`); read from the spec's
+    `custom_tools` when not given (`ToolConnectionNotUsableError` when a connection has no secret).
     The caller owns the transaction, so a run can be created with the rows it belongs to;
     `create_run` opens one."""
     run_id = uuid4()
+    if custom_tools is None:
+        # `spec` is the expanded one: the pins of called workflows are merged in (15.4).
+        custom_tools = await pin_custom_tools(session, workspace_id, spec)
     if jira_origin is not None:
         await lock_trigger_issue(session, jira_origin)
     resolved = await resolve_for_run(
@@ -190,6 +200,7 @@ async def create_run_in(
         subflows=subflows or None,
         # `spec` is the expanded one: the pins of called workflows are here under their run ids.
         skills=pins_column(skill_pins(spec.root)),
+        custom_tools=custom_tools,
         cost_baselines=baselines,
         plan_baselines=plans,
         trigger=trigger,
@@ -244,6 +255,7 @@ async def create_run(
     copilot_connection: tuple[UUID, str] | None = None,
     provider: Provider | None = None,
     architect_draft_id: UUID | None = None,
+    custom_tools: dict[str, JsonValue] | None = None,
 ) -> UUID:
     """Create the run in a transaction of its own; see `create_run_in`."""
     async with sessions.begin() as session:
@@ -265,6 +277,7 @@ async def create_run(
             copilot_connection=copilot_connection,
             provider=provider,
             architect_draft_id=architect_draft_id,
+            custom_tools=custom_tools,
         )
 
 
@@ -295,6 +308,7 @@ def stored_run(run: Run) -> StoredRun:
         spec_file=run.spec_file,
         rule_files=run.rule_files,
         skills=_pins(run.skills),
+        custom_tools=run.custom_tools or None,
         copilot_connection_id=run.copilot_connection_id,
         copilot_login=run.copilot_login,
         provider=_provider(run.provider),

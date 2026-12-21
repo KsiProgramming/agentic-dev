@@ -325,7 +325,7 @@ async def test_the_agent_receives_its_tools_instructions_and_data(
     ]
     assert order == sorted(order)  # the read tools are told in the order they are used
     assert "architect.propose_ops" in prompt
-    assert len(DRAFT_TOOLS) == 7
+    assert len(DRAFT_TOOLS) == 8
     assert "from_template" in prompt and "missing_connections" in prompt
     # The workspace's own templates (9.9): what the Architect is told about them.
     assert "workspace:" in prompt and "evidence" in prompt
@@ -1127,3 +1127,14 @@ def test_the_instructions_say_when_to_attach_a_skill_and_that_it_grants_no_tool(
     assert '`skills: [{"id": <skill_id>, "version": <version>}]`' in ARCHITECT_INSTRUCTIONS
     assert "a skill never grants a tool" in ARCHITECT_INSTRUCTIONS
     assert "skills" in OPS_REFERENCE and "architect.list_skills" in OPS_REFERENCE
+
+
+def test_the_instructions_say_how_to_pin_and_place_a_user_tool() -> None:
+    """15.4 (lessons rule 16): a tool nobody is told to use is used late or not at all."""
+    from agentic_tools.architect.server import OPS_REFERENCE
+
+    assert "architect.list_tools" in ARCHITECT_INSTRUCTIONS
+    assert "`custom_tools`" in ARCHITECT_INSTRUCTIONS
+    assert "custom.<tool_id>" in ARCHITECT_INSTRUCTIONS
+    assert "placed after a `gate`" in ARCHITECT_INSTRUCTIONS
+    assert "custom_tools" in OPS_REFERENCE and "architect.list_tools" in OPS_REFERENCE

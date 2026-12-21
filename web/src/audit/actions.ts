@@ -35,6 +35,7 @@ import {
   Trash2Icon,
   UnplugIcon,
   WebhookIcon,
+  WrenchIcon,
   ZapIcon,
   type LucideIcon,
   SendHorizontalIcon,
@@ -165,6 +166,24 @@ const ACTIONS: Record<AuditAction, ActionInfo> = {
     icon: BadgeCheckIcon,
     category: "workflows",
   },
+  "tool_connection.created": {
+    label: "Tool connection added",
+    icon: PlugIcon,
+    category: "settings",
+  },
+  "tool_connection.secret_set": {
+    label: "Tool connection secret set",
+    icon: PlugZapIcon,
+    category: "settings",
+  },
+  "tool.created": { label: "Tool created", icon: WrenchIcon, category: "workflows" },
+  "tool.versioned": { label: "Tool version added", icon: FilePlusIcon, category: "workflows" },
+  "tool.published": {
+    label: "Tool version published",
+    icon: BadgeCheckIcon,
+    category: "workflows",
+  },
+  "tool.tested": { label: "Tool tested", icon: FlaskConicalIcon, category: "workflows" },
   "connection.added": { label: "Connection added", icon: PlugIcon, category: "settings" },
   "connection.removed": { label: "Connection removed", icon: UnplugIcon, category: "settings" },
   "connection.needs_attention": {
@@ -607,6 +626,43 @@ export function describe(event: AuditEvent): string {
         files > 0 ? `${files} file${files === 1 ? "" : "s"}` : null,
         tools > 0 ? `${tools} tool${tools === 1 ? "" : "s"}` : null,
       );
+    }
+    case "tool_connection.created": {
+      const id = text(d, "connection_id") ?? "A connection";
+      return join(
+        `Added the tool connection ${id}`,
+        text(d, "kind"),
+        text(d, "host"),
+        text(d, "auth") && `auth: ${text(d, "auth")}`,
+      );
+    }
+    case "tool_connection.secret_set": {
+      const hint = text(d, "key_hint");
+      return `Set the secret of ${text(d, "connection_id") ?? "a tool connection"}${hint ? ` (····${hint})` : ""}`;
+    }
+    case "tool.created":
+    case "tool.versioned":
+    case "tool.published": {
+      const tool = text(d, "tool_id") ?? "A tool";
+      const version = count(d, "version");
+      const at = version > 0 ? ` v${version}` : "";
+      const verb =
+        event.action === "tool.created"
+          ? "Created"
+          : event.action === "tool.versioned"
+            ? "Added a version of"
+            : "Published";
+      return join(
+        `${verb} the tool ${tool}${at}`,
+        text(d, "host"),
+        d.writes === true ? "writes" : null,
+      );
+    }
+    case "tool.tested": {
+      const tool = text(d, "tool_id") ?? "A tool";
+      const version = count(d, "version");
+      const outcome = d.ok === true ? "passed" : (text(d, "code") ?? "failed");
+      return join(`Tested the tool ${tool}${version > 0 ? ` v${version}` : ""}`, outcome);
     }
     case "connection.added":
     case "connection.removed": {

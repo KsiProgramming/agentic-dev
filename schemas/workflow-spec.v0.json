@@ -377,6 +377,31 @@
       "title": "BreakersSpec",
       "type": "object"
     },
+    "CustomToolRef": {
+      "additionalProperties": false,
+      "description": "One tool a workflow pins: its id and the version. There is no \"latest\".",
+      "properties": {
+        "id": {
+          "description": "The tool's id; nodes name it `custom.<id>`.",
+          "pattern": "^[a-z][a-z0-9_]{0,47}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "description": "The version the workflow is pinned to.",
+          "maximum": 2147483647,
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version"
+      ],
+      "title": "CustomToolRef",
+      "type": "object"
+    },
     "EvidenceChecks": {
       "additionalProperties": false,
       "description": "Which checks a gate's evidence pack holds, and what each does (13.3). `required` sends the\nwork back to the writer when it fails; `shown` only shows it at the gate; `off` does not run.\n`analyzers: no_new` fails on a finding the base commit's report does not have.",
@@ -2240,6 +2265,24 @@
           "title": "Args",
           "type": "object"
         },
+        "args_from": {
+          "anyOf": [
+            {
+              "description": "A run artifact's name: letters, digits, `.`, `_` and `-`, ending in `.json`, `.md` or `.txt`, which give its media type.",
+              "examples": [
+                "findings.json"
+              ],
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,58}\\.(json|md|txt)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A user tool's (`custom.<id>`) arguments from a JSON run artifact written before this node (15.4): the artifact's object is the call's arguments, so a gate before a write shows the exact payload. Not with `args`.",
+          "title": "Args From"
+        },
         "id": {
           "pattern": "^[a-z][a-z0-9_-]{0,62}$",
           "title": "Id",
@@ -2674,6 +2717,31 @@
       "default": null,
       "description": "USD a run of this workflow may spend, a hard stop once reached. A run's own budget replaces it; unset, the workspace's default applies (or none).",
       "title": "Budget Usd"
+    },
+    "custom_tools": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/CustomToolRef"
+          },
+          "maxItems": 16,
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The team's own tools this workflow uses (15.4), each pinned to a published version, once for the whole workflow. Nodes name one `custom.<id>`.",
+      "examples": [
+        [
+          {
+            "id": "lookup_owner",
+            "version": 1
+          }
+        ]
+      ],
+      "title": "Custom Tools"
     },
     "description": {
       "anyOf": [

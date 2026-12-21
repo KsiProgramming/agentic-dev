@@ -1858,7 +1858,8 @@ export interface paths {
          * @description Every primitive's manifest, in palette order: the builder draws its palette and cards
          *     from them, so a primitive the engine knows needs no web change. With `workspace_id`, each of
          *     the workspace's composites follows, by name (category `workspace`): a `subflow` that calls
-         *     its latest published version.
+         *     its latest published version, and each published user tool (15.4) at its latest published
+         *     version is added to the tool lists of `agent` (a tool that does not write) and `tool`.
          */
         get: operations["listNodeTypes"];
         put?: never;
@@ -1972,6 +1973,167 @@ export interface paths {
         get: operations["getQuestionSpend"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tool-connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Connections Route
+         * @description The workspace's connections by id: never a secret, only its last characters.
+         */
+        get: operations["listToolConnections"];
+        put?: never;
+        /**
+         * Create Connection Route
+         * @description Register an endpoint a team hosts, with its credential, encrypted under the workspace's
+         *     data key. `base_url` never changes after this: moving to another host is a new connection.
+         *     Audited as `tool_connection.created` (id, kind, host), never the secret.
+         */
+        post: operations["createToolConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tool-connections/{connection_id}/secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Secret
+         * @description Replace the connection's secret. It creates no new tool version. Audited as
+         *     `tool_connection.secret_set` (id and `key_hint`).
+         */
+        put: operations["setToolConnectionSecret"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List All
+         * @description The workspace's tools by id, each with its latest version's description and legs and its
+         *     highest published version.
+         */
+        get: operations["listTools"];
+        put?: never;
+        /**
+         * Create
+         * @description Create `custom.<tool_id>` as a draft, version 1. Publish it before a workflow can pin it.
+         *     Audited as `tool.created`: ids, versions, host and sizes, never schemas or text.
+         */
+        post: operations["createTool"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tools/{tool_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get
+         * @description One version of a tool, the latest by default, with the endpoint it was published against.
+         */
+        get: operations["getTool"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tools/{tool_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Versions
+         * @description Every version of a tool, newest first.
+         */
+        get: operations["listToolVersions"];
+        put?: never;
+        /**
+         * Add
+         * @description The next version of a tool, which keeps its connection. Audited as `tool.versioned`.
+         */
+        post: operations["addToolVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tools/{tool_id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish
+         * @description Publish a version. Once a tool has a published version, its other versions are drafts no
+         *     workflow can pin; a tool never published can be pinned at any version. There is no unpublish
+         *     and no delete. Audited as `tool.published`.
+         */
+        post: operations["publishTool"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tools/{tool_id}/versions/{version}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Version
+         * @description Call the endpoint for real, through the guarded client, with `arguments`: its status, how
+         *     long it took, the output after redaction and the schema checks. A tool that writes needs
+         *     `write: true`. Audited as `tool.tested` (ids and outcome), never the arguments or the output.
+         */
+        post: operations["testToolVersion"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2282,7 +2444,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "workspace.agent_rules_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "template.promoted" | "template.withdrawn" | "template.hidden" | "template.published" | "template.unpublished" | "skill.created" | "skill.versioned" | "skill.published";
+            action: "run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "workspace.agent_rules_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "template.promoted" | "template.withdrawn" | "template.hidden" | "template.published" | "template.unpublished" | "skill.created" | "skill.versioned" | "skill.published" | "tool_connection.created" | "tool_connection.secret_set" | "tool.created" | "tool.versioned" | "tool.published" | "tool.tested";
             actor: components["schemas"]["AuditActor"];
             /** Run Id */
             run_id?: string | null;
@@ -2540,6 +2702,8 @@ export interface components {
             /** Message */
             message: string;
         };
+        /** @enum {string} */
+        ConnectionKind: "http" | "mcp";
         /**
          * ConnectionOut
          * @description A stored connection. Its secret is never returned; `key_hint` is its last 4 characters.
@@ -2583,6 +2747,38 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** CreateConnectionRequest */
+        CreateConnectionRequest: {
+            /**
+             * Connection Id
+             * @description A slug, never changed.
+             */
+            connection_id: string;
+            /** Name */
+            name: string;
+            kind: components["schemas"]["ConnectionKind"];
+            /**
+             * Base Url
+             * @description `https://host[:port][/prefix]`; plain `http` only inside the deployment's allowed networks. It never changes: another host is another connection.
+             */
+            base_url: string;
+            /**
+             * Auth
+             * @default none
+             * @enum {string}
+             */
+            auth: "none" | "bearer" | "header";
+            /**
+             * Header Name
+             * @description With `auth: header`.
+             */
+            header_name?: string | null;
+            /**
+             * Secret
+             * @description The credential; required unless `auth` is `none`.
+             */
+            secret?: string | null;
         };
         /** CreateRunRequest */
         CreateRunRequest: {
@@ -2647,6 +2843,52 @@ export interface components {
             /** Events Url */
             events_url: string;
         };
+        /** CreateToolRequest */
+        CreateToolRequest: {
+            /** Connection Id */
+            connection_id: string;
+            /**
+             * Path
+             * @description HTTP: the path under `base_url`.
+             */
+            path?: string | null;
+            /** Remote Tool */
+            remote_tool?: string | null;
+            /**
+             * Description
+             * @description What it does and when to use it; required for HTTP.
+             */
+            description?: string | null;
+            /**
+             * Input Schema
+             * @description HTTP: a JSON Schema (object root, local `$ref`s, at most 16 KB).
+             */
+            input_schema?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
+            /** Output Schema */
+            output_schema?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
+            /** Writes */
+            writes: boolean;
+            /** Reads Private */
+            reads_private: boolean;
+            /** Reads Untrusted */
+            reads_untrusted: boolean;
+            /** Sends Out */
+            sends_out: boolean;
+            /**
+             * Timeout S
+             * @default 10
+             */
+            timeout_s: number;
+            /**
+             * Tool Id
+             * @description Nodes name it `custom.<tool_id>`.
+             */
+            tool_id: string;
+        };
         /** CreateWorkflowRequest */
         CreateWorkflowRequest: {
             /**
@@ -2660,6 +2902,22 @@ export interface components {
             template?: components["schemas"]["TemplateRun"] | null;
             /** @description Instead of `spec`: a new workflow whose root is a sequence with one starter agent (5.8). */
             blank?: components["schemas"]["BlankWorkflow"] | null;
+        };
+        /**
+         * CustomToolRef
+         * @description One tool a workflow pins: its id and the version. There is no "latest".
+         */
+        CustomToolRef: {
+            /**
+             * Id
+             * @description The tool's id; nodes name it `custom.<id>`.
+             */
+            id: string;
+            /**
+             * Version
+             * @description The version the workflow is pinned to.
+             */
+            version: number;
         };
         /** DecisionChange */
         DecisionChange: {
@@ -4104,7 +4362,7 @@ export interface components {
             description: string;
         };
         /** @enum {string} */
-        IssueCode: "schema" | "id_mismatch" | "duplicate_node_id" | "invalid_expression" | "not_allowed_in_loop" | "not_allowed_in_map" | "not_allowed_in_parallel" | "reference" | "publish_not_tool_node" | "publish_without_gate" | "create_not_tool_node" | "create_without_gate" | "create_not_first" | "unknown_tool" | "policy_limit" | "budget_unpriced_model" | "invalid_schema" | "port_mismatch" | "artifact_unknown" | "artifact_conflict" | "invalid_vote" | "invalid_router" | "not_allowed_in_orchestrator" | "subflow_unknown" | "subflow_cycle" | "subflow_unpublished" | "invalid_gate" | "jira_write_not_tool_node" | "jira_write_without_gate" | "jira_write_not_shown" | "on_review_invalid" | "copilot_connection_required" | "no_writer_before" | "tool_node_only" | "evidence_not_in_loop" | "evidence_unknown_writer" | "invalid_evidence" | "invalid_protect" | "allow_unknown_writer" | "protected_change_without_gate" | "start_from_unknown_writer" | "start_from_without_gate" | "start_from_not_allowed" | "invalid_review" | "review_unknown_writer" | "review_not_in_loop" | "invalid_gate_review" | "breakers_out_of_range" | "paths_without_writes" | "invalid_paths" | "lethal_trifecta" | "features_invalid" | "features_without_frozen_tests" | "features_cap_exceeded" | "missing_rationale" | "missing_citation" | "unknown_section" | "adapt_frozen" | "not_in_place" | "invalid_run_record" | "unknown_skill" | "skill_unpublished" | "duplicate_skill" | "skill_tool_not_granted";
+        IssueCode: "schema" | "id_mismatch" | "duplicate_node_id" | "invalid_expression" | "not_allowed_in_loop" | "not_allowed_in_map" | "not_allowed_in_parallel" | "reference" | "publish_not_tool_node" | "publish_without_gate" | "create_not_tool_node" | "create_without_gate" | "create_not_first" | "unknown_tool" | "policy_limit" | "budget_unpriced_model" | "invalid_schema" | "port_mismatch" | "artifact_unknown" | "artifact_conflict" | "invalid_vote" | "invalid_router" | "not_allowed_in_orchestrator" | "subflow_unknown" | "subflow_cycle" | "subflow_unpublished" | "invalid_gate" | "jira_write_not_tool_node" | "jira_write_without_gate" | "jira_write_not_shown" | "on_review_invalid" | "copilot_connection_required" | "no_writer_before" | "tool_node_only" | "evidence_not_in_loop" | "evidence_unknown_writer" | "invalid_evidence" | "invalid_protect" | "allow_unknown_writer" | "protected_change_without_gate" | "start_from_unknown_writer" | "start_from_without_gate" | "start_from_not_allowed" | "invalid_review" | "review_unknown_writer" | "review_not_in_loop" | "invalid_gate_review" | "breakers_out_of_range" | "paths_without_writes" | "invalid_paths" | "lethal_trifecta" | "features_invalid" | "features_without_frozen_tests" | "features_cap_exceeded" | "missing_rationale" | "missing_citation" | "unknown_section" | "adapt_frozen" | "not_in_place" | "invalid_run_record" | "unknown_skill" | "skill_unpublished" | "duplicate_skill" | "skill_tool_not_granted" | "custom_tool_unpinned" | "unknown_custom_tool" | "custom_tool_unpublished" | "custom_tool_conflict" | "custom_write_not_tool_node" | "custom_write_without_gate" | "invalid_args";
         /**
          * JiraConnectionOut
          * @description The workspace's Jira connection. Its tokens are never returned.
@@ -4871,7 +5129,7 @@ export interface components {
         /** @enum {string} */
         PendingKind: "links" | "review_notes" | "record";
         /** @enum {string} */
-        PlanAction: "open_pr" | "push_to_pr" | "create_repo" | "comment" | "transition" | "push_record";
+        PlanAction: "open_pr" | "push_to_pr" | "create_repo" | "comment" | "transition" | "push_record" | "call_tool";
         /**
          * PlanError
          * @description Why the write would fail now: a fixed code and text, never the service's own words.
@@ -5061,6 +5319,11 @@ export interface components {
              * @description What a person fills in when they start it, each bound by path to the version's spec (`setParam`'s addressing). Refused with `invalid_parameters`.
              */
             parameters?: components["schemas"]["TemplateParameter"][];
+        };
+        /** PublishToolRequest */
+        PublishToolRequest: {
+            /** Version */
+            version: number;
         };
         /** PublishWorkflowRequest */
         PublishWorkflowRequest: {
@@ -7212,6 +7475,14 @@ export interface components {
             path: string;
             value: components["schemas"]["JsonValue"];
         };
+        /** SetSecretRequest */
+        SetSecretRequest: {
+            /**
+             * Secret
+             * Format: password
+             */
+            secret: string;
+        };
         /** @enum {string} */
         Severity: "info" | "low" | "medium" | "high" | "critical";
         /**
@@ -7507,7 +7778,7 @@ export interface components {
             input?: string | null;
         };
         /** @enum {string} */
-        TargetKind: "repo" | "issue" | "pull_request";
+        TargetKind: "repo" | "issue" | "pull_request" | "tool";
         /**
          * TemplateEvidence
          * @description Why a workspace template is offered, as the record says it; the rule that judged it is
@@ -7690,6 +7961,56 @@ export interface components {
             version: number;
         };
         /**
+         * TestToolRequest
+         * @description A test call: really calls the endpoint.
+         */
+        TestToolRequest: {
+            /** Arguments */
+            arguments?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * Write
+             * @description Required to test a tool that writes: it really writes.
+             * @default false
+             */
+            write: boolean;
+        };
+        /**
+         * TestToolResponse
+         * @description What the call did; the output is redacted.
+         */
+        TestToolResponse: {
+            /** Ok */
+            ok: boolean;
+            /** Status */
+            status: number | null;
+            /** Ms */
+            ms: number;
+            /**
+             * Code
+             * @description The fixed error code, when it failed.
+             */
+            code: string | null;
+            /** Text */
+            text: string;
+            data: components["schemas"]["JsonValue"];
+            /** Input Valid */
+            input_valid: boolean;
+            /** Input Problem */
+            input_problem: string | null;
+            /** Output Checked */
+            output_checked: boolean;
+            /** Output Valid */
+            output_valid: boolean | null;
+            /** Output Problem */
+            output_problem: string | null;
+            /** Bytes Out */
+            bytes_out: number;
+            /** Bytes In */
+            bytes_in: number;
+        };
+        /**
          * ThreadIn
          * @description Start a conversation about a workflow with its first message.
          */
@@ -7808,6 +8129,77 @@ export interface components {
             goal_file?: components["schemas"]["RunSpecFile"] | null;
         };
         /**
+         * ToolConnectionResponse
+         * @description A connection: never its secret, only the last characters (`key_hint`).
+         */
+        ToolConnectionResponse: {
+            /** Connection Id */
+            connection_id: string;
+            /** Name */
+            name: string;
+            kind: components["schemas"]["ConnectionKind"];
+            /** Base Url */
+            base_url: string;
+            /**
+             * Auth
+             * @enum {string}
+             */
+            auth: "none" | "bearer" | "header";
+            /** Header Name */
+            header_name: string | null;
+            /** Key Hint */
+            key_hint: string | null;
+            /** Has Secret */
+            has_secret: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** ToolConnectionsResponse */
+        ToolConnectionsResponse: {
+            /**
+             * Items
+             * @description By id.
+             */
+            items: components["schemas"]["ToolConnectionResponse"][];
+        };
+        /** ToolEndpointOut */
+        ToolEndpointOut: {
+            /** Connection Id */
+            connection_id: string;
+            kind: components["schemas"]["ConnectionKind"];
+            /** Base Url */
+            base_url: string;
+            /**
+             * Auth
+             * @enum {string}
+             */
+            auth: "none" | "bearer" | "header";
+            /** Header Name */
+            header_name: string | null;
+        };
+        /**
+         * ToolErrorDetail
+         * @description The `detail` of a refusal. `code` is fixed: a store refusal (`connection_id_invalid`,
+         *     `base_url_invalid`, `secret_required`, `path_invalid`, `input_schema_invalid`,
+         *     `writes_need_sends_out`, `connection_mismatch`, ...), `connection_exists`, `tool_exists`,
+         *     `already_published`, `write_not_confirmed`, `remote_tool_not_listed`, or a call's own code
+         *     (`address_refused`, `timeout`, `connect_failed`, `tls_error`) when listing an MCP server.
+         */
+        ToolErrorDetail: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+        };
+        /**
          * ToolManifest
          * @description One platform tool and its legs of the lethal trifecta.
          */
@@ -7898,6 +8290,158 @@ export interface components {
              * @description Write the node's output as this run artifact (a new version each time it runs); a `.json` artifact must be JSON.
              */
             writes?: string | null;
+            /**
+             * Args From
+             * @description A user tool's (`custom.<id>`) arguments from a JSON run artifact written before this node (15.4): the artifact's object is the call's arguments, so a gate before a write shows the exact payload. Not with `args`.
+             */
+            args_from?: string | null;
+        };
+        /** ToolSummaryOut */
+        ToolSummaryOut: {
+            /** Tool Id */
+            tool_id: string;
+            /** Connection Id */
+            connection_id: string;
+            /** Description */
+            description: string;
+            /** Latest Version */
+            latest_version: number;
+            /** Published Version */
+            published_version: number | null;
+            /** Writes */
+            writes: boolean;
+            /** Reads Private */
+            reads_private: boolean;
+            /** Reads Untrusted */
+            reads_untrusted: boolean;
+            /** Sends Out */
+            sends_out: boolean;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * ToolVersionRequest
+         * @description The definition of a version. `writes` and the three legs are required: the platform never
+         *     assumes a tool is harmless. For an MCP connection `remote_tool` names the tool on the server,
+         *     whose listed schemas and annotations are stored; `description` may override the listed one and
+         *     `input_schema` is ignored.
+         */
+        ToolVersionRequest: {
+            /** Connection Id */
+            connection_id: string;
+            /**
+             * Path
+             * @description HTTP: the path under `base_url`.
+             */
+            path?: string | null;
+            /** Remote Tool */
+            remote_tool?: string | null;
+            /**
+             * Description
+             * @description What it does and when to use it; required for HTTP.
+             */
+            description?: string | null;
+            /**
+             * Input Schema
+             * @description HTTP: a JSON Schema (object root, local `$ref`s, at most 16 KB).
+             */
+            input_schema?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
+            /** Output Schema */
+            output_schema?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
+            /** Writes */
+            writes: boolean;
+            /** Reads Private */
+            reads_private: boolean;
+            /** Reads Untrusted */
+            reads_untrusted: boolean;
+            /** Sends Out */
+            sends_out: boolean;
+            /**
+             * Timeout S
+             * @default 10
+             */
+            timeout_s: number;
+        };
+        /** ToolVersionResponse */
+        ToolVersionResponse: {
+            /** Tool Id */
+            tool_id: string;
+            /** Version */
+            version: number;
+            endpoint: components["schemas"]["ToolEndpointOut"];
+            /** Path */
+            path: string | null;
+            /** Remote Tool */
+            remote_tool: string | null;
+            /** Description */
+            description: string;
+            /** Input Schema */
+            input_schema: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Output Schema */
+            output_schema: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
+            /** Annotations */
+            annotations: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
+            /** Writes */
+            writes: boolean;
+            /** Reads Private */
+            reads_private: boolean;
+            /** Reads Untrusted */
+            reads_untrusted: boolean;
+            /** Sends Out */
+            sends_out: boolean;
+            /** Timeout S */
+            timeout_s: number;
+            /** Input Schema Sha256 */
+            input_schema_sha256: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Published At
+             * @description Null for a draft.
+             */
+            published_at: string | null;
+            /**
+             * Published
+             * @description Whether a workflow may pin this version.
+             */
+            published: boolean;
+            /**
+             * Warnings
+             * @description MCP: `writes` is false but the server does not say the tool is read-only.
+             */
+            warnings?: string[];
+        };
+        /** ToolVersionsResponse */
+        ToolVersionsResponse: {
+            /**
+             * Items
+             * @description Newest first.
+             */
+            items: components["schemas"]["ToolVersionResponse"][];
+        };
+        /** ToolsResponse */
+        ToolsResponse: {
+            /**
+             * Items
+             * @description By id.
+             */
+            items: components["schemas"]["ToolSummaryOut"][];
         };
         /**
          * TurnBaseIn
@@ -8447,6 +8991,17 @@ export interface components {
             run_record?: components["schemas"]["RunRecordSpec"] | null;
             /** @description Whether the run tells its agents the repo's rule files (`AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`) as its conventions; on unless `load` is false (15.1). */
             repo_rules?: components["schemas"]["RepoRulesSpec"] | null;
+            /**
+             * Custom Tools
+             * @description The team's own tools this workflow uses (15.4), each pinned to a published version, once for the whole workflow. Nodes name one `custom.<id>`.
+             * @example [
+             *       {
+             *         "id": "lookup_owner",
+             *         "version": 1
+             *       }
+             *     ]
+             */
+            custom_tools?: components["schemas"]["CustomToolRef"][] | null;
             /** Root */
             root: components["schemas"]["AgentNode"] | components["schemas"]["ToolNode"] | components["schemas"]["GateNode"] | components["schemas"]["WaitForNode"] | components["schemas"]["SequenceNode"] | components["schemas"]["LoopNode"] | components["schemas"]["MapNode"] | components["schemas"]["ReduceNode"] | components["schemas"]["ParallelNode"] | components["schemas"]["RouterNode"] | components["schemas"]["OrchestratorNode"] | components["schemas"]["SubflowNode"];
         };
@@ -10340,7 +10895,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Only these actions; may be given several times. */
-                action?: ("run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "workspace.agent_rules_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "template.promoted" | "template.withdrawn" | "template.hidden" | "template.published" | "template.unpublished" | "skill.created" | "skill.versioned" | "skill.published")[] | null;
+                action?: ("run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "workspace.agent_rules_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "template.promoted" | "template.withdrawn" | "template.hidden" | "template.published" | "template.unpublished" | "skill.created" | "skill.versioned" | "skill.published" | "tool_connection.created" | "tool_connection.secret_set" | "tool.created" | "tool.versioned" | "tool.published" | "tool.tested")[] | null;
                 /** @description Only entries about this run. */
                 run_id?: string | null;
                 /** @description Entries at or after this time. */
@@ -13431,6 +13986,455 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    listToolConnections: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolConnectionsResponse"];
+                };
+            };
+            /** @description No such workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    createToolConnection: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateConnectionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolConnectionResponse"];
+                };
+            };
+            /** @description `connection_exists` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolErrorDetail"];
+                };
+            };
+            /** @description A fixed refusal code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolErrorDetail"];
+                };
+            };
+        };
+    };
+    setToolConnectionSecret: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetSecretRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolConnectionResponse"];
+                };
+            };
+            /** @description No such workspace, tool, version or connection */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A fixed refusal code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolErrorDetail"];
+                };
+            };
+        };
+    };
+    listTools: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolsResponse"];
+                };
+            };
+            /** @description No such workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    createTool: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateToolRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolVersionResponse"];
+                };
+            };
+            /** @description No such workspace or connection */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `tool_exists` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolErrorDetail"];
+                };
+            };
+            /** @description A fixed refusal code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolErrorDetail"];
+                };
+            };
+        };
+    };
+    getTool: {
+        parameters: {
+            query?: {
+                /** @description Default: the latest. */
+                version?: number | null;
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                tool_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolVersionResponse"];
+                };
+            };
+            /** @description No such workspace, tool, version or connection */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listToolVersions: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                tool_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolVersionsResponse"];
+                };
+            };
+            /** @description No such workspace, tool, version or connection */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    addToolVersion: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                tool_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ToolVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolVersionResponse"];
+                };
+            };
+            /** @description No such workspace, tool, version or connection */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A fixed refusal code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolErrorDetail"];
+                };
+            };
+        };
+    };
+    publishTool: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                tool_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishToolRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolVersionResponse"];
+                };
+            };
+            /** @description No such workspace, tool, version or connection */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `already_published` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolErrorDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    testToolVersion: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                tool_id: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestToolRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestToolResponse"];
+                };
+            };
+            /** @description No such workspace, tool, version or connection */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A fixed refusal code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolErrorDetail"];
+                };
             };
         };
     };

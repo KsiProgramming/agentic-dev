@@ -12,6 +12,12 @@ from pydantic_core import ErrorDetails
 
 from agentic_engine.policy import Policy
 from agentic_engine.ports import schema_problem
+from agentic_engine.spec.custom_tools import (
+    called_pins,
+    custom_tool_issues,
+    merged_pins,
+    pinned_view,
+)
 from agentic_engine.spec.models import (
     JIRA_WRITE_TOOLS,
     PLATFORM_TOOLS,
@@ -41,6 +47,8 @@ from agentic_engine.spec.models import (
 from agentic_engine.spec.providers import provider_gaps, resolve_root
 from agentic_engine.spec.skills import SkillCatalogue, skill_issues
 from agentic_engine.spec.subflows import Resolve, expand_root, no_subflows, on_subflows
+from agentic_engine.tool_manifests import CustomCatalogue
+from agentic_runtime.custom_tools import CustomToolRef
 from agentic_runtime.request import Provider
 
 _NODE: TypeAdapter[Node] = TypeAdapter(Node)
@@ -56,6 +64,7 @@ def validate_workflow(
     resolve: Resolve = no_subflows,
     drafts: Collection[str] = (),
     skills: SkillCatalogue | None = None,
+    custom_tools: CustomCatalogue | None = None,
     workspace_default: Provider | None = None,
     has_copilot_connection: bool | None = None,
 ) -> list[ValidationIssue]:
@@ -85,7 +94,7 @@ def validate_workflow(
         return root
     document = cast(Mapping[str, object], raw)
     workflow_id = document.get("id")
-    root, _, issues = expand_root(
+    root, called, issues = expand_root(
         root, resolve, workflow_id if isinstance(workflow_id, str) else None, drafts
     )
     issues = document_port_issues(document) + issues + issue_from_issues(document, root)
@@ -94,14 +103,18 @@ def validate_workflow(
     issues += document_breakers_issues(document)
     issues += document_run_record_issues(document)
     issues += paths_issues(root)
+    pins, conflicts = merged_pins(_document_pins(document), called_pins(called))
+    catalogue = custom_tools or {}
     issues += structure_issues(
         root,
         document_input_artifacts(document),
         document_input_kind(document),
         document_loads_repo_rules(document),
+        pinned_view(pins, catalogue),
     )
     issues += tool_issues(root, known_tools)
     issues += skill_issues(root, skills or {})
+    issues += conflicts + custom_tool_issues(root, pins, catalogue)
     issues += writer_before_issues(root)
     issues += policy_issues(root, policy)
     declared = document.get("provider")
@@ -119,6 +132,14 @@ def validate_workflow(
     if has_copilot_connection is not None:
         issues += provider_gaps(resolved, has_copilot_connection=has_copilot_connection)
     return on_subflows(root, in_run_order(root, issues))
+
+
+def _document_pins(document: Mapping[str, object]) -> list[CustomToolRef]:
+    """The document's own `custom_tools` pins (it parsed, so they are well formed)."""
+    raw = document.get("custom_tools")
+    if not isinstance(raw, list):
+        return []
+    return [CustomToolRef.model_validate(item) for item in cast("list[object]", raw)]
 
 
 def document_port_issues(document: Mapping[str, object]) -> list[ValidationIssue]:

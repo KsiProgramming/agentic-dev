@@ -535,4 +535,5 @@ def test_every_action_has_compared_fields() -> None:
         "comment",
         "transition",
         "push_record",
+        "call_tool",
     }

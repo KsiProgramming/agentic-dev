@@ -9,6 +9,7 @@ dependencies = [
     "agentic-sandbox",
     "agentic-secrets",
     "agentic-store",
+    "httpx2>=2.0,<3",
     "mcp>=2.3",
     "pydantic>=2.11",
 ]

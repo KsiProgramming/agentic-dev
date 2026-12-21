@@ -123,6 +123,7 @@ def test_the_architect_tools_are_nine_and_have_manifests() -> None:
         "architect.list_primitives",
         "architect.list_custom_nodes",
         "architect.list_skills",
+        "architect.list_tools",
         "architect.get_repo_profile",
         "architect.search_templates",
         "architect.search_runs",

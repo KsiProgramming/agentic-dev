@@ -17,6 +17,8 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from agentic_api.architect.routes import router as architect_router
 from agentic_api.architect.routes import threads_router as architect_threads_router
+from agentic_api.custom_tools.routes import connections_router as tool_connections_router
+from agentic_api.custom_tools.routes import router as tools_router
 from agentic_api.edit_share import router as edit_share_router
 from agentic_api.github.routes import router as github_router
 from agentic_api.github.webhooks import router as github_webhooks_router
@@ -149,6 +151,8 @@ def create_app(
     app.include_router(node_types_router)
     app.include_router(questions_router)
     app.include_router(question_spend_router)
+    app.include_router(tool_connections_router)
+    app.include_router(tools_router)
     app.add_exception_handler(RequestValidationError, _validation_error)
     _add_schema_components(app, RunEvent)
     return app

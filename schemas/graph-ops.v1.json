@@ -2234,7 +2234,7 @@
     },
     "SetParam": {
       "additionalProperties": false,
-      "description": "Set one parameter of a node, or of the document without `node_id` (`name`,\n`description`, `budget_usd`, `provider`, `input`, `input_schema`, `output_schema`, `on_review`,\n`breakers`). `null` unsets it. Ids, types and the slots that hold nodes change through the\nother ops.",
+      "description": "Set one parameter of a node, or of the document without `node_id` (`name`,\n`description`, `budget_usd`, `provider`, `input`, `input_schema`, `output_schema`, `on_review`,\n`breakers`, `custom_tools`). `null` unsets it. Ids, types and the slots that hold nodes\nchange through the other ops.",
       "properties": {
         "node_id": {
           "anyOf": [
@@ -2380,6 +2380,24 @@
           "description": "The tool's arguments.",
           "title": "Args",
           "type": "object"
+        },
+        "args_from": {
+          "anyOf": [
+            {
+              "description": "A run artifact's name: letters, digits, `.`, `_` and `-`, ending in `.json`, `.md` or `.txt`, which give its media type.",
+              "examples": [
+                "findings.json"
+              ],
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,58}\\.(json|md|txt)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A user tool's (`custom.<id>`) arguments from a JSON run artifact written before this node (15.4): the artifact's object is the call's arguments, so a gate before a write shows the exact payload. Not with `args`.",
+          "title": "Args From"
         },
         "id": {
           "pattern": "^[a-z][a-z0-9_-]{0,62}$",

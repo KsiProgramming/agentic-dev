@@ -502,6 +502,9 @@ class Run(Base):
     # The skill versions each agent node is pinned to (15.3), `{node_id: [{id, version}]}`, frozen
     # when the run was created: a resume or a rerun tells the same ones. Null: no node has skills.
     skills: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
+    # The user tools the run is pinned to (15.4), `{pins, versions}` as `custom_tools_column` builds
+    # it, frozen when the run was created. Null: the workflow pins none.
+    custom_tools: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
     # The person's GitHub connection whose Copilot the run uses (8.2), and their login as it was
     # when the run started (it outlives the connection). Null: the run is on Claude.
     copilot_connection_id: Mapped[UUID | None] = mapped_column(
@@ -1029,6 +1032,114 @@ class SkillPublication(Base):
 
     workspace_id: Mapped[UUID] = mapped_column(primary_key=True)
     skill_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    published_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class ToolConnection(Base):
+    """The endpoint a team hosts for its own tools (15.4), with its credential encrypted under the
+    workspace's data key (`secret_*`, bound to the workspace, row and connection id). A trigger
+    refuses a change to what a version was published against (id, kind, `base_url`, auth, header);
+    only the name and the secret can change. `key_hint` is the only part of the secret shown."""
+
+    __tablename__ = "tool_connections"
+    __table_args__ = (
+        UniqueConstraint(
+            "workspace_id", "connection_id", name="uq_tool_connections_workspace_connection"
+        ),
+        CheckConstraint("kind IN ('http', 'mcp')", name="ck_tool_connections_kind"),
+        CheckConstraint("auth IN ('none', 'bearer', 'header')", name="ck_tool_connections_auth"),
+        CheckConstraint(
+            "auth <> 'header' OR header_name IS NOT NULL", name="ck_tool_connections_header"
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    workspace_id: Mapped[UUID] = mapped_column(ForeignKey("workspaces.id"))
+    connection_id: Mapped[str] = mapped_column(String(48))
+    name: Mapped[str] = mapped_column(String(80))
+    kind: Mapped[str] = mapped_column(String(16))
+    base_url: Mapped[str] = mapped_column(Text)
+    auth: Mapped[str] = mapped_column(String(16))
+    header_name: Mapped[str | None] = mapped_column(String(64))
+    secret_nonce: Mapped[bytes | None] = mapped_column(LargeBinary)
+    secret_ciphertext: Mapped[bytes | None] = mapped_column(LargeBinary)
+    key_hint: Mapped[str | None] = mapped_column(String(8))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class CustomTool(Base):
+    """A user tool of a workspace (15.4), keyed by its id (nodes name it `custom.<tool_id>`)."""
+
+    __tablename__ = "custom_tools"
+
+    workspace_id: Mapped[UUID] = mapped_column(ForeignKey("workspaces.id"), primary_key=True)
+    tool_id: Mapped[str] = mapped_column(String(48), primary_key=True)
+    latest_version: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class CustomToolVersion(Base):
+    """One version of a user tool, append only (a trigger refuses `UPDATE` and `DELETE`). The three
+    legs and `writes` have no default: the author states them."""
+
+    __tablename__ = "custom_tool_versions"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["workspace_id", "tool_id"],
+            ["custom_tools.workspace_id", "custom_tools.tool_id"],
+            name="fk_custom_tool_versions_tool",
+        ),
+        ForeignKeyConstraint(
+            ["workspace_id", "connection_id"],
+            ["tool_connections.workspace_id", "tool_connections.connection_id"],
+            name="fk_custom_tool_versions_connection",
+        ),
+        CheckConstraint("version >= 1", name="ck_custom_tool_versions_version"),
+        CheckConstraint("NOT writes OR sends_out", name="ck_custom_tool_versions_writes_send"),
+    )
+
+    workspace_id: Mapped[UUID] = mapped_column(primary_key=True)
+    tool_id: Mapped[str] = mapped_column(String(48), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    connection_id: Mapped[str] = mapped_column(String(48))
+    path: Mapped[str | None] = mapped_column(Text)
+    remote_tool: Mapped[str | None] = mapped_column(String(128))
+    description: Mapped[str] = mapped_column(Text)
+    input_schema: Mapped[dict[str, JsonValue]] = mapped_column(JSONB)
+    output_schema: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
+    annotations: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
+    writes: Mapped[bool] = mapped_column(Boolean)
+    reads_private: Mapped[bool] = mapped_column(Boolean)
+    reads_untrusted: Mapped[bool] = mapped_column(Boolean)
+    sends_out: Mapped[bool] = mapped_column(Boolean)
+    timeout_s: Mapped[int] = mapped_column(Integer)
+    input_schema_sha256: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class CustomToolPublication(Base):
+    """A published version of a user tool (15.4), append only. Once a tool has one, its other
+    versions are drafts that cannot be pinned."""
+
+    __tablename__ = "custom_tool_publications"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["workspace_id", "tool_id", "version"],
+            [
+                "custom_tool_versions.workspace_id",
+                "custom_tool_versions.tool_id",
+                "custom_tool_versions.version",
+            ],
+            name="fk_custom_tool_publications_version",
+        ),
+    )
+
+    workspace_id: Mapped[UUID] = mapped_column(primary_key=True)
+    tool_id: Mapped[str] = mapped_column(String(48), primary_key=True)
     version: Mapped[int] = mapped_column(Integer, primary_key=True)
     published_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()

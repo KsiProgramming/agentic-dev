@@ -2,6 +2,7 @@
 in-memory MCP client, on the migrated test database."""
 
 import json
+import os
 from pathlib import Path
 from typing import Any, cast
 from uuid import UUID, uuid4
@@ -16,13 +17,19 @@ from agentic_engine.architect_catalog import known_kinds, primitive_catalog, pri
 from agentic_engine.spec import PLATFORM_TOOLS, GraphOp
 from agentic_engine.tool_manifests import ARCHITECT_MANIFESTS, ARCHITECT_TOOLS
 from agentic_runtime.skills import parse_skill_md
+from agentic_secrets import KEY_BYTES, LocalKeyProvider
 from agentic_store import (
     AuditEvent,
+    NewToolVersion,
     ProfileKey,
     WorkflowVersion,
+    add_tool_version,
+    create_connection,
+    create_tool,
     create_workflow,
     create_workspace,
     insert_facts,
+    publish_tool_version,
     publish_workflow,
     set_summary,
     update_workflow,
@@ -219,6 +226,80 @@ async def test_a_draft_that_attaches_an_unknown_skill_fails_its_round(
 
     assert found["valid"] is False
     assert [i["code"] for i in found["issues"]] == ["unknown_skill"]
+
+
+# --- list_tools (15.4)
+
+
+async def test_only_published_tools_are_listed_at_their_latest_published_version(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    mine, other = await new_workspace(sessions), await new_workspace(sessions)
+    assert (await answer(sessions, mine, "list_tools")) == {"tools": [], "truncated": False}
+    schema = {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}
+    for workspace_id in (mine, other):
+        await create_connection(
+            sessions,
+            LocalKeyProvider(os.urandom(KEY_BYTES)),
+            workspace_id,
+            connection_id="team-api",
+            name="Team API",
+            kind="http",
+            base_url="https://tools.example.com/v1/",
+            auth="none",
+            header_name=None,
+            secret=None,
+        )
+
+    def new(description: str) -> NewToolVersion:
+        return NewToolVersion.model_validate(
+            {
+                "connection_id": "team-api",
+                "path": "/owner",
+                "description": description,
+                "input_schema": schema,
+                "writes": False,
+                "reads_private": True,
+                "reads_untrusted": False,
+                "sends_out": False,
+            }
+        )
+
+    await create_tool(sessions, mine, tool_id="lookup_owner", version=new("Who owns a path."))
+    await add_tool_version(sessions, mine, "lookup_owner", new("Who owns a path, v2."))
+    await add_tool_version(sessions, mine, "lookup_owner", new("A draft."))
+    await publish_tool_version(sessions, mine, "lookup_owner", 1)
+    await publish_tool_version(sessions, mine, "lookup_owner", 2)  # version 3 stays a draft
+    await create_tool(sessions, mine, tool_id="draft_only", version=new("Never published."))
+    await create_tool(sessions, other, tool_id="theirs", version=new("Not mine."))
+    await publish_tool_version(sessions, other, "theirs", 1)
+
+    found = await answer(sessions, mine, "list_tools")
+
+    assert found == fixture("list-tools.json")
+    assert (await answer(sessions, other, "list_tools"))["tools"][0]["tool_id"] == "theirs"
+    assert "A draft." not in json.dumps(found)
+
+
+async def test_a_draft_that_pins_an_unpublished_tool_fails_its_round(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    found = await answer(
+        sessions,
+        await new_workspace(sessions),
+        "validate",
+        spec=workflow("w"),
+        ops=[
+            {
+                "op": "setParam",
+                "path": "custom_tools",
+                "value": [{"id": "ghost", "version": 1}],
+            }
+        ],
+    )
+
+    assert found["valid"] is False
+    assert [i["code"] for i in found["issues"]] == ["unknown_custom_tool"]
 
 
 # --- list_custom_nodes

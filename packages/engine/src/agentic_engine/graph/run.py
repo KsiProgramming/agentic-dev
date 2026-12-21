@@ -81,6 +81,7 @@ from agentic_engine.providers import ResolvedProviders
 from agentic_engine.spec import INPUT_WRITER, WorkflowSpec
 from agentic_engine.spec.models import ProtectPolicy
 from agentic_runtime import AgentRuntime, ProtectedPaths, ReadableWriters, ToolExecutor
+from agentic_runtime.custom_tools import PinnedCustomTools
 from agentic_runtime.rules import RuleFolders
 from agentic_runtime.skills import PinnedSkills
 
@@ -123,6 +124,7 @@ async def run_workflow(
     protected: ProtectedPaths | None = None,
     rules: RuleFolders | None = None,
     skills: PinnedSkills | None = None,
+    custom: PinnedCustomTools | None = None,
     cost_baselines: Mapping[str, JsonValue] | None = None,
     next_seq: int = 1,
     adaptation: Adaptation | None = None,
@@ -207,11 +209,12 @@ async def run_workflow(
             protected=protected,
             rules=rules,
             skills=skills,
+            custom=custom,
             cost_baselines=cost_baselines,
             adaptation=adaptation,
         ),
         start,
-        _config(spec, log.run_id),
+        _config(spec, log.run_id, custom),
         budget,
         review,
         ttl_s=policy.approval_ttl_s,
@@ -243,6 +246,7 @@ async def resume_workflow(
     protected: ProtectedPaths | None = None,
     rules: RuleFolders | None = None,
     skills: PinnedSkills | None = None,
+    custom: PinnedCustomTools | None = None,
     cost_baselines: Mapping[str, JsonValue] | None = None,
     breaker: BreakerPause | None = None,
     adapt: Adaptation | None = None,
@@ -302,11 +306,12 @@ async def resume_workflow(
         protected=protected,
         rules=rules,
         skills=skills,
+        custom=custom,
         cost_baselines=cost_baselines,
         paused={breaker.node_id: breaker.trip} if breaker is not None and resuming else None,
         adaptation=adapt,
     )
-    config = _config(spec, run_id)
+    config = _config(spec, run_id, custom)
     snapshot = await graph.aget_state(config)
     saved = snapshot.values
     results = saved.get("results", {})
@@ -378,6 +383,7 @@ async def rerun_workflow(
     protected: ProtectedPaths | None = None,
     rules: RuleFolders | None = None,
     skills: PinnedSkills | None = None,
+    custom: PinnedCustomTools | None = None,
     cost_baselines: Mapping[str, JsonValue] | None = None,
     run_record: bool = False,
 ) -> WorkflowRunResult:
@@ -418,9 +424,10 @@ async def rerun_workflow(
         protected=protected,
         rules=rules,
         skills=skills,
+        custom=custom,
         cost_baselines=cost_baselines,
     )
-    config = _config(spec, run_id)
+    config = _config(spec, run_id, custom)
     carried = await seed_rerun(
         spec, graph, checkpointer, source_run=source_run, target_run=run_id, node_id=from_node
     )
@@ -491,8 +498,11 @@ def artifact_versions(values: Mapping[str, Any]) -> dict[str, int]:
     return versions
 
 
-def _config(spec: WorkflowSpec, run_id: UUID) -> RunnableConfig:
-    return {**thread_config(run_id), "recursion_limit": recursion_limit(spec)}
+def _config(
+    spec: WorkflowSpec, run_id: UUID, custom: PinnedCustomTools | None = None
+) -> RunnableConfig:
+    writes = custom.writing() if custom is not None else frozenset[str]()
+    return {**thread_config(run_id), "recursion_limit": recursion_limit(spec, writes)}
 
 
 async def _finish(

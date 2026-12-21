@@ -557,6 +557,15 @@
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,58}\\.(json|md|txt)$",
           "type": "string",
           "title": "Writes"
+        },
+        "args_from": {
+          "description": "A user tool's (`custom.<id>`) arguments from a JSON run artifact written before this node (15.4): the artifact's object is the call's arguments, so a gate before a write shows the exact payload. Not with `args`.",
+          "examples": [
+            "findings.json"
+          ],
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,58}\\.(json|md|txt)$",
+          "type": "string",
+          "title": "Args from"
         }
       },
       "required": [

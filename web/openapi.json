@@ -2373,7 +2373,13 @@
                       "template.unpublished",
                       "skill.created",
                       "skill.versioned",
-                      "skill.published"
+                      "skill.published",
+                      "tool_connection.created",
+                      "tool_connection.secret_set",
+                      "tool.created",
+                      "tool.versioned",
+                      "tool.published",
+                      "tool.tested"
                     ],
                     "type": "string"
                   }
@@ -6661,7 +6667,7 @@
           "node-types"
         ],
         "summary": "List Node Types",
-        "description": "Every primitive's manifest, in palette order: the builder draws its palette and cards\nfrom them, so a primitive the engine knows needs no web change. With `workspace_id`, each of\nthe workspace's composites follows, by name (category `workspace`): a `subflow` that calls\nits latest published version.",
+        "description": "Every primitive's manifest, in palette order: the builder draws its palette and cards\nfrom them, so a primitive the engine knows needs no web change. With `workspace_id`, each of\nthe workspace's composites follows, by name (category `workspace`): a `subflow` that calls\nits latest published version, and each published user tool (15.4) at its latest published\nversion is added to the tool lists of `agent` (a tool that does not write) and `tool`.",
         "operationId": "listNodeTypes",
         "parameters": [
           {
@@ -7068,6 +7074,730 @@
           },
           "422": {
             "description": "`time_zone` is not an IANA zone"
+          }
+        }
+      }
+    },
+    "/tool-connections": {
+      "post": {
+        "tags": [
+          "tools"
+        ],
+        "summary": "Create Connection Route",
+        "description": "Register an endpoint a team hosts, with its credential, encrypted under the workspace's\ndata key. `base_url` never changes after this: moving to another host is a new connection.\nAudited as `tool_connection.created` (id, kind, host), never the secret.",
+        "operationId": "createToolConnection",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateConnectionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolConnectionResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`connection_exists`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolErrorDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A fixed refusal code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolErrorDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "tools"
+        ],
+        "summary": "List Connections Route",
+        "description": "The workspace's connections by id: never a secret, only its last characters.",
+        "operationId": "listToolConnections",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolConnectionsResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tool-connections/{connection_id}/secret": {
+      "put": {
+        "tags": [
+          "tools"
+        ],
+        "summary": "Set Secret",
+        "description": "Replace the connection's secret. It creates no new tool version. Audited as\n`tool_connection.secret_set` (id and `key_hint`).",
+        "operationId": "setToolConnectionSecret",
+        "parameters": [
+          {
+            "name": "connection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Connection Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetSecretRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolConnectionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace, tool, version or connection"
+          },
+          "422": {
+            "description": "A fixed refusal code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolErrorDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tools": {
+      "post": {
+        "tags": [
+          "tools"
+        ],
+        "summary": "Create",
+        "description": "Create `custom.<tool_id>` as a draft, version 1. Publish it before a workflow can pin it.\nAudited as `tool.created`: ids, versions, host and sizes, never schemas or text.",
+        "operationId": "createTool",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateToolRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolVersionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace or connection"
+          },
+          "409": {
+            "description": "`tool_exists`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolErrorDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A fixed refusal code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolErrorDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "tools"
+        ],
+        "summary": "List All",
+        "description": "The workspace's tools by id, each with its latest version's description and legs and its\nhighest published version.",
+        "operationId": "listTools",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolsResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tools/{tool_id}": {
+      "get": {
+        "tags": [
+          "tools"
+        ],
+        "summary": "Get",
+        "description": "One version of a tool, the latest by default, with the endpoint it was published against.",
+        "operationId": "getTool",
+        "parameters": [
+          {
+            "name": "tool_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tool Id"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 2147483647,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the latest.",
+              "title": "Version"
+            },
+            "description": "Default: the latest."
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolVersionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace, tool, version or connection"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tools/{tool_id}/versions": {
+      "get": {
+        "tags": [
+          "tools"
+        ],
+        "summary": "Versions",
+        "description": "Every version of a tool, newest first.",
+        "operationId": "listToolVersions",
+        "parameters": [
+          {
+            "name": "tool_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tool Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolVersionsResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace, tool, version or connection"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "tools"
+        ],
+        "summary": "Add",
+        "description": "The next version of a tool, which keeps its connection. Audited as `tool.versioned`.",
+        "operationId": "addToolVersion",
+        "parameters": [
+          {
+            "name": "tool_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tool Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolVersionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolVersionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace, tool, version or connection"
+          },
+          "422": {
+            "description": "A fixed refusal code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolErrorDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tools/{tool_id}/publish": {
+      "post": {
+        "tags": [
+          "tools"
+        ],
+        "summary": "Publish",
+        "description": "Publish a version. Once a tool has a published version, its other versions are drafts no\nworkflow can pin; a tool never published can be pinned at any version. There is no unpublish\nand no delete. Audited as `tool.published`.",
+        "operationId": "publishTool",
+        "parameters": [
+          {
+            "name": "tool_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tool Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishToolRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolVersionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace, tool, version or connection"
+          },
+          "409": {
+            "description": "`already_published`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolErrorDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tools/{tool_id}/versions/{version}/test": {
+      "post": {
+        "tags": [
+          "tools"
+        ],
+        "summary": "Test Version",
+        "description": "Call the endpoint for real, through the guarded client, with `arguments`: its status, how\nlong it took, the output after redaction and the schema checks. A tool that writes needs\n`write: true`. Audited as `tool.tested` (ids and outcome), never the arguments or the output.",
+        "operationId": "testToolVersion",
+        "parameters": [
+          {
+            "name": "tool_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Tool Id"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Version"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestToolRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestToolResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace, tool, version or connection"
+          },
+          "422": {
+            "description": "A fixed refusal code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolErrorDetail"
+                }
+              }
+            }
           }
         }
       }
@@ -7854,7 +8584,13 @@
               "template.unpublished",
               "skill.created",
               "skill.versioned",
-              "skill.published"
+              "skill.published",
+              "tool_connection.created",
+              "tool_connection.secret_set",
+              "tool.created",
+              "tool.versioned",
+              "tool.published",
+              "tool.tested"
             ],
             "title": "Action"
           },
@@ -8436,6 +9172,13 @@
         "title": "ConnectionErrorDetail",
         "description": "The `detail` of a refused connection: `code` says what went wrong (`invalid_key`,\n`verify_unavailable`), `message` says it for people."
       },
+      "ConnectionKind": {
+        "type": "string",
+        "enum": [
+          "http",
+          "mcp"
+        ]
+      },
       "ConnectionOut": {
         "properties": {
           "id": {
@@ -8518,6 +9261,76 @@
         ],
         "title": "ConnectionOut",
         "description": "A stored connection. Its secret is never returned; `key_hint` is its last 4 characters.\n\nA GitHub connection has no secret: it shows the account the App is installed on instead.\nA Jira connection shows the Atlassian account that consented; its sites and projects are\nin `GET /workspaces/{id}/jira`."
+      },
+      "CreateConnectionRequest": {
+        "properties": {
+          "connection_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,47}$",
+            "title": "Connection Id",
+            "description": "A slug, never changed."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ConnectionKind"
+          },
+          "base_url": {
+            "type": "string",
+            "maxLength": 2048,
+            "title": "Base Url",
+            "description": "`https://host[:port][/prefix]`; plain `http` only inside the deployment's allowed networks. It never changes: another host is another connection."
+          },
+          "auth": {
+            "type": "string",
+            "enum": [
+              "none",
+              "bearer",
+              "header"
+            ],
+            "title": "Auth",
+            "default": "none"
+          },
+          "header_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Header Name",
+            "description": "With `auth: header`."
+          },
+          "secret": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "password",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secret",
+            "description": "The credential; required unless `auth` is `none`."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "connection_id",
+          "name",
+          "kind",
+          "base_url"
+        ],
+        "title": "CreateConnectionRequest"
       },
       "CreateRunRequest": {
         "properties": {
@@ -8688,6 +9501,121 @@
         ],
         "title": "CreateRunResponse"
       },
+      "CreateToolRequest": {
+        "properties": {
+          "connection_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,47}$",
+            "title": "Connection Id"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path",
+            "description": "HTTP: the path under `base_url`."
+          },
+          "remote_tool": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.:\\-]{1,128}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remote Tool"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1024
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description",
+            "description": "What it does and when to use it; required for HTTP."
+          },
+          "input_schema": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Schema",
+            "description": "HTTP: a JSON Schema (object root, local `$ref`s, at most 16 KB)."
+          },
+          "output_schema": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Schema"
+          },
+          "writes": {
+            "type": "boolean",
+            "title": "Writes"
+          },
+          "reads_private": {
+            "type": "boolean",
+            "title": "Reads Private"
+          },
+          "reads_untrusted": {
+            "type": "boolean",
+            "title": "Reads Untrusted"
+          },
+          "sends_out": {
+            "type": "boolean",
+            "title": "Sends Out"
+          },
+          "timeout_s": {
+            "type": "integer",
+            "maximum": 60.0,
+            "minimum": 1.0,
+            "title": "Timeout S",
+            "default": 10
+          },
+          "tool_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$",
+            "title": "Tool Id",
+            "description": "Nodes name it `custom.<tool_id>`."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "connection_id",
+          "writes",
+          "reads_private",
+          "reads_untrusted",
+          "sends_out",
+          "tool_id"
+        ],
+        "title": "CreateToolRequest"
+      },
       "CreateWorkflowRequest": {
         "properties": {
           "spec": {
@@ -8731,6 +9659,31 @@
         "additionalProperties": false,
         "type": "object",
         "title": "CreateWorkflowRequest"
+      },
+      "CustomToolRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$",
+            "title": "Id",
+            "description": "The tool's id; nodes name it `custom.<id>`."
+          },
+          "version": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Version",
+            "description": "The version the workflow is pinned to."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "version"
+        ],
+        "title": "CustomToolRef",
+        "description": "One tool a workflow pins: its id and the version. There is no \"latest\"."
       },
       "DecisionChange": {
         "properties": {
@@ -11885,7 +12838,14 @@
           "unknown_skill",
           "skill_unpublished",
           "duplicate_skill",
-          "skill_tool_not_granted"
+          "skill_tool_not_granted",
+          "custom_tool_unpinned",
+          "unknown_custom_tool",
+          "custom_tool_unpublished",
+          "custom_tool_conflict",
+          "custom_write_not_tool_node",
+          "custom_write_without_gate",
+          "invalid_args"
         ]
       },
       "JiraConnectionOut": {
@@ -13853,7 +14813,8 @@
           "create_repo",
           "comment",
           "transition",
-          "push_record"
+          "push_record",
+          "call_tool"
         ]
       },
       "PlanError": {
@@ -14191,6 +15152,22 @@
         ],
         "title": "PublishTemplateRequest",
         "description": "Offer a saved version as a template of the workspace (15.2)."
+      },
+      "PublishToolRequest": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "title": "PublishToolRequest"
       },
       "PublishWorkflowRequest": {
         "properties": {
@@ -18885,6 +19862,22 @@
         "title": "SetParam",
         "description": "Set one parameter of a node, or of the document without `node_id` (`name`,\n`description`, `budget_usd`, `provider`, `input`, `input_schema`, `output_schema`, `on_review`,\n`breakers`). `null` unsets it. Ids, types and the slots that hold nodes change through the\nother ops."
       },
+      "SetSecretRequest": {
+        "properties": {
+          "secret": {
+            "type": "string",
+            "format": "password",
+            "title": "Secret",
+            "writeOnly": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "secret"
+        ],
+        "title": "SetSecretRequest"
+      },
       "Severity": {
         "type": "string",
         "enum": [
@@ -19480,7 +20473,8 @@
         "enum": [
           "repo",
           "issue",
-          "pull_request"
+          "pull_request",
+          "tool"
         ]
       },
       "TemplateEvidence": {
@@ -19857,6 +20851,136 @@
         "title": "TemplateWorkflow",
         "description": "The stored workflow version a workspace template is."
       },
+      "TestToolRequest": {
+        "properties": {
+          "arguments": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Arguments"
+          },
+          "write": {
+            "type": "boolean",
+            "title": "Write",
+            "description": "Required to test a tool that writes: it really writes.",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "TestToolRequest",
+        "description": "A test call: really calls the endpoint."
+      },
+      "TestToolResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "ms": {
+            "type": "integer",
+            "title": "Ms"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code",
+            "description": "The fixed error code, when it failed."
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "data": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "input_valid": {
+            "type": "boolean",
+            "title": "Input Valid"
+          },
+          "input_problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Problem"
+          },
+          "output_checked": {
+            "type": "boolean",
+            "title": "Output Checked"
+          },
+          "output_valid": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Valid"
+          },
+          "output_problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Problem"
+          },
+          "bytes_out": {
+            "type": "integer",
+            "title": "Bytes Out"
+          },
+          "bytes_in": {
+            "type": "integer",
+            "title": "Bytes In"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "status",
+          "ms",
+          "code",
+          "text",
+          "data",
+          "input_valid",
+          "input_problem",
+          "output_checked",
+          "output_valid",
+          "output_problem",
+          "bytes_out",
+          "bytes_in"
+        ],
+        "title": "TestToolResponse",
+        "description": "What the call did; the output is redacted."
+      },
       "ThreadIn": {
         "properties": {
           "message": {
@@ -20150,6 +21274,165 @@
         "title": "ThreadView",
         "description": "A thread and its turns, oldest first. Messages and answers are model and person content:\nshow them as text."
       },
+      "ToolConnectionResponse": {
+        "properties": {
+          "connection_id": {
+            "type": "string",
+            "title": "Connection Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ConnectionKind"
+          },
+          "base_url": {
+            "type": "string",
+            "title": "Base Url"
+          },
+          "auth": {
+            "type": "string",
+            "enum": [
+              "none",
+              "bearer",
+              "header"
+            ],
+            "title": "Auth"
+          },
+          "header_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Header Name"
+          },
+          "key_hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key Hint"
+          },
+          "has_secret": {
+            "type": "boolean",
+            "title": "Has Secret"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "connection_id",
+          "name",
+          "kind",
+          "base_url",
+          "auth",
+          "header_name",
+          "key_hint",
+          "has_secret",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "ToolConnectionResponse",
+        "description": "A connection: never its secret, only the last characters (`key_hint`)."
+      },
+      "ToolConnectionsResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ToolConnectionResponse"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "By id."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "ToolConnectionsResponse"
+      },
+      "ToolEndpointOut": {
+        "properties": {
+          "connection_id": {
+            "type": "string",
+            "title": "Connection Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ConnectionKind"
+          },
+          "base_url": {
+            "type": "string",
+            "title": "Base Url"
+          },
+          "auth": {
+            "type": "string",
+            "enum": [
+              "none",
+              "bearer",
+              "header"
+            ],
+            "title": "Auth"
+          },
+          "header_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Header Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "connection_id",
+          "kind",
+          "base_url",
+          "auth",
+          "header_name"
+        ],
+        "title": "ToolEndpointOut"
+      },
+      "ToolErrorDetail": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ToolErrorDetail",
+        "description": "The `detail` of a refusal. `code` is fixed: a store refusal (`connection_id_invalid`,\n`base_url_invalid`, `secret_required`, `path_invalid`, `input_schema_invalid`,\n`writes_need_sends_out`, `connection_mismatch`, ...), `connection_exists`, `tool_exists`,\n`already_published`, `write_not_confirmed`, `remote_tool_not_listed`, or a call's own code\n(`address_refused`, `timeout`, `connect_failed`, `tls_error`) when listing an MCP server."
+      },
       "ToolManifest": {
         "properties": {
           "name": {
@@ -20328,6 +21611,23 @@
             ],
             "title": "Writes",
             "description": "Write the node's output as this run artifact (a new version each time it runs); a `.json` artifact must be JSON."
+          },
+          "args_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,58}\\.(json|md|txt)$",
+                "description": "A run artifact's name: letters, digits, `.`, `_` and `-`, ending in `.json`, `.md` or `.txt`, which give its media type.",
+                "examples": [
+                  "findings.json"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Args From",
+            "description": "A user tool's (`custom.<id>`) arguments from a JSON run artifact written before this node (15.4): the artifact's object is the call's arguments, so a gate before a write shows the exact payload. Not with `args`."
           }
         },
         "additionalProperties": false,
@@ -20339,6 +21639,368 @@
         ],
         "title": "ToolNode",
         "description": "One call of a platform tool with fixed arguments; no model is involved. Its output is the\nnext node's input, and an error result fails the node."
+      },
+      "ToolSummaryOut": {
+        "properties": {
+          "tool_id": {
+            "type": "string",
+            "title": "Tool Id"
+          },
+          "connection_id": {
+            "type": "string",
+            "title": "Connection Id"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "latest_version": {
+            "type": "integer",
+            "title": "Latest Version"
+          },
+          "published_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published Version"
+          },
+          "writes": {
+            "type": "boolean",
+            "title": "Writes"
+          },
+          "reads_private": {
+            "type": "boolean",
+            "title": "Reads Private"
+          },
+          "reads_untrusted": {
+            "type": "boolean",
+            "title": "Reads Untrusted"
+          },
+          "sends_out": {
+            "type": "boolean",
+            "title": "Sends Out"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tool_id",
+          "connection_id",
+          "description",
+          "latest_version",
+          "published_version",
+          "writes",
+          "reads_private",
+          "reads_untrusted",
+          "sends_out",
+          "updated_at"
+        ],
+        "title": "ToolSummaryOut"
+      },
+      "ToolVersionRequest": {
+        "properties": {
+          "connection_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,47}$",
+            "title": "Connection Id"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path",
+            "description": "HTTP: the path under `base_url`."
+          },
+          "remote_tool": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.:\\-]{1,128}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remote Tool"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1024
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description",
+            "description": "What it does and when to use it; required for HTTP."
+          },
+          "input_schema": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Schema",
+            "description": "HTTP: a JSON Schema (object root, local `$ref`s, at most 16 KB)."
+          },
+          "output_schema": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Schema"
+          },
+          "writes": {
+            "type": "boolean",
+            "title": "Writes"
+          },
+          "reads_private": {
+            "type": "boolean",
+            "title": "Reads Private"
+          },
+          "reads_untrusted": {
+            "type": "boolean",
+            "title": "Reads Untrusted"
+          },
+          "sends_out": {
+            "type": "boolean",
+            "title": "Sends Out"
+          },
+          "timeout_s": {
+            "type": "integer",
+            "maximum": 60.0,
+            "minimum": 1.0,
+            "title": "Timeout S",
+            "default": 10
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "connection_id",
+          "writes",
+          "reads_private",
+          "reads_untrusted",
+          "sends_out"
+        ],
+        "title": "ToolVersionRequest",
+        "description": "The definition of a version. `writes` and the three legs are required: the platform never\nassumes a tool is harmless. For an MCP connection `remote_tool` names the tool on the server,\nwhose listed schemas and annotations are stored; `description` may override the listed one and\n`input_schema` is ignored."
+      },
+      "ToolVersionResponse": {
+        "properties": {
+          "tool_id": {
+            "type": "string",
+            "title": "Tool Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "endpoint": {
+            "$ref": "#/components/schemas/ToolEndpointOut"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path"
+          },
+          "remote_tool": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remote Tool"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "input_schema": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Input Schema"
+          },
+          "output_schema": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Schema"
+          },
+          "annotations": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annotations"
+          },
+          "writes": {
+            "type": "boolean",
+            "title": "Writes"
+          },
+          "reads_private": {
+            "type": "boolean",
+            "title": "Reads Private"
+          },
+          "reads_untrusted": {
+            "type": "boolean",
+            "title": "Reads Untrusted"
+          },
+          "sends_out": {
+            "type": "boolean",
+            "title": "Sends Out"
+          },
+          "timeout_s": {
+            "type": "integer",
+            "title": "Timeout S"
+          },
+          "input_schema_sha256": {
+            "type": "string",
+            "title": "Input Schema Sha256"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At",
+            "description": "Null for a draft."
+          },
+          "published": {
+            "type": "boolean",
+            "title": "Published",
+            "description": "Whether a workflow may pin this version."
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings",
+            "description": "MCP: `writes` is false but the server does not say the tool is read-only."
+          }
+        },
+        "type": "object",
+        "required": [
+          "tool_id",
+          "version",
+          "endpoint",
+          "path",
+          "remote_tool",
+          "description",
+          "input_schema",
+          "output_schema",
+          "annotations",
+          "writes",
+          "reads_private",
+          "reads_untrusted",
+          "sends_out",
+          "timeout_s",
+          "input_schema_sha256",
+          "created_at",
+          "published_at",
+          "published"
+        ],
+        "title": "ToolVersionResponse"
+      },
+      "ToolVersionsResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ToolVersionResponse"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "Newest first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "ToolVersionsResponse"
+      },
+      "ToolsResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ToolSummaryOut"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "By id."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "ToolsResponse"
       },
       "TurnBaseIn": {
         "properties": {
@@ -21665,6 +23327,30 @@
               }
             ],
             "description": "Whether the run tells its agents the repo's rule files (`AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`) as its conventions; on unless `load` is false (15.1)."
+          },
+          "custom_tools": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CustomToolRef"
+                },
+                "type": "array",
+                "maxItems": 16
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Tools",
+            "description": "The team's own tools this workflow uses (15.4), each pinned to a published version, once for the whole workflow. Nodes name one `custom.<id>`.",
+            "examples": [
+              [
+                {
+                  "id": "lookup_owner",
+                  "version": 1
+                }
+              ]
+            ]
           },
           "root": {
             "oneOf": [

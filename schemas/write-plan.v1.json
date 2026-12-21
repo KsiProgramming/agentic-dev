@@ -16,7 +16,8 @@
         "create_repo",
         "comment",
         "transition",
-        "push_record"
+        "push_record",
+        "call_tool"
       ],
       "type": "string"
     },
@@ -94,7 +95,8 @@
       "enum": [
         "repo",
         "issue",
-        "pull_request"
+        "pull_request",
+        "tool"
       ],
       "type": "string"
     }

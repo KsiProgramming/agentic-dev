@@ -4,8 +4,8 @@
  * written by agents, Jira and people: text or sanitised Markdown, never markup. */
 
 export type PlanAction =
-  "open_pr" | "push_to_pr" | "create_repo" | "comment" | "transition" | "push_record";
-export type PlanTargetKind = "repo" | "issue" | "pull_request";
+  "open_pr" | "push_to_pr" | "create_repo" | "comment" | "transition" | "push_record" | "call_tool";
+export type PlanTargetKind = "repo" | "issue" | "pull_request" | "tool";
 
 /** What a write acts on: a repo (`org/repo`), an issue (its key) or a pull request. */
 export interface PlanTarget {
@@ -48,8 +48,9 @@ const ACTIONS: readonly PlanAction[] = [
   "comment",
   "transition",
   "push_record",
+  "call_tool",
 ];
-const TARGETS: readonly PlanTargetKind[] = ["repo", "issue", "pull_request"];
+const TARGETS: readonly PlanTargetKind[] = ["repo", "issue", "pull_request", "tool"];
 
 function record(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)

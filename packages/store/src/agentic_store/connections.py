@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 from pydantic import SecretStr
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_secrets import (
@@ -27,7 +27,7 @@ from agentic_secrets import (
     new_dek,
 )
 from agentic_store.audit import audit
-from agentic_store.models import Connection, GithubUserConnection, Workspace
+from agentic_store.models import Connection, GithubUserConnection, ToolConnection, Workspace
 
 log = logging.getLogger(__name__)
 
@@ -280,6 +280,16 @@ async def workspace_dek(
                 delete(GithubUserConnection).where(
                     GithubUserConnection.workspace_id == workspace.id
                 )
+            )
+            # A team tool connection's secret (15.4) is as unreadable: the connection stays, but
+            # reads as having no secret, so a run that pins it is refused until one is set again.
+            await session.execute(
+                update(ToolConnection)
+                .where(
+                    ToolConnection.workspace_id == workspace.id,
+                    ToolConnection.secret_ciphertext.is_not(None),
+                )
+                .values(secret_nonce=None, secret_ciphertext=None, key_hint=None)
             )
     dek = new_dek()
     wrapped = keys.wrap(dek, dek_context(workspace))

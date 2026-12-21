@@ -40,7 +40,7 @@ async def test_upgrade_head_creates_run_tables(postgres_url: str) -> None:
         table_names = list(tables)
     await engine.dispose()
 
-    assert version == "0062_skills"
+    assert version == "0063_user_tools"
     assert {
         "runs",
         "run_events",
@@ -66,6 +66,10 @@ async def test_upgrade_head_creates_run_tables(postgres_url: str) -> None:
         "skills",
         "skill_versions",
         "skill_publications",
+        "tool_connections",
+        "custom_tools",
+        "custom_tool_versions",
+        "custom_tool_publications",
     } | CHECKPOINT_TABLES <= set(table_names)
     # The migrations match the `agentic_store` models.
     await asyncio.to_thread(command.check, config)
@@ -151,6 +155,25 @@ async def test_the_skills_revision_downgrades_and_upgrades(postgres_url: str) ->
     await asyncio.to_thread(command.upgrade, config, "head")
     assert tables <= await table_names(postgres_url)
     assert "skills" in await run_columns(postgres_url)
+
+
+async def test_the_user_tools_revision_downgrades_and_upgrades(postgres_url: str) -> None:
+    config = Config(str(ALEMBIC_INI))
+    config.set_main_option("sqlalchemy.url", postgres_url)
+    await asyncio.to_thread(command.upgrade, config, "head")
+    tables = {
+        "tool_connections",
+        "custom_tools",
+        "custom_tool_versions",
+        "custom_tool_publications",
+    }
+
+    await asyncio.to_thread(command.downgrade, config, "0062_skills")
+    assert not tables & await table_names(postgres_url)
+    assert "custom_tools" not in await run_columns(postgres_url)
+    await asyncio.to_thread(command.upgrade, config, "head")
+    assert tables <= await table_names(postgres_url)
+    assert "custom_tools" in await run_columns(postgres_url)
 
 
 async def test_the_published_templates_revision_keeps_promoted_rows_and_downgrades(
