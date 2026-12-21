@@ -592,7 +592,7 @@ export const widgets: RegistryWidgetsType = {
  * one (`formContext.argFields`), else as JSON. */
 function ToolArgsField(props: FieldProps) {
   const { formData, onChange, fieldPathId, registry, disabled, readonly } = props;
-  const context = registry.formContext as { argFields?: FieldSpec[] } | undefined;
+  const context = registry.formContext as { argFields?: FieldSpec[]; argKey?: string } | undefined;
   const handle = useCallback(
     (args: Record<string, unknown> | undefined) => onChange(args, fieldPathId.path),
     [onChange, fieldPathId.path],
@@ -602,6 +602,7 @@ function ToolArgsField(props: FieldProps) {
     formData && typeof formData === "object" ? (formData as Record<string, unknown>) : {};
   return (
     <ToolArgsForm
+      key={context.argKey}
       fields={context.argFields}
       args={args}
       disabled={disabled || readonly}

@@ -160,6 +160,7 @@ describe("the team tools picker", () => {
     fireEvent.change(select, { target: { value: index } });
     expect(onEdit.mock.lastCall![0].ops).toEqual([
       { op: "setParam", node_id: "t", path: "tool", value: "custom.post_note" },
+      { op: "setParam", node_id: "t", path: "args", value: null },
       { op: "setParam", path: "custom_tools", value: [{ id: "post_note", version: 2 }] },
     ]);
   });

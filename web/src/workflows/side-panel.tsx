@@ -306,10 +306,25 @@ export function NodePanel({
         readOnly={readOnly}
         context={context}
         tools={teamTools.manifests}
-        extraContext={{ disabledTools: teamTools.disabled, argFields }}
+        extraContext={{
+          disabledTools: teamTools.disabled,
+          argFields,
+          argKey: `${calledId}@${pinnedVersion}`,
+        }}
         onChange={(next) => {
           const edit = paramEdit(node.id, values, next, schema);
-          if (edit) onEdit(spec ? withPins(spec, edit, published) : edit);
+          if (!edit) return;
+          // Another tool takes none of the last one's arguments.
+          const swapped = node.type === "tool" && next.tool !== values.tool;
+          const cleared =
+            swapped && !edit.ops.some((op) => op.op === "setParam" && op.path.startsWith("args"));
+          const full: Edit = cleared
+            ? {
+                ...edit,
+                ops: [...edit.ops, { op: "setParam", node_id: node.id, path: "args", value: null }],
+              }
+            : edit;
+          onEdit(spec ? withPins(spec, full, published) : full);
         }}
       />
     );

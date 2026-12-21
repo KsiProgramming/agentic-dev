@@ -50,7 +50,7 @@ export function ToolArgsForm({
     mode: "onChange",
   });
   // What was last passed up: a new `onChange` identity alone must not send it again.
-  const sent = useRef(JSON.stringify(args));
+  const sent = useRef(JSON.stringify(toParameters(fields, valuesOf(fields, args))));
   const watched = useWatch({ control: form.control, name: "args" });
   useEffect(() => {
     const parsed = schema.safeParse({ args: watched });

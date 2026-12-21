@@ -1,5 +1,7 @@
 "use client";
 
+import { useMemo } from "react";
+
 import type { ToolManifest } from "@/workflows/node-types";
 
 import { useTools, type ToolSummary } from "./api";
@@ -46,7 +48,8 @@ export function teamToolsOf(items: readonly ToolSummary[]): TeamTool[] {
  * offers none, and the rest of the panel works). */
 export function useTeamTools(workspaceId: string | undefined, baseUrl?: string): TeamTool[] {
   const tools = useTools(workspaceId ?? "", baseUrl, Boolean(workspaceId));
-  return workspaceId && tools.data ? teamToolsOf(tools.data) : [];
+  const items = tools.data;
+  return useMemo(() => (workspaceId && items ? teamToolsOf(items) : []), [workspaceId, items]);
 }
 
 /** A tool's manifest for the legs badges. */

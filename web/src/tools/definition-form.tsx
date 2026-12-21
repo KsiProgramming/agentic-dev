@@ -148,6 +148,8 @@ export function DefinitionForm({
     if (draft.connectionId === "") found.connection = "Choose a connection.";
     if (kind === "mcp") {
       if (draft.remoteTool === "") found.remote_tool = "Choose one of the server's tools.";
+    } else if (kind === null) {
+      found.connection = "The connections are not loaded yet.";
     } else if (kind === "http") {
       if (!draft.path.startsWith("/")) found.path = "Start the path with /.";
       if (draft.description.trim() === "")
@@ -329,7 +331,7 @@ export function DefinitionForm({
                     remoteTool: e.target.value,
                     ...(draft.descriptionEdited || !picked
                       ? {}
-                      : { description: picked.description ?? "" }),
+                      : { description: (picked.description ?? "").slice(0, 1024) }),
                   });
                 }}
               >
