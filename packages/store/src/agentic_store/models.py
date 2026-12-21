@@ -447,7 +447,9 @@ class Run(Base):
     attempt: Mapped[int] = mapped_column(Integer, server_default="0")
     # The template the spec was built from, if any (e.g. `generate-docs`).
     template_id: Mapped[str | None] = mapped_column(String(128))
-    # The template's options the run was started with (for "Edit and rerun" later).
+    # The template's options the run was started with (for "Edit and rerun" later). A run of a
+    # published workspace template (15.2, `template_id` null) keeps `{template_version, values}`:
+    # the values as `[{key, title, value}]`, the spec being the bound one in `spec`.
     template_parameters: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
     # The stored workflow version the spec was read from, if any (5.7).
     workflow_id: Mapped[str | None] = mapped_column(String(64))
@@ -1071,7 +1073,7 @@ class WorkspaceTemplate(Base):
     """A stored workflow version offered as a template of its workspace (9.9). It refers to the
     version and keeps no spec copy (principle 1). A workflow has at most one live row (no
     `withdrawn_at`); a withdrawn row stays as the history, and `evidence` is what the record said
-    when the row was last refreshed. 15.2 adds its fields (name, icon, parameters) to this row."""
+    when the row was last refreshed. 15.2 adds a person's published template to the same row."""
 
     __tablename__ = "workspace_templates"
     __table_args__ = (
@@ -1092,6 +1094,17 @@ class WorkspaceTemplate(Base):
             unique=True,
             postgresql_where=text("withdrawn_at IS NULL"),
         ),
+        CheckConstraint(
+            "origin IN ('promoted', 'published')", name="ck_workspace_templates_origin"
+        ),
+        Index(
+            "uq_workspace_templates_template_version",
+            "workspace_id",
+            "workflow_id",
+            "template_version",
+            unique=True,
+            postgresql_where=text("template_version IS NOT NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -1103,6 +1116,21 @@ class WorkspaceTemplate(Base):
     )
     withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     evidence: Mapped[dict[str, JsonValue]] = mapped_column(JSONB)
+    # 15.2: `promoted` rows are 9.9's (the rule found them); `published` rows are a person's
+    # template, with its own name, description, icon and parameters (bound to the version's spec by
+    # path, `agentic_engine.templates.parameters`) and a `template_version` (1, 2, ... a workflow).
+    # A promoted row has no name, icon or template version: the spec's own name is shown.
+    origin: Mapped[str] = mapped_column(String(16), server_default="promoted")
+    name: Mapped[str | None] = mapped_column(String(80))
+    description: Mapped[str | None] = mapped_column(String(500))
+    icon: Mapped[str | None] = mapped_column(String(32))
+    parameters: Mapped[list[JsonValue]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    template_version: Mapped[int | None] = mapped_column(Integer)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Why a withdrawn row left the gallery: `replaced` (a newer publish), `unpublished`, or the
+    # promotion rule's reason (`hidden`, `too_few_runs`, ...). Null while live, and on rows from
+    # before 15.2.
+    withdrawn_reason: Mapped[str | None] = mapped_column(String(32))
 
 
 class WorkspaceTemplateHidden(Base):

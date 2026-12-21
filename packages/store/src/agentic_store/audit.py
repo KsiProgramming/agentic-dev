@@ -74,6 +74,8 @@ AuditAction = Literal[
     "template.promoted",
     "template.withdrawn",
     "template.hidden",
+    "template.published",
+    "template.unpublished",
 ]
 AUDIT_ACTIONS: Final[tuple[AuditAction, ...]] = get_args(AuditAction)
 

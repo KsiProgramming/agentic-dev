@@ -457,13 +457,18 @@ from agentic_store.workflows import (
 )
 from agentic_store.workspace_templates import (
     OfferedTemplate,
+    TemplateHistoryEntry,
     TemplateNotOfferedError,
+    TemplateVersionNotFoundError,
     evidence_by_version,
     get_offered,
     hide,
     list_offered,
     refresh,
+    template_history,
 )
+from agentic_store.workspace_templates import publish as publish_template
+from agentic_store.workspace_templates import unpublish as unpublish_template
 
 __all__ = [
     "AGENT_RULES_CAP",
@@ -639,7 +644,9 @@ __all__ = [
     "StoredWorkflowSummary",
     "StoredWorkflowVersion",
     "TemplateGoneError",
+    "TemplateHistoryEntry",
     "TemplateNotOfferedError",
+    "TemplateVersionNotFoundError",
     "ThreadNotFoundError",
     "ThreadOtherWorkflowError",
     "ThreadSummary",
@@ -804,6 +811,7 @@ __all__ = [
     "profile_at",
     "prune_github_deliveries",
     "prune_jira_deliveries",
+    "publish_template",
     "publish_workflow",
     "put_agent_rules",
     "put_connection",
@@ -871,11 +879,13 @@ __all__ = [
     "set_run_rule_files",
     "set_summary",
     "set_summary_error",
+    "template_history",
     "template_start",
     "template_start_in",
     "trigger_matches",
     "turn_decisions",
     "turn_of",
+    "unpublish_template",
     "update_jira_trigger",
     "update_workflow",
     "waiting_run_ids",

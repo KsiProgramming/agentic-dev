@@ -16,6 +16,7 @@ from agentic_store import (
     RunNotFoundError,
     RunNotRatableError,
     TemplateNotOfferedError,
+    TemplateVersionNotFoundError,
     clear_rating,
     create_run,
     create_workflow,
@@ -23,9 +24,12 @@ from agentic_store import (
     hide,
     list_offered,
     max_event_seq,
+    publish_template,
     rating_of,
     refresh,
     set_rating,
+    template_history,
+    unpublish_template,
 )
 from agentic_store.models import (
     DEFAULT_WORKSPACE_ID,
@@ -33,6 +37,7 @@ from agentic_store.models import (
     Workflow,
     WorkflowVersion,
     Workspace,
+    WorkspaceTemplate,
 )
 
 pytestmark = pytest.mark.integration
@@ -386,3 +391,242 @@ async def test_another_workspace_sees_nothing(
         with pytest.raises(TemplateNotOfferedError):
             await hide(session, other, workflow_id, 1)
     assert await offered(sessions, workflow_id) == 1
+
+
+# --- published templates (15.2) ----------------------------------------------------------------
+
+PARAMETERS: list[dict[str, JsonValue]] = [
+    {
+        "key": "focus",
+        "title": "Focus",
+        "required": True,
+        "targets": [{"node_id": "a", "path": "instructions"}],
+    }
+]
+
+
+async def publish_it(
+    sessions: async_sessionmaker[AsyncSession],
+    workflow_id: str,
+    version: int,
+    name: str = "Docs template",
+    workspace_id: UUID = DEFAULT_WORKSPACE_ID,
+) -> int:
+    async with sessions.begin() as session:
+        row = await publish_template(
+            session,
+            workspace_id,
+            workflow_id,
+            version,
+            name=name,
+            description="Documents things.",
+            icon="book-open",
+            parameters=PARAMETERS,
+        )
+    assert row.template_version is not None
+    return row.template_version
+
+
+async def live(sessions: async_sessionmaker[AsyncSession], workflow_id: str):
+    async with sessions() as session:
+        return await get_offered(session, DEFAULT_WORKSPACE_ID, workflow_id)
+
+
+async def test_publishing_over_nothing_offers_it_as_template_version_1(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    workflow_id = await a_workflow(sessions, versions=2)
+
+    assert await publish_it(sessions, workflow_id, 2) == 1
+
+    template = await live(sessions, workflow_id)
+    assert template is not None
+    assert (template.origin, template.version, template.template_version) == ("published", 2, 1)
+    assert (template.name, template.description, template.icon) == (
+        "Docs template",
+        "Documents things.",
+        "book-open",
+    )
+    assert list(template.parameters) == PARAMETERS
+    assert template.published_at is not None
+    assert template.spec["id"] == workflow_id  # the spec is the version's, never a copy
+    [event] = await audited(sessions, workflow_id, "template.published")
+    assert event.details == {
+        "workflow_id": workflow_id,
+        "version": 2,
+        "template_version": 1,
+        "parameters": 1,
+    }
+
+
+async def test_publishing_over_a_published_row_replaces_it_and_keeps_the_history(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    workflow_id = await a_workflow(sessions, versions=3)
+    await publish_it(sessions, workflow_id, 2, name="First")
+    assert await publish_it(sessions, workflow_id, 3, name="Second") == 2
+    assert (
+        await publish_it(sessions, workflow_id, 3, name="Third") == 3
+    )  # new metadata, same version
+
+    template = await live(sessions, workflow_id)
+    assert template is not None
+    assert (template.name, template.version, template.template_version) == ("Third", 3, 3)
+    async with sessions() as session:
+        history = await template_history(session, DEFAULT_WORKSPACE_ID, workflow_id)
+    assert [
+        (h.template_version, h.version, h.withdrawn_reason, h.replaced_by) for h in history
+    ] == [
+        (3, 3, None, None),
+        (2, 3, "replaced", 3),
+        (1, 2, "replaced", 2),
+    ]
+    events = await audited(sessions, workflow_id, "template.published")
+    assert events[1].details["replaces"] == 2
+    assert events[1].details["replaces_template_version"] == 1
+
+
+async def test_publishing_over_a_promoted_row_replaces_it(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    workflow_id = await a_workflow(sessions, versions=2)
+    await good_version(sessions, workflow_id, 1)
+    assert await offered(sessions, workflow_id) == 1
+    assert (await live(sessions, workflow_id)).origin == "promoted"  # type: ignore[union-attr]
+
+    await publish_it(sessions, workflow_id, 2)
+
+    template = await live(sessions, workflow_id)
+    assert template is not None and (template.origin, template.version) == ("published", 2)
+    async with sessions() as session:
+        reasons = list(
+            await session.scalars(
+                select(WorkspaceTemplate.withdrawn_reason).where(
+                    WorkspaceTemplate.workflow_id == workflow_id,
+                    WorkspaceTemplate.origin == "promoted",
+                )
+            )
+        )
+    assert reasons == ["replaced"]
+    [event] = await audited(sessions, workflow_id, "template.published")
+    assert event.details["replaces"] == 1 and "replaces_template_version" not in event.details
+
+
+async def test_refresh_never_moves_or_withdraws_a_published_row_but_counts_its_runs(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    workflow_id = await a_workflow(sessions, versions=2)
+    await publish_it(sessions, workflow_id, 1)
+    # A newer version that passes the rule does not take its place.
+    await good_version(sessions, workflow_id, 2)
+    assert await offered(sessions, workflow_id) == 1
+    # A failing run of the published version does not withdraw it, but is counted.
+    await ended_run(sessions, workflow_id, 1, "run_failed")
+    await ended_run(sessions, workflow_id, 1)
+
+    template = await live(sessions, workflow_id)
+    assert template is not None and template.origin == "published"
+    assert template.version == 1
+    assert (template.evidence["runs"], template.evidence["completed"]) == (2, 1)
+    async with sessions.begin() as session:
+        assert await refresh(session, DEFAULT_WORKSPACE_ID, workflow_id) == "unchanged"
+    assert await audited(sessions, workflow_id, "template.withdrawn") == []
+
+
+async def test_unpublish_withdraws_it_and_hides_that_version_and_older_ones(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    workflow_id = await a_workflow(sessions, versions=3)
+    await good_version(sessions, workflow_id, 1)
+    await publish_it(sessions, workflow_id, 2)
+
+    async with sessions.begin() as session:
+        await unpublish_template(session, DEFAULT_WORKSPACE_ID, workflow_id)
+
+    # Version 1 passes the rule, but it is hidden with the version unpublished.
+    assert await offered(sessions, workflow_id) is None
+    async with sessions.begin() as session:
+        assert await refresh(session, DEFAULT_WORKSPACE_ID, workflow_id) == "none"
+    assert await offered(sessions, workflow_id) is None
+    async with sessions() as session:
+        history = await template_history(session, DEFAULT_WORKSPACE_ID, workflow_id)
+    assert [(h.withdrawn_reason, h.replaced_by) for h in history] == [("unpublished", None)]
+    # A newer version that passes may still come back, and the workflow is untouched.
+    await good_version(sessions, workflow_id, 3)
+    assert await offered(sessions, workflow_id) == 3
+    [event] = await audited(sessions, workflow_id, "template.unpublished")
+    assert event.details == {"workflow_id": workflow_id, "version": 2, "template_version": 1}
+
+
+async def test_unpublish_needs_a_published_template_and_hide_does_not_take_one(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    workflow_id = await a_workflow(sessions)
+    await good_version(sessions, workflow_id, 1)
+    async with sessions.begin() as session:
+        with pytest.raises(TemplateNotOfferedError):  # promoted, not published
+            await unpublish_template(session, DEFAULT_WORKSPACE_ID, workflow_id)
+    await publish_it(sessions, workflow_id, 1)
+    async with sessions.begin() as session:
+        with pytest.raises(TemplateNotOfferedError):  # published rows are unpublished
+            await hide(session, DEFAULT_WORKSPACE_ID, workflow_id, 1)
+
+
+async def test_publishing_an_unknown_workflow_or_version_is_refused(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    workflow_id = await a_workflow(sessions)
+    for target, version in ((workflow_id, 9), ("no-such-workflow", 1)):
+        async with sessions.begin() as session:
+            with pytest.raises(TemplateVersionNotFoundError):
+                await publish_template(
+                    session,
+                    DEFAULT_WORKSPACE_ID,
+                    target,
+                    version,
+                    name="x",
+                    description="",
+                    icon="rocket",
+                    parameters=[],
+                )
+
+
+async def test_a_second_workspace_never_reads_or_writes_a_published_template(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    workflow_id = await a_workflow(sessions)
+    await publish_it(sessions, workflow_id, 1)
+    other = uuid4()
+    async with sessions.begin() as session:
+        session.add(Workspace(id=other, name=f"ws-{other.hex[:6]}"))
+    async with sessions.begin() as session:
+        assert await list_offered(session, other) == []
+        assert await template_history(session, other, workflow_id) == []
+        with pytest.raises(TemplateNotOfferedError):
+            await unpublish_template(session, other, workflow_id)
+        with pytest.raises(TemplateVersionNotFoundError):
+            await publish_template(
+                session,
+                other,
+                workflow_id,
+                1,
+                name="x",
+                description="",
+                icon="rocket",
+                parameters=[],
+            )
+    template = await live(sessions, workflow_id)
+    assert template is not None and template.template_version == 1
+
+
+async def test_the_audit_rows_carry_counts_and_never_text(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    workflow_id = await a_workflow(sessions)
+    await publish_it(sessions, workflow_id, 1, name="SECRET-TEMPLATE-NAME")
+    async with sessions.begin() as session:
+        await unpublish_template(session, DEFAULT_WORKSPACE_ID, workflow_id)
+    rows = await audited(sessions, workflow_id, "template.")
+    assert [r.action for r in rows] == ["template.published", "template.unpublished"]
+    assert "SECRET-TEMPLATE-NAME" not in str([r.details for r in rows])
+    assert "instructions" not in str([r.details for r in rows])
