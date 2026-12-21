@@ -1,0 +1,286 @@
+[
+  {
+    "name": "no fields",
+    "schema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "problem": null,
+    "editable": true
+  },
+  {
+    "name": "bare object",
+    "schema": {
+      "type": "object"
+    },
+    "problem": null,
+    "editable": true
+  },
+  {
+    "name": "one required text",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false
+    },
+    "problem": null,
+    "editable": true
+  },
+  {
+    "name": "every kind",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "q": {
+          "type": "string",
+          "description": "What to look up."
+        },
+        "limit": {
+          "type": "integer"
+        },
+        "ratio": {
+          "type": "number"
+        },
+        "dry_run": {
+          "type": "boolean"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "a",
+            "b"
+          ]
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "scores": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        }
+      },
+      "required": [
+        "q",
+        "kind"
+      ],
+      "additionalProperties": false
+    },
+    "problem": null,
+    "editable": true
+  },
+  {
+    "name": "open object",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "q": {
+          "type": "string"
+        }
+      }
+    },
+    "problem": null,
+    "editable": true
+  },
+  {
+    "name": "not an object",
+    "schema": {
+      "type": "string"
+    },
+    "problem": "its root must be `\"type\": \"object\"`",
+    "editable": false
+  },
+  {
+    "name": "no type",
+    "schema": {
+      "properties": {
+        "q": {
+          "type": "string"
+        }
+      }
+    },
+    "problem": "its root must be `\"type\": \"object\"`",
+    "editable": false
+  },
+  {
+    "name": "unknown type",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "q": {
+          "type": "text"
+        }
+      }
+    },
+    "problem": "it is not a valid JSON Schema at /properties/q/type: 'text' is not valid under any of the given schemas",
+    "editable": false
+  },
+  {
+    "name": "remote ref",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "q": {
+          "$ref": "https://example.com/s.json"
+        }
+      }
+    },
+    "problem": "`$ref` 'https://example.com/s.json' is not local; only `#/...` references are allowed",
+    "editable": false
+  },
+  {
+    "name": "local ref",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "q": {
+          "$ref": "#/$defs/q"
+        }
+      },
+      "$defs": {
+        "q": {
+          "type": "string"
+        }
+      }
+    },
+    "problem": null,
+    "editable": false
+  },
+  {
+    "name": "one of",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "q": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        }
+      }
+    },
+    "problem": null,
+    "editable": false
+  },
+  {
+    "name": "nested object",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "q": {
+          "type": "object",
+          "properties": {
+            "a": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "problem": null,
+    "editable": false
+  },
+  {
+    "name": "array of objects",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "q": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "problem": null,
+    "editable": false
+  },
+  {
+    "name": "a bound the builder has no field for",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "n": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "problem": null,
+    "editable": false
+  },
+  {
+    "name": "two types",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "q": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "problem": null,
+    "editable": false
+  },
+  {
+    "name": "enum of numbers",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "q": {
+          "type": "integer",
+          "enum": [
+            1,
+            2
+          ]
+        }
+      }
+    },
+    "problem": null,
+    "editable": false
+  },
+  {
+    "name": "required is not a list",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "q": {
+          "type": "string"
+        }
+      },
+      "required": "q"
+    },
+    "problem": "it is not a valid JSON Schema at /required: 'q' is not of type 'array'",
+    "editable": false
+  },
+  {
+    "name": "another dialect",
+    "schema": {
+      "type": "object",
+      "properties": {},
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "problem": "only JSON Schema 2020-12 is supported (`$schema` 'https://json-schema.org/draft/2020-12/schema')",
+    "editable": false
+  }
+]
