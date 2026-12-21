@@ -2039,10 +2039,6 @@ def main() -> None:
     asyncio.run(_main(), loop_factory=loop_factory)
 
 
-if __name__ == "__main__":
-    main()
-
-
 async def _custom_tools(
     worker: Worker,
     run: StoredRun,
@@ -2067,3 +2063,7 @@ async def _custom_tools(
     )
     stack.push_async_callback(executor.aclose)
     return executor
+
+
+if __name__ == "__main__":
+    main()

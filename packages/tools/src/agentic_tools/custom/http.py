@@ -83,6 +83,7 @@ async def call_http(
         **credential_headers(version.endpoint, secret),
         "Content-Type": "application/json",
         "Accept": "application/json, text/plain;q=0.5",
+        "Accept-Encoding": "identity",
         HEADER_RUN: run_id,
         HEADER_NODE: node_id or "",
         HEADER_TOOL: version.ref,

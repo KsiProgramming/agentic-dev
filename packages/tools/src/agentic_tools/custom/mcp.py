@@ -24,6 +24,7 @@ from agentic_runtime.custom_tools import (
     RESPONSE_TOO_LARGE,
     TIMEOUT,
     TIMEOUT_DEFAULT_S,
+    TIMEOUT_MAX_S,
     ToolEndpoint,
 )
 from agentic_secrets.redact import redact, registered
@@ -92,7 +93,8 @@ class McpSession:
     async def _run(self, ready: asyncio.Future[None]) -> None:
         headers = credential_headers(self._endpoint, self._secret)
         headers["Agentic-Run"] = self._run_id
-        client, transport = guarded_client(self._policy, timeout_s=self._timeout_s, headers=headers)
+        headers["Accept-Encoding"] = "identity"
+        client, transport = guarded_client(self._policy, timeout_s=TIMEOUT_MAX_S, headers=headers)
         try:
             async with AsyncExitStack() as stack:
                 if self._secret is not None:
@@ -107,7 +109,7 @@ class McpSession:
                                     http_client=client,
                                     terminate_on_close=False,
                                 ),
-                                read_timeout_seconds=self._timeout_s,
+                                read_timeout_seconds=TIMEOUT_MAX_S,
                             )
                         )
                 except BaseException as e:
@@ -128,6 +130,7 @@ class McpSession:
         while (job := await self._queue.get()) is not None:
             if job.future.cancelled():
                 continue
+            transport.error = None
             try:
                 async with asyncio.timeout(job.timeout_s):
                     result = await job.work(mcp)

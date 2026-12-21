@@ -147,7 +147,9 @@ class GuardPolicy:
             raise CallError(CONNECT_FAILED)
         if any(self.refuses(a) for a in addresses):
             raise CallError(ADDRESS_REFUSED)
-        return Resolved(str(addresses[0]), all(self.is_allowed_network(a) for a in addresses))
+        # One address is pinned: prefer IPv4, which containers reach more often than IPv6.
+        chosen = next((a for a in addresses if a.version == 4), addresses[0])
+        return Resolved(str(chosen), all(self.is_allowed_network(a) for a in addresses))
 
 
 class _PinnedBackend(httpcore2.AsyncNetworkBackend):

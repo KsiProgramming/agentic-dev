@@ -1,5 +1,6 @@
 """A remote MCP user tool: listing at version create, the guarded call, `tool_changed`."""
 
+import asyncio
 from typing import Any
 
 import pytest
@@ -10,6 +11,7 @@ from pydantic import BaseModel, SecretStr
 from agentic_runtime.custom_tools import schema_digest
 from agentic_runtime.plans import WritePlan
 from agentic_tools.custom import CallError, CustomToolExecutor, list_remote_tool, probe_version
+from agentic_tools.custom.mcp import McpSession
 from agentic_tools.custom.testing import loopback_policy, make_version, mcp_server, pins
 
 TOKEN = "mcp-secret-0123456789"
@@ -229,3 +231,22 @@ async def test_an_mcp_endpoint_outside_the_allowed_networks_is_refused() -> None
         with pytest.raises(CallError) as raised:
             await list_remote_tool(version.endpoint, None, "owners", GuardPolicy(()))
     assert raised.value.code == "address_refused"
+
+
+async def test_a_call_may_run_longer_than_the_session_default() -> None:
+    """The tool's own `timeout_s` bounds a call, not the 10 s a session opens with."""
+    server = MCPServer("team")
+
+    @server.tool()
+    async def slow(q: str) -> str:
+        await asyncio.sleep(1.5)
+        return f"done {q}"
+
+    async with mcp_server(server) as url:
+        version = make_version(url, kind="mcp", path=None, remote_tool="slow", tool_id="slow")
+        session = McpSession(version.endpoint, SecretStr(TOKEN), loopback_policy(), timeout_s=1)
+        try:
+            answer = await session.call_tool("slow", {"q": "x"}, 5)
+        finally:
+            await session.aclose()
+    assert "done x" in str(answer)
