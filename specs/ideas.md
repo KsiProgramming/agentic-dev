@@ -25,6 +25,15 @@ Copy this block to add an idea. Only the title and the problem are needed to sta
 
 ## Backlog
 
+### Explore an MCP server's tools, resources and prompts
+
+- **Status:** ➡️ Promoted (phases 15.8, 15.9)
+- **Added:** 2026-12-21
+- **Problem:** Adding an MCP connection (15.4, 15.7) shows only the server's tools, and only inside the "New tool" form. A tech lead cannot see the server's resources (documents) or prompts, try a call before defining a tool, or judge what the server would give an agent. Runs ignore resources and prompts altogether. Testing the public DeepWiki server in 15.7's real run made the gap plain.
+- **Idea:** An explorer on the connection's page, like MCP Inspector or FastMCP's dev UI: list tools with their schemas, list and read resources, list prompts and render one with arguments, try a tool, and turn a listed tool into a team tool. Then let flows use resources (granted by URI, read as data) and prompts (published as frozen, reviewed versions, as skills are).
+- **Open questions:** How are binary resources and large resources capped and shown? Do resource subscriptions or server notifications matter? Does a prompt with embedded resources pin those too? Is reading a resource an untrusted read even on a team's own server (13.9)?
+- **Links:** roadmap 15.3, 15.4, 15.7, 13.9; MCP Inspector
+
 ### User-authored tools, published for flows and agents
 
 - **Status:** ➡️ Promoted (phase 15.4)
