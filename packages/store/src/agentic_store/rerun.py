@@ -168,6 +168,9 @@ async def create_rerun(
                 # Skills are never resolved again (15.3): the pins are in the spec this rerun holds,
                 # which a from-step rerun may have edited.
                 skills=pins_column(skill_pins(new_spec.root)),
+                # User tools are never resolved again (15.4): the rerun holds the pins and
+                # snapshots its original did.
+                custom_tools=original.custom_tools,
                 branch=original.repo.get("ref") if original.repo else None,
                 pr_review=follow_up.pr_review if follow_up is not None else None,
                 # The spec file as the run was given it (7.7): never read again.
