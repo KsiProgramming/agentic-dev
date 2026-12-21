@@ -2,9 +2,11 @@
 plan, and no secret reaches an event (lessons rule 1: what agents receive)."""
 
 import json
+import logging
 from typing import Any, cast
 from uuid import uuid4
 
+import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import JsonValue, SecretStr
 
@@ -87,7 +89,10 @@ class Recorder:
         return self._runtime.start(request)
 
 
-async def test_an_agent_calls_a_user_tool_and_a_tool_node_writes_after_the_gate() -> None:
+async def test_an_agent_calls_a_user_tool_and_a_tool_node_writes_after_the_gate(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG)
     async with stub_server(handler) as stub:
         lookup = make_version(
             stub.url,
@@ -196,6 +201,7 @@ async def test_an_agent_calls_a_user_tool_and_a_tool_node_writes_after_the_gate(
         dump = json.dumps([e.model_dump(mode="json") for e in sink.events])
         assert TOKEN not in dump
         assert "echo" in dump  # the echo came back, redacted
+        assert TOKEN not in caplog.text  # nor in a log line
 
 
 async def test_a_plan_made_again_with_other_arguments_is_stale() -> None:
