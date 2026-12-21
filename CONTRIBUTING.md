@@ -36,7 +36,7 @@ By participating you agree to the [Code of Conduct](CODE_OF_CONDUCT.md). Securit
 
 ## Coding agents
 
-Many changes here are made with coding agents. [`CLAUDE.md`](CLAUDE.md) is what they read before every task, and `.claude/skills/` holds the `plan-feature`, `open-pr` and `complete-phase` workflows. Agent-written code is held to the same review bar as any other: you are responsible for what you submit.
+Many changes here are made with coding agents. [`CLAUDE.md`](CLAUDE.md) is what they read before every task, and `.claude/skills/` holds the `plan-feature`, `implement-feature`, `open-pr` and `complete-phase` workflows; `.claude/agents/feature-implementer.md` is the agent that `implement-feature` hands the build to. Agent-written code is held to the same review bar as any other: you are responsible for what you submit.
 
 ## License of contributions
 

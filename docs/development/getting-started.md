@@ -70,4 +70,4 @@ The [architecture overview](../architecture/overview.md) explains how these fit 
 6. For UI changes, follow the non-optional rules in [`CLAUDE.md`](../../CLAUDE.md) (tokens, display components, states) and look at the screen at 375 and 1440 px, light and dark.
 7. Open a pull request. See [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
-The repository ships [Claude Code](https://claude.com/claude-code) skills in `.claude/skills/` (`plan-feature`, `open-pr`, `complete-phase`) that walk through this process; they are optional.
+The repository ships [Claude Code](https://claude.com/claude-code) skills in `.claude/skills/` (`plan-feature`, `implement-feature`, `open-pr`, `complete-phase`) that walk through this process; they are optional.
