@@ -551,3 +551,33 @@ async def test_the_pins_of_a_run_round_trip_and_a_rerun_copies_them(sessions: Se
     kept = await get_run(sessions, again)
     assert kept is not None and kept.custom_tools == column
     assert (await get_run(sessions, again_plain)).custom_tools is None  # type: ignore[union-attr]
+
+
+async def test_a_lost_master_key_clears_the_secrets_of_tool_connections(sessions: Sessions) -> None:
+    workspace_id = await new_workspace(sessions)
+    await new_tool(sessions, workspace_id)
+    assert await connections_usable(sessions, workspace_id, ["team-api"]) == []
+    replaced = LocalKeyProvider(os.urandom(KEY_BYTES))
+
+    # The master key changed: the workspace's data key cannot be unwrapped, so the next secret
+    # written replaces it, and the secrets it protected are dropped.
+    await create_connection(
+        sessions,
+        replaced,
+        workspace_id,
+        connection_id="second",
+        name="Second",
+        kind="http",
+        base_url="https://tools.example.com/v2/",
+        auth="bearer",
+        header_name=None,
+        secret=SecretStr("fresh-secret"),
+    )
+
+    listed = {c.connection_id: c for c in await list_tool_connections(sessions, workspace_id)}
+    assert not listed["team-api"].has_secret and listed["team-api"].key_hint is None
+    assert listed["second"].has_secret
+    assert await connections_usable(sessions, workspace_id, ["team-api", "second"]) == ["team-api"]
+    assert await connection_secret(sessions, replaced, workspace_id, "second") == SecretStr(
+        "fresh-secret"
+    )

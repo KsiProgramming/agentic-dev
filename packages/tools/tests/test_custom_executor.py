@@ -337,3 +337,15 @@ async def test_probe_version_makes_one_real_call_and_checks_the_schemas() -> Non
     assert TOKEN not in result.model_dump_json()
     assert not invalid.input_valid
     assert invalid.code == "input_invalid"
+
+
+async def test_a_test_call_has_no_node_header() -> None:
+    async with stub_server(lambda r: Reply(body=b'{"owner": "team-a"}')) as stub:
+        version = make_version(stub.url)
+        result = await probe_version(
+            version, SecretStr(TOKEN), {"q": "svc"}, loopback_policy(), "test-owners"
+        )
+        [request] = stub.requests
+    assert result.ok
+    assert "agentic-node" not in request.headers
+    assert request.headers["agentic-tool"] == "custom.owners@1"

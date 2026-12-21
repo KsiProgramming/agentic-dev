@@ -85,9 +85,10 @@ async def call_http(
         "Accept": "application/json, text/plain;q=0.5",
         "Accept-Encoding": "identity",
         HEADER_RUN: run_id,
-        HEADER_NODE: node_id or "",
         HEADER_TOOL: version.ref,
     }
+    if node_id:  # a test call has no node
+        headers[HEADER_NODE] = node_id
     if version.writes:
         headers[HEADER_IDEMPOTENCY] = idempotency_key(run_id, node_id or "", arguments)
     client, transport = guarded_client(policy, timeout_s=version.timeout_s, headers=headers)
