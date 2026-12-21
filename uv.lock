@@ -89,6 +89,7 @@ dev = [
     { name = "testcontainers", extra = ["redis"] },
     { name = "types-docker" },
     { name = "types-jsonschema" },
+    { name = "types-pyyaml" },
 ]
 
 [package.metadata]
@@ -116,6 +117,7 @@ dev = [
     { name = "testcontainers", extras = ["postgres", "redis"], specifier = ">=4.10" },
     { name = "types-docker", specifier = ">=7.1" },
     { name = "types-jsonschema", specifier = ">=4.25" },
+    { name = "types-pyyaml", specifier = ">=6" },
 ]
 
 [[package]]
@@ -195,6 +197,7 @@ dependencies = [
     { name = "httpx2" },
     { name = "jsonschema" },
     { name = "pydantic" },
+    { name = "pyyaml" },
 ]
 
 [package.metadata]
@@ -204,6 +207,7 @@ requires-dist = [
     { name = "httpx2", specifier = ">=2.0,<3" },
     { name = "jsonschema", specifier = ">=4.26" },
     { name = "pydantic", specifier = ">=2.11" },
+    { name = "pyyaml", specifier = ">=6" },
 ]
 
 [[package]]
@@ -2720,6 +2724,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/29/d2/1f742605f5a6d39f993134885b8de41c98af606871d3ebddaf3e776bd1eb/types_jsonschema-4.26.0.20261006.tar.gz", hash = "sha256:3eb7db61b6819d40addfdaac7173e749071a7d4a9a4394f0c844598ec84b2500", size = 16843, upload-time = "2026-10-06T08:16:07.318Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/8b/a0/4f2e3c0dc3d5cad958006f2e0307065cc8fe4fbf0393ff0b69d55ee9bbe5/types_jsonschema-4.26.0.20261006-py3-none-any.whl", hash = "sha256:29301f4e65e3928540cdf5e23ad716e38bb0c0b416a48dada213edd3d70206ec", size = 16113, upload-time = "2026-10-06T08:16:06.355Z" },
+]
+
+[[package]]
+name = "types-pyyaml"
+version = "6.0.12.20261220"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/a8/15/2448ba21f33c8a1b1eef7fdc2626dee3064bf46c0d285def28b110db4b8e/types_pyyaml-6.0.12.20261220.tar.gz", hash = "sha256:3b04312cb013424b07765f8ab386cd26b5e2b7f22026afe2ea74e3992726067e", size = 19436, upload-time = "2026-12-20T07:17:30.204Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/36/78/3c3a46c49bddee9391e86f327088e5a052f188d47f92b5e1b91a7f82ab3f/types_pyyaml-6.0.12.20261220-py3-none-any.whl", hash = "sha256:d64bf06d1c034cfbf3c9abebefdb3df3432511e21703a2225322b1d7f973feee", size = 21498, upload-time = "2026-12-20T07:17:29.359Z" },
 ]
 
 [[package]]

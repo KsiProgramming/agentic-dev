@@ -27,6 +27,7 @@ dev = [
     "testcontainers[postgres,redis]>=4.10",
     "types-docker>=7.1",
     "types-jsonschema>=4.25",
+    "types-pyyaml>=6",
 ]
 
 [tool.uv]

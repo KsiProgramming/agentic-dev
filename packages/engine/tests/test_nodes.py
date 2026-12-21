@@ -113,9 +113,13 @@ def test_agent_parameters() -> None:
         "start_from",
         "review",
         "paths",
+        "skills",
         "rationale",
     }
     assert parameters["required"] == ["role", "instructions"]
+    # 15.3: skills are edited as JSON, under Advanced, until the picker of 15.6.
+    ui = next(m for m in NODE_MANIFESTS if m.kind == "agent").ui["skills"]
+    assert ui == {"ui:field": "json", "ui:options": {"advanced": True}}
 
 
 def test_router_routes_keep_their_fields_but_not_their_node() -> None:

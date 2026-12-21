@@ -217,6 +217,31 @@
           "title": "Role",
           "type": "string"
         },
+        "skills": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/SkillRef"
+              },
+              "maxItems": 8,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Published skills this agent may load when its task matches (15.3), each pinned to a version. The agent is told their names and descriptions, and loads one with `skills.load`; a skill never grants a tool, so grant the tools it needs in `tools`.",
+          "examples": [
+            [
+              {
+                "id": "adr-writing",
+                "version": 1
+              }
+            ]
+          ],
+          "title": "Skills"
+        },
         "start_from": {
           "anyOf": [
             {
@@ -2119,6 +2144,30 @@
         "critical"
       ],
       "type": "string"
+    },
+    "SkillRef": {
+      "additionalProperties": false,
+      "description": "One skill a node attaches: its id and the version it is pinned to. There is no \"latest\".",
+      "properties": {
+        "id": {
+          "description": "The skill's id (its `name`).",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "description": "The version the node is pinned to.",
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "version"
+      ],
+      "title": "SkillRef",
+      "type": "object"
     },
     "SubflowNode": {
       "additionalProperties": false,

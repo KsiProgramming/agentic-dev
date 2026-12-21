@@ -4,6 +4,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
+from agentic_runtime.skills import SkillIndexEntry
+
 NonEmptyStr = Annotated[str, Field(min_length=1)]
 
 Provider = Literal["claude", "copilot"]
@@ -35,6 +37,12 @@ class AgentRequest(BaseModel):
         default="",
         description="The workspace's rules for its agents (15.1), written by its team: they go "
         "in the system prompt as instructions, before the run's context.",
+    )
+    skills: list[SkillIndexEntry] = Field(
+        default_factory=list[SkillIndexEntry],
+        description="The skills the node is pinned to (15.3): the system prompt lists each one, "
+        "and `skills.load` / `skills.read_file` (in `tools`) read them. Written from stored "
+        "versions, never from model output.",
     )
     output_schema: dict[str, JsonValue] | None = Field(
         default=None,
