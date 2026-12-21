@@ -58,7 +58,7 @@ Read `specs/lessons.md` (rules 1, 17 and the template rules) before group 1.
 - [x] **Run sheet** (`WorkspaceTemplateSheet` → `WorkflowRunSheet`): a `parameters` prop drawn with `SchemaFields` above the input; values sent as `stored_workflow.parameters`; a `422` on its field; `409 template_not_offered` in an `Alert` ("This template changed; reopen it from the gallery.").
 - [x] **Console:** the run's Input shows the template parameters (title and value as text, `JsonView` for a list) when `template_parameters` is set.
 - [x] Unit tests beside each component; `pnpm lint && pnpm typecheck && pnpm test`.
-- [ ] e2e `web/e2e/published-templates.spec.ts`: create a workflow, publish it with a text parameter bound to an agent's instructions and a whole number bound to a loop's `max_iterations`, start it from the gallery with new values, check the run's spec, publish a newer version, and check that the card points at it and the older one is gone. Then unpublish. Add the publish sheet and the gallery to `a11y.spec.ts` and `layout.spec.ts`.
+- [x] e2e `web/e2e/published-templates.spec.ts`: create a workflow, publish it with a text parameter bound to an agent's instructions and a whole number bound to a loop's `max_iterations`, start it from the gallery with new values, check the run's spec, publish a newer version, and check that the card points at it and the older one is gone. Then unpublish. Add the publish sheet and the gallery to `a11y.spec.ts` and `layout.spec.ts`. Written and checked with lint and typecheck; run by CI, not locally (the dev stack must not run e2e).
 
 ## 6. Specs, docs and the real run
 
@@ -67,4 +67,13 @@ Read `specs/lessons.md` (rules 1, 17 and the template rules) before group 1.
 - [x] `specs/ideas.md`: the idea's open questions answered (paths as `setParam`; workspace only; the workspace publishes until users exist; built-ins stay code).
 - [x] `docs/product/product-spec.md`: the tech lead's publishing flow.
 - [x] `CHANGELOG.md`: an entry under `## [Unreleased]`.
-- [ ] Real run on Copilot (see validation): read step by step in the console. A gap found there gets a `specs/lessons.md` entry in this PR.
+- [x] Real run on Copilot (see validation): read step by step in the console. A gap found there gets a `specs/lessons.md` entry in this PR. Done on a clone of the dev database with the branch api and worker, a fake sandbox and Copilot: the bound folder reached the tool node, the bound instructions reached the agent, the answer fed from the tool node's artifact; a newer version replaced the older one in the gallery. No lessons gap found.
+
+## Changes made while building
+
+- `BINDABLE` is an allow list (not a deny list); `UNBINDABLE_TOOLS` removes the outward writers from `args.*`.
+- `runs.template_parameters` already existed (0013); 0061 adds no run column.
+- `PublishedTemplate.build_spec({})` returns the unbound spec; `require()` enforces required values only in `from_template`.
+- `based_on` carries `bindings` so `template_start_in` re-binds the same values.
+- The 422 response model is `WorkflowErrorDetail | InvalidParametersDetail`.
+- A `POST /runs` with no `parameters` runs the stored version as saved; only a request with `parameters` checks required values.

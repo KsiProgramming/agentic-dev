@@ -474,7 +474,8 @@ export function TemplateGallery({
               From your workspace
             </h2>
             <p className="text-meta text-foreground-secondary">
-              Workflows of yours whose runs mostly completed and that people rated useful.
+              Workflows of yours that a person published, or whose runs mostly completed and that
+              people rated useful.
             </p>
           </div>
           <div className="grid gap-4 md:grid-cols-2">
