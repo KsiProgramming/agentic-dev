@@ -43,6 +43,7 @@ from agentic_engine.spec.models import (
     structure_issues,
     tool_issues,
 )
+from agentic_engine.spec.skills import SkillCatalogue, skill_issues
 
 type Resolve = Callable[[str, int], JsonValue | None]
 """The spec document (decoded JSON) of version `version` of the workspace's workflow `id`, or
@@ -103,22 +104,28 @@ def expand_workflow(
     resolve: Resolve,
     known_tools: Collection[str] = PLATFORM_TOOLS,
     drafts: Collection[str] = (),
+    skills: SkillCatalogue | None = None,
 ) -> ExpandedWorkflow:
     """`spec` with every subflow resolved through `resolve`, the documents called, and why it
     cannot run: unknown and cyclic calls, then the structure and tool issues of the expanded tree
     (`structure_issues`, `tool_issues` against `known_tools`), each inside a called workflow moved
     onto its subflow (`on_subflows`). A call to a version in `drafts` (`subflow_key`s of
-    composites' unpublished versions, 6.6) is `subflow_unpublished`. A spec with no subflow is
-    returned as it is, with no issues: parsing it checked its structure already. Policy limits
-    are the caller's to check, on the expanded spec."""
+    composites' unpublished versions, 6.6) is `subflow_unpublished`. With `skills` (15.3), the
+    skills its agents attach, those inside called workflows too, are checked against that
+    catalogue. A spec with no subflow is returned as it is, with no issues but its skills':
+    parsing it checked its structure already. Policy limits are the caller's to check, on the
+    expanded spec."""
     root, called, issues = expand_root(spec.root, resolve, spec.id, drafts)
     if root is spec.root:
-        return ExpandedWorkflow(spec)
+        found = skill_issues(root, skills) if skills is not None else []
+        return ExpandedWorkflow(spec, issues=in_run_order(root, found))
     kind = spec.input.kind if spec.input else "text"
     issues += structure_issues(
         root, input_artifacts(spec.input), kind, loads_repo_rules(spec.repo_rules)
     )
     issues += tool_issues(root, known_tools)
+    if skills is not None:
+        issues += skill_issues(root, skills)
     expanded = spec.model_copy(update={"root": root})
     return ExpandedWorkflow(expanded, called, on_subflows(root, in_run_order(root, issues)))
 

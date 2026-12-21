@@ -35,7 +35,7 @@ from agentic_engine.policy import (
     PolicyLimit,
 )
 from agentic_engine.ports import schema_problem
-from agentic_engine.tool_manifests import legs
+from agentic_engine.tool_manifests import SKILL_TOOLS, legs
 from agentic_runtime.findings import FindingsReport, Severity
 from agentic_runtime.paths import glob_problem
 from agentic_runtime.plans import ENGINE_ONLY_ARGS, RECORD_ARG
@@ -1324,6 +1324,10 @@ type IssueCode = Literal[
     "adapt_frozen",
     "not_in_place",
     "invalid_run_record",
+    "unknown_skill",
+    "skill_unpublished",
+    "duplicate_skill",
+    "skill_tool_not_granted",
 ]
 
 
@@ -1635,7 +1639,13 @@ def trifecta_issues(
         if isinstance(node, LoopNode):
             loops.add(path)
             loop_until[path] = node.until or ""
-        own = legs(node_tools(node), f"{node.id!r}")
+        own = legs(
+            [
+                *node_tools(node),
+                *(SKILL_TOOLS if isinstance(node, AgentNode) and node.skills else ()),
+            ],
+            f"{node.id!r}",
+        )
         gives = bool(own.private or own.untrusted)
         if own.sends_out:
             now_private = [*private, *own.private]

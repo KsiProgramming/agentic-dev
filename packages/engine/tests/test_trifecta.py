@@ -272,3 +272,21 @@ def test_no_built_in_template_has_a_trifecta_issue(template: Any) -> None:
     spec = template.build_spec({})
 
     assert trifecta(spec.model_dump(mode="json", by_alias=True, exclude_none=True)) == []
+
+
+def test_a_skill_after_the_gate_is_a_private_leg_the_gate_did_not_cover() -> None:
+    """15.3: `skills.load` is private data (workspace content), so an agent with skills adds a
+    leg like any read; a gate before it no longer sits after the last node that added a leg."""
+    tidy: dict[str, Any] = {
+        "type": "agent",
+        "id": "tidy",
+        "role": "Editor",
+        "instructions": "Tidy the comment.",
+        "reads": ["spec.md"],
+        "writes": "final.md",
+    }
+    post = {**POST, "args": {"issue_from": "request", "body_from": "final.md"}}
+    skilled = {**tidy, "skills": [{"id": "style", "version": 1}]}
+
+    assert flagged(READER, GATE, tidy, post) == []
+    assert flagged(READER, GATE, skilled, post) == ["post"]

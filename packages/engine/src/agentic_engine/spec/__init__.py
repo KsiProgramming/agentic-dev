@@ -140,6 +140,14 @@ from agentic_engine.spec.ops import (
     apply_graph_ops,
     apply_ops,
 )
+from agentic_engine.spec.skills import (
+    SkillCatalogue,
+    SkillEntry,
+    node_skills,
+    skill_issues,
+    skill_pins,
+    skill_refs,
+)
 from agentic_engine.spec.subflows import (
     ExpandedWorkflow,
     Resolve,
@@ -236,6 +244,8 @@ __all__ = [
     "RouterNode",
     "SequenceNode",
     "SetParam",
+    "SkillCatalogue",
+    "SkillEntry",
     "SubflowNode",
     "ToolNode",
     "ValidationIssue",
@@ -270,6 +280,7 @@ __all__ = [
     "merge_sources",
     "messages",
     "no_subflows",
+    "node_skills",
     "node_tools",
     "on_review_issues",
     "on_subflows",
@@ -289,6 +300,9 @@ __all__ = [
     "router_routes",
     "schema_issues",
     "scope_of",
+    "skill_issues",
+    "skill_pins",
+    "skill_refs",
     "subflow_issues",
     "subflow_key",
     "subflow_refs",

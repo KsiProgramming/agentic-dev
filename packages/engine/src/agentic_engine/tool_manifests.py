@@ -158,6 +158,25 @@ workflow agent may read a run's record, so they are in neither `TOOL_MANIFESTS` 
 RUN_RECORD_TOOLS = frozenset(RUN_RECORD_MANIFESTS)
 """The names of the `run` server's tools (checked in tests)."""
 
+_SKILL_MANIFESTS: tuple[ToolManifest, ...] = (
+    _read(
+        "skills.load",
+        "Loads one of the skills the step is pinned to: its body and file list.",
+        untrusted=False,
+    ),
+    _read("skills.read_file", "Reads a file of a skill the step is pinned to.", untrusted=False),
+)
+
+SKILL_MANIFESTS: Mapping[str, ToolManifest] = {m.name: m for m in _SKILL_MANIFESTS}
+"""The tools an agent with skills is given (15.3), with the private leg only: a skill is workspace
+content a person on the team wrote and published, not untrusted input, and neither tool sends
+anything out. They are not workflow tools: the engine adds them to a node that has skills, so they
+are in neither `TOOL_MANIFESTS` nor `PLATFORM_TOOLS` and a spec that grants one has an
+`unknown_tool` issue. `legs` counts them for a node with skills."""
+
+SKILL_TOOLS = frozenset(SKILL_MANIFESTS)
+"""The names of the skill tools (checked in tests)."""
+
 TOOL_MANIFESTS: Mapping[str, ToolManifest] = {m.name: m for m in _MANIFESTS}
 """One manifest per `PLATFORM_TOOL` (checked in tests)."""
 
@@ -194,7 +213,7 @@ def legs(tools: Collection[str], where: str = "") -> Legs:
     adds no `sends_out` leg."""
     found = Legs()
     for name in sorted(tools):
-        manifest = TOOL_MANIFESTS.get(name)
+        manifest = TOOL_MANIFESTS.get(name) or SKILL_MANIFESTS.get(name)
         if manifest is None:
             continue
         if manifest.reads_private:
