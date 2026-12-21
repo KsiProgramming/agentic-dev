@@ -27,7 +27,7 @@ import {
   withRecordEvent,
   WRITER,
 } from "./runs";
-import { workflowFromTemplate } from "./workflows";
+import { publishedTemplate, workflowFromTemplate } from "./workflows";
 import { mockEditShare } from "./edit-share-mock";
 import { mockWhyGate, WHY_RUN } from "./why-mock";
 
@@ -77,6 +77,31 @@ for (const colorScheme of ["light", "dark"] as const) {
       await open(page, "/templates");
       await expect(page.getByTestId("template-card").first()).toBeVisible();
       await expect(page.getByRole("status")).toHaveCount(0); // the gallery has loaded
+      await expectNoSeriousIssues(page);
+    });
+
+    test("published templates: the gallery card, the run sheet and the publish sheet have no serious a11y issues", async ({
+      page,
+      request,
+    }) => {
+      const { id, name } = await publishedTemplate(request, `a11y-${colorScheme}`);
+      await open(page, "/templates");
+      const card = page
+        .getByRole("region", { name: "From your workspace" })
+        .getByTestId("workspace-template-card")
+        .filter({ hasText: name });
+      await expect(card).toBeVisible();
+      await expectNoSeriousIssues(page);
+      await card.getByRole("button", { name: /Start/ }).click();
+      const run = page.getByTestId("workflow-run-sheet");
+      await expect(run.getByLabel("Greeting")).toBeVisible();
+      await run.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+      await expectNoSeriousIssues(page);
+      await open(page, `/workflows/${id}`);
+      await page.getByRole("button", { name: "Publish as template" }).click();
+      const sheet = page.getByTestId("publish-template-sheet");
+      await expect(sheet).toBeVisible();
+      await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
       await expectNoSeriousIssues(page);
     });
 

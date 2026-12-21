@@ -26,7 +26,7 @@ import {
   withRecordEvent,
   WRITER,
 } from "./runs";
-import { workflowFromTemplate } from "./workflows";
+import { publishedTemplate, workflowFromTemplate } from "./workflows";
 import { mockEditShare } from "./edit-share-mock";
 import { mockWhyGate, WHY_RUN } from "./why-mock";
 
@@ -200,6 +200,27 @@ test("templates", async ({ page }) => {
   await expect(page.getByTestId("template-card").first()).toBeVisible();
   await expect(page.getByRole("status")).toHaveCount(0); // the gallery has loaded
   await checkPage(page, "templates");
+});
+
+test("published templates: the gallery card, the run sheet and the publish sheet", async ({
+  page,
+  request,
+}) => {
+  const { id, name } = await publishedTemplate(request, "layout");
+  await page.goto("/templates");
+  const card = page
+    .getByRole("region", { name: "From your workspace" })
+    .getByTestId("workspace-template-card")
+    .filter({ hasText: name });
+  await expect(card).toBeVisible();
+  await checkPage(page, "published-template-gallery");
+  await card.getByRole("button", { name: /Start/ }).click();
+  await expect(page.getByTestId("workflow-run-sheet").getByLabel("Greeting")).toBeVisible();
+  await checkSheetOpen(page, "workflow-run-sheet");
+  await page.goto(`/workflows/${id}`);
+  await page.getByRole("button", { name: "Publish as template" }).click();
+  await expect(page.getByTestId("publish-template-sheet")).toBeVisible();
+  await checkSheetOpen(page, "publish-template-sheet");
 });
 
 test("workflows", async ({ page, request }) => {
