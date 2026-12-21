@@ -222,6 +222,7 @@ _DOCUMENT_PARAMS = frozenset(
         "on_review",
         "breakers",
         "run_record",
+        "repo_rules",
     }
 )
 

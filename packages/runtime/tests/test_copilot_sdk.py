@@ -165,3 +165,39 @@ def test_usage_without_copilot_usage_has_no_credits() -> None:
     assert isinstance(bare, UsageReport)
     assert isinstance(empty, UsageReport)
     assert (bare.nano_aiu, empty.nano_aiu) == (None, None)
+
+
+class _Client:
+    """A stand-in for the SDK's client that keeps what the session was created with."""
+
+    def __init__(self) -> None:
+        self.session_args: dict[str, Any] = {}
+
+    async def start(self) -> None:
+        pass
+
+    async def stop(self) -> None:
+        pass
+
+    async def create_session(self, **kwargs: Any) -> Any:
+        self.session_args = kwargs
+        return SimpleNamespace()
+
+
+async def test_the_copilot_session_reads_no_repo_instruction_file_on_its_own() -> None:
+    """15.1: the platform tells the agent the repo's rule files itself, quoted, in the system
+    prompt; the CLI must not also load `AGENTS.md` or `.github/copilot-instructions.md` from a
+    directory as instructions of its own."""
+    from agentic_runtime.copilot import SessionSpec
+
+    client = _Client()
+    connector = SdkConnector("gho_token", client_factory=lambda _token: client)
+
+    await connector.open(
+        SessionSpec(model="m", system_prompt="the prompt", tools=[], allow=lambda _ask: False)
+    )
+
+    assert client.session_args["skip_custom_instructions"] is True
+    assert client.session_args["enable_on_demand_instruction_discovery"] is False
+    assert client.session_args["system_message"] == {"mode": "append", "content": "the prompt"}
+    assert client.session_args["available_tools"] == []

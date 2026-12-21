@@ -353,6 +353,16 @@ const DOCUMENT_SCHEMA: Schema = {
         },
       },
     },
+    repo_rules: {
+      type: "object",
+      title: "Repo rule files",
+      description:
+        "Tell every agent this repository's AGENTS.md, CLAUDE.md or Copilot instructions as its " +
+        "conventions. Turn off to ignore them; the workspace rules still apply.",
+      properties: {
+        load: { type: "boolean", title: "Load repo rule files" },
+      },
+    },
     output_schema: {
       type: "object",
       title: "Output schema",
@@ -377,6 +387,7 @@ const DOCUMENT_UI: UiSchema = {
     enabled: { "ui:widget": "select", "ui:placeholder": "Workspace default" },
     include_prompts: { "ui:widget": "select", "ui:placeholder": "Workspace default" },
   },
+  repo_rules: { load: { "ui:widget": "switch" } },
   input_schema: { "ui:field": "json", "ui:options": { advanced: true } },
   output_schema: { "ui:field": "json", "ui:options": { advanced: true } },
 };

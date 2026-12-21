@@ -434,3 +434,23 @@ test("the run record's fields are Workspace default, On or Off, and unset again"
   fireEvent.change(screen.getByLabelText(/^Write a run record/), { target: { value: "" } });
   expect(lastOps(onEdit)).toEqual([{ op: "setParam", path: "run_record.enabled", value: null }]);
 });
+
+test("the repo rule files switch is on by default, sets load false when off and unsets it again", () => {
+  const spec = { spec_version: "0", id: "flow", name: "Flow", root: AGENT } as WorkflowSpec;
+  const onEdit = vi.fn<(edit: Edit) => void>();
+  const { rerender } = render(<WorkflowPanel spec={spec} onEdit={onEdit} />);
+  expect(
+    screen.getByText(/Tell every agent this repository's AGENTS.md, CLAUDE.md or Copilot/),
+  ).toBeTruthy();
+  const toggle = screen.getByRole("switch", { name: /Load repo rule files/ });
+  expect(toggle.getAttribute("aria-checked")).toBe("true");
+  fireEvent.click(toggle);
+  expect(lastOps(onEdit)).toEqual([{ op: "setParam", path: "repo_rules", value: { load: false } }]);
+
+  const off = { ...spec, repo_rules: { load: false } } as unknown as WorkflowSpec;
+  rerender(<WorkflowPanel spec={off} onEdit={onEdit} />);
+  const back = screen.getByRole("switch", { name: /Load repo rule files/ });
+  expect(back.getAttribute("aria-checked")).toBe("false");
+  fireEvent.click(back);
+  expect(lastOps(onEdit)).toEqual([{ op: "setParam", path: "repo_rules.load", value: null }]);
+});

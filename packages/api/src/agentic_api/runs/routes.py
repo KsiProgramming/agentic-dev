@@ -59,6 +59,7 @@ from agentic_api.runs.models import (
     WaitingGate,
     WorkflowRef,
     edit_counts_out,
+    rule_files_out,
     run_record_out,
     uses_github,
     uses_jira,
@@ -437,6 +438,7 @@ async def get(run_id: UUID, request: Request) -> RunDetail:
             ReviewBrief.model_validate(row.pr_review_brief) if row.pr_review_brief else None
         ),
         spec_file=RunSpecFile.model_validate(row.spec_file) if row.spec_file else None,
+        rule_files=rule_files_out(row.rule_files),
         features=await _features(request, run_id, row.spec),
         rating=await _rating(request, row.workspace_id, run_id),
     )

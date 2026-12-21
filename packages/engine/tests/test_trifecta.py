@@ -33,6 +33,8 @@ POST: dict[str, Any] = {
     "tool": "jira.comment",
     "args": {"issue_from": "request", "body_from": "spec.md"},
 }
+NO_RULES: dict[str, Any] = {"repo_rules": {"load": False}}
+"""A workflow that tells its agents no repo rule file: they add no leg of their own (15.1)."""
 INPUT: dict[str, Any] = {"label": "Issue", "required": True, "example": "PROJ-12"}
 
 
@@ -194,13 +196,46 @@ def test_build_restore_after_an_agent_that_read_jira_is_not_flagged() -> None:
 def test_list_transitions_alone_adds_no_untrusted_leg() -> None:
     transitions = {**READER, "tools": ["jira.listTransitions"]}
 
-    assert flagged(transitions, POST) == []
+    assert flagged(transitions, POST, **NO_RULES) == []
 
 
 def test_an_artifact_reader_adds_no_leg() -> None:
     artifacts = {**READER, "tools": ["artifacts.read"]}
 
-    assert flagged(artifacts, POST) == []
+    assert flagged(artifacts, POST, **NO_RULES) == []
+
+
+# --- the repo's rule files (15.1) ----------------------------------------------------------------
+
+BLIND: dict[str, Any] = {
+    "type": "agent",
+    "id": "writer",
+    "role": "Writer",
+    "instructions": "Write the comment to post from the request.",
+    "writes": "comment.md",
+}
+BLIND_POST: dict[str, Any] = {
+    "type": "tool",
+    "id": "post",
+    "tool": "jira.comment",
+    "args": {"issue_from": "request", "body_from": "comment.md"},
+}
+
+
+def test_the_repo_rule_files_are_a_repo_read_in_the_context_of_every_agent() -> None:
+    [issue] = trifecta(document(sequence(BLIND, BLIND_POST)))
+
+    assert issue.node_id == "post"
+    assert "repo rule files" in issue.message and "repo.read_file" in issue.message
+
+
+def test_a_gate_before_the_write_clears_the_rule_files_leg() -> None:
+    assert flagged(BLIND, GATE, BLIND_POST) == []
+
+
+def test_a_workflow_that_loads_no_rule_files_has_no_such_leg() -> None:
+    assert flagged(BLIND, BLIND_POST, **NO_RULES) == []
+    assert flagged(BLIND, BLIND_POST, repo_rules={"load": True}) == ["post"]
 
 
 # --- an agent that holds the whole trifecta -----------------------------------------------------

@@ -6,13 +6,14 @@ The engine never touches a database; an `EventSink` (e.g. `agentic_store.Postgre
 persists the stream.
 """
 
+import json
 from datetime import UTC, datetime
 from typing import Annotated, Final, Literal, Protocol
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
-from agentic_runtime import AgentEvent, agent_event_adapter
+from agentic_runtime import AgentEvent, ToolCall, agent_event_adapter
 
 type RunStatus = Literal["running", "waiting", "completed", "failed", "cancelled"]
 
@@ -169,6 +170,12 @@ PROTECTED_PATH_REFUSED: Final = "protected_path_refused"
 (frozen); `task` is the task's writer key inside an orchestrator. Never the file's content. A
 refusal does not pause or send back the run."""
 
+RULE_FILE_LOADED: Final = "rule_file_loaded"
+"""A repo tool result an agent got named a folder's rule file (15.1): `path`, `chars`, `cut` (the
+file was longer than the cap), `budget_spent` (the agent's rules budget was spent, so the file was
+named but not given), `tool` and `call_id` of the tool call it came with (when the engine saw it).
+Never the file's text: the console shows what the run stored (`GET /runs/{id}`)."""
+
 ARTIFACT_WRITTEN: Final = "artifact_written"
 """A node wrote a run artifact (4.3), before its `node_completed`: `name`, `version`,
 `media_type`, `size` (bytes) and `sha256`. The content is in the run's artifact store."""
@@ -239,6 +246,7 @@ class RunEventLog:
         self.run_id = run_id
         self._sink = sink
         self._seq = next_seq - 1
+        self._calls: dict[tuple[str, str, str], str] = {}
 
     async def emit(
         self,
@@ -268,9 +276,17 @@ class RunEventLog:
             )
         )
 
+    def call_id(self, node_id: str, name: str, arguments: dict[str, JsonValue]) -> str | None:
+        """The id of `node_id`'s latest tool call `name` with `arguments`, as the agent's events
+        told it, so an event about what the call did can name it."""
+        return self._calls.get((node_id, name, json.dumps(arguments, sort_keys=True)))
+
     async def agent_event(
         self, node_id: str, event: AgentEvent, item: int | None = None, branch: int | None = None
     ) -> None:
+        if isinstance(event, ToolCall):
+            key = (node_id, event.name, json.dumps(event.arguments, sort_keys=True))
+            self._calls[key] = event.call_id
         await self.emit(
             event.type,
             node_id=node_id,

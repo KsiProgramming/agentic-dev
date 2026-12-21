@@ -43,7 +43,13 @@ def orchestrator(body: dict[str, Any], **fields: Any) -> dict[str, Any]:
 
 
 def workflow(root: dict[str, Any]) -> dict[str, Any]:
-    return {"spec_version": "0", "id": "wf", "name": "Workflow", "root": root}
+    return {
+        "spec_version": "0",
+        "id": "wf",
+        "name": "Workflow",
+        "repo_rules": {"load": False},
+        "root": root,
+    }
 
 
 def validate(root: dict[str, Any], **policy: int) -> list[ValidationIssue]:

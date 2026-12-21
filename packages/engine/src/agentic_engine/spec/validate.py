@@ -89,7 +89,10 @@ def validate_workflow(
     issues += document_run_record_issues(document)
     issues += paths_issues(root)
     issues += structure_issues(
-        root, document_input_artifacts(document), document_input_kind(document)
+        root,
+        document_input_artifacts(document),
+        document_input_kind(document),
+        document_loads_repo_rules(document),
     )
     issues += tool_issues(root, known_tools)
     issues += writer_before_issues(root)
@@ -169,6 +172,14 @@ def document_breakers_issues(document: Mapping[str, object]) -> list[ValidationI
     if raw is None:
         return []
     return breakers_issues(BreakersSpec.model_validate(raw))
+
+
+def document_loads_repo_rules(document: Mapping[str, object]) -> bool:
+    """Whether the document's `repo_rules` leaves the repo's rule files loaded (15.1)."""
+    raw = document.get("repo_rules")
+    if not isinstance(raw, Mapping):
+        return True
+    return cast(Mapping[str, object], raw).get("load") is not False
 
 
 def document_run_record_issues(document: Mapping[str, object]) -> list[ValidationIssue]:

@@ -28,6 +28,7 @@ import { useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { FieldDescription } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -375,6 +376,26 @@ function CheckboxWidget(props: WidgetProps) {
   );
 }
 
+/** An on/off setting that is on unless the spec says `false` (`repo_rules.load`): turning it on
+ * leaves the field unset, so the spec keeps the platform's default. */
+function SwitchWidget(props: WidgetProps) {
+  const { id, value, label, disabled, readonly, onChange, schema } = props;
+  return (
+    <div className="flex items-start gap-2">
+      <Switch
+        id={id}
+        checked={value !== false}
+        disabled={disabled || readonly}
+        aria-describedby={ariaDescribedByIds(id)}
+        onCheckedChange={(checked) => onChange(checked ? undefined : false)}
+      />
+      <Label htmlFor={id} className="text-meta font-medium">
+        {label || schema.title}
+      </Label>
+    </div>
+  );
+}
+
 /** A list of choices (an agent's tools), one checkbox each; ids and tool names in mono. */
 function CheckboxesWidget(props: WidgetProps) {
   const { id, value, disabled, readonly, onChange, options, registry } = props;
@@ -538,6 +559,7 @@ export const widgets: RegistryWidgetsType = {
   textarea: TextareaWidget,
   SelectWidget,
   CheckboxWidget,
+  switch: SwitchWidget,
   CheckboxesWidget,
   checkboxes: CheckboxesWidget,
   usd: UsdWidget,

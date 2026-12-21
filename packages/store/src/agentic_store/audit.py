@@ -60,6 +60,7 @@ AuditAction = Literal[
     "pricing.updated",
     "workspace.settings_changed",
     "workspace.run_record_changed",
+    "workspace.agent_rules_changed",
     "run_record.pushed",
     "run_record.skipped",
     "run_record.failed",

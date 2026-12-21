@@ -31,6 +31,11 @@ class AgentRequest(BaseModel):
     model: NonEmptyStr | None = Field(default=None, description="Unset means the provider default.")
     tools: list[str] = Field(default_factory=list[str])
     context: str = Field(default="", description="The run's context from the platform, if any.")
+    workspace_rules: str = Field(
+        default="",
+        description="The workspace's rules for its agents (15.1), written by its team: they go "
+        "in the system prompt as instructions, before the run's context.",
+    )
     output_schema: dict[str, JsonValue] | None = Field(
         default=None,
         description="The JSON Schema the answer must match, if the node is typed (4.2); its "

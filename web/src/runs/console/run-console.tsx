@@ -704,5 +704,6 @@ function runContext(run: RunDetail | null | undefined): RunContextView | null {
     issue: run.jira_brief ?? null,
     review: run.pr_review_brief ?? null,
     spec: run.spec_file ?? null,
+    rules: run.rule_files ?? null,
   };
 }

@@ -100,6 +100,8 @@ class RunSummaryRow:
     # The run record (14.5): the frozen setting and its outcome (`runs.run_record`); `None` for
     # runs from before 14.5.
     run_record: dict[str, Any] | None = None
+    # The rule files the run's agents were told (15.1): `runs.rule_files`; with `spec`.
+    rule_files: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -216,6 +218,7 @@ def _summary(
     spec_file: dict[str, Any] | None = None,
     spec_revision: int = 1,
     adaptations: int = 0,
+    rule_files: dict[str, Any] | None = None,
 ) -> RunSummaryRow:
     return RunSummaryRow(
         id=row.id,
@@ -278,6 +281,7 @@ def _summary(
         spec_file={k: v for k, v in spec_file.items() if k != "text"} if spec_file else None,
         spec_revision=spec_revision,
         adaptations=adaptations,
+        rule_files=rule_files,
     )
 
 
@@ -451,6 +455,7 @@ async def get_run_summary(
                 Run.current_spec,
                 Run.spec_revision,
                 Run.adaptations,
+                Run.rule_files,
             )
             .where(Run.id == run_id)
         )
@@ -466,4 +471,5 @@ async def get_run_summary(
         spec_file=row.spec_file,
         spec_revision=row.spec_revision,
         adaptations=row.adaptations,
+        rule_files=row.rule_files,
     )

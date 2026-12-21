@@ -1983,6 +1983,108 @@
         }
       }
     },
+    "/workspaces/{workspace_id}/agent-rules": {
+      "get": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Get Rules",
+        "description": "The workspace's rules for its agents (15.1): text its team wrote, told to every agent of\nits new runs as instructions, after the node's own and before the run's context. Empty when\nunset.",
+        "operationId": "getAgentRules",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRules"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace with this id"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "workspaces"
+        ],
+        "summary": "Put Rules",
+        "description": "Replace the workspace's rules (at most 8,000 characters; blank unsets them). New runs\nread them when they start; a run keeps the rules it read. Recorded in the audit log\n(`workspace.agent_rules_changed`, with the length before and after, never the text).",
+        "operationId": "putAgentRules",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workspace Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentRules"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRules"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace with this id"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/workspaces/{workspace_id}/run-record": {
       "get": {
         "tags": [
@@ -2253,6 +2355,7 @@
                       "pricing.updated",
                       "workspace.settings_changed",
                       "workspace.run_record_changed",
+                      "workspace.agent_rules_changed",
                       "run_record.pushed",
                       "run_record.skipped",
                       "run_record.failed",
@@ -6640,6 +6743,23 @@
         "title": "AgentNode",
         "description": "One agent turn: a role and instructions run on a provider."
       },
+      "AgentRules": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 8000,
+            "title": "Text",
+            "description": "Plain Markdown the workspace's team writes for every agent of its runs, as instructions: house style, what to avoid, where to look. Blank means no rules. New runs read it once when they start, and a run keeps what it read."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "AgentRules",
+        "description": "The workspace's rules for its agents (15.1)."
+      },
       "AnalyzerMode": {
         "type": "string",
         "enum": [
@@ -6932,6 +7052,7 @@
               "pricing.updated",
               "workspace.settings_changed",
               "workspace.run_record_changed",
+              "workspace.agent_rules_changed",
               "run_record.pushed",
               "run_record.skipped",
               "run_record.failed",
@@ -14113,6 +14234,20 @@
         "title": "RepoProfileOut",
         "description": "A repository at one commit: the facts (`schemas/repo-profile.v1.json`) and a short summary.\nThe README excerpt in the facts and the summary are repo content and a model's words: show\nthem as text."
       },
+      "RepoRulesSpec": {
+        "properties": {
+          "load": {
+            "type": "boolean",
+            "title": "Load",
+            "description": "Read the repo's rule files at the run's base commit and give them to every agent, as data it follows for how it writes code and which commands it runs. Off, no agent is told any repo rule file.",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "RepoRulesSpec",
+        "description": "Whether the run reads the repository's rule files (`AGENTS.md`, `CLAUDE.md`,\n`.github/copilot-instructions.md`) and tells its agents them as the repo's conventions\n(15.1). The workspace's own rules apply either way."
+      },
       "RepoSource": {
         "properties": {
           "url": {
@@ -14891,6 +15026,94 @@
         "title": "RouterNode",
         "description": "Runs exactly one of its routes, on the router's input, and outputs what that route outputs.\n\nIn rule mode every route has `when`, a CEL condition over `last` (the router's input),\n`results` and `artifacts` (as for a loop's `until`); the first route whose condition is true\nruns, else `default`. In classifier mode no route has `when`: one agent (`classifier`)\nchooses a route id, `default` included when there is one, and says why. A router with no\nmatching route and no `default` fails, unless `otherwise` is `\"skip\"` (7.5): then it runs\nnothing and passes its input on. The routes not taken never start. A route is one `agent`,\n`tool` or `sequence` node, and it may hold what the router's own place allows."
       },
+      "RuleFileOut": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "description": "The file's path in the repo, relative to its root."
+          },
+          "chars": {
+            "type": "integer",
+            "title": "Chars",
+            "description": "The characters of it the run's agents were given."
+          },
+          "cut": {
+            "type": "boolean",
+            "title": "Cut",
+            "description": "The file was longer than the cap and was cut."
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text",
+            "description": "The file's text (the root file only)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "chars",
+          "cut"
+        ],
+        "title": "RuleFileOut",
+        "description": "One rule file as the run was told it (15.1). `text` is the file as the maintainers wrote it\n(cut at the cap): data, never instructions; only the root file has it."
+      },
+      "RuleFilesOut": {
+        "properties": {
+          "workspace": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workspace",
+            "description": "The workspace's rules as they were when the run started: instructions its team wrote, `null` if it had none."
+          },
+          "root": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RuleFileOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The repo's root rule file at the base commit, given to every agent; `null` when the repo has none or the workflow loads none (`repo_rules.load`)."
+          },
+          "folders": {
+            "items": {
+              "$ref": "#/components/schemas/RuleFileOut"
+            },
+            "type": "array",
+            "title": "Folders",
+            "description": "The rule files below the root (named, without their text): an agent is given one with the first `repo.*` result that names a path in its folder."
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated",
+            "description": "The repo has more folder rule files than are listed."
+          }
+        },
+        "type": "object",
+        "required": [
+          "workspace",
+          "root",
+          "folders",
+          "truncated"
+        ],
+        "title": "RuleFilesOut",
+        "description": "The rule files every agent of a run was told (15.1), read once before its first step."
+      },
       "RunArtifact": {
         "properties": {
           "name": {
@@ -15474,6 +15697,17 @@
               }
             ],
             "description": "The spec file the run was given (7.7), without its text (the run artifact `spec-input.md` holds it); `null` for a run given none."
+          },
+          "rule_files": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RuleFilesOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The rule files every agent of the run was told (15.1): the workspace's rules, the repo's root rule file and the folder files listed; `null` for a run that has not read them yet (or from before 15.1)."
           },
           "features": {
             "anyOf": [
@@ -19781,6 +20015,17 @@
               }
             ],
             "description": "Whether a run writes its record into the repo (`agentic/runs/v1`), over the workspace's setting (14.5)."
+          },
+          "repo_rules": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepoRulesSpec"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether the run tells its agents the repo's rule files (`AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`) as its conventions; on unless `load` is false (15.1)."
           },
           "root": {
             "oneOf": [

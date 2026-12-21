@@ -39,6 +39,7 @@ from agentic_engine.spec.models import (
     in_run_order,
     input_artifacts,
     iter_nodes,
+    loads_repo_rules,
     structure_issues,
     tool_issues,
 )
@@ -114,7 +115,9 @@ def expand_workflow(
     if root is spec.root:
         return ExpandedWorkflow(spec)
     kind = spec.input.kind if spec.input else "text"
-    issues += structure_issues(root, input_artifacts(spec.input), kind)
+    issues += structure_issues(
+        root, input_artifacts(spec.input), kind, loads_repo_rules(spec.repo_rules)
+    )
     issues += tool_issues(root, known_tools)
     expanded = spec.model_copy(update={"root": root})
     return ExpandedWorkflow(expanded, called, on_subflows(root, in_run_order(root, issues)))

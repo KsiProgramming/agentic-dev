@@ -76,8 +76,11 @@ def user_turn(input: str) -> str:
 
 
 def system_prompt(request: AgentRequest) -> str:
-    """The role and instructions, then the run's context from the platform, if any."""
+    """The role and instructions, then the workspace's rules (15.1) and the run's context from the
+    platform, if any."""
     prompt = f"Your role: {request.role}\n\n{request.instructions}"
+    if request.workspace_rules:
+        prompt += f"\n\n# Workspace rules\n\n{request.workspace_rules}"
     if request.context:
         prompt += f"\n\n# The run\n\n{request.context}"
     return prompt

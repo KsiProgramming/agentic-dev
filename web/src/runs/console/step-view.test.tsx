@@ -83,6 +83,7 @@ describe("JsonView", () => {
 function tool(overrides: Partial<ToolTurn> = {}): ToolTurn {
   return {
     kind: "tool",
+    ruleFiles: [],
     key: 1,
     callId: "c1",
     name: "repo.read_file",

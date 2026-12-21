@@ -171,6 +171,11 @@ class SdkConnector:
                 # Only the platform's tools: leaves the SDK's built-in shell and file tools off.
                 available_tools=[t.name for t in spec.tools],
                 streaming=True,
+                # The platform tells the agent the repo's rules itself, quoted, in the system
+                # prompt (15.1); the CLI must not also read them from a directory as its own
+                # instructions.
+                skip_custom_instructions=True,
+                enable_on_demand_instruction_discovery=False,
             )
         except BaseException:
             await client.stop()

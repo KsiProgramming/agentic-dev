@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { LoadingState } from "@/components/states";
+import { AgentRulesCard } from "@/settings/agent-rules";
 import { ClaudeConnection } from "@/settings/claude-connection";
 import { GithubConnection } from "@/settings/github-connection";
 import { GithubUserConnection } from "@/settings/github-user-connection";
@@ -30,6 +31,7 @@ async function ConnectionsForSearchParams({
     <>
       <GithubConnection result={github} reason={github ? reason : undefined} />
       <RunRecordCard />
+      <AgentRulesCard />
       <JiraConnection result={jira} reason={jira ? reason : undefined} />
       <GithubUserConnection result={githubUser} reason={githubUser ? reason : undefined} />
     </>

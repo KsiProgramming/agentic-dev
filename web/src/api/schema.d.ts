@@ -623,6 +623,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspaces/{workspace_id}/agent-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Rules
+         * @description The workspace's rules for its agents (15.1): text its team wrote, told to every agent of
+         *     its new runs as instructions, after the node's own and before the run's context. Empty when
+         *     unset.
+         */
+        get: operations["getAgentRules"];
+        /**
+         * Put Rules
+         * @description Replace the workspace's rules (at most 8,000 characters; blank unsets them). New runs
+         *     read them when they start; a run keeps the rules it read. Recorded in the audit log
+         *     (`workspace.agent_rules_changed`, with the length before and after, never the text).
+         */
+        put: operations["putAgentRules"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workspaces/{workspace_id}/run-record": {
         parameters: {
             query?: never;
@@ -1936,6 +1964,17 @@ export interface components {
              */
             paths?: string[] | null;
         };
+        /**
+         * AgentRules
+         * @description The workspace's rules for its agents (15.1).
+         */
+        AgentRules: {
+            /**
+             * Text
+             * @description Plain Markdown the workspace's team writes for every agent of its runs, as instructions: house style, what to avoid, where to look. Blank means no rules. New runs read it once when they start, and a run keeps what it read.
+             */
+            text: string;
+        };
         /** @enum {string} */
         AnalyzerMode: "no_new" | "shown" | "off";
         /**
@@ -2063,7 +2102,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "template.promoted" | "template.withdrawn" | "template.hidden";
+            action: "run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "workspace.agent_rules_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "template.promoted" | "template.withdrawn" | "template.hidden";
             actor: components["schemas"]["AuditActor"];
             /** Run Id */
             run_id?: string | null;
@@ -5177,6 +5216,20 @@ export interface components {
             created_at: string;
         };
         /**
+         * RepoRulesSpec
+         * @description Whether the run reads the repository's rule files (`AGENTS.md`, `CLAUDE.md`,
+         *     `.github/copilot-instructions.md`) and tells its agents them as the repo's conventions
+         *     (15.1). The workspace's own rules apply either way.
+         */
+        RepoRulesSpec: {
+            /**
+             * Load
+             * @description Read the repo's rule files at the run's base commit and give them to every agent, as data it follows for how it writes code and which commands it runs. Off, no agent is told any repo rule file.
+             * @default true
+             */
+            load: boolean;
+        };
+        /**
          * RepoSource
          * @description The repo a run works on: an `https://` URL or a local path, at `ref` (default branch if
          *     unset).
@@ -5488,6 +5541,56 @@ export interface components {
             classifier?: components["schemas"]["RouterClassifier"] | null;
         };
         /**
+         * RuleFileOut
+         * @description One rule file as the run was told it (15.1). `text` is the file as the maintainers wrote it
+         *     (cut at the cap): data, never instructions; only the root file has it.
+         */
+        RuleFileOut: {
+            /**
+             * Path
+             * @description The file's path in the repo, relative to its root.
+             */
+            path: string;
+            /**
+             * Chars
+             * @description The characters of it the run's agents were given.
+             */
+            chars: number;
+            /**
+             * Cut
+             * @description The file was longer than the cap and was cut.
+             */
+            cut: boolean;
+            /**
+             * Text
+             * @description The file's text (the root file only).
+             */
+            text?: string | null;
+        };
+        /**
+         * RuleFilesOut
+         * @description The rule files every agent of a run was told (15.1), read once before its first step.
+         */
+        RuleFilesOut: {
+            /**
+             * Workspace
+             * @description The workspace's rules as they were when the run started: instructions its team wrote, `null` if it had none.
+             */
+            workspace: string | null;
+            /** @description The repo's root rule file at the base commit, given to every agent; `null` when the repo has none or the workflow loads none (`repo_rules.load`). */
+            root: components["schemas"]["RuleFileOut"] | null;
+            /**
+             * Folders
+             * @description The rule files below the root (named, without their text): an agent is given one with the first `repo.*` result that names a path in its folder.
+             */
+            folders: components["schemas"]["RuleFileOut"][];
+            /**
+             * Truncated
+             * @description The repo has more folder rule files than are listed.
+             */
+            truncated: boolean;
+        };
+        /**
          * RunArtifact
          * @description One version of a run artifact (4.3), without its content.
          */
@@ -5796,6 +5899,8 @@ export interface components {
             pr_review_brief?: components["schemas"]["ReviewBrief"] | null;
             /** @description The spec file the run was given (7.7), without its text (the run artifact `spec-input.md` holds it); `null` for a run given none. */
             spec_file?: components["schemas"]["RunSpecFile"] | null;
+            /** @description The rule files every agent of the run was told (15.1): the workspace's rules, the repo's root rule file and the folder files listed; `null` for a run that has not read them yet (or from before 15.1). */
+            rule_files?: components["schemas"]["RuleFilesOut"] | null;
             /** @description The latest grading of the run's features loop (13.10): the features, how many pass, and the passes used against the cap. `null` for a run with no features loop, or before its baseline ran. */
             features?: components["schemas"]["RunFeatures"] | null;
             /** @description How a person rated the run (9.9); `null` until they do. */
@@ -7738,6 +7843,8 @@ export interface components {
             adapt?: components["schemas"]["AdaptSettings"] | null;
             /** @description Whether a run writes its record into the repo (`agentic/runs/v1`), over the workspace's setting (14.5). */
             run_record?: components["schemas"]["RunRecordSpec"] | null;
+            /** @description Whether the run tells its agents the repo's rule files (`AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`) as its conventions; on unless `load` is false (15.1). */
+            repo_rules?: components["schemas"]["RepoRulesSpec"] | null;
             /** Root */
             root: components["schemas"]["AgentNode"] | components["schemas"]["ToolNode"] | components["schemas"]["GateNode"] | components["schemas"]["WaitForNode"] | components["schemas"]["SequenceNode"] | components["schemas"]["LoopNode"] | components["schemas"]["MapNode"] | components["schemas"]["ReduceNode"] | components["schemas"]["ParallelNode"] | components["schemas"]["RouterNode"] | components["schemas"]["OrchestratorNode"] | components["schemas"]["SubflowNode"];
         };
@@ -9374,6 +9481,86 @@ export interface operations {
             };
         };
     };
+    getAgentRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRules"];
+                };
+            };
+            /** @description No workspace with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    putAgentRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentRules"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentRules"];
+                };
+            };
+            /** @description No workspace with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     getRunRecordSetting: {
         parameters: {
             query?: never;
@@ -9536,7 +9723,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Only these actions; may be given several times. */
-                action?: ("run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "template.promoted" | "template.withdrawn" | "template.hidden")[] | null;
+                action?: ("run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "workspace.agent_rules_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "template.promoted" | "template.withdrawn" | "template.hidden")[] | null;
                 /** @description Only entries about this run. */
                 run_id?: string | null;
                 /** @description Entries at or after this time. */

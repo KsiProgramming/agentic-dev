@@ -22,6 +22,7 @@ type IssueBrief = components["schemas"]["IssueBrief"];
 type ReviewBrief = components["schemas"]["ReviewBrief"];
 type ReviewComment = components["schemas"]["ReviewComment"];
 type RunSpecFile = components["schemas"]["RunSpecFile"];
+type RuleFiles = components["schemas"]["RuleFilesOut"];
 
 /** What the platform tells every agent of the run (`RunContext`, 6.8, 6.9, 7.4, 7.6, 7.7). */
 export interface RunContextView {
@@ -31,6 +32,67 @@ export interface RunContextView {
   review?: ReviewBrief | null;
   /** The spec file the run was given (7.7); its text is the run artifact `spec-input.md`. */
   spec?: RunSpecFile | null;
+  /** The rule files the agents were told (15.1): the workspace's rules and the repo's files. */
+  rules?: RuleFiles | null;
+}
+
+/** Whether a run was told any rule: the workspace's text or a rule file of the repo. */
+export function hasRules(rules: RuleFiles | null | undefined): rules is RuleFiles {
+  return !!rules && (!!rules.workspace?.trim() || !!rules.root || rules.folders.length > 0);
+}
+
+/** The rules every agent of the run was told (15.1). The workspace's rules are plain text; the
+ * root file is the maintainers' Markdown, sanitised (no HTML or images); the folder files are
+ * only listed, an agent is given one with the first tool result that names its folder. */
+function RulesContext({ rules }: { rules: RuleFiles }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-3" data-testid="run-context-rules">
+      {rules.workspace?.trim() ? (
+        <div className="flex min-w-0 flex-col gap-1">
+          <h4 className="text-caption text-muted-foreground">Workspace rules</h4>
+          <p
+            data-testid="run-context-workspace-rules"
+            className="rounded-lg border bg-surface-subtle p-3 text-meta break-words whitespace-pre-wrap"
+          >
+            {rules.workspace}
+          </p>
+        </div>
+      ) : null}
+      {rules.root ? (
+        <div className="flex min-w-0 flex-col gap-1">
+          <h4 className="flex min-w-0 items-baseline gap-1.5 text-caption text-muted-foreground">
+            <span className="shrink-0">Repo rules</span>
+            <TruncatedPath path={rules.root.path} className="text-foreground-secondary" />
+            {rules.root.cut ? <span className="shrink-0">cut</span> : null}
+          </h4>
+          <div
+            className="rounded-lg border bg-surface-subtle p-3"
+            data-testid="run-context-root-rules"
+          >
+            <AgentMessage text={rules.root.text ?? ""} />
+          </div>
+        </div>
+      ) : null}
+      {rules.folders.length > 0 ? (
+        <div className="flex min-w-0 flex-col gap-1">
+          <h4 className="text-caption text-muted-foreground">Rule files in folders</h4>
+          <ul className="flex min-w-0 flex-col gap-1" data-testid="run-context-folder-rules">
+            {rules.folders.map((file) => (
+              <li key={file.path} className="flex min-w-0 items-baseline gap-1.5 text-meta">
+                <TruncatedPath path={file.path} className="text-foreground-secondary" />
+                {file.cut ? <span className="shrink-0 text-muted-foreground">cut</span> : null}
+              </li>
+            ))}
+          </ul>
+          {rules.truncated ? (
+            <p className="text-meta text-foreground-secondary">
+              The repo has more than are listed.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 const HUNK_LINES = 12;
@@ -145,7 +207,15 @@ function RunContextFields({
   /** The request is the run input shown above (the first step): said, not repeated. */
   sameAsInput: boolean;
 }) {
-  if (!context.repoUrl && !context.request && !context.issue && !context.review && !context.spec) {
+  const rules = hasRules(context.rules) ? context.rules : null;
+  if (
+    !context.repoUrl &&
+    !context.request &&
+    !context.issue &&
+    !context.review &&
+    !context.spec &&
+    !rules
+  ) {
     return null;
   }
   return (
@@ -194,6 +264,11 @@ function RunContextFields({
             >
               <AgentMessage text={reviewBriefMarkdown(context.review)} />
             </div>
+          </Field>
+        ) : null}
+        {rules ? (
+          <Field label="Rules">
+            <RulesContext rules={rules} />
           </Field>
         ) : null}
       </dl>

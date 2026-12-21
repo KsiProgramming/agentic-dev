@@ -917,3 +917,53 @@ export function useSaveRunRecordSetting({
     onSuccess: (setting) => queries.setQueryData(runRecordKey(workspaceId), setting),
   });
 }
+
+export type AgentRules = components["schemas"]["AgentRules"];
+
+export const agentRulesKey = (workspaceId: string) => ["agent-rules", workspaceId] as const;
+
+/** The workspace's rules, told to every agent of its runs (15.1). */
+export function useAgentRules({
+  workspaceId,
+  baseUrl = apiBaseUrl(),
+}: {
+  workspaceId: string;
+  baseUrl?: string;
+}) {
+  return useQuery({
+    queryKey: agentRulesKey(workspaceId),
+    queryFn: async () => {
+      const { data, error, response } = await call(() =>
+        createApiClient(baseUrl).GET("/workspaces/{workspace_id}/agent-rules", {
+          params: { path: { workspace_id: workspaceId } },
+        }),
+      );
+      if (!data) throw new ApiError(response.status, error, "Could not load the workspace rules");
+      return data;
+    },
+  });
+}
+
+/** Replaces the workspace's rules; blank text unsets them. */
+export function useSaveAgentRules({
+  workspaceId,
+  baseUrl = apiBaseUrl(),
+}: {
+  workspaceId: string;
+  baseUrl?: string;
+}) {
+  const queries = useQueryClient();
+  return useMutation({
+    mutationFn: async (rules: AgentRules) => {
+      const { data, error, response } = await call(() =>
+        createApiClient(baseUrl).PUT("/workspaces/{workspace_id}/agent-rules", {
+          params: { path: { workspace_id: workspaceId } },
+          body: rules,
+        }),
+      );
+      if (!data) throw new ApiError(response.status, error, "Could not save the workspace rules");
+      return data;
+    },
+    onSuccess: (rules) => queries.setQueryData(agentRulesKey(workspaceId), rules),
+  });
+}
