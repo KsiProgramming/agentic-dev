@@ -1,6 +1,6 @@
 # Team tools
 
-A team can give its agents its own tools: calls to a service it hosts (an HTTP endpoint or a remote MCP server). This page is the API view; the Tools screens come in a later phase.
+A team can give its agents its own tools: calls to a service it hosts (an HTTP endpoint or a remote MCP server). You can use the API (below) or the **Tools** page in the console: add a connection (its secret is write-only), define a tool with the field builder, save it as a draft, Test it, and Publish it; then tick it in an agent node's "Team tools" or pick it in a tool node, which also pins its version in the workflow. An MCP connection's tools are listed with `GET /tool-connections/{id}/remote-tools`.
 
 ## Register a connection
 
