@@ -169,7 +169,7 @@ function Explorer({
           </AlertDescription>
         </Alert>
       ) : null}
-      {pane("overview", <OverviewTab info={info} />)}
+      {pane("overview", <OverviewTab info={info} stream={session.stream} />)}
       {pane(
         "tools",
         offered.tools ? (
@@ -200,7 +200,7 @@ function Explorer({
       )}
       {pane("history", <HistoryTab session={session} />)}
       <TabsContent value="notifications">
-        <NotificationsTab session={session} />
+        <NotificationsTab session={session} offered={info.notification_stream} />
       </TabsContent>
     </Tabs>
   );

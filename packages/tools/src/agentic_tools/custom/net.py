@@ -205,16 +205,18 @@ class _OverCapError(CallError, httpx2.StreamError):
 class _CappedStream(httpx2.AsyncByteStream):
     """A response body that fails once it passes the read cap."""
 
-    def __init__(self, inner: httpx2.AsyncByteStream, guard: "GuardedTransport") -> None:
+    def __init__(
+        self, inner: httpx2.AsyncByteStream, fail: Callable[[CallError], CallError]
+    ) -> None:
         self._inner = inner
-        self._guard = guard
+        self._fail = fail
         self._seen = 0
 
     async def __aiter__(self) -> AsyncIterator[bytes]:
         async for part in self._inner:
             self._seen += len(part)
             if self._seen > RESPONSE_CAP:
-                raise self._guard.fail(_OverCapError(RESPONSE_TOO_LARGE))
+                raise self._fail(_OverCapError(RESPONSE_TOO_LARGE))
             yield part
 
     async def aclose(self) -> None:
@@ -224,14 +226,12 @@ class _CappedStream(httpx2.AsyncByteStream):
 class _EventCappedStream(httpx2.AsyncByteStream):
     """A long-lived stream's body: at most `RESPONSE_CAP` bytes between two SSE event ends."""
 
-    def __init__(
-        self, inner: httpx2.AsyncByteStream, guard: "GuardedTransport", *, open_: bool
-    ) -> None:
+    def __init__(self, inner: httpx2.AsyncByteStream, guard: "GuardedTransport") -> None:
         self._inner = inner
         self._guard = guard
         self._pending = 0
         self._tail = b""
-        self._open = open_
+        self._open = True
 
     async def __aiter__(self) -> AsyncIterator[bytes]:
         try:
@@ -279,7 +279,7 @@ class GuardedTransport(httpx2.AsyncHTTPTransport):
         policy: GuardPolicy,
         *,
         long_lived: LongLived | None = None,
-        on_stream: Callable[[bool], None] | None = None,
+        on_stream: Callable[[bool | None], None] | None = None,
     ) -> None:
         super().__init__(verify=True, trust_env=False, http2=False)
         self._policy = policy
@@ -310,7 +310,8 @@ class GuardedTransport(httpx2.AsyncHTTPTransport):
             self.stream_error = error
         return error
 
-    def stream_changed(self, open_: bool) -> None:
+    def stream_changed(self, open_: bool | None) -> None:
+        """A long-lived stream opened or ended; `None`: its request was answered without one."""
         if self._on_stream is not None:
             self._on_stream(open_)
 
@@ -352,12 +353,17 @@ class GuardedTransport(httpx2.AsyncHTTPTransport):
         if "mcp-session-id" in response.headers:
             self.session_issued = True
         stream = cast(httpx2.AsyncByteStream, response.stream)
-        body: httpx2.AsyncByteStream = _CappedStream(stream, self)
+        # Only a real event stream gets the long-lived limits: any other answer to the same
+        # request is read whole by the SDK, so it keeps the cap on its total.
+        content_type = response.headers.get("content-type", "").lower()
+        events = response.status_code < 400 and content_type.startswith("text/event-stream")
+        body: httpx2.AsyncByteStream = _CappedStream(stream, fail)
         if long:
-            body = _EventCappedStream(stream, self, open_=response.status_code < 400)
             if response.status_code >= 400:
                 self.stream_refused = True
-            self.stream_changed(response.status_code < 400)
+            if events:
+                body = _EventCappedStream(stream, self)
+            self.stream_changed(True if events else None)
         return httpx2.Response(
             status_code=response.status_code,
             headers=response.headers,
@@ -372,7 +378,7 @@ def guarded_client(
     timeout_s: float,
     headers: dict[str, str] | None = None,
     long_lived: LongLived | None = None,
-    on_stream: Callable[[bool], None] | None = None,
+    on_stream: Callable[[bool | None], None] | None = None,
 ) -> tuple[httpx2.AsyncClient, GuardedTransport]:
     """A client whose every request goes through the guard, and its transport. `timeout_s` is
     each network operation's limit; callers also bound the whole call."""

@@ -9,12 +9,14 @@ from typing import Any
 
 import httpx2
 import pytest
+from mcp import types
 from pydantic import SecretStr
 
 from agentic_runtime.custom_tools import RESPONSE_CAP, ToolEndpoint
-from agentic_secrets.redact import REDACTED
+from agentic_secrets.redact import REDACTED, registered
 from agentic_tools.custom import CallError, ExplorerSession, GuardPolicy, expand_template
 from agentic_tools.custom.exchanges import ExchangeLog
+from agentic_tools.custom.explorer import ExplorerTool
 from agentic_tools.custom.net import guarded_client
 from agentic_tools.custom.testing import (
     BINARY,
@@ -370,3 +372,117 @@ async def test_a_long_lived_stream_is_guarded_like_any_request(
                 await read_all(client, f"{stub.url}/stream")
         assert transport.stream_error is not None and transport.stream_error.code == code
         assert transport.error is None
+
+
+# Findings of the review ---------------------------------------------------------------------
+
+
+async def test_a_long_lived_request_answered_with_no_event_stream_keeps_the_total_cap() -> None:
+    body = (b"x" * 1000 + b"\n\n") * 1500  # blank lines must not reset the count
+
+    async with stub_server(lambda _r: Reply(body=body, content_type="application/json")) as stub:
+        opened: list[bool | None] = []
+        client, transport = guarded_client(
+            loopback_policy(), timeout_s=5, long_lived=long_lived, on_stream=opened.append
+        )
+        async with client:
+            with pytest.raises(CallError) as refused:
+                await read_all(client, f"{stub.url}/stream")
+        assert refused.value.code == "response_too_large"
+        assert transport.stream_error is not None and transport.error is None
+        assert opened == [None]
+
+
+async def test_a_refused_stream_is_not_counted_as_one_that_closed() -> None:
+    async with stub_server(lambda _r: Reply(503)) as stub:
+        opened: list[bool | None] = []
+        client, _ = guarded_client(
+            loopback_policy(), timeout_s=5, long_lived=long_lived, on_stream=opened.append
+        )
+        async with client:
+            assert await read_all(client, f"{stub.url}/stream") >= 0
+        assert opened == [None]
+
+
+@pytest.mark.parametrize("mode", MODES)
+async def test_the_sessions_own_stream_outlives_the_cap_in_total(
+    mode: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With a small cap, the notification stream carries more than it in all."""
+    monkeypatch.setattr("agentic_tools.custom.net.RESPONSE_CAP", 4_000)
+    async with explorer(explorer_server(), mode) as session:
+        await until(lambda: session.notification_stream)
+        # A call reads the tool list again; once here, so the rounds add no more to the History.
+        listed = await session.tools()
+
+        async def cached() -> list[ExplorerTool]:
+            return listed
+
+        monkeypatch.setattr(session, "tools", cached)
+
+        def changes() -> list[int]:
+            return [
+                e.request_bytes
+                for e in session.log.all()
+                if e.method == "notifications/tools/list_changed"
+            ]
+
+        # 60 rounds stay inside the History's 200 entries, so none is dropped from the count.
+        for _ in range(60):
+            assert (await session.try_tool("announce", {}, confirm=False)).ok
+        await until(lambda: len(changes()) == 60, 15)
+        # On the wire each is an SSE event of the message and its framing: past the cap in all.
+        assert sum(changes()) + 60 * len("event: message\r\ndata: \r\n\r\n") > 4_000
+        assert session.notification_stream and session.log.dropped == 0
+
+
+def test_a_secret_in_a_method_name_is_redacted() -> None:
+    log = ExchangeLog()
+    with registered(SecretStr(SECRET)):
+        log.received({"jsonrpc": "2.0", "method": f"notifications/{SECRET}"})
+    assert SECRET not in log.all()[0].detail().model_dump_json()
+
+
+@pytest.mark.parametrize(
+    "schema",
+    [
+        {"type": "objekt"},
+        {"type": "object", "required": 5},
+        {"properties": {"a": {"$ref": "#/nowhere"}, "owner": {"$ref": "#/nowhere"}}},
+    ],
+)
+async def test_a_schema_that_cannot_be_checked_is_said_and_nothing_is_sent(
+    schema: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[str] = []
+    async with explorer(explorer_server(calls), "auto") as session:
+        listed = session.tools
+
+        async def odd() -> list[ExplorerTool]:
+            found = await listed()
+            tools = session._tools  # pyright: ignore[reportPrivateUsage]
+            tools["post_note"].input_schema = schema
+            tools["lookup"].output_schema = schema
+            return found
+
+        monkeypatch.setattr(session, "tools", odd)
+        result = await session.try_tool("post_note", {"a": "t"}, confirm=True)
+        assert result.code == "input_invalid" and calls == []
+
+        ran = await session.try_tool("lookup", {"path": "web"}, confirm=False)
+        assert ran.ok and calls == ["lookup"]
+        assert not ran.output_checked or ran.output_valid is False
+
+
+async def test_a_tool_that_stops_being_read_only_needs_confirmation_at_once() -> None:
+    calls: list[str] = []
+    server = explorer_server(calls)
+    async with explorer(server, "auto") as session:
+        assert (await session.try_tool("lookup", {"path": "web"}, confirm=False)).ok
+        changed = server._tool_manager.get_tool("lookup")  # pyright: ignore[reportPrivateUsage]
+        assert changed is not None
+        changed.annotations = types.ToolAnnotations(read_only_hint=False)
+        with pytest.raises(CallError) as refused:
+            await session.try_tool("lookup", {"path": "web"}, confirm=False)
+        assert refused.value.code == "write_not_confirmed"
+        assert calls == ["lookup"]

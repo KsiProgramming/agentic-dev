@@ -8,7 +8,7 @@ test("server Markdown keeps no raw HTML, no image and no link into the app", () 
     "# Title",
     "<script>window.x = 1</script><b>bold</b>",
     "![pixel](https://tracker.example/p.png)",
-    "[outside](https://example.com/docs) [query](?step=1) [path](/runs) [js](javascript:alert(1))",
+    "[outside](https://example.com/docs) [query](?step=1) [path](/runs) [js](javascript:alert(1)) [rel](http:/runs) [rq](https:?step=1)",
   ].join("\n\n");
   const { container } = render(<UntrustedMarkdown text={text} />);
 

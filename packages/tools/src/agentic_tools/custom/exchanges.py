@@ -15,7 +15,7 @@ from typing import Any, Final, Literal, cast
 
 from pydantic import BaseModel, Field, JsonValue
 
-from agentic_secrets.redact import redact_json
+from agentic_secrets.redact import redact, redact_json
 
 MAX_ENTRIES: Final = 200
 MAX_BYTES: Final = 4 * 1024 * 1024
@@ -220,7 +220,7 @@ class ExchangeLog:
             rev=0,
             direction=direction,
             kind=kind,
-            method=str(method),
+            method=redact(str(method)),
             status="pending" if kind == "request" else "ok",
             request=request,
             request_bytes=size,

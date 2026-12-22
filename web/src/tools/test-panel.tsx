@@ -113,10 +113,18 @@ export function TestPanel({
   );
 }
 
-function RunButton({ busy, label }: { busy: boolean; label: string }) {
+function RunButton({
+  busy,
+  label,
+  disabled,
+}: {
+  busy: boolean;
+  label: string;
+  disabled?: boolean;
+}) {
   return (
     <div>
-      <Button type="submit" disabled={busy}>
+      <Button type="submit" disabled={busy || disabled}>
         {busy ? (
           <LoaderCircleIcon aria-hidden="true" data-icon="inline-start" className="animate-spin" />
         ) : (
@@ -134,11 +142,13 @@ export function ArgumentsForm({
   busy,
   onRun,
   runLabel = "Run test",
+  disabled,
 }: {
   fields: FieldSpec[];
   busy: boolean;
   onRun: (args: Record<string, unknown>) => void;
   runLabel?: string;
+  disabled?: boolean;
 }) {
   // The form's values live under `args`.
   const schema = useMemo(() => z.object({ args: toZod(fields) }), [fields]);
@@ -157,7 +167,7 @@ export function ArgumentsForm({
       ) : (
         <SchemaFields fields={fields} control={form.control} prefix="args" disabled={busy} />
       )}
-      <RunButton busy={busy} label={runLabel} />
+      <RunButton busy={busy} label={runLabel} disabled={disabled} />
     </form>
   );
 }
@@ -167,11 +177,13 @@ export function JsonArguments({
   busy,
   onRun,
   runLabel = "Run test",
+  disabled,
 }: {
   reason: string;
   busy: boolean;
   onRun: (args: Record<string, unknown>) => void;
   runLabel?: string;
+  disabled?: boolean;
 }) {
   const id = useId();
   const [text, setText] = useState("{}");
@@ -214,7 +226,7 @@ export function JsonArguments({
         />
         {error ? <FieldMessage id={`${id}-error`}>{error}</FieldMessage> : null}
       </Field>
-      <RunButton busy={busy} label={runLabel} />
+      <RunButton busy={busy} label={runLabel} disabled={disabled} />
     </form>
   );
 }
@@ -274,7 +286,7 @@ export function ResultView({ result }: { result: TestResult }) {
           </Check>
           <Check ok={!result.output_checked || result.output_valid === true}>
             {!result.output_checked
-              ? "No output schema, so the answer was not checked."
+              ? (result.output_problem ?? "No output schema, so the answer was not checked.")
               : result.output_valid
                 ? "The answer matches the output schema."
                 : `The answer does not match the output schema: ${result.output_problem ?? "no reason given"}`}

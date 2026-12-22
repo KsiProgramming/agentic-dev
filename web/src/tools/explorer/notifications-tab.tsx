@@ -8,14 +8,23 @@ import { Panel } from "./parts";
 import type { ExplorerSession } from "./use-explorer-session";
 
 /** What the server sent on its own, in order. */
-export function NotificationsTab({ session }: { session: ExplorerSession }) {
+export function NotificationsTab({
+  session,
+  offered,
+}: {
+  session: ExplorerSession;
+  /** Whether there was a stream when the session started. */
+  offered: boolean;
+}) {
   const { notifications, stream } = session;
   return (
     <div className="flex flex-col gap-3">
       {stream === false ? (
         <p role="status" className="text-meta text-foreground-secondary">
-          This server gives no notification stream: only notifications it sends while answering a
-          request are shown here.
+          {offered
+            ? "The server's notification stream was lost"
+            : "This server gives no notification stream"}
+          : only notifications it sends while answering a request are shown here.
         </p>
       ) : null}
       {notifications.length === 0 ? (

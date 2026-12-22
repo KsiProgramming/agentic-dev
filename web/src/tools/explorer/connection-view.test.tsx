@@ -415,7 +415,9 @@ test("Ping says which method it timed and how long it took", async () => {
 });
 
 test("no notification stream is said on the Notifications tab", async () => {
-  const { source } = await connected();
+  const { source } = await connected({
+    [OPEN]: () => json(201, info({ notification_stream: false })),
+  });
   send(source, "stream", { open: false });
   openTab(/Notifications/);
   expect(screen.getByText(/gives no notification stream/)).toBeTruthy();
@@ -443,7 +445,7 @@ test("an ended session says why, keeps what was seen and only reconnects on a cl
 
   expect(await screen.findByText(/It was idle too long/)).toBeTruthy();
   expect(source.readyState).toBe(FakeEventSource.CLOSED);
-  expect(screen.queryByRole("button", { name: "Run" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Run" })).toHaveProperty("disabled", true);
   expect(screen.queryByRole("button", { name: "Make a team tool" })).toBeNull();
   openTab("Resources");
   expect(within(panel(/Resources/)).getByText("The session has ended.")).toBeTruthy();
@@ -489,4 +491,121 @@ test("a list that has not arrived shows a skeleton", async () => {
   await connected({ [at("GET", "/tools")]: () => new Promise<Response>(() => undefined) });
   openTab("Tools");
   expect(screen.getByText("Loading the tools…")).toBeTruthy();
+});
+
+test("a server with only resource templates still lists and reads them", async () => {
+  await connected({ [at("GET", "/resources")]: () => json(200, { items: [] }) });
+  openTab("Resources");
+  expect(await screen.findByRole("button", { name: /^notes/ })).toBeTruthy();
+  expect(screen.getByLabelText("topic")).toBeTruthy();
+  expect(screen.queryByText("The server lists no resources.")).toBeNull();
+});
+
+test("Refresh after a resource list change reads the templates again too", async () => {
+  let templates = 0;
+  const { source } = await connected({
+    [at("GET", "/resource-templates")]: () => {
+      templates += 1;
+      return json(200, TEMPLATES);
+    },
+  });
+  openTab("Resources");
+  await screen.findByRole("button", { name: /^notes/ });
+  send(source, "notification", {
+    ...frame(5, {
+      direction: "server",
+      kind: "notification",
+      method: "notifications/resources/list_changed",
+      ms: null,
+    }),
+    message: {},
+    message_cut: false,
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Refresh" }));
+  await waitFor(() => expect(templates).toBe(2));
+});
+
+test.each([
+  ["Tools", "/tools", "tools"],
+  ["Resources", "/resources", "resources"],
+  ["Prompts", "/prompts", "prompts"],
+])("the %s tab has loading, error, empty and ended states", async (tab, path, what) => {
+  // Held until the session has ended: a real new session has another id, and so another cache.
+  let release: (r: Response) => void = () => undefined;
+  let answer: () => Response | Promise<Response> = () =>
+    new Promise<Response>((resolve) => (release = resolve));
+  const { source } = await connected({
+    [at("GET", path)]: () => answer(),
+    [at("GET", "/resource-templates")]: () => json(200, { items: [] }),
+  });
+  openTab(tab);
+  const own = () => within(panel(new RegExp(`^${tab}`)));
+  expect(own().getByText(`Loading the ${what}…`)).toBeTruthy();
+
+  send(source, "closed", { reason: "expired" });
+  expect(await own().findByText("The session has ended.")).toBeTruthy();
+  await act(async () => release(json(200, { items: [] })));
+
+  answer = () => json(422, { detail: { code: "timeout", message: "timeout: no answer" } });
+  // The banner's Reconnect: the held answer may have filled the tab meanwhile.
+  fireEvent.click(screen.getAllByRole("button", { name: "Reconnect" })[0]!);
+  await screen.findByRole("tab", { name: "Overview" });
+  openTab(tab);
+  expect(await own().findByText("timeout: no answer")).toBeTruthy();
+
+  answer = () => json(200, { items: [] });
+  fireEvent.click(own().getByRole("button", { name: "Retry" }));
+  expect(await own().findByText(`The server lists no ${what}.`)).toBeTruthy();
+});
+
+test("what was read stays once the session ends, and a pending Refresh goes", async () => {
+  const { source } = await connected({
+    [at("POST", "/call-tool")]: () => json(200, testResult({ status: null })),
+  });
+  openTab("Tools");
+  fireEvent.change(await screen.findByLabelText("Path"), { target: { value: "docs" } });
+  fireEvent.click(screen.getByRole("button", { name: "Run" }));
+  await screen.findByTestId("test-result");
+  send(source, "notification", {
+    ...frame(5, {
+      direction: "server",
+      kind: "notification",
+      method: "notifications/tools/list_changed",
+      ms: null,
+    }),
+    message: {},
+    message_cut: false,
+  });
+  await screen.findByRole("button", { name: "Refresh" });
+
+  send(source, "closed", { reason: "secret_replaced" });
+  expect(await screen.findByText(/secret was replaced/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Refresh" })).toBeNull();
+  expect(screen.getByTestId("test-result")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Run" })).toHaveProperty("disabled", true);
+});
+
+test("a tool the API no longer takes for read-only is asked about before it runs", async () => {
+  const call = at("POST", "/call-tool");
+  let calls = 0;
+  await connected({
+    [call]: () => {
+      calls += 1;
+      return calls === 1
+        ? json(422, { detail: { code: "write_not_confirmed", message: "confirm it" } })
+        : json(200, testResult({ status: null }));
+    },
+  });
+  openTab("Tools");
+  fireEvent.change(await screen.findByLabelText("Path"), { target: { value: "docs" } });
+  fireEvent.click(screen.getByRole("button", { name: "Run" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Run tool" }));
+  expect(await screen.findByTestId("test-result")).toBeTruthy();
+});
+
+test("a stream that was there and went is said to be lost", async () => {
+  const { source } = await connected();
+  send(source, "stream", { open: false });
+  openTab(/Notifications/);
+  expect(screen.getByText(/notification stream was lost/)).toBeTruthy();
 });

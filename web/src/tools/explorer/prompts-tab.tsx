@@ -66,17 +66,16 @@ export function PromptsTab({ session, active }: { session: ExplorerSession; acti
 }
 
 function Detail({ prompt, session }: { prompt: ExplorerPrompt; session: ExplorerSession }) {
-  const open = session.state.phase === "open" ? session.state : null;
+  const state = session.state;
+  const seen = state.phase === "open" || state.phase === "ended" ? state.ref : null;
+  const ended = state.phase !== "open";
   return (
     <Panel title={<span className="font-mono">{prompt.name}</span>}>
       {prompt.description ? (
         <p className="max-w-prose text-body whitespace-pre-wrap">{prompt.description}</p>
       ) : null}
-      {open ? (
-        <Render prompt={prompt} session={session} sessionRef={open.ref} />
-      ) : (
-        <Ended onReconnect={session.reconnect} />
-      )}
+      {ended ? <Ended onReconnect={session.reconnect} /> : null}
+      {seen ? <Render prompt={prompt} session={session} sessionRef={seen} ended={ended} /> : null}
     </Panel>
   );
 }
@@ -85,10 +84,12 @@ function Render({
   prompt,
   session,
   sessionRef,
+  ended,
 }: {
   prompt: ExplorerPrompt;
   session: ExplorerSession;
   sessionRef: SessionRef;
+  ended: boolean;
 }) {
   const uid = useId();
   const [values, setValues] = useState<Record<string, string>>({});
@@ -147,7 +148,7 @@ function Render({
           );
         })}
         <div>
-          <Button type="submit" disabled={render.isPending}>
+          <Button type="submit" disabled={render.isPending || ended}>
             {render.isPending ? (
               <LoaderCircleIcon
                 aria-hidden="true"

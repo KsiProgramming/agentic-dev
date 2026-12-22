@@ -50,7 +50,7 @@ export const MARKDOWN_CLASS =
 
 /** Only a full web or mail address is a link: a query string or a path would move about this
  * app on the say-so of someone else's text. */
-const EXTERNAL = /^(https?:|mailto:)/i;
+const EXTERNAL = /^(https?:\/\/|mailto:)/i;
 
 const UNTRUSTED: Components = {
   ...MARKDOWN_ELEMENTS,

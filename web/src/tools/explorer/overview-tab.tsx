@@ -22,7 +22,14 @@ function Fact({ term, children }: { term: string; children: ReactNode }) {
 }
 
 /** What the server said about itself when the session started. All of it is text. */
-export function OverviewTab({ info }: { info: ExplorerSessionInfo }) {
+export function OverviewTab({
+  info,
+  stream,
+}: {
+  info: ExplorerSessionInfo;
+  /** As it is now; `null` until the API said. */
+  stream: boolean | null;
+}) {
   return (
     <Panel title="Server">
       <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -31,7 +38,13 @@ export function OverviewTab({ info }: { info: ExplorerSessionInfo }) {
         <Fact term="Protocol version">
           <span className="font-mono">{info.protocol_version}</span>
         </Fact>
-        <Fact term="Notification stream">{info.notification_stream ? "Open" : "Not offered"}</Fact>
+        <Fact term="Notification stream">
+          {(stream ?? info.notification_stream)
+            ? "Open"
+            : info.notification_stream
+              ? "Lost"
+              : "Not offered"}
+        </Fact>
       </dl>
       <div className="flex flex-col gap-2">
         <Label>Capabilities</Label>

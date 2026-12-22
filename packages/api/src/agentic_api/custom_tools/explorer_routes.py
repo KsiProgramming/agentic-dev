@@ -300,6 +300,10 @@ async def stream_events(
             if stream_said != entry.session.notification_stream:
                 stream_said = entry.session.notification_stream
                 yield _frame(ExplorerStreamFrame(open=stream_said).model_dump_json(), "stream")
+            # Everything is read before the first yield: entries change while a frame is being
+            # sent, and `last` must not move past one that was not.
+            closed = entry.closed
+            frames: list[ServerSentEvent] = []
             for item in log.since(last):
                 last = item.rev
                 summary = item.summary().model_dump()
@@ -310,12 +314,14 @@ async def stream_events(
                         message=item.request,
                         message_cut=item.request_cut,
                     )
-                    yield _frame(frame.model_dump_json(), "notification", item.rev)
+                    frames.append(_frame(frame.model_dump_json(), "notification", item.rev))
                 else:
                     frame = ExplorerExchangeFrame(**summary, dropped=log.dropped)
-                    yield _frame(frame.model_dump_json(), "exchange", item.rev)
-            if entry.closed is not None:
-                yield _frame(ExplorerClosedFrame(reason=entry.closed).model_dump_json(), "closed")
+                    frames.append(_frame(frame.model_dump_json(), "exchange", item.rev))
+            for sent in frames:
+                yield sent
+            if closed is not None:
+                yield _frame(ExplorerClosedFrame(reason=closed).model_dump_json(), "closed")
                 return
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(changed.wait(), RECHECK_S)

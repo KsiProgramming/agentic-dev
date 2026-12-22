@@ -43,7 +43,12 @@ export function useList<T>(
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
-  return { ...query, stale: query.data !== undefined && seenChanges > query.data.changes };
+  // Once the session is over there is nothing to ask: no Refresh, and Retry does nothing.
+  return {
+    ...query,
+    refetch: () => (open ? query.refetch() : Promise.resolve(undefined)),
+    stale: open !== null && query.data !== undefined && seenChanges > query.data.changes,
+  };
 }
 
 /** A capability the server does not offer. */
@@ -73,6 +78,16 @@ export function Ended({ onReconnect }: { onReconnect: () => void }) {
   );
 }
 
+/** What `ListStates` needs of a list (one `useList`, or two shown as one). */
+export interface Listed<T> {
+  isError: boolean;
+  error: Error | null;
+  data?: { items: T[] };
+  stale: boolean;
+  isFetching: boolean;
+  refetch: () => unknown;
+}
+
 /** A list's loading, error, empty and "the server says this changed" states around it. */
 export function ListStates<T>({
   list,
@@ -80,13 +95,13 @@ export function ListStates<T>({
   icon,
   children,
 }: {
-  list: ReturnType<typeof useList<T>>;
+  list: Listed<T>;
   what: string;
   icon: LucideIcon;
   children: (items: T[]) => ReactNode;
 }) {
   if (list.isError) {
-    return <ErrorState message={list.error.message} onRetry={() => void list.refetch()} />;
+    return <ErrorState message={list.error?.message} onRetry={() => void list.refetch()} />;
   }
   if (!list.data) return <LoadingState rows={4} label={`Loading the ${what}…`} />;
   return (

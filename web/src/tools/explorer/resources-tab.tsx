@@ -7,7 +7,7 @@ import { useId, useState, type FormEvent } from "react";
 import { failure } from "@/api/errors";
 import { JsonView, parseJson } from "@/components/json-view";
 import { UntrustedMarkdown } from "@/components/markdown";
-import { EmptyState, ErrorState, LoadingState } from "@/components/states";
+import { ErrorState } from "@/components/states";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -53,80 +53,65 @@ const nameOf = (entry: Entry) =>
 const uriOf = (entry: Entry) =>
   entry.kind === "resource" ? entry.resource.uri : entry.template.uri_template;
 
-/** The server's resources and resource templates, and reading one. */
+/** The server's resources and resource templates as one list, and reading one. */
 export function ResourcesTab({ session, active }: { session: ExplorerSession; active: boolean }) {
   const resources = useList(session, "resources", "resources", listResources, active);
   const templates = useList(session, "templates", "resources", listTemplates, active);
-  const [key, setKey] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<string | null>(null);
   if (session.state.phase !== "open" && !resources.data) {
     return <Ended onReconnect={session.reconnect} />;
   }
-  return (
-    <ListStates list={resources} what="resources" icon={BookOpenIcon}>
-      {(found) => (
-        <Both
-          found={found}
-          templates={templates}
-          chosen={key}
-          onChoose={setKey}
-          session={session}
-        />
-      )}
-    </ListStates>
-  );
-}
-
-function Both({
-  found,
-  templates,
-  chosen,
-  onChoose,
-  session,
-}: {
-  found: ExplorerResource[];
-  templates: ReturnType<typeof useList<ExplorerTemplate>>;
-  chosen: string | null;
-  onChoose: (key: string) => void;
-  session: ExplorerSession;
-}) {
-  const entries = entriesOf(found, templates.data?.items ?? []);
-  const entry = entries.find((e) => e.key === chosen) ?? entries[0];
+  // A server may offer only templates, so "empty" is said of both together.
+  const both = {
+    isError: resources.isError,
+    error: resources.error,
+    stale: resources.stale || templates.stale,
+    isFetching: resources.isFetching || templates.isFetching,
+    refetch: () => Promise.all([resources.refetch(), templates.refetch()]),
+    data:
+      resources.data && !templates.isPending
+        ? { items: entriesOf(resources.data.items, templates.data?.items ?? []) }
+        : undefined,
+  };
   return (
     <div className="flex flex-col gap-3">
       {templates.isError ? (
         <ErrorState message={templates.error.message} onRetry={() => void templates.refetch()} />
-      ) : templates.isPending ? (
-        <LoadingState rows={1} label="Loading the resource templates…" />
       ) : null}
-      {entry === undefined ? (
-        <EmptyState icon={BookOpenIcon} message="The server lists no resources." />
-      ) : (
-        <MasterDetail
-          chosen={chosen}
-          list={
-            <Rows label="Resources">
-              {entries.map((e) => (
-                <Row key={e.key} chosen={e.key === entry.key} onChoose={() => onChoose(e.key)}>
-                  <span className="truncate font-medium text-foreground">{nameOf(e)}</span>
-                  <span className="truncate font-mono text-caption text-foreground-secondary">
-                    {uriOf(e)}
-                  </span>
-                  {e.kind === "template" ? (
-                    <span className="text-caption text-muted-foreground">Template</span>
-                  ) : null}
-                </Row>
-              ))}
-            </Rows>
-          }
-          detail={<Detail key={entry.key} entry={entry} session={session} />}
-        />
-      )}
+      <ListStates list={both} what="resources" icon={BookOpenIcon}>
+        {(entries) => {
+          const entry = entries.find((e) => e.key === chosen) ?? entries[0]!;
+          return (
+            <MasterDetail
+              chosen={chosen}
+              list={
+                <Rows label="Resources">
+                  {entries.map((e) => (
+                    <Row key={e.key} chosen={e.key === entry.key} onChoose={() => setChosen(e.key)}>
+                      <span className="truncate font-medium text-foreground">{nameOf(e)}</span>
+                      <span className="truncate font-mono text-caption text-foreground-secondary">
+                        {uriOf(e)}
+                      </span>
+                      {e.kind === "template" ? (
+                        <span className="text-caption text-muted-foreground">Template</span>
+                      ) : null}
+                    </Row>
+                  ))}
+                </Rows>
+              }
+              detail={<Detail key={entry.key} entry={entry} session={session} />}
+            />
+          );
+        }}
+      </ListStates>
     </div>
   );
 }
 
 function Detail({ entry, session }: { entry: Entry; session: ExplorerSession }) {
-  const open = session.state.phase === "open" ? session.state : null;
+  const state = session.state;
+  const seen = state.phase === "open" || state.phase === "ended" ? state.ref : null;
+  const ended = state.phase !== "open";
   const described = entry.kind === "resource" ? entry.resource : entry.template;
   return (
     <>
@@ -140,11 +125,8 @@ function Detail({ entry, session }: { entry: Entry; session: ExplorerSession }) 
             Type <span className="font-mono">{described.mime_type}</span>
           </p>
         ) : null}
-        {open ? (
-          <Read entry={entry} session={session} sessionRef={open.ref} />
-        ) : (
-          <Ended onReconnect={session.reconnect} />
-        )}
+        {ended ? <Ended onReconnect={session.reconnect} /> : null}
+        {seen ? <Read entry={entry} session={session} sessionRef={seen} ended={ended} /> : null}
       </Panel>
     </>
   );
@@ -154,10 +136,12 @@ function Read({
   entry,
   session,
   sessionRef,
+  ended,
 }: {
   entry: Entry;
   session: ExplorerSession;
   sessionRef: SessionRef;
+  ended: boolean;
 }) {
   const uid = useId();
   const [values, setValues] = useState<Record<string, string>>({});
@@ -194,7 +178,7 @@ function Read({
             ))
           : null}
         <div>
-          <Button type="submit" disabled={read.isPending}>
+          <Button type="submit" disabled={read.isPending || ended}>
             {read.isPending ? (
               <LoaderCircleIcon
                 aria-hidden="true"

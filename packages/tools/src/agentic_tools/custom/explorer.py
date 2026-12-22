@@ -317,9 +317,11 @@ class ExplorerSession(McpSession):
             log_level=_LOG_LEVEL,
         )
 
-    def _stream_changed(self, open_: bool) -> None:
-        self._streams += 1 if open_ else -1
+    def _stream_changed(self, open_: bool | None) -> None:
         self._stream_answered.set()
+        if open_ is None:  # refused: nothing opened, so nothing to count
+            return
+        self._streams += 1 if open_ else -1
         if open_:
             self._set_stream(True)
         elif self.notification_stream:
@@ -506,7 +508,7 @@ class ExplorerSession(McpSession):
                 name=redact(r.name),
                 title=redact(r.title) if r.title else None,
                 description=redact(r.description) if r.description else None,
-                mime_type=r.mime_type,
+                mime_type=_redacted(r.mime_type),
                 size=r.size,
             )
             for r in cast(list[types.Resource], listed)
@@ -523,8 +525,8 @@ class ExplorerSession(McpSession):
                 name=redact(t.name),
                 title=redact(t.title) if t.title else None,
                 description=redact(t.description) if t.description else None,
-                mime_type=t.mime_type,
-                variables=_variables(t.uri_template),
+                mime_type=_redacted(t.mime_type),
+                variables=_variables(redact(t.uri_template)),
             )
             for t in cast(list[types.ResourceTemplate], listed)
         ]
@@ -586,13 +588,13 @@ class ExplorerSession(McpSession):
         """Call a tool as 15.7's Test does. Arguments that do not match the input schema are
         reported and nothing is sent; a tool that does not say it is read-only needs `confirm`
         (`write_not_confirmed`)."""
+        # Read again every time: whether to ask for confirmation is decided from what the server
+        # says now, not from what it said when the page listed its tools.
+        await self.tools()
         tool = self._tools.get(name)
         if tool is None:
-            await self.tools()
-            tool = self._tools.get(name)
-        if tool is None:
             raise CallError(REMOTE_TOOL_NOT_LISTED)
-        problem = _invalid_arguments(tool.input_schema, arguments)
+        problem = _checked(lambda: _invalid_arguments(tool.input_schema, arguments), "input")
         if problem is not None:
             return ProbeResult(
                 ok=False,
@@ -637,6 +639,10 @@ class ExplorerSession(McpSession):
         return _tool_result(tool, result, ms=int((loop.time() - started) * 1000), bytes_out=sent)
 
 
+def _redacted(text: str | None) -> str | None:
+    return None if text is None else redact(text)
+
+
 def read_only(annotations: Mapping[str, JsonValue] | None) -> bool:
     return (annotations or {}).get("readOnlyHint") is True
 
@@ -652,6 +658,15 @@ def _variables(template: str) -> list[str]:
         return list(UriTemplate.parse(template).variable_names)
     except ValueError:
         return []
+
+
+def _checked(check: Callable[[], str | None], which: str) -> str | None:
+    """`check`'s problem. A server's schema is not ours: one the checker cannot read is a
+    problem too, not a crash."""
+    try:
+        return check()
+    except Exception:
+        return f"the tool's {which} schema cannot be checked"
 
 
 def _long_lived(request: httpx2.Request) -> bool:
@@ -682,13 +697,13 @@ def _content(content: types.TextResourceContents | types.BlobResourceContents) -
         text = redact(content.text)
         return ResourceContent(
             uri=redact(str(content.uri)),
-            mime_type=content.mime_type,
+            mime_type=_redacted(content.mime_type),
             text=text,
             size=len(text.encode()),
         )
     return ResourceContent(
         uri=redact(str(content.uri)),
-        mime_type=content.mime_type,
+        mime_type=_redacted(content.mime_type),
         binary=True,
         size=_blob_size(content.blob),
     )
@@ -701,11 +716,17 @@ def _message(message: types.PromptMessage) -> PromptMessageOut:
         return PromptMessageOut(role=role, type="text", text=redact(block.text))
     if isinstance(block, types.ImageContent | types.AudioContent):
         return PromptMessageOut(
-            role=role, type=block.type, mime_type=block.mime_type, size=_blob_size(block.data)
+            role=role,
+            type=block.type,
+            mime_type=_redacted(block.mime_type),
+            size=_blob_size(block.data),
         )
     if isinstance(block, types.ResourceLink):
         return PromptMessageOut(
-            role=role, type=block.type, uri=redact(str(block.uri)), mime_type=block.mime_type
+            role=role,
+            type=block.type,
+            uri=redact(str(block.uri)),
+            mime_type=_redacted(block.mime_type),
         )
     inner = _content(block.resource)
     return PromptMessageOut(
@@ -751,7 +772,12 @@ def _tool_result(
         bytes_in=size,
     )
     if not result.is_error and tool.output_schema is not None:
-        problem = _output_problem(tool.output_schema, data is not None, data)
+        schema = tool.output_schema
+        try:
+            problem = _output_problem(schema, data is not None, data)
+        except Exception:  # the call has already run: an odd schema must not make it "fail"
+            out.output_problem = "the tool's output schema cannot be checked"
+            return out
         out.output_checked = True
         out.output_valid = problem is None
         out.output_problem = problem

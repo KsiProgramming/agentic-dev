@@ -2,12 +2,7 @@ import Link from "next/link";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
-import {
-  LINK_CLASS,
-  MARKDOWN_CLASS,
-  MARKDOWN_ELEMENTS,
-  plain,
-} from "@/components/markdown";
+import { LINK_CLASS, MARKDOWN_CLASS, MARKDOWN_ELEMENTS, plain } from "@/components/markdown";
 import { cn } from "@/lib/utils";
 
 /** Links open in a new tab, except a link that is only a query string (`?step=…&turn=…`, the

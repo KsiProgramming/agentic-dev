@@ -5,7 +5,7 @@ import { WrenchIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
-import { failure } from "@/api/errors";
+import { ApiError, failure } from "@/api/errors";
 import { JsonView } from "@/components/json-view";
 import {
   AlertDialog,
@@ -108,8 +108,12 @@ function ToolDetail({
 }) {
   const router = useRouter();
   const [making, setMaking] = useState(false);
-  const open = session.state.phase === "open" ? session.state : null;
+  const state = session.state;
+  const open = state.phase === "open" ? state : null;
   const ref: SessionRef | null = open?.ref ?? null;
+  // An ended session keeps what was read on screen; only asking again is off.
+  const seen: SessionRef | null =
+    state.phase === "open" || state.phase === "ended" ? state.ref : null;
   return (
     <>
       <Panel
@@ -150,11 +154,16 @@ function ToolDetail({
         ) : null}
       </Panel>
       <Panel title="Try it">
-        {ref ? (
-          <TryTool tool={tool} sessionRef={ref} session={session} connectionUrl={connectionUrl} />
-        ) : (
-          <Ended onReconnect={session.reconnect} />
-        )}
+        {ref ? null : <Ended onReconnect={session.reconnect} />}
+        {seen ? (
+          <TryTool
+            tool={tool}
+            sessionRef={seen}
+            session={session}
+            connectionUrl={connectionUrl}
+            ended={ref === null}
+          />
+        ) : null}
       </Panel>
       {ref ? (
         <DefinitionSheet
@@ -188,18 +197,26 @@ function TryTool({
   sessionRef,
   session,
   connectionUrl,
+  ended,
 }: {
   tool: ExplorerTool;
   sessionRef: SessionRef;
   session: ExplorerSession;
   connectionUrl: string;
+  ended: boolean;
 }) {
   const [pending, setPending] = useState<Record<string, unknown> | null>(null);
   const parsed = useMemo(() => parseSchema(tool.input_schema), [tool.input_schema]);
   const call = useMutation({
     mutationFn: ({ args, confirm }: { args: Record<string, unknown>; confirm: boolean }) =>
       callTool(sessionRef, tool.name, args, confirm),
-    onError: session.failed,
+    onError: (error, { args, confirm }) => {
+      session.failed(error);
+      // The server stopped saying it is read-only since it was listed: ask now.
+      if (!confirm && error instanceof ApiError && error.code === "write_not_confirmed") {
+        setPending(args);
+      }
+    },
   });
 
   function request(args: Record<string, unknown>) {
@@ -215,11 +232,18 @@ function TryTool({
           busy={call.isPending}
           onRun={request}
           runLabel="Run"
+          disabled={ended}
         />
       ) : (
-        <JsonArguments reason={parsed.error} busy={call.isPending} onRun={request} runLabel="Run" />
+        <JsonArguments
+          reason={parsed.error}
+          busy={call.isPending}
+          onRun={request}
+          runLabel="Run"
+          disabled={ended}
+        />
       )}
-      {call.isError ? (
+      {call.isError && pending === null ? (
         <Alert variant="destructive" role="alert">
           <AlertDescription>{failure(call.error)}</AlertDescription>
         </Alert>
