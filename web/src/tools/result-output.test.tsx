@@ -201,3 +201,10 @@ test("one wrapped value is not shown twice, and Copy takes the text and the data
   expect(writeText).toHaveBeenCalledWith('Found one.\n\n{\n  "count": 1\n}');
   vi.unstubAllGlobals();
 });
+
+test("a wrapped text is drawn as Markdown, once", () => {
+  const text = "Pages:\n\n- **one**";
+  show(text, { result: text });
+  expect(within(rendered()).getByRole("listitem").textContent).toBe("one");
+  expect(within(rendered()).queryByText("Result")).toBeNull();
+});

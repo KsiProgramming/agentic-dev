@@ -37,8 +37,9 @@ function answerOf(text: string, data: unknown): Answer {
     Object.keys(data).join() === "result" &&
     same((data as { result: unknown }).result, value);
   if (parsed === undefined) {
-    const shown = text.trim() === "" || wraps(text) ? null : text;
-    return { text: shown, data: structured ? data : undefined };
+    // Data that only wraps the text adds nothing, and as text it is drawn as Markdown.
+    if (wraps(text)) return { text, data: undefined };
+    return { text: text.trim() === "" ? null : text, data: structured ? data : undefined };
   }
   // Text that is JSON is data. A server that wraps a list sends it as `{ result: [...] }`.
   if (!structured) return { text: null, data: parsed };

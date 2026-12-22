@@ -188,11 +188,6 @@ function Fields({
           >
             <dt className="min-w-0 text-caption break-words text-muted-foreground">
               {field.label}
-              {help && field.description ? (
-                <span className="block text-caption text-foreground-secondary">
-                  <InlineMarkup text={field.description} />
-                </span>
-              ) : null}
             </dt>
             <dd
               className={
@@ -203,6 +198,12 @@ function Fields({
             >
               <Value value={child} schema={field.schema} context={context} level={level + 1} />
             </dd>
+            {help && field.description ? (
+              // Under the value and across both columns: in the label's column it is a tall strip.
+              <dd className="max-w-prose text-caption text-foreground-secondary sm:col-span-2">
+                <InlineMarkup text={field.description} />
+              </dd>
+            ) : null}
           </div>
         );
       })}
