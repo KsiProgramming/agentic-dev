@@ -40,8 +40,28 @@ export const TOOL_ID_PATTERN = /^[a-z][a-z0-9_]{0,47}$/;
 export const TIMEOUT_DEFAULT_S = 10;
 export const TIMEOUT_MAX_S = 60;
 
+/** A tool id suggested from a server tool's name: lower case, `_` for anything else, starting
+ * with a letter; empty when the name has no letter. */
+export function suggestToolId(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, "_")
+    .replace(/^[^a-z]+/, "")
+    .slice(0, 48)
+    .replace(/_+$/, "");
+}
+
+/** What a new tool starts with when it is made from the explorer (15.8). The three legs are not
+ * here: they are always asked. */
+export interface ToolPrefill {
+  id: string;
+  connectionId: string;
+  remoteTool: string;
+  description: string;
+}
+
 export type DefinitionMode =
-  | { kind: "new" }
+  | { kind: "new"; prefill?: ToolPrefill }
   /** A new version of a tool, prefilled from `from`; it keeps the tool's connection. */
   | { kind: "version"; toolId: string; from?: ToolVersion };
 
@@ -65,12 +85,13 @@ interface Draft {
 
 function initialDraft(mode: DefinitionMode): Draft {
   const from = mode.kind === "version" ? mode.from : undefined;
+  const prefill = mode.kind === "new" ? mode.prefill : undefined;
   return {
-    id: "",
-    connectionId: from?.endpoint.connection_id ?? "",
+    id: prefill?.id ?? "",
+    connectionId: from?.endpoint.connection_id ?? prefill?.connectionId ?? "",
     path: from?.path ?? "",
-    remoteTool: from?.remote_tool ?? "",
-    description: from?.description ?? "",
+    remoteTool: from?.remote_tool ?? prefill?.remoteTool ?? "",
+    description: from?.description ?? prefill?.description.slice(0, 1024) ?? "",
     descriptionEdited: from !== undefined,
     timeout: String(from?.timeout_s ?? TIMEOUT_DEFAULT_S),
     writes: from?.writes ?? false,

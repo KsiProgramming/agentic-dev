@@ -98,7 +98,7 @@ test("the schema checks show their problems", async () => {
 });
 
 test("a schema the form cannot draw is tested with JSON arguments", async () => {
-  const schema = { type: "object", properties: { depth: { type: "number" } } };
+  const schema = { type: "object", properties: { depth: { type: "object" } } };
   const { fetch } = show(toolVersion({ input_schema: schema }), () => json(200, testResult()));
   expect(screen.getByText(/typed as JSON/)).toBeTruthy();
 
@@ -152,4 +152,14 @@ test("a refused test shows the server's words", async () => {
   fireEvent.change(screen.getByLabelText("Path"), { target: { value: "docs" } });
   fireEvent.click(screen.getByRole("button", { name: "Run test" }));
   expect(await screen.findByText("Confirm the write.")).toBeTruthy();
+});
+
+test("a number argument is a field, sent as a number", async () => {
+  const schema = { type: "object", properties: { depth: { type: "number" } } };
+  const { fetch } = show(toolVersion({ input_schema: schema }), () => json(200, testResult()));
+  expect(screen.queryByText(/typed as JSON/)).toBeNull();
+  fireEvent.change(screen.getByLabelText("Depth (optional)"), { target: { value: "1.5" } });
+  fireEvent.click(screen.getByRole("button", { name: "Run test" }));
+  await waitFor(() => expect(posts(fetch)).toHaveLength(1));
+  expect(await body(fetch)).toEqual({ arguments: { depth: 1.5 }, write: false });
 });

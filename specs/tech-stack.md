@@ -184,7 +184,7 @@ Each kind of value has one component (`@/components/display`), used everywhere a
 | Value | Component | Shows |
 |---|---|---|
 | A moment | `RelativeTime` | Relative ("5 min ago") in a `<time dateTime>`, the exact date and time in a tooltip; `clock` shows the time of day for a log line |
-| A duration | `Duration` | "2m 05s", "—" before it started |
+| A duration | `Duration` | "2m 05s", "—" before it started; `precise` is whole milliseconds ("184 ms"), for a latency (15.8) |
 | Time waited at gates | `WaitingTime` | "waiting 12m 04s" while the run waits, "waited 1h 00m" after; nothing if it never waited |
 | When something runs out | `ExpiresIn` | "Expires in 2 d", "Expires in 3 h", "Expires in 12 min", then "Expired" (rounded down, ticking), the exact time in a tooltip |
 | Money | `Money` | A cost from usage ("$0.042", "≥ $x" or "—" when unpriced, every count and the reason in a tooltip, "of $x" with a budget), or a plain amount as a cost or a `price` ("$3.00") |

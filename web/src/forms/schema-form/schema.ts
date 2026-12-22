@@ -43,7 +43,13 @@ export type FieldSpec =
       minItems?: number;
       maxItems?: number;
     })
-  | (Common & { kind: "integer"; default?: number; minimum?: number; maximum?: number })
+  /** `integer` takes whole numbers only, `number` any finite one. */
+  | (Common & {
+      kind: "integer" | "number";
+      default?: number;
+      minimum?: number;
+      maximum?: number;
+    })
   | (Common & { kind: "boolean"; default?: boolean });
 
 export type FormValues = Record<string, string | boolean>;
@@ -119,9 +125,10 @@ function field(name: string, raw: unknown, required: boolean): FieldSpec | strin
         default: typeof fallback === "boolean" ? fallback : undefined,
       };
     case "integer":
+    case "number":
       return {
         ...common,
-        kind: "integer",
+        kind: property.type,
         default: typeof fallback === "number" ? fallback : undefined,
         minimum: num(property.minimum),
         maximum: num(property.maximum),
@@ -186,6 +193,7 @@ export function defaultValues(fields: FieldSpec[]): FormValues {
         case "enum-list":
           return [f.name, (f.default ?? []).join("\n")];
         case "integer":
+        case "number":
           return [f.name, f.default === undefined ? "" : String(f.default)];
         default:
           return [f.name, f.default ?? ""];
@@ -264,7 +272,9 @@ function enumListField(f: Extract<FieldSpec, { kind: "enum-list" }>) {
   });
 }
 
-function integerField(f: Extract<FieldSpec, { kind: "integer" }>) {
+const DECIMAL = /^-?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/;
+
+function numberField(f: Extract<FieldSpec, { kind: "integer" | "number" }>) {
   return z.string().superRefine((value, ctx) => {
     const text = value.trim();
     if (text === "") {
@@ -272,8 +282,12 @@ function integerField(f: Extract<FieldSpec, { kind: "integer" }>) {
       return;
     }
     const n = Number(text);
-    if (!/^-?\d+$/.test(text) || !Number.isSafeInteger(n)) {
+    if (f.kind === "integer" && (!/^-?\d+$/.test(text) || !Number.isSafeInteger(n))) {
       ctx.addIssue({ code: "custom", message: "Enter a whole number." });
+      return;
+    }
+    if (f.kind === "number" && (!DECIMAL.test(text) || !Number.isFinite(n))) {
+      ctx.addIssue({ code: "custom", message: "Enter a number." });
       return;
     }
     if (f.minimum !== undefined && n < f.minimum) {
@@ -301,7 +315,8 @@ export function toZod(fields: FieldSpec[]) {
         shape[f.name] = enumListField(f);
         break;
       case "integer":
-        shape[f.name] = integerField(f);
+      case "number":
+        shape[f.name] = numberField(f);
         break;
       case "enum":
         shape[f.name] = f.required
@@ -333,7 +348,7 @@ export function toParameters(fields: FieldSpec[], values: FormValues): Parameter
       // Every option a template offers, in its order: unchecking them all is a choice too.
       const picked = new Set(listItems(String(value ?? "")));
       parameters[f.name] = f.options.filter((o) => picked.has(o));
-    } else if (f.kind === "integer") {
+    } else if (f.kind === "integer" || f.kind === "number") {
       const text = String(value ?? "").trim();
       if (text !== "") parameters[f.name] = Number(text);
     } else {

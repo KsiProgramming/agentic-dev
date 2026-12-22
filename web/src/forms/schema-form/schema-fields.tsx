@@ -160,13 +160,13 @@ function OneField<T extends FieldValues>({
               className={spec.kind === "string-list" ? "font-mono" : undefined}
             />
           );
-        } else if (spec.kind === "integer") {
+        } else if (spec.kind === "integer" || spec.kind === "number") {
           control = (
             <Input
               {...aria}
               type="number"
-              inputMode="numeric"
-              step={1}
+              inputMode={spec.kind === "integer" ? "numeric" : "decimal"}
+              step={spec.kind === "integer" ? 1 : "any"}
               min={spec.minimum}
               max={spec.maximum}
               name={field.name}

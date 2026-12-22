@@ -89,7 +89,7 @@ test("enums, booleans and required fields are supported", () => {
 });
 
 test.each([
-  [{ type: "object", properties: { n: { type: "number" } } }, "unsupported type"],
+  [{ type: "object", properties: { n: { type: "object" } } }, "unsupported type"],
   [
     { type: "object", properties: { n: { anyOf: [{ type: "string" }, { type: "integer" }] } } },
     "several kinds",
@@ -225,4 +225,34 @@ test("choices and whole numbers are checked and sent as a list and a number", ()
   expect(
     toParameters(fields, { checks: "security\nlint", reviewers: " 2 ", report_model: "" }),
   ).toEqual({ checks: ["lint", "security"], reviewers: 2 });
+});
+
+test("a number is any finite number, checked and sent as one, and left out when empty", () => {
+  const fields = fieldsOf({
+    type: "object",
+    properties: {
+      rate: { type: "number", minimum: 0, maximum: 10, default: 0.2 },
+      scale: { anyOf: [{ type: "number" }, { type: "null" }] },
+    },
+    required: ["rate"],
+  });
+  expect(fields.map((f) => [f.name, f.kind, f.required])).toEqual([
+    ["rate", "number", true],
+    ["scale", "number", false],
+  ]);
+  expect(defaultValues(fields)).toEqual({ rate: "0.2", scale: "" });
+
+  const schema = toZod(fields);
+  const errors = (rate: string) => {
+    const result = schema.safeParse({ rate, scale: "" });
+    return result.success ? [] : result.error.issues.map((i) => i.message);
+  };
+  expect(errors("1.5")).toEqual([]);
+  expect(errors("-0")).toEqual([]);
+  expect(errors("1e1")).toEqual([]);
+  expect(errors("11")).toEqual(["Use 10 or less."]);
+  expect(errors("0x10")).toEqual(["Enter a number."]);
+  expect(errors("Infinity")).toEqual(["Enter a number."]);
+  expect(errors("")).toEqual(["Rate is required."]);
+  expect(toParameters(fields, { rate: " 1.5 ", scale: "" })).toEqual({ rate: 1.5 });
 });

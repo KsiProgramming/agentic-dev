@@ -31,10 +31,10 @@ Before group 1, read `specs/lessons.md` (10, 14, 26 and 27 apply directly) and t
 - [x] `scripts/dev/team_tool_stub.py`: resources, a template, a prompt and a read-only tool over MCP, plus `POST /announce`, which makes the MCP server send a list change between requests. Update its header.
 
 ## 5. Shared web pieces
-- [ ] `forms/schema-form`: a `number` kind, with tests. 15.7's Test panel then draws number arguments too.
-- [ ] `Duration`: a precise mode in milliseconds, and its line in tech-stack → Display values.
-- [ ] A Markdown component for untrusted content, taken from `runs/console/agent-message.tsx`: no raw HTML, no images, and a link that is only a query string is not followed inside the app.
-- [ ] `DefinitionForm`: the "new" mode accepts a prefilled connection, server tool, description and id.
+- [x] `forms/schema-form`: a `number` kind, with tests. 15.7's Test panel then draws number arguments too.
+- [x] `Duration`: a precise mode in milliseconds, and its line in tech-stack → Display values.
+- [x] A Markdown component for untrusted content, taken from `runs/console/agent-message.tsx`: no raw HTML, no images, and a link that is only a query string is not followed inside the app.
+- [x] `DefinitionForm`: the "new" mode accepts a prefilled connection, server tool, description and id.
 
 ## 6. Connection page
 - [ ] `web/src/app/tools/connections/[id]/page.tsx`, breadcrumbs in `components/shell/nav.ts`, and "Explore" on MCP cards in `connections-view.tsx`. An HTTP connection's page says only MCP servers can be explored.
