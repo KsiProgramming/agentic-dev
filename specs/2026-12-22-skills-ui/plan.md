@@ -10,14 +10,14 @@ One PR, one commit per group. Before group 2, read `web/AGENTS.md`, tech-stack �
 - [x] Tests in `packages/api/tests/test_skills.py` (run from `packages/api`), the store and the engine. Regenerate `web/src/api/schema.d.ts`.
 
 ## 2. Skills section, list and import
-- [ ] `components/shell/nav.ts`: "Skills" after Tools (`BookOpenIcon`), `/skills` in `READABLE_IDS`. `command-palette.tsx`: "Import skill" (`/skills?import=1`) and skills by id.
-- [ ] `web/src/skills/api.ts`: query hooks and error codes, as `web/src/tools/api.ts`.
-- [ ] `web/src/skills/read-files.ts` (pure): chosen files → `{skill_md, files, left out, refused}`.
+- [x] `components/shell/nav.ts`: "Skills" after Tools (`BookOpenIcon`), `/skills` in `READABLE_IDS`. `command-palette.tsx`: "Import skill" (`/skills?import=1`) and skills by id.
+- [x] `web/src/skills/api.ts`: query hooks and error codes, as `web/src/tools/api.ts`.
+- [x] `web/src/skills/read-files.ts` (pure): chosen files → `{skill_md, files, left out, refused}`.
   - Strip the chosen folder's name from each path. Require one `SKILL.md` at its root.
   - Decode with `TextDecoder("utf-8", {fatal: true})`. `File.text()` replaces bad bytes silently, so a binary file would be stored broken.
   - Leave out `.git/` and `.DS_Store`. Apply the 15.3 caps before reading a file's content.
-- [ ] `web/src/app/skills/page.tsx`, `skills-view.tsx`, `skills-list.tsx`: `PageHeader`, table and cards, three states.
-- [ ] `import-sheet.tsx`: file or folder, the file list, the needed-tools checklist (the agent manifest's tools without `custom.*`), server codes mapped to their part, and `skill_exists` → "Import as a new version". It opens the skill's page when done.
+- [x] `web/src/app/skills/page.tsx`, `skills-view.tsx`, `skills-list.tsx`: `PageHeader`, table and cards, three states.
+- [x] `import-sheet.tsx`: file or folder, the file list, the needed-tools checklist (the agent manifest's tools without `custom.*`), server codes mapped to their part, and `skill_exists` → "Import as a new version". It opens the skill's page when done.
 
 ## 3. Skill page: versions, edit, compare, publish, used by
 - [ ] `web/src/app/skills/[id]/page.tsx` and `skill-view.tsx`: version list and tabs Contents, Compare and Used by. The selected version and tab live in the URL.

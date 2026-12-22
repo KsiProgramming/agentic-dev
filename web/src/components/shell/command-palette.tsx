@@ -2,6 +2,7 @@
 
 import {
   AlertCircleIcon,
+  BookOpenIcon,
   CheckCircleIcon,
   CompassIcon,
   ExternalLinkIcon,
@@ -10,6 +11,7 @@ import {
   PencilRulerIcon,
   PlusIcon,
   SearchIcon,
+  UploadIcon,
   WrenchIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -37,6 +39,8 @@ import { SETTINGS_PAGES } from "@/settings/pages";
 import { badgeStatus, expiredLabel, repoLabel, type RunSummary } from "@/runs/summaries";
 import { runIdFromText } from "@/runs/commit-trailers";
 import { useRunSearch } from "@/runs/use-run-search";
+import { useSkills } from "@/skills/api";
+import { skillHref } from "@/skills/links";
 import { useTools } from "@/tools/api";
 import { useWorkspaceId } from "@/workspace";
 
@@ -138,6 +142,7 @@ export function CommandPalette({
   const runs = useRunSearch(pastedId ?? query, { workspaceId, baseUrl });
   const waitingRuns = useWaitingRuns({ workspaceId, baseUrl });
   const tools = useTools(workspaceId, baseUrl);
+  const skills = useSkills(workspaceId, baseUrl);
   // Leaves out a gate past its time to live, even before its run is cancelled. Read only in the
   // browser: the shell prerenders, where the clock may not be read.
   const now = useClientNow(30_000);
@@ -178,6 +183,7 @@ export function CommandPalette({
       icon: CompassIcon,
       href: "/tools?explore=1",
     },
+    { id: "import-skill", label: "Import skill", icon: UploadIcon, href: "/skills?import=1" },
     {
       id: "theme",
       label: resolvedTheme === "dark" ? "Switch to light theme" : "Switch to dark theme",
@@ -195,6 +201,8 @@ export function CommandPalette({
       : (tools.data ?? []).filter(
           (t) => matches(t.tool_id, query) || matches(`custom.${t.tool_id}`, query),
         );
+  const foundSkills =
+    query === "" ? [] : (skills.data ?? []).filter((s) => matches(s.skill_id, query));
   const pages: PaletteCommand[] = [
     ...NAV_ITEMS.map((item) => ({
       id: item.href,
@@ -299,6 +307,20 @@ export function CommandPalette({
                 >
                   <WrenchIcon aria-hidden="true" />
                   <span className="min-w-0 truncate font-mono">custom.{tool.tool_id}</span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          ) : null}
+          {foundSkills.length > 0 ? (
+            <CommandGroup heading="Skills">
+              {foundSkills.slice(0, 8).map((skill) => (
+                <CommandItem
+                  key={skill.skill_id}
+                  value={`skill-${skill.skill_id}`}
+                  onSelect={() => go(skillHref(skill.skill_id))}
+                >
+                  <BookOpenIcon aria-hidden="true" />
+                  <span className="min-w-0 truncate font-mono">{skill.skill_id}</span>
                 </CommandItem>
               ))}
             </CommandGroup>

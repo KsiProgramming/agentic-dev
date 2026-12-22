@@ -51,6 +51,9 @@ beforeEach(() => {
           items: [{ tool_id: "lookup-owner", connection_id: "team-api" }],
         });
       }
+      if (url.pathname === "/skills") {
+        return Response.json({ items: [{ skill_id: "module-brief" }] });
+      }
       if (url.pathname !== "/runs") {
         return Response.json([{ id: DEFAULT_WORKSPACE_ID, name: "Default", created_at: "" }]);
       }
@@ -274,6 +277,26 @@ test("a tool is found by its id and opens its page", async () => {
   fireEvent.click(row);
 
   expect(nav.push).toHaveBeenCalledWith("/tools/lookup-owner");
+});
+
+test("Import skill opens the skills page with its sheet", async () => {
+  render(<AppShell>page</AppShell>);
+  const dialog = await openPalette();
+
+  type(dialog, "import skill");
+  fireEvent.click(await within(dialog).findByRole("option", { name: "Import skill" }));
+
+  expect(nav.push).toHaveBeenCalledWith("/skills?import=1");
+});
+
+test("a skill is found by its id and opens its page", async () => {
+  render(<AppShell>page</AppShell>);
+  const dialog = await openPalette();
+
+  type(dialog, "module");
+  fireEvent.click(await within(dialog).findByRole("option", { name: "module-brief" }));
+
+  expect(nav.push).toHaveBeenCalledWith("/skills/module-brief");
 });
 
 test("Tools is one of the pages to go to", async () => {
