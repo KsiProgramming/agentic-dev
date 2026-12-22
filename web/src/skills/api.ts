@@ -131,14 +131,16 @@ function fileQuery(
             path: { skill_id: skillId, path },
             query: { workspace_id: workspaceId, version },
           },
-          parseAs: "text",
+          parseAs: "arrayBuffer",
         }),
       );
       if (!result.response.ok) {
         throw new ApiError(result.response.status, result.error, "Could not load the file");
       }
-      // An empty file is an empty answer, not a failure.
-      return (result.data as string | undefined) ?? "";
+      // `response.text()` would drop a byte order mark, and an edit would save the file without
+      // it. An empty file is an empty answer, not a failure.
+      const bytes = result.data as ArrayBuffer | undefined;
+      return bytes ? new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes) : "";
     },
     retry: missing,
     staleTime: Infinity,

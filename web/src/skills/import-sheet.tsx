@@ -6,6 +6,7 @@ import { toast } from "sonner";
 
 import { failure } from "@/api/errors";
 import { TruncatedPath } from "@/components/display";
+import { ErrorState } from "@/components/states";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -133,7 +134,7 @@ function ImportForm({
 
   const ready = !!bundle?.skillMd && !bundle.problem && bundle.refused.length === 0 && !reading;
   // The tools of the previous version are still on their way: sending now would drop them.
-  const waiting = target !== null && chosen === null && previous.isPending;
+  const waiting = target !== null && chosen === null && !previous.isSuccess;
 
   return (
     <>
@@ -206,6 +207,12 @@ function ImportForm({
             </p>
           ) : null}
         </div>
+        {target !== null && chosen === null && previous.isError ? (
+          <ErrorState
+            message={`${previous.error.message}. The tools of the previous version are not known.`}
+            onRetry={() => void previous.refetch()}
+          />
+        ) : null}
         <ToolsChecklist
           workspaceId={workspaceId}
           baseUrl={baseUrl}

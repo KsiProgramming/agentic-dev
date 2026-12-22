@@ -115,6 +115,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       page,
       request,
     }) => {
+      test.slow(); // seven screens
       const skill = await ensureShownSkill(request);
       await open(page, "/skills");
       await expect(page.getByText(skill).filter({ visible: true }).first()).toBeVisible();

@@ -520,8 +520,14 @@ export function isSkillTool(name: string): boolean {
 function asksFor(tool: string, args: unknown, load: SkillLoad): boolean {
   if (tool !== load.tool || typeof args !== "object" || args === null) return false;
   const { name, path } = args as Record<string, unknown>;
-  // The tool accepts "./x.md" for "x.md"; the event names the file as stored.
-  const asked = typeof path === "string" ? path.replace(/^(\.\/)+/, "") : "";
+  // The tool drops "." and empty segments; the event names the file as stored.
+  const asked =
+    typeof path === "string"
+      ? path
+          .split("/")
+          .filter((part) => part !== "" && part !== ".")
+          .join("/")
+      : "";
   return name === load.skill && (tool === "skills.load" || asked === load.path);
 }
 

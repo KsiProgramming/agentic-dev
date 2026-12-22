@@ -228,6 +228,7 @@ test("tools: the list, the connections, the definition sheet and a tool", async 
 });
 
 test("skills: the list, the import sheet, a skill and the picker", async ({ page, request }) => {
+  test.slow(); // six screens
   const skill = await ensureShownSkill(request);
   await page.goto("/skills");
   await expect(page.getByText(skill).filter({ visible: true }).first()).toBeVisible();

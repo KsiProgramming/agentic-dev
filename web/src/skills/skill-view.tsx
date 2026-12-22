@@ -46,7 +46,8 @@ export function SkillView({
   const search = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const [editing, setEditing] = useState(false);
+  // The version an edit started from: a refetch must not restart an open form on a newer one.
+  const [editing, setEditing] = useState<SkillVersion | null>(null);
   const [importing, setImporting] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const publish = usePublishSkill(workspaceId, skillId, baseUrl);
@@ -54,7 +55,8 @@ export function SkillView({
   const title = <span className="font-mono break-all">{skillId}</span>;
   const about = "A skill your agents load when a task matches.";
 
-  if (versions.isError) {
+  // A failed refetch keeps what is shown (and any open sheet).
+  if (versions.isError && !versions.data) {
     const unknown = versions.error instanceof ApiError && versions.error.status === 404;
     return (
       <>
@@ -119,7 +121,7 @@ export function SkillView({
         description={`${about} Versions never change: edit by saving a new one.`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" variant="outline" onClick={() => setEditing(true)}>
+            <Button type="button" variant="outline" onClick={() => setEditing(current)}>
               <PencilIcon aria-hidden="true" data-icon="inline-start" />
               Edit as new version
             </Button>
@@ -196,11 +198,11 @@ export function SkillView({
         </section>
       </div>
       <EditSheet
-        open={editing}
-        onOpenChange={setEditing}
+        open={editing !== null}
+        onOpenChange={(open) => setEditing(open ? current : null)}
         workspaceId={workspaceId}
         baseUrl={baseUrl}
-        from={current}
+        from={editing ?? current}
         onSaved={show}
       />
       <ImportSheet

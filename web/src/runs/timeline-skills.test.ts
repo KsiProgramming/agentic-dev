@@ -67,7 +67,7 @@ describe("skills in the timeline (15.6)", () => {
       readLoad("references/b.md", { cut: true }),
       readLoad("references/a.md"),
       call("c1", "skills.read_file", { name: "brief", path: "references/a.md" }),
-      call("c2", "skills.read_file", { name: "brief", path: "./references/b.md" }),
+      call("c2", "skills.read_file", { name: "brief", path: "./references//./b.md" }),
       call("c3", "skills.read_file", { name: "brief", path: "references/a.md" }),
     ]).steps[0]!;
     expect(calls(step).map((t) => [t.skill?.loaded, t.skill?.cut])).toEqual([

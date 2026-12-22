@@ -134,16 +134,20 @@ export function SkillsField(props: FieldProps) {
     const shown = isPublishedOne ? published : pinned?.data;
     const missing = shown ? shown.tools.filter((t) => !nodeTools.includes(t)) : [];
     const notes: ReactNode[] = [];
+    // A draft of a never published skill is allowed: said, not marked as wrong.
+    let aside: string | null = null;
     if (skills.data !== undefined && !found) {
       notes.push("The workspace has no skill with this id. Remove it.");
     } else if (pinned?.isError) {
       notes.push(`Version ${ref.version} could not be loaded: ${pinned.error.message}`);
     } else if (pinned?.data && pinned.data.published_at === null) {
-      notes.push(
-        published
-          ? `v${ref.version} is a draft. A skill with a published version cannot use its drafts.`
-          : `v${ref.version} is a draft. The skill has never been published.`,
-      );
+      if (published) {
+        notes.push(
+          `v${ref.version} is a draft. A skill with a published version cannot use its drafts.`,
+        );
+      } else {
+        aside = `v${ref.version} is a draft. The skill has never been published.`;
+      }
     }
     return (
       <Row
@@ -156,6 +160,7 @@ export function SkillsField(props: FieldProps) {
         description={shown?.description}
         tools={shown?.tools}
       >
+        {aside ? <p className="text-caption text-foreground-secondary">{aside}</p> : null}
         {notes.map((note, i) => (
           <p key={i} className="flex items-start gap-1 text-caption text-status-failed">
             <CircleAlertIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />

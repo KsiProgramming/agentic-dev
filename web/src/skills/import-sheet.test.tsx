@@ -134,6 +134,21 @@ test("a skill that exists is offered as its next version, with the previous tool
   expect((body as { tools: string[] }).tools).toEqual(["repo.search"]);
 });
 
+test("a new version waits for the previous tools and never drops them when they fail", async () => {
+  show(
+    { [`GET /skills/module-brief/versions?${Q}`]: () => json(500, { detail: "boom" }) },
+    { skillId: "module-brief" },
+  );
+  choose(FOLDER());
+  await screen.findByRole("list", { name: "Files to import" });
+
+  await screen.findByText(/tools of the previous version/, {}, { timeout: 8000 });
+  expect((importButton() as HTMLButtonElement).disabled).toBe(true);
+  // Choosing them by hand is a choice: the import goes on.
+  fireEvent.click(await screen.findByRole("checkbox", { name: "repo.search" }));
+  expect((importButton() as HTMLButtonElement).disabled).toBe(false);
+}, 15_000);
+
 test("a new version of a skill starts from its latest version's tools", async () => {
   show(
     {

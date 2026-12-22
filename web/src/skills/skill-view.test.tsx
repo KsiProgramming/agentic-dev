@@ -1,4 +1,5 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { onlineManager } from "@tanstack/react-query";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { json, renderWithQueries, requested, stubApi, type Routes } from "@/testing/api";
@@ -181,7 +182,8 @@ test("editing sends every untouched file again, unchanged", async () => {
   let body: { skill_md: string; files: { path: string; content: string }[]; tools: string[] };
   show(
     {
-      [file("references/template.md", 2)]: text("line one\r\nline two"),
+      // A byte order mark is part of the file: it goes back as it came.
+      [file("references/template.md", 2)]: text("\uFEFFline one\r\nline two"),
       [file("scripts/check.sh", 2)]: text("echo"),
       [`POST /skills/module-brief/versions?${Q}`]: async (request) => {
         body = await request.json();
@@ -200,11 +202,38 @@ test("editing sends every untouched file again, unchanged", async () => {
 
   await waitFor(() => expect(nav.replace).toHaveBeenCalled());
   expect(body!.files).toEqual([
-    { path: "references/template.md", content: "line one\r\nline two" },
+    { path: "references/template.md", content: "\uFEFFline one\r\nline two" },
     { path: "scripts/check.sh", content: "echo" },
   ]);
   expect(body!.tools).toEqual(["repo.search"]);
   expect(body!.skill_md).toContain('description: "New: \\"quoted\\""');
+});
+
+test("a version imported by someone else does not restart an open edit", async () => {
+  const items = [V2, V1];
+  const fetch = show(
+    {
+      [file("references/template.md", 2)]: text("t"),
+      [file("scripts/check.sh", 2)]: text("echo"),
+    },
+    items,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Edit as new version" }));
+  const sheet = await screen.findByTestId("edit-sheet");
+  fireEvent.change(await within(sheet).findByLabelText("Description"), {
+    target: { value: "Half typed" },
+  });
+  items.unshift(version({ version: 3 }));
+  const asked = () => requested(fetch).filter((r) => r.endsWith(`/versions?${Q}`)).length;
+  const before = asked();
+  act(() => {
+    onlineManager.setOnline(false);
+    onlineManager.setOnline(true);
+  });
+  await waitFor(() => expect(asked()).toBeGreaterThan(before));
+  await screen.findByRole("list", { name: "Versions", hidden: true });
+  await waitFor(() => expect(document.body.textContent).toContain("v3"));
+  expect(within(sheet).getByLabelText("Description")).toHaveProperty("value", "Half typed");
 });
 
 test("a file that does not load blocks saving", async () => {
