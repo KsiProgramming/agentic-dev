@@ -2163,6 +2163,244 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tool-connections/{connection_id}/explorer-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open Session
+         * @description Connect to an MCP connection's server and keep the session until it is closed, idle for
+         *     60 s or 30 minutes old. Audited as `tool_connection.session_opened`.
+         */
+        post: operations["openExplorerSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tool-connections/{connection_id}/explorer-sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Close Session
+         * @description Close the session, on the server too.
+         */
+        delete: operations["closeExplorerSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tool-connections/{connection_id}/explorer-sessions/{session_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stream Events
+         * @description The session's History as it grows: `exchange` and `notification` frames (their `id` is
+         *     what `Last-Event-ID` replays from), `stream` when the server's notification stream opens or
+         *     goes, and `closed` with the reason, after which the stream ends. Bodies are not sent, except
+         *     a notification's: `GET .../exchanges/{seq}` gives them.
+         */
+        get: operations["streamExplorerEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tool-connections/{connection_id}/explorer-sessions/{session_id}/exchanges/{seq}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Exchange
+         * @description One request and its response, as sent and received, redacted. `404` when it was
+         *     dropped.
+         */
+        get: operations["getExplorerExchange"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tool-connections/{connection_id}/explorer-sessions/{session_id}/ping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ping
+         * @description `ping`, or on a 2026-07-28 server `server/discover`: whether it answered and how fast.
+         */
+        post: operations["pingExplorerSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tool-connections/{connection_id}/explorer-sessions/{session_id}/tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Tools
+         * @description The server's tools, always read from the server.
+         */
+        get: operations["listExplorerTools"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tool-connections/{connection_id}/explorer-sessions/{session_id}/resources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Resources */
+        get: operations["listExplorerResources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tool-connections/{connection_id}/explorer-sessions/{session_id}/resource-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Resource Templates */
+        get: operations["listExplorerResourceTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tool-connections/{connection_id}/explorer-sessions/{session_id}/prompts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Prompts */
+        get: operations["listExplorerPrompts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tool-connections/{connection_id}/explorer-sessions/{session_id}/read-resource": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read Resource
+         * @description Read one resource. A binary one comes back as its type and size only.
+         */
+        post: operations["readExplorerResource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tool-connections/{connection_id}/explorer-sessions/{session_id}/get-prompt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get Prompt
+         * @description Render one of the server's prompts with `arguments`.
+         */
+        post: operations["getExplorerPrompt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tool-connections/{connection_id}/explorer-sessions/{session_id}/call-tool": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Call Tool
+         * @description Call a tool, for real. Arguments that do not match its input schema are reported and
+         *     nothing is sent; a tool the server does not say is read-only needs `confirm: true`
+         *     (`422 write_not_confirmed`).
+         */
+        post: operations["callExplorerTool"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2467,7 +2705,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "workspace.agent_rules_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "template.promoted" | "template.withdrawn" | "template.hidden" | "template.published" | "template.unpublished" | "skill.created" | "skill.versioned" | "skill.published" | "tool_connection.created" | "tool_connection.secret_set" | "tool_connection.listed" | "tool.created" | "tool.versioned" | "tool.published" | "tool.tested";
+            action: "run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "workspace.agent_rules_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "template.promoted" | "template.withdrawn" | "template.hidden" | "template.published" | "template.unpublished" | "skill.created" | "skill.versioned" | "skill.published" | "tool_connection.created" | "tool_connection.secret_set" | "tool_connection.listed" | "tool_connection.session_opened" | "tool_connection.resource_read" | "tool_connection.prompt_rendered" | "tool_connection.tool_tried" | "tool.created" | "tool.versioned" | "tool.published" | "tool.tested";
             actor: components["schemas"]["AuditActor"];
             /** Run Id */
             run_id?: string | null;
@@ -2646,6 +2884,24 @@ export interface components {
              * @description Times a step rewrites a file back to an earlier content (1-10).
              */
             flip_flops?: number | null;
+        };
+        /**
+         * CallExplorerToolRequest
+         * @description A real call of one of the server's tools.
+         */
+        CallExplorerToolRequest: {
+            /** Name */
+            name: string;
+            /** Arguments */
+            arguments?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * Confirm
+             * @description Required unless the server says the tool is read-only: the call is real.
+             * @default false
+             */
+            confirm: boolean;
         };
         /** CancelResponse */
         CancelResponse: {
@@ -3639,6 +3895,203 @@ export interface components {
             rounds_left: number;
         };
         /**
+         * ExchangeDetail
+         * @description One exchange with its messages as sent and received, redacted. A message over 256 KB is
+         *     cut to text and says so.
+         */
+        ExchangeDetail: {
+            /** Seq */
+            seq: number;
+            /** @description Who sent the first message. */
+            direction: components["schemas"]["ExchangeDirection"];
+            kind: components["schemas"]["ExchangeKind"];
+            /** Method */
+            method: string;
+            status: components["schemas"]["ExchangeStatus"];
+            /**
+             * Error Code
+             * @description The JSON-RPC error code.
+             */
+            error_code?: number | null;
+            /**
+             * Ms
+             * @description Until the response; none for a notice.
+             */
+            ms?: number | null;
+            /** Request Bytes */
+            request_bytes: number;
+            /**
+             * Response Bytes
+             * @default 0
+             */
+            response_bytes: number;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            request: components["schemas"]["JsonValue"];
+            /**
+             * Request Cut
+             * @default false
+             */
+            request_cut: boolean;
+            response?: components["schemas"]["JsonValue"];
+            /**
+             * Response Cut
+             * @default false
+             */
+            response_cut: boolean;
+        };
+        /** @enum {string} */
+        ExchangeDirection: "client" | "server";
+        /** @enum {string} */
+        ExchangeKind: "request" | "notification";
+        /** @enum {string} */
+        ExchangeStatus: "pending" | "ok" | "error";
+        /** ExplorerArgument */
+        ExplorerArgument: {
+            /** Name */
+            name: string;
+            /** Description */
+            description?: string | null;
+            /**
+             * Required
+             * @default false
+             */
+            required: boolean;
+        };
+        /** ExplorerCapabilities */
+        ExplorerCapabilities: {
+            /** Tools */
+            tools: boolean;
+            /** Resources */
+            resources: boolean;
+            /** Prompts */
+            prompts: boolean;
+            /** Logging */
+            logging: boolean;
+            /** Completions */
+            completions: boolean;
+        };
+        /** ExplorerPrompt */
+        ExplorerPrompt: {
+            /** Name */
+            name: string;
+            /** Title */
+            title?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Arguments */
+            arguments?: components["schemas"]["ExplorerArgument"][];
+        };
+        /** ExplorerPromptsResponse */
+        ExplorerPromptsResponse: {
+            /** Items */
+            items: components["schemas"]["ExplorerPrompt"][];
+        };
+        /** ExplorerResource */
+        ExplorerResource: {
+            /** Uri */
+            uri: string;
+            /** Name */
+            name: string;
+            /** Title */
+            title?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Mime Type */
+            mime_type?: string | null;
+            /** Size */
+            size?: number | null;
+        };
+        /** ExplorerResourcesResponse */
+        ExplorerResourcesResponse: {
+            /** Items */
+            items: components["schemas"]["ExplorerResource"][];
+        };
+        /**
+         * ExplorerSessionResponse
+         * @description A connected session and what its server said.
+         */
+        ExplorerSessionResponse: {
+            /** Name */
+            name: string | null;
+            /** Title */
+            title: string | null;
+            /** Version */
+            version: string | null;
+            /** Instructions */
+            instructions: string | null;
+            /** Protocol Version */
+            protocol_version: string;
+            capabilities: components["schemas"]["ExplorerCapabilities"];
+            /** Session Id */
+            session_id: string;
+            /**
+             * Notification Stream
+             * @description Whether notifications sent between requests can arrive.
+             */
+            notification_stream: boolean;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+        };
+        /** ExplorerTemplate */
+        ExplorerTemplate: {
+            /** Uri Template */
+            uri_template: string;
+            /** Name */
+            name: string;
+            /** Title */
+            title?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Mime Type */
+            mime_type?: string | null;
+            /**
+             * Variables
+             * @description The template's variables, in order.
+             */
+            variables: string[];
+        };
+        /** ExplorerTemplatesResponse */
+        ExplorerTemplatesResponse: {
+            /** Items */
+            items: components["schemas"]["ExplorerTemplate"][];
+        };
+        /** ExplorerTool */
+        ExplorerTool: {
+            /** Name */
+            name: string;
+            /** Title */
+            title?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Input Schema */
+            input_schema: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Output Schema */
+            output_schema?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
+            /** Annotations */
+            annotations?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
+        };
+        /** ExplorerToolsResponse */
+        ExplorerToolsResponse: {
+            /**
+             * Items
+             * @description In the order the server lists them.
+             */
+            items: components["schemas"]["ExplorerTool"][];
+        };
+        /**
          * Extract
          * @description Move nodes into a new stored workflow, and call it in their place (6.6): one node anywhere
          *     a step goes, or consecutive steps of one sequence, become the new workflow's root (in a
@@ -4137,6 +4590,15 @@ export interface components {
              * @default 1
              */
             min: number;
+        };
+        /** GetPromptRequest */
+        GetPromptRequest: {
+            /** Name */
+            name: string;
+            /** Arguments */
+            arguments?: {
+                [key: string]: string;
+            };
         };
         /**
          * GithubErrorDetail
@@ -5151,6 +5613,22 @@ export interface components {
         };
         /** @enum {string} */
         PendingKind: "links" | "review_notes" | "record";
+        /** PingResult */
+        PingResult: {
+            /** Ok */
+            ok: boolean;
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "ping" | "server/discover";
+            /** Ms */
+            ms: number;
+            /** Code */
+            code?: string | null;
+            /** Text */
+            text?: string | null;
+        };
         /** @enum {string} */
         PlanAction: "open_pr" | "push_to_pr" | "create_repo" | "comment" | "transition" | "push_record" | "call_tool";
         /**
@@ -5253,6 +5731,37 @@ export interface components {
             /** Model */
             model: string;
             price: components["schemas"]["Price"];
+        };
+        /** PromptMessageOut */
+        PromptMessageOut: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /**
+             * Type
+             * @description `text`, `image`, `audio`, `resource` or `resource_link`.
+             */
+            type: string;
+            /** Text */
+            text?: string | null;
+            /** Mime Type */
+            mime_type?: string | null;
+            /** Uri */
+            uri?: string | null;
+            /**
+             * Size
+             * @description Of binary content, in bytes.
+             */
+            size?: number | null;
+        };
+        /** PromptRendered */
+        PromptRendered: {
+            /** Description */
+            description?: string | null;
+            /** Messages */
+            messages: components["schemas"]["PromptMessageOut"][];
         };
         /**
          * ProtectPolicy
@@ -5665,6 +6174,20 @@ export interface components {
             /** Cancel Requested */
             cancel_requested: boolean;
         };
+        /**
+         * ReadResourceRequest
+         * @description A resource by `uri`, or a template's URI with `values` for its variables.
+         */
+        ReadResourceRequest: {
+            /** Uri */
+            uri?: string | null;
+            /** Uri Template */
+            uri_template?: string | null;
+            /** Values */
+            values?: {
+                [key: string]: string;
+            };
+        };
         /** Readiness */
         Readiness: {
             /**
@@ -5954,6 +6477,30 @@ export interface components {
             budget_usd?: number | null;
             /** @description Rerun from this step (12.4) instead of from the beginning: the steps before it are neither run nor charged again, and the code is restored as it was before it. */
             from?: components["schemas"]["RerunFrom"] | null;
+        };
+        /**
+         * ResourceContent
+         * @description One content of a read resource. A binary one has only its type and size.
+         */
+        ResourceContent: {
+            /** Uri */
+            uri: string;
+            /** Mime Type */
+            mime_type?: string | null;
+            /** Text */
+            text?: string | null;
+            /**
+             * Binary
+             * @default false
+             */
+            binary: boolean;
+            /** Size */
+            size: number;
+        };
+        /** ResourceRead */
+        ResourceRead: {
+            /** Contents */
+            contents: components["schemas"]["ResourceContent"][];
         };
         /** RestoreWorkflowRequest */
         RestoreWorkflowRequest: {
@@ -9360,6 +9907,114 @@ export interface components {
         };
         /** @enum {string} */
         agentic_runtime__findings__Category: "lint" | "secret" | "dependency" | "security" | "tests" | "architecture" | "correctness" | "performance" | "compatibility" | "accessibility";
+        /**
+         * ExplorerExchangeFrame
+         * @description An `exchange` frame: a request with its response, or a notice the client sent.
+         */
+        ExplorerExchangeFrame: {
+            /** Seq */
+            seq: number;
+            /** @description Who sent the first message. */
+            direction: components["schemas"]["ExchangeDirection"];
+            kind: components["schemas"]["ExchangeKind"];
+            /** Method */
+            method: string;
+            status: components["schemas"]["ExchangeStatus"];
+            /**
+             * Error Code
+             * @description The JSON-RPC error code.
+             * @default null
+             */
+            error_code: number | null;
+            /**
+             * Ms
+             * @description Until the response; none for a notice.
+             * @default null
+             */
+            ms: number | null;
+            /** Request Bytes */
+            request_bytes: number;
+            /**
+             * Response Bytes
+             * @default 0
+             */
+            response_bytes: number;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Dropped
+             * @description Exchanges no longer kept: those with `seq` up to this.
+             */
+            dropped: number;
+        };
+        /**
+         * ExplorerNotificationFrame
+         * @description A `notification` frame: what the server sent on its own.
+         */
+        ExplorerNotificationFrame: {
+            /** Seq */
+            seq: number;
+            /** @description Who sent the first message. */
+            direction: components["schemas"]["ExchangeDirection"];
+            kind: components["schemas"]["ExchangeKind"];
+            /** Method */
+            method: string;
+            status: components["schemas"]["ExchangeStatus"];
+            /**
+             * Error Code
+             * @description The JSON-RPC error code.
+             * @default null
+             */
+            error_code: number | null;
+            /**
+             * Ms
+             * @description Until the response; none for a notice.
+             * @default null
+             */
+            ms: number | null;
+            /** Request Bytes */
+            request_bytes: number;
+            /**
+             * Response Bytes
+             * @default 0
+             */
+            response_bytes: number;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Dropped
+             * @description Exchanges no longer kept: those with `seq` up to this.
+             */
+            dropped: number;
+            message: components["schemas"]["JsonValue"];
+            /**
+             * Message Cut
+             * @default false
+             */
+            message_cut: boolean;
+        };
+        /**
+         * ExplorerStreamFrame
+         * @description A `stream` frame: whether notifications between requests can arrive.
+         */
+        ExplorerStreamFrame: {
+            /** Open */
+            open: boolean;
+        };
+        /** ExplorerClosedFrame */
+        ExplorerClosedFrame: {
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "closed" | "idle" | "expired" | "secret_replaced" | "connection_lost" | "shutdown";
+        };
     };
     responses: never;
     parameters: never;
@@ -10949,7 +11604,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Only these actions; may be given several times. */
-                action?: ("run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "workspace.agent_rules_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "template.promoted" | "template.withdrawn" | "template.hidden" | "template.published" | "template.unpublished" | "skill.created" | "skill.versioned" | "skill.published" | "tool_connection.created" | "tool_connection.secret_set" | "tool_connection.listed" | "tool.created" | "tool.versioned" | "tool.published" | "tool.tested")[] | null;
+                action?: ("run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "workspace.agent_rules_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "template.promoted" | "template.withdrawn" | "template.hidden" | "template.published" | "template.unpublished" | "skill.created" | "skill.versioned" | "skill.published" | "tool_connection.created" | "tool_connection.secret_set" | "tool_connection.listed" | "tool_connection.session_opened" | "tool_connection.resource_read" | "tool_connection.prompt_rendered" | "tool_connection.tool_tried" | "tool.created" | "tool.versioned" | "tool.published" | "tool.tested")[] | null;
                 /** @description Only entries about this run. */
                 run_id?: string | null;
                 /** @description Entries at or after this time. */
@@ -14521,6 +15176,553 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description A fixed refusal code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolErrorDetail"];
+                };
+            };
+        };
+    };
+    openExplorerSession: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExplorerSessionResponse"];
+                };
+            };
+            /** @description No such workspace or connection */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `not_mcp` or the connection's code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolErrorDetail"];
+                };
+            };
+            /** @description `too_many_sessions` */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolErrorDetail"];
+                };
+            };
+        };
+    };
+    closeExplorerSession: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                connection_id: string;
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `session_gone`, or no such workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolErrorDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    streamExplorerEvents: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: {
+                "last-event-id"?: number | null;
+            };
+            path: {
+                connection_id: string;
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
+                };
+            };
+            /** @description `session_gone`, or no such workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["ToolErrorDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getExplorerExchange: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                seq: number;
+                connection_id: string;
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExchangeDetail"];
+                };
+            };
+            /** @description `session_gone`, or no such workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolErrorDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pingExplorerSession: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                connection_id: string;
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PingResult"];
+                };
+            };
+            /** @description `session_gone`, or no such workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolErrorDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listExplorerTools: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                connection_id: string;
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExplorerToolsResponse"];
+                };
+            };
+            /** @description `session_gone`, or no such workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolErrorDetail"];
+                };
+            };
+            /** @description A fixed refusal code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolErrorDetail"];
+                };
+            };
+        };
+    };
+    listExplorerResources: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                connection_id: string;
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExplorerResourcesResponse"];
+                };
+            };
+            /** @description `session_gone`, or no such workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolErrorDetail"];
+                };
+            };
+            /** @description A fixed refusal code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolErrorDetail"];
+                };
+            };
+        };
+    };
+    listExplorerResourceTemplates: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                connection_id: string;
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExplorerTemplatesResponse"];
+                };
+            };
+            /** @description `session_gone`, or no such workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolErrorDetail"];
+                };
+            };
+            /** @description A fixed refusal code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolErrorDetail"];
+                };
+            };
+        };
+    };
+    listExplorerPrompts: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                connection_id: string;
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExplorerPromptsResponse"];
+                };
+            };
+            /** @description `session_gone`, or no such workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolErrorDetail"];
+                };
+            };
+            /** @description A fixed refusal code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolErrorDetail"];
+                };
+            };
+        };
+    };
+    readExplorerResource: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                connection_id: string;
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadResourceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResourceRead"];
+                };
+            };
+            /** @description `session_gone`, or no such workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolErrorDetail"];
+                };
+            };
+            /** @description A fixed refusal code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolErrorDetail"];
+                };
+            };
+        };
+    };
+    getExplorerPrompt: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                connection_id: string;
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GetPromptRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptRendered"];
+                };
+            };
+            /** @description `session_gone`, or no such workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolErrorDetail"];
+                };
+            };
+            /** @description A fixed refusal code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolErrorDetail"];
+                };
+            };
+        };
+    };
+    callExplorerTool: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                connection_id: string;
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CallExplorerToolRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestToolResponse"];
+                };
+            };
+            /** @description `session_gone`, or no such workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolErrorDetail"];
+                };
             };
             /** @description A fixed refusal code */
             422: {

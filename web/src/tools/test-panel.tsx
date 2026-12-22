@@ -2,12 +2,11 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CheckIcon, LoaderCircleIcon, PlayIcon, XIcon } from "lucide-react";
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
 import { Duration, StatStrip, StatTile } from "@/components/display";
-import { JsonView } from "@/components/json-view";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,22 +21,30 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
-import { FieldMessage, SchemaFields } from "@/forms/schema-form/schema-fields";
+import {
+  FieldMessage,
+  focusFirstError,
+  focusFirstMentioned,
+  SchemaFields,
+} from "@/forms/schema-form/schema-fields";
 import {
   defaultValues,
+  mentionedFields,
   parseSchema,
   toParameters,
   toZod,
   type FieldSpec,
   type FormValues,
 } from "@/forms/schema-form/schema";
+import { formatSize } from "@/runs/artifacts/artifacts";
 
 import { useTestToolVersion, type TestResult, type ToolVersion } from "./api";
+import { ResultOutput } from "./result-output";
 
 /**
  * Calls the endpoint of a saved version with arguments (15.7): a form drawn from its input
- * schema when `SchemaFields` can draw it, else JSON. A version that writes asks first, and only
- * then sends `write: true`. The answer is data from another system: shown as text or JSON only.
+ * schema (15.8: one JSON field for a value the form cannot draw). A version that writes asks
+ * first, and only then sends `write: true`. The answer is data from another system.
  */
 export function TestPanel({
   workspaceId,
@@ -53,7 +60,15 @@ export function TestPanel({
 }) {
   const test = useTestToolVersion(workspaceId, version.tool_id, baseUrl);
   const [pending, setPending] = useState<Record<string, unknown> | null>(null);
-  const parsed = useMemo(() => parseSchema(version.input_schema), [version.input_schema]);
+  const parsed = useMemo(
+    () =>
+      parseSchema(version.input_schema, {
+        tool: true,
+        english: true,
+        about: version.description,
+      }),
+    [version.input_schema, version.description],
+  );
 
   async function run(args: Record<string, unknown>, write: boolean) {
     try {
@@ -72,7 +87,12 @@ export function TestPanel({
   return (
     <div className="flex flex-col gap-4">
       {"fields" in parsed ? (
-        <ArgumentsForm fields={parsed.fields} busy={test.isPending} onRun={request} />
+        <ArgumentsForm
+          fields={parsed.fields}
+          busy={test.isPending}
+          onRun={request}
+          answer={test.data}
+        />
       ) : (
         <JsonArguments reason={parsed.error} busy={test.isPending} onRun={request} />
       )}
@@ -81,7 +101,7 @@ export function TestPanel({
           <AlertDescription>{test.error.message}</AlertDescription>
         </Alert>
       ) : null}
-      {test.data ? <ResultView result={test.data} /> : null}
+      {test.data ? <ResultView result={test.data} outputSchema={version.output_schema} /> : null}
       <AlertDialog
         open={pending !== null}
         onOpenChange={(open) => (open ? null : setPending(null))}
@@ -113,60 +133,104 @@ export function TestPanel({
   );
 }
 
-function RunButton({ busy }: { busy: boolean }) {
+function RunButton({
+  busy,
+  label,
+  disabled,
+}: {
+  busy: boolean;
+  label: string;
+  disabled?: boolean;
+}) {
   return (
     <div>
-      <Button type="submit" disabled={busy}>
+      <Button type="submit" disabled={busy || disabled}>
         {busy ? (
           <LoaderCircleIcon aria-hidden="true" data-icon="inline-start" className="animate-spin" />
         ) : (
           <PlayIcon aria-hidden="true" data-icon="inline-start" />
         )}
-        {busy ? "Running…" : "Run test"}
+        {busy ? "Running…" : label}
       </Button>
     </div>
   );
 }
 
-function ArgumentsForm({
+/** The arguments of a call, drawn from its input schema (also the explorer's "Try", 15.8). */
+export function ArgumentsForm({
   fields,
   busy,
   onRun,
+  runLabel = "Run test",
+  disabled,
+  answer,
 }: {
   fields: FieldSpec[];
   busy: boolean;
   onRun: (args: Record<string, unknown>) => void;
+  runLabel?: string;
+  disabled?: boolean;
+  /** The last run's answer: the fields its error names are marked until the next run. */
+  answer?: TestResult;
 }) {
+  const box = useRef<HTMLFormElement>(null);
+  const [dismissed, setDismissed] = useState<TestResult>();
+  const mentioned = useMemo(() => {
+    // Arguments the schema refused were never sent: that message is ours, not the server's.
+    if (!answer || answer === dismissed || answer.ok || !answer.input_valid) return undefined;
+    return new Set(mentionedFields(fields, answer.text));
+  }, [answer, dismissed, fields]);
+  useEffect(() => {
+    if (mentioned?.size) focusFirstMentioned(box.current);
+  }, [mentioned]);
   // The form's values live under `args`.
   const schema = useMemo(() => z.object({ args: toZod(fields) }), [fields]);
   const form = useForm<{ args: FormValues }>({
     resolver: zodResolver(schema),
     defaultValues: { args: defaultValues(fields) },
+    shouldFocusError: false,
   });
   return (
     <form
+      ref={box}
       noValidate
       className="flex flex-col gap-4"
-      onSubmit={form.handleSubmit((values) => onRun(toParameters(fields, values.args)))}
+      onSubmit={form.handleSubmit(
+        (values) => onRun(toParameters(fields, values.args)),
+        (_, event) => {
+          setDismissed(answer);
+          focusFirstError(event?.target as HTMLElement);
+        },
+      )}
     >
       {fields.length === 0 ? (
         <p className="text-meta text-foreground-secondary">This tool takes no arguments.</p>
       ) : (
-        <SchemaFields fields={fields} control={form.control} prefix="args" disabled={busy} />
+        <SchemaFields
+          fields={fields}
+          control={form.control}
+          prefix="args"
+          disabled={busy}
+          mentioned={mentioned}
+        />
       )}
-      <RunButton busy={busy} />
+      <RunButton busy={busy} label={runLabel} disabled={disabled} />
     </form>
   );
 }
 
-function JsonArguments({
+export function JsonArguments({
   reason,
   busy,
   onRun,
+  runLabel = "Run test",
+  disabled,
 }: {
   reason: string;
   busy: boolean;
   onRun: (args: Record<string, unknown>) => void;
+  runLabel?: string;
+  disabled?: boolean;
 }) {
   const id = useId();
   const [text, setText] = useState("{}");
@@ -209,7 +273,7 @@ function JsonArguments({
         />
         {error ? <FieldMessage id={`${id}-error`}>{error}</FieldMessage> : null}
       </Field>
-      <RunButton busy={busy} />
+      <RunButton busy={busy} label={runLabel} disabled={disabled} />
     </form>
   );
 }
@@ -225,8 +289,13 @@ function Check({ ok, children }: { ok: boolean; children: ReactNode }) {
 }
 
 /** The answer of a test. `text` and `data` come from the endpoint: text and JSON, nothing else. */
-export function ResultView({ result }: { result: TestResult }) {
-  const structured = typeof result.data === "object" && result.data !== null;
+export function ResultView({
+  result,
+  outputSchema,
+}: {
+  result: TestResult;
+  outputSchema?: unknown;
+}) {
   const status = result.status === null ? "No status" : `HTTP ${result.status}`;
   return (
     <section aria-label="Test result" className="flex flex-col gap-4" data-testid="test-result">
@@ -244,20 +313,17 @@ export function ResultView({ result }: { result: TestResult }) {
       <StatStrip columns={4}>
         <StatTile label="Status" value={status} />
         <StatTile label="Took" value={<Duration ms={result.ms} />} />
-        <StatTile label="Sent" value={`${result.bytes_out} B`} />
-        <StatTile label="Received" value={`${result.bytes_in} B`} />
+        <StatTile label="Sent" value={formatSize(result.bytes_out)} />
+        <StatTile label="Received" value={formatSize(result.bytes_in)} />
       </StatStrip>
       <div className="flex flex-col gap-2">
         <h4 className="text-caption font-medium text-muted-foreground">Output</h4>
-        {structured ? (
-          <JsonView value={result.data} openDepth={2} />
-        ) : result.text !== "" ? (
-          <pre className="max-h-80 overflow-auto rounded-md border border-border bg-surface-subtle p-3 font-mono text-meta break-words whitespace-pre-wrap text-foreground">
-            {result.text}
-          </pre>
-        ) : (
-          <p className="text-meta text-foreground-secondary">The endpoint sent nothing back.</p>
-        )}
+        <ResultOutput
+          text={result.text}
+          data={result.data}
+          schema={outputSchema}
+          failed={!result.ok}
+        />
       </div>
       <div className="flex flex-col gap-2">
         <h4 className="text-caption font-medium text-muted-foreground">Schema checks</h4>
@@ -269,7 +335,7 @@ export function ResultView({ result }: { result: TestResult }) {
           </Check>
           <Check ok={!result.output_checked || result.output_valid === true}>
             {!result.output_checked
-              ? "No output schema, so the answer was not checked."
+              ? (result.output_problem ?? "No output schema, so the answer was not checked.")
               : result.output_valid
                 ? "The answer matches the output schema."
                 : `The answer does not match the output schema: ${result.output_problem ?? "no reason given"}`}

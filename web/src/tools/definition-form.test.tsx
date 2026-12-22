@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { json, renderWithQueries, stubApi, type Routes } from "@/testing/api";
 
 import type { ToolVersion } from "./api";
-import { DefinitionForm, type DefinitionMode } from "./definition-form";
+import { DefinitionForm, suggestToolId, type DefinitionMode } from "./definition-form";
 import {
   CONNECTIONS_ROUTE,
   HTTP_CONNECTION,
@@ -284,4 +284,48 @@ test("a new version starts from the version and keeps its connection", async () 
     input_schema: PATH_SCHEMA,
     reads_private: true,
   });
+});
+
+test("a tool made from the explorer starts filled in, with every leg unanswered", async () => {
+  const { fetch, onSaved } = show(
+    { [CREATE]: () => json(201, toolVersion({})) },
+    {
+      kind: "new",
+      prefill: {
+        id: suggestToolId("Lookup-Owner"),
+        connectionId: "team-mcp",
+        remoteTool: "lookup_owner",
+        description: "Finds who owns a path.",
+      },
+    },
+  );
+  await screen.findByRole("option", { name: "lookup_owner" });
+
+  expect((screen.getByLabelText("Tool id") as HTMLInputElement).value).toBe("lookup_owner");
+  expect((screen.getByLabelText("Connection") as HTMLSelectElement).value).toBe("team-mcp");
+  expect((screen.getByLabelText("Server tool") as HTMLSelectElement).value).toBe("lookup_owner");
+  expect((screen.getByLabelText(/Description/) as HTMLTextAreaElement).value).toBe(
+    "Finds who owns a path.",
+  );
+  expect(screen.queryAllByRole("radio", { checked: true })).toHaveLength(0);
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  expect((await screen.findAllByText("Answer yes or no.")).length).toBe(3);
+  expect(sent(fetch, CREATE)).toBeNull();
+
+  answerAll();
+  fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+  await waitFor(() => expect(onSaved).toHaveBeenCalled());
+  expect(await sent(fetch, CREATE)).toMatchObject({
+    tool_id: "lookup_owner",
+    connection_id: "team-mcp",
+    remote_tool: "lookup_owner",
+    description: "Finds who owns a path.",
+  });
+});
+
+test("a suggested tool id is a valid one, or empty", () => {
+  expect(suggestToolId("get-tiny.Image")).toBe("get_tiny_image");
+  expect(suggestToolId("1_list__")).toBe("list");
+  expect(suggestToolId("a".repeat(60))).toHaveLength(48);
+  expect(suggestToolId("___")).toBe("");
 });

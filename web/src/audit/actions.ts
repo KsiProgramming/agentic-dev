@@ -181,6 +181,26 @@ const ACTIONS: Record<AuditAction, ActionInfo> = {
     icon: PlugIcon,
     category: "settings",
   },
+  "tool_connection.session_opened": {
+    label: "MCP explorer opened",
+    icon: PlugIcon,
+    category: "settings",
+  },
+  "tool_connection.resource_read": {
+    label: "MCP resource read",
+    icon: PlugIcon,
+    category: "settings",
+  },
+  "tool_connection.prompt_rendered": {
+    label: "MCP prompt rendered",
+    icon: PlugIcon,
+    category: "settings",
+  },
+  "tool_connection.tool_tried": {
+    label: "MCP tool tried",
+    icon: FlaskConicalIcon,
+    category: "settings",
+  },
   "tool.created": { label: "Tool created", icon: WrenchIcon, category: "workflows" },
   "tool.versioned": { label: "Tool version added", icon: FilePlusIcon, category: "workflows" },
   "tool.published": {
@@ -647,11 +667,27 @@ export function describe(event: AuditEvent): string {
     }
     case "tool_connection.listed": {
       const n = count(d, "count");
+      const what = (text(d, "list") ?? "tools").replace("_", " ");
+      const one = what.replace(/s$/, "");
       return join(
-        `Listed the tools of ${text(d, "connection_id") ?? "a tool connection"}`,
-        `${n} tool${n === 1 ? "" : "s"}`,
+        `Listed the ${what} of ${text(d, "connection_id") ?? "a tool connection"}`,
+        d.ok === false ? (text(d, "code") ?? "failed") : `${n} ${n === 1 ? one : what}`,
         text(d, "host"),
       );
+    }
+    case "tool_connection.session_opened":
+    case "tool_connection.resource_read":
+    case "tool_connection.prompt_rendered":
+    case "tool_connection.tool_tried": {
+      const id = text(d, "connection_id") ?? "a tool connection";
+      const named = text(d, "tool") ?? text(d, "prompt");
+      const what = {
+        "tool_connection.session_opened": `Explored ${id}`,
+        "tool_connection.resource_read": `Read a resource of ${id}`,
+        "tool_connection.prompt_rendered": `Rendered the prompt ${named ?? ""} of ${id}`,
+        "tool_connection.tool_tried": `Tried the tool ${named ?? ""} of ${id}`,
+      }[event.action];
+      return join(what, d.ok === false ? (text(d, "code") ?? "failed") : null, text(d, "host"));
     }
     case "tool.created":
     case "tool.versioned":

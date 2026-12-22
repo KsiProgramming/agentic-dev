@@ -172,6 +172,10 @@ Weight 500 on names, labels, buttons and tabs is what makes a screen look solid.
 | Links | `foreground`, underlined on hover; external links get a 12 px external icon |
 | Code inline | Mono 12 px on `muted`, radius 4 px |
 
+## A server's document
+
+Long Markdown from a server (15.8) is set like a document: a level 1 heading in `text-page` with a `divider` rule under it and a rule between pages, level 2 in `text-section`, level 3 in `text-body`, all weight 600; 16 px between parts; text at 72 characters while code, tables and diagrams use the whole column. Tables have a border on every cell and a `surface-subtle` header. A code block and a diagram share one frame: `border`, radius 6 px, a bar with the language or kind and ghost buttons. A diagram uses mermaid's neutral theme in light and dark theme in dark; its colours are the drawing's, not status. Long text grows the box it is in ("Show all"), it does not scroll inside it; a diagram and a table scroll in their own box, and a diagram that does not fit says so and opens large on the whole screen. In a table of records a cell is at most three lines until asked ("Show more"), and in a form a field's help two ("More"). A size in bytes is written out ("1 byte", "177 bytes").
+
 ## Comments in a diff
 
 A review comment (13.6) sits in the diff under the line it names, on the changed (modified) side only, as a Monaco view zone:

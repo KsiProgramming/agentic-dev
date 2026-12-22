@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 
 import {
   defaultValues,
+  keyOf,
   parameterErrors,
   parseSchema,
   toParameters,
@@ -52,6 +53,19 @@ function fieldsOf(schema: unknown): FieldSpec[] {
   return parsed.fields;
 }
 
+/** Form values by option name, as the form keys them (by position). */
+function named(fields: FieldSpec[], values: Record<string, unknown>) {
+  return Object.fromEntries(Object.entries(values).map(([n, v]) => [keyOf(fields, n)!, v]));
+}
+
+/** `values` as a reader would write them, checked: `name: message` for each error. */
+function errorsOf(fields: FieldSpec[], values: Record<string, unknown>) {
+  const result = toZod(fields).safeParse(named(fields, values));
+  if (result.success) return [];
+  const name = (key: PropertyKey | undefined) => fields.find((f) => f.key === key)?.name;
+  return result.error.issues.map((i) => `${name(i.path[0])}: ${i.message}`);
+}
+
 test("the docs template's options become a text field, a list and a long text", () => {
   const fields = fieldsOf(DOCS);
 
@@ -63,11 +77,9 @@ test("the docs template's options become a text field, a list and a long text", 
   expect(fields[0]).toMatchObject({ multiline: false, maxLength: 100, default: "docs" });
   expect(fields[1]).toMatchObject({ maxItems: 20, itemMaxLength: 200 });
   expect(fields[2]).toMatchObject({ multiline: true });
-  expect(defaultValues(fields)).toEqual({
-    output_dir: "docs",
-    include: "",
-    extra_instructions: "",
-  });
+  expect(defaultValues(fields)).toEqual(
+    named(fields, { output_dir: "docs", include: "", extra_instructions: "" }),
+  );
 });
 
 test("enums, booleans and required fields are supported", () => {
@@ -84,41 +96,40 @@ test("enums, booleans and required fields are supported", () => {
     { kind: "enum", required: true, options: ["formal", "casual"] },
     { kind: "boolean", default: true, label: "Dry run" },
   ]);
-  expect(toZod(fields).safeParse({ tone: "", dry_run: false }).success).toBe(false);
-  expect(toZod(fields).safeParse({ tone: "casual", dry_run: false }).success).toBe(true);
+  expect(errorsOf(fields, { tone: "", dry_run: false })).toEqual([
+    "tone: Pick one of the options.",
+  ]);
+  expect(errorsOf(fields, { tone: "casual", dry_run: false })).toEqual([]);
 });
 
 test.each([
-  [{ type: "object", properties: { n: { type: "number" } } }, "unsupported type"],
-  [
-    { type: "object", properties: { n: { anyOf: [{ type: "string" }, { type: "integer" }] } } },
-    "several kinds",
-  ],
-  [
-    { type: "object", properties: { n: { type: "array", items: { type: "integer" } } } },
-    "not a list of text",
-  ],
-  [{ type: "object", properties: { n: { type: "string", format: "date" } } }, "unsupported format"],
+  [{ type: "object" }, "json", "it takes any names and values"],
+  [{ $ref: "https://example.com/schema.json" }, "json", "it refers to another document"],
+  [{ not: { type: "string" } }, "json", "it depends on a condition"],
+  [{ description: "Anything." }, "json", "it has no type"],
+])("one value the form cannot draw is a JSON field, not the whole form", (n, kind, reason) => {
+  const fields = fieldsOf({ type: "object", properties: { n, other: { type: "string" } } });
+
+  expect(fields).toMatchObject([
+    { name: "n", kind, reason },
+    { name: "other", kind: "string" },
+  ]);
+});
+
+test.each([
   [{ type: "array" }, "not an object"],
-])("an unsupported schema is refused, not half shown", (schema, reason) => {
+  [null, "not an object"],
+  [{ type: "object", additionalProperties: { type: "string" } }, "any names and values"],
+])("only a schema whose root is not an object is refused", (schema, reason) => {
   const parsed = parseSchema(schema);
 
   expect("error" in parsed && parsed.error).toContain(reason);
 });
 
 test("values are checked against the schema's limits", () => {
-  const schema = toZod(fieldsOf(DOCS));
-  const errors = (values: Record<string, string>) => {
-    const result = schema.safeParse({
-      output_dir: "docs",
-      include: "",
-      extra_instructions: "",
-      ...values,
-    });
-    return result.success
-      ? []
-      : result.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`);
-  };
+  const fields = fieldsOf(DOCS);
+  const errors = (values: Record<string, string>) =>
+    errorsOf(fields, { output_dir: "docs", include: "", extra_instructions: "", ...values });
 
   expect(errors({})).toEqual([]);
   expect(errors({ output_dir: "my docs" })).toEqual([
@@ -139,11 +150,14 @@ test("parameters leave out empty optional fields, so the server applies its defa
   const fields = fieldsOf(DOCS);
 
   expect(
-    toParameters(fields, {
-      output_dir: " site ",
-      include: "packages/*\n\n web \n",
-      extra_instructions: "  ",
-    }),
+    toParameters(
+      fields,
+      named(fields, {
+        output_dir: " site ",
+        include: "packages/*\n\n web \n",
+        extra_instructions: "  ",
+      }),
+    ),
   ).toEqual({ output_dir: "site", include: ["packages/*", "web"] });
 });
 
@@ -195,34 +209,51 @@ test("a list of choices is checkboxes and a whole number is a number field", () 
     ["reviewers", "integer", false],
     ["report_model", "enum", false],
   ]);
-  expect(defaultValues(fields)).toEqual({
-    checks: "lint\nsecrets\nsecurity",
-    reviewers: "1",
-    report_model: "",
-  });
+  expect(defaultValues(fields)).toEqual(
+    named(fields, { checks: "lint\nsecrets\nsecurity", reviewers: "1", report_model: "" }),
+  );
 });
 
 test("choices and whole numbers are checked and sent as a list and a number", () => {
   const fields = fieldsOf(AUDIT);
-  const schema = toZod(fields);
-  const errors = (values: Record<string, string>) => {
-    const result = schema.safeParse({
-      checks: "lint",
-      reviewers: "1",
-      report_model: "",
-      ...values,
-    });
-    return result.success
-      ? []
-      : result.error.issues.map((i) => `${String(i.path[0])}: ${i.message}`);
-  };
+  const errors = (values: Record<string, string>) =>
+    errorsOf(fields, { checks: "lint", reviewers: "1", report_model: "", ...values });
 
   expect(errors({})).toEqual([]);
   expect(errors({ checks: "" })).toEqual(["checks: Pick at least one."]);
   expect(errors({ reviewers: "4" })).toEqual(["reviewers: Use 3 or less."]);
   expect(errors({ reviewers: "0" })).toEqual(["reviewers: Use 1 or more."]);
   expect(errors({ reviewers: "1.5" })).toEqual(["reviewers: Enter a whole number."]);
-  expect(
-    toParameters(fields, { checks: "security\nlint", reviewers: " 2 ", report_model: "" }),
-  ).toEqual({ checks: ["lint", "security"], reviewers: 2 });
+  const values = { checks: "security\nlint", reviewers: " 2 ", report_model: "" };
+  expect(toParameters(fields, named(fields, values))).toEqual({
+    checks: ["lint", "security"],
+    reviewers: 2,
+  });
+});
+
+test("a number is any finite number, checked and sent as one, and left out when empty", () => {
+  const fields = fieldsOf({
+    type: "object",
+    properties: {
+      rate: { type: "number", minimum: 0, maximum: 10, default: 0.2 },
+      scale: { anyOf: [{ type: "number" }, { type: "null" }] },
+    },
+    required: ["rate"],
+  });
+  expect(fields.map((f) => [f.name, f.kind, f.required])).toEqual([
+    ["rate", "number", true],
+    ["scale", "number", false],
+  ]);
+  expect(defaultValues(fields)).toEqual(named(fields, { rate: "0.2", scale: "" }));
+
+  const errors = (rate: string) =>
+    errorsOf(fields, { rate, scale: "" }).map((e) => e.replace("rate: ", ""));
+  expect(errors("1.5")).toEqual([]);
+  expect(errors("-0")).toEqual([]);
+  expect(errors("1e1")).toEqual([]);
+  expect(errors("11")).toEqual(["Use 10 or less."]);
+  expect(errors("0x10")).toEqual(["Enter a number."]);
+  expect(errors("Infinity")).toEqual(["Enter a number."]);
+  expect(errors("")).toEqual(["Rate is required."]);
+  expect(toParameters(fields, named(fields, { rate: " 1.5 ", scale: "" }))).toEqual({ rate: 1.5 });
 });

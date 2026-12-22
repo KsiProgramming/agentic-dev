@@ -49,4 +49,4 @@ HEALTHCHECK --interval=5s --timeout=3s --start-period=10s --retries=10 \
     CMD ["python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=2).status == 200 else 1)"]
 
 # Apply migrations, then serve. The worker service overrides this command.
-CMD ["sh", "-c", "alembic upgrade head && exec uvicorn agentic_api:create_app --factory --host 0.0.0.0 --port 8000"]
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn agentic_api:create_app --factory --host 0.0.0.0 --port 8000 --timeout-graceful-shutdown 5"]

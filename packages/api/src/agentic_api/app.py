@@ -17,6 +17,14 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from agentic_api.architect.routes import router as architect_router
 from agentic_api.architect.routes import threads_router as architect_threads_router
+from agentic_api.custom_tools.explorer import ExplorerRegistry
+from agentic_api.custom_tools.explorer_routes import router as explorer_router
+from agentic_api.custom_tools.models import (
+    ExplorerClosedFrame,
+    ExplorerExchangeFrame,
+    ExplorerNotificationFrame,
+    ExplorerStreamFrame,
+)
 from agentic_api.custom_tools.routes import connections_router as tool_connections_router
 from agentic_api.custom_tools.routes import router as tools_router
 from agentic_api.edit_share import router as edit_share_router
@@ -97,9 +105,14 @@ def create_app(
         app.state.sessions = async_sessionmaker(db, expire_on_commit=False)
         app.state.redis = redis
         app.state.run_events = run_events
+        sweeping = asyncio.create_task(app.state.explorer.run())
         try:
             yield
         finally:
+            sweeping.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await sweeping
+            await app.state.explorer.aclose()
             listening.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await listening
@@ -114,6 +127,7 @@ def create_app(
 
     app = FastAPI(title="Agentic Dev Platform API", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings
+    app.state.explorer = ExplorerRegistry()
     # A configured but unreadable master key fails here, at startup, not on a request.
     app.state.keys = (
         LocalKeyProvider.from_file(settings.master_key_file) if settings.master_key_file else None
@@ -153,8 +167,16 @@ def create_app(
     app.include_router(question_spend_router)
     app.include_router(tool_connections_router)
     app.include_router(tools_router)
+    app.include_router(explorer_router)
     app.add_exception_handler(RequestValidationError, _validation_error)
-    _add_schema_components(app, RunEvent)
+    _add_schema_components(
+        app,
+        RunEvent,
+        ExplorerExchangeFrame,
+        ExplorerNotificationFrame,
+        ExplorerStreamFrame,
+        ExplorerClosedFrame,
+    )
     return app
 
 

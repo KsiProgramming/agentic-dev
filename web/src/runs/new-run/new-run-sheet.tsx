@@ -37,6 +37,7 @@ import {
 import { MD_UP, useMediaQuery } from "@/lib/use-media-query";
 import {
   defaultValues,
+  keyOf,
   parameterErrors,
   parseSchema,
   toParameters,
@@ -44,7 +45,7 @@ import {
   type FieldSpec,
   type FormValues,
 } from "@/forms/schema-form/schema";
-import { FieldMessage, SchemaFields } from "@/forms/schema-form/schema-fields";
+import { FieldMessage, focusFirstError, SchemaFields } from "@/forms/schema-form/schema-fields";
 import { budgetSchema, isBudgetError, parseBudget } from "@/runs/budget";
 import { formatUsd } from "@/runs/cost";
 import { runsKey } from "@/runs/use-run-summaries";
@@ -259,8 +260,10 @@ function NewRunForm({
         }),
     [fields, needsRepo, inputRequired, issueInput, specInput],
   );
+  const element = useRef<HTMLFormElement>(null);
   const form = useForm<Values>({
     resolver: zodResolver(schema),
+    shouldFocusError: false,
     defaultValues: {
       repoMode: "existing",
       repo: "",
@@ -386,8 +389,9 @@ function NewRunForm({
         for (const issue of validationIssues(error)) {
           const at = issue.loc.indexOf("parameters");
           const key = at >= 0 ? issue.loc[at + 1] : undefined;
-          if (typeof key === "string" && fields.some((f) => f.name === key)) {
-            form.setError(`params.${key}`, { message: issue.msg });
+          const field = typeof key === "string" ? keyOf(fields, key) : undefined;
+          if (field) {
+            form.setError(`params.${field}`, { message: issue.msg });
             shown = true;
           }
         }
@@ -405,7 +409,8 @@ function NewRunForm({
       if (response.status === 422 && message) {
         const { byField, rest } = parameterErrors(message);
         for (const [name, why] of Object.entries(byField)) {
-          form.setError(`params.${name}`, { message: why });
+          const field = keyOf(fields, name);
+          if (field) form.setError(`params.${field}`, { message: why });
         }
         if (rest || Object.keys(byField).length === 0) {
           form.setError("root", { message: rest ?? message });
@@ -430,7 +435,8 @@ function NewRunForm({
   return (
     <form
       id={formId}
-      onSubmit={(e) => void form.handleSubmit(onSubmit)(e)}
+      ref={element}
+      onSubmit={(e) => void form.handleSubmit(onSubmit, () => focusFirstError(element.current))(e)}
       noValidate
       className="flex flex-col gap-5"
     >

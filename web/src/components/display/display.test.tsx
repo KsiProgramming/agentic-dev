@@ -87,6 +87,20 @@ describe("Duration", () => {
     expect(screen.getByTestId("took").className).toContain("tabular-nums");
     expect(screen.getByTestId("none").textContent).toBe("—");
   });
+
+  it("says a latency in milliseconds when precise", () => {
+    render(
+      <>
+        <Duration ms={184.4} precise data-testid="fast" />
+        <Duration ms={1_240} precise data-testid="slow" />
+        <Duration ms={null} precise data-testid="none" />
+      </>,
+    );
+
+    expect(screen.getByTestId("fast").textContent).toBe("184 ms");
+    expect(screen.getByTestId("slow").textContent).toBe("1,240 ms");
+    expect(screen.getByTestId("none").textContent).toBe("—");
+  });
 });
 
 describe("ExpiresIn", () => {

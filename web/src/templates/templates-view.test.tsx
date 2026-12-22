@@ -403,14 +403,14 @@ test("a workspace that cannot create repos says why, and Start run stays disable
   expect(sheet().getByRole("button", { name: "Start run" })).toHaveProperty("disabled", true);
 });
 
-test("a template whose options cannot be shown says so instead of a partial form", async () => {
+test("a template whose options are not an object says so instead of a partial form", async () => {
   stub(
     connected({
       "GET /templates": () =>
         json(200, [
           {
             ...DOCS_TEMPLATE,
-            parameters: { type: "object", properties: { depth: { type: "number" } } },
+            parameters: { type: "array" },
           },
         ]),
     }),
@@ -419,6 +419,18 @@ test("a template whose options cannot be shown says so instead of a partial form
 
   expect((await sheet().findByRole("alert")).textContent).toContain("cannot be shown here");
   expect(sheet().getByRole("button", { name: "Start run" })).toHaveProperty("disabled", true);
+});
+
+test("a run's options are never given the console's English", async () => {
+  const parameters = {
+    type: "object",
+    properties: { language: { type: "string", description: "An ISO 639 language code." } },
+  };
+  stub(connected({ "GET /templates": () => json(200, [{ ...DOCS_TEMPLATE, parameters }]) }));
+  show("generate-docs");
+
+  const field = await sheet().findByLabelText<HTMLTextAreaElement>("Language (optional)");
+  expect(field.value).toBe("");
 });
 
 test("an install result from GitHub is shown above the gallery", async () => {

@@ -385,6 +385,35 @@ describe("describe", () => {
       "Tested the tool lookup_owner v2 · address_refused",
     ],
     [
+      "an MCP server's resources listed",
+      {
+        action: "tool_connection.listed",
+        details: {
+          connection_id: "stub",
+          host: "tools.example.com",
+          ok: true,
+          code: null,
+          list: "resource_templates",
+          count: 1,
+        },
+      },
+      "Listed the resource templates of stub · 1 resource template · tools.example.com",
+    ],
+    [
+      "a tool tried from the explorer",
+      {
+        action: "tool_connection.tool_tried",
+        details: {
+          connection_id: "stub",
+          host: "tools.example.com",
+          ok: false,
+          code: "mcp_error",
+          tool: "lookup",
+        },
+      },
+      "Tried the tool lookup of stub · mcp_error · tools.example.com",
+    ],
+    [
       "a template unpublished",
       {
         action: "template.unpublished",
@@ -496,6 +525,10 @@ test("each category has its actions", () => {
     "tool_connection.created",
     "tool_connection.secret_set",
     "tool_connection.listed",
+    "tool_connection.session_opened",
+    "tool_connection.resource_read",
+    "tool_connection.prompt_rendered",
+    "tool_connection.tool_tried",
     "connection.added",
     "connection.removed",
     "connection.needs_attention",

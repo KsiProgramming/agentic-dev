@@ -2,6 +2,7 @@
 
 from agentic_runtime.custom_tools import (
     ADDRESS_REFUSED,
+    CLIENT_REQUEST_REFUSED,
     CONNECT_FAILED,
     CONNECTION_NOT_USABLE,
     INPUT_INVALID,
@@ -30,6 +31,10 @@ MESSAGES: dict[str, str] = {
     CONNECT_FAILED: "the endpoint could not be reached",
     UNKNOWN_TOOL: "no such tool is pinned to this run",
     REMOTE_TOOL_NOT_LISTED: "the server does not list this tool",
+    CLIENT_REQUEST_REFUSED: (
+        "the server asked for something the platform does not give a server "
+        "(sampling, roots or elicitation)"
+    ),
 }
 
 

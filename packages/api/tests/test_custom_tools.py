@@ -421,7 +421,12 @@ async def test_a_listing_is_audited_with_ids_and_a_count_only(
         )
     listed = [r for r in rows if r.action == "tool_connection.listed"]
     assert len(listed) == 1
-    assert listed[0].details == {"connection_id": "team-mcp", "host": "127.0.0.1", "count": 1}
+    assert listed[0].details == {
+        "connection_id": "team-mcp",
+        "host": "127.0.0.1",
+        "count": 1,
+        "list": "tools",
+    }
     assert "SECRET-DESCRIPTION" not in json.dumps([r.details for r in rows])
 
 

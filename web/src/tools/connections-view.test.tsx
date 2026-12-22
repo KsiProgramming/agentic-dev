@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { json, renderWithQueries, requested, stubApi, type Routes } from "@/testing/api";
 import { DEFAULT_WORKSPACE_ID } from "@/workspace";
 
-import { CONNECTION_ERROR_FIELDS, errorField } from "./add-connection-dialog";
+import { AddConnectionDialog, CONNECTION_ERROR_FIELDS, errorField } from "./add-connection-dialog";
 import { ApiError } from "@/api/errors";
 import type { ToolConnection } from "./api";
 import { ConnectionsView } from "./connections-view";
@@ -31,16 +31,22 @@ const connection = (over: Partial<ToolConnection>): ToolConnection => ({
 
 function show(routes: Routes, adding = false) {
   const fetch = stubApi(routes);
-  const onAddingChange = vi.fn();
+  const onAdd = vi.fn();
+  const onOpenChange = vi.fn();
   renderWithQueries(
-    <ConnectionsView
-      workspaceId={DEFAULT_WORKSPACE_ID}
-      baseUrl="http://api.test"
-      adding={adding}
-      onAddingChange={onAddingChange}
-    />,
+    <>
+      <ConnectionsView workspaceId={DEFAULT_WORKSPACE_ID} baseUrl="http://api.test" onAdd={onAdd} />
+      {adding ? (
+        <AddConnectionDialog
+          open
+          onOpenChange={onOpenChange}
+          workspaceId={DEFAULT_WORKSPACE_ID}
+          baseUrl="http://api.test"
+        />
+      ) : null}
+    </>,
   );
-  return { fetch, onAddingChange };
+  return { fetch, onAdd, onOpenChange };
 }
 
 function bodyOf(fetch: ReturnType<typeof stubApi>, method: string) {
@@ -89,6 +95,11 @@ test("cards show the secret state: set with its hint, or needed", async () => {
   expect(docs.getByText("Needs attention")).toBeDefined();
   expect(docs.getByText(/Header X-Api-Key/)).toBeDefined();
   expect(docs.getByText("MCP")).toBeDefined();
+  // Only an MCP server can be explored (15.8).
+  expect(docs.getByRole("link", { name: /Explore/ }).getAttribute("href")).toBe(
+    "/tools/connections/docs",
+  );
+  expect(team.queryByRole("link", { name: /Explore/ })).toBeNull();
 
   const open = within(screen.getByTestId("connection-open"));
   expect(open.queryByTestId("secret-state")).toBeNull();
@@ -97,11 +108,11 @@ test("cards show the secret state: set with its hint, or needed", async () => {
 });
 
 test("no connections: an empty state with Add connection", async () => {
-  const { onAddingChange } = show({ [`GET ${LIST}`]: () => json(200, { items: [] }) });
+  const { onAdd } = show({ [`GET ${LIST}`]: () => json(200, { items: [] }) });
 
   expect(await screen.findByText("No connections yet.")).toBeDefined();
   fireEvent.click(screen.getByRole("button", { name: "Add connection" }));
-  expect(onAddingChange).toHaveBeenCalledWith(true);
+  expect(onAdd).toHaveBeenCalled();
 });
 
 test("a failed load shows the error and Retry", async () => {
@@ -124,7 +135,7 @@ test("it shows a skeleton while loading", () => {
 });
 
 test("Add connection sends the body, with the secret in a password field", async () => {
-  const { fetch, onAddingChange } = show(
+  const { fetch, onOpenChange } = show(
     {
       [`GET ${LIST}`]: () => json(200, { items: [] }),
       [`POST ${LIST}`]: () => json(201, connection({})),
@@ -144,7 +155,7 @@ test("Add connection sends the body, with the secret in a password field", async
   fill("Secret", "s3cret-token");
   fireEvent.click(within(dialog).getByRole("button", { name: "Add connection" }));
 
-  await waitFor(() => expect(onAddingChange).toHaveBeenCalledWith(false));
+  await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   expect(await bodyOf(fetch, "POST")).toEqual({
     connection_id: "team-api",
     name: "Team API",

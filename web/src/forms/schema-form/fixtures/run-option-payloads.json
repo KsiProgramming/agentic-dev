@@ -1,0 +1,1208 @@
+[
+  {
+    "id": "generate-docs",
+    "schema": {
+      "additionalProperties": false,
+      "description": "The options of a docs run.",
+      "properties": {
+        "output_dir": {
+          "default": "docs",
+          "description": "Where the docs are written, relative to the repository root.",
+          "maxLength": 100,
+          "pattern": "^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*/?$",
+          "title": "Output Dir",
+          "type": "string"
+        },
+        "include": {
+          "anyOf": [
+            {
+              "items": {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 20,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Glob patterns over module paths (e.g. `packages/*`); only matching modules are documented. Unset documents them all.",
+          "title": "Include"
+        },
+        "extra_instructions": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Preferences for every agent of the run, e.g. tone or sections to include.",
+          "title": "Extra Instructions"
+        }
+      },
+      "title": "DocsParams",
+      "type": "object"
+    },
+    "filled": {
+      "output_dir": "  some text  ",
+      "include": " a \n\nb ",
+      "extra_instructions": "  some text  "
+    },
+    "untouched": "{\"output_dir\":\"docs\"}",
+    "payload": "{\"output_dir\":\"some text\",\"include\":[\"a\",\"b\"],\"extra_instructions\":\"some text\"}"
+  },
+  {
+    "id": "audit-codebase",
+    "schema": {
+      "additionalProperties": false,
+      "description": "The options of an audit run.",
+      "properties": {
+        "checks": {
+          "default": ["lint", "secrets", "dependencies", "security", "tests", "architecture"],
+          "description": "What to check: the scanners (lint, secrets, dependencies) and the agent reviews (security, tests, architecture).",
+          "items": {
+            "enum": ["lint", "secrets", "dependencies", "security", "tests", "architecture"],
+            "type": "string"
+          },
+          "maxItems": 6,
+          "minItems": 1,
+          "title": "Checks",
+          "type": "array"
+        },
+        "path": {
+          "default": ".",
+          "description": "The folder to audit, relative to the repository root (`.` for all of it).",
+          "maxLength": 200,
+          "pattern": "^(\\.|[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*)/?$",
+          "title": "Path",
+          "type": "string"
+        },
+        "min_severity": {
+          "default": "low",
+          "description": "The lowest severity the report lists. findings.json keeps every finding.",
+          "enum": ["info", "low", "medium", "high", "critical"],
+          "title": "Min Severity",
+          "type": "string"
+        },
+        "reviewers": {
+          "default": 1,
+          "description": "Agents per review. With 2 or 3, a finding is kept when most of them report it, at that many times the cost of the reviews.",
+          "maximum": 3,
+          "minimum": 1,
+          "title": "Reviewers",
+          "type": "integer"
+        },
+        "reviewer_model": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude-fable-5-1",
+                "claude-fable-5",
+                "claude-opus-5-5",
+                "claude-opus-5",
+                "claude-opus-4-8",
+                "claude-opus-4-7",
+                "claude-opus-4-6",
+                "claude-sonnet-5-5",
+                "claude-sonnet-5",
+                "claude-sonnet-4-6",
+                "claude-sonnet-4-5",
+                "claude-haiku-5-5",
+                "claude-haiku-4-5"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The model of the reviewers. Unset uses the workspace default.",
+          "title": "Reviewer Model"
+        },
+        "report_model": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude-fable-5-1",
+                "claude-fable-5",
+                "claude-opus-5-5",
+                "claude-opus-5",
+                "claude-opus-4-8",
+                "claude-opus-4-7",
+                "claude-opus-4-6",
+                "claude-sonnet-5-5",
+                "claude-sonnet-5",
+                "claude-sonnet-4-6",
+                "claude-sonnet-4-5",
+                "claude-haiku-5-5",
+                "claude-haiku-4-5"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The model that writes the report. Unset uses the workspace default.",
+          "title": "Report Model"
+        },
+        "fix": {
+          "default": false,
+          "description": "After the report, let me pick findings to fix: agents fix them and, once I approve the changes, open one pull request.",
+          "title": "Fix",
+          "type": "boolean"
+        },
+        "fixer_model": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude-fable-5-1",
+                "claude-fable-5",
+                "claude-opus-5-5",
+                "claude-opus-5",
+                "claude-opus-4-8",
+                "claude-opus-4-7",
+                "claude-opus-4-6",
+                "claude-sonnet-5-5",
+                "claude-sonnet-5",
+                "claude-sonnet-4-6",
+                "claude-sonnet-4-5",
+                "claude-haiku-5-5",
+                "claude-haiku-4-5"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "With fix: the model of the lead and the fixers. Unset uses the workspace default.",
+          "title": "Fixer Model"
+        }
+      },
+      "title": "AuditParams",
+      "type": "object"
+    },
+    "filled": {
+      "checks": "lint\nsecrets",
+      "path": "  some text  ",
+      "min_severity": "critical",
+      "reviewers": " 3 ",
+      "reviewer_model": "claude-haiku-4-5",
+      "report_model": "claude-haiku-4-5",
+      "fix": true,
+      "fixer_model": "claude-haiku-4-5"
+    },
+    "untouched": "{\"checks\":[\"lint\",\"secrets\",\"dependencies\",\"security\",\"tests\",\"architecture\"],\"path\":\".\",\"min_severity\":\"low\",\"reviewers\":1,\"fix\":false}",
+    "payload": "{\"checks\":[\"lint\",\"secrets\"],\"path\":\"some text\",\"min_severity\":\"critical\",\"reviewers\":3,\"reviewer_model\":\"claude-haiku-4-5\",\"report_model\":\"claude-haiku-4-5\",\"fix\":true,\"fixer_model\":\"claude-haiku-4-5\"}"
+  },
+  {
+    "id": "plan-build-review",
+    "schema": {
+      "additionalProperties": false,
+      "description": "The options of a \"Plan, build and review\" run.",
+      "properties": {
+        "max_passes": {
+          "default": 3,
+          "description": "How many times the reviewer may send the work back to the lead, counting the first pass.",
+          "maximum": 3,
+          "minimum": 1,
+          "title": "Max Passes",
+          "type": "integer"
+        },
+        "checks": {
+          "default": false,
+          "description": "Build and test the merged work, and compare the analyzers with the base's, before you see it (13.3): a failing build or test sends the lead back with the failures, with no one involved. Needs at least two passes.",
+          "title": "Checks",
+          "type": "boolean"
+        },
+        "check_rounds": {
+          "default": 1,
+          "description": "With `checks`: how many times the checks may send the work back. Fewer than `max_passes`: the last pass is never sent back.",
+          "maximum": 2,
+          "minimum": 1,
+          "title": "Check Rounds",
+          "type": "integer"
+        },
+        "review": {
+          "default": false,
+          "description": "Replace the single reviewer with an independent review (13.6): one fresh agent per lens reads the merged work. Findings at or above `review_block_at` send the lead back with no one involved; the others reach the gate as comments on the lines they name, and what is left after you approve goes into the pull request as review notes. Needs at least two passes.",
+          "title": "Review",
+          "type": "boolean"
+        },
+        "review_lenses": {
+          "default": ["correctness", "security", "performance"],
+          "description": "With `review`: the lenses, a non-empty subset of correctness, security, performance, tests, compatibility, accessibility. Each runs every pass, so each costs one agent turn per pass.",
+          "items": {
+            "enum": [
+              "correctness",
+              "security",
+              "performance",
+              "tests",
+              "compatibility",
+              "accessibility"
+            ],
+            "type": "string"
+          },
+          "maxItems": 6,
+          "minItems": 1,
+          "title": "Review Lenses",
+          "type": "array"
+        },
+        "review_block_at": {
+          "default": "high",
+          "description": "With `review`: the least severe finding that sends the work back (`high` also sends back `critical`).",
+          "enum": ["info", "low", "medium", "high", "critical"],
+          "title": "Review Block At",
+          "type": "string"
+        },
+        "review_provider": {
+          "anyOf": [
+            {
+              "enum": ["claude", "copilot"],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "With `review`: run the lenses on this provider, to review with another model than the one that wrote. Unset uses the workspace default.",
+          "title": "Review Provider"
+        },
+        "review_model": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude-fable-5-1",
+                "claude-fable-5",
+                "claude-opus-5-5",
+                "claude-opus-5",
+                "claude-opus-4-8",
+                "claude-opus-4-7",
+                "claude-opus-4-6",
+                "claude-sonnet-5-5",
+                "claude-sonnet-5",
+                "claude-sonnet-4-6",
+                "claude-sonnet-4-5",
+                "claude-haiku-5-5",
+                "claude-haiku-4-5"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "With `review`: the model of the lenses. Unset uses the workspace default.",
+          "title": "Review Model"
+        },
+        "analyst_model": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude-fable-5-1",
+                "claude-fable-5",
+                "claude-opus-5-5",
+                "claude-opus-5",
+                "claude-opus-4-8",
+                "claude-opus-4-7",
+                "claude-opus-4-6",
+                "claude-sonnet-5-5",
+                "claude-sonnet-5",
+                "claude-sonnet-4-6",
+                "claude-sonnet-4-5",
+                "claude-haiku-5-5",
+                "claude-haiku-4-5"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The model of the two analysts. Unset uses the workspace default.",
+          "title": "Analyst Model"
+        },
+        "engineer_model": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude-fable-5-1",
+                "claude-fable-5",
+                "claude-opus-5-5",
+                "claude-opus-5",
+                "claude-opus-4-8",
+                "claude-opus-4-7",
+                "claude-opus-4-6",
+                "claude-sonnet-5-5",
+                "claude-sonnet-5",
+                "claude-sonnet-4-6",
+                "claude-sonnet-4-5",
+                "claude-haiku-5-5",
+                "claude-haiku-4-5"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The model of the lead and the engineers. Unset uses the workspace default.",
+          "title": "Engineer Model"
+        },
+        "reviewer_model": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude-fable-5-1",
+                "claude-fable-5",
+                "claude-opus-5-5",
+                "claude-opus-5",
+                "claude-opus-4-8",
+                "claude-opus-4-7",
+                "claude-opus-4-6",
+                "claude-sonnet-5-5",
+                "claude-sonnet-5",
+                "claude-sonnet-4-6",
+                "claude-sonnet-4-5",
+                "claude-haiku-5-5",
+                "claude-haiku-4-5"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The model of the synthesizer and the reviewer. Unset uses the workspace default.",
+          "title": "Reviewer Model"
+        }
+      },
+      "title": "PlanBuildReviewParams",
+      "type": "object"
+    },
+    "filled": {
+      "max_passes": " 3 ",
+      "checks": true,
+      "check_rounds": " 3 ",
+      "review": true,
+      "review_lenses": "correctness\nsecurity",
+      "review_block_at": "critical",
+      "review_provider": "copilot",
+      "review_model": "claude-haiku-4-5",
+      "analyst_model": "claude-haiku-4-5",
+      "engineer_model": "claude-haiku-4-5",
+      "reviewer_model": "claude-haiku-4-5"
+    },
+    "untouched": "{\"max_passes\":3,\"checks\":false,\"check_rounds\":1,\"review\":false,\"review_lenses\":[\"correctness\",\"security\",\"performance\"],\"review_block_at\":\"high\"}",
+    "payload": "{\"max_passes\":3,\"checks\":true,\"check_rounds\":3,\"review\":true,\"review_lenses\":[\"correctness\",\"security\"],\"review_block_at\":\"critical\",\"review_provider\":\"copilot\",\"review_model\":\"claude-haiku-4-5\",\"analyst_model\":\"claude-haiku-4-5\",\"engineer_model\":\"claude-haiku-4-5\",\"reviewer_model\":\"claude-haiku-4-5\"}"
+  },
+  {
+    "id": "sdd",
+    "schema": {
+      "additionalProperties": false,
+      "description": "The options of a \"Build from a Jira issue\" run.",
+      "properties": {
+        "max_passes": {
+          "default": 2,
+          "description": "How many times the reviewer may send the work back to the lead, counting the first pass.",
+          "maximum": 3,
+          "minimum": 1,
+          "title": "Max Passes",
+          "type": "integer"
+        },
+        "max_revisions": {
+          "default": 2,
+          "description": "How many times the person approving the specification may send it back with comments (7.8) before they can only approve or reject it.",
+          "maximum": 3,
+          "minimum": 1,
+          "title": "Max Revisions",
+          "type": "integer"
+        },
+        "checks": {
+          "default": false,
+          "description": "Check the merged work before you see it (13.4): it builds, its tests pass, the analyzers find nothing new, the tests cover the changed lines and each acceptance criterion has a test that fails before the change and passes after. A failing check sends the lead back with no one involved. Needs at least two passes.",
+          "title": "Checks",
+          "type": "boolean"
+        },
+        "test_first": {
+          "default": false,
+          "description": "Write the acceptance criteria's tests first (13.5): a test writer writes them, you approve them, and the engineers start from them and cannot change them. Needs `checks`.",
+          "title": "Test First",
+          "type": "boolean"
+        },
+        "check_rounds": {
+          "default": 1,
+          "description": "With `checks`: how many times the checks may send the work back. Fewer than `max_passes`: the last pass is never sent back.",
+          "maximum": 2,
+          "minimum": 1,
+          "title": "Check Rounds",
+          "type": "integer"
+        },
+        "coverage_min": {
+          "default": 80,
+          "description": "With `checks`: the share of the changed lines, in percent, the tests must run.",
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Coverage Min",
+          "type": "integer"
+        },
+        "review": {
+          "default": false,
+          "description": "Replace the single reviewer with an independent review (13.6): one fresh agent per lens reviews the merged work against the specification. Findings at or above `review_block_at` send the lead back with no one involved; the others reach you at the gate as comments on the lines they name, and what is left after you approve goes into the pull request as review notes. Needs at least two passes.",
+          "title": "Review",
+          "type": "boolean"
+        },
+        "review_lenses": {
+          "default": ["correctness", "security", "performance"],
+          "description": "With `review`: the lenses, a non-empty subset of correctness, security, performance, tests, compatibility, accessibility. Each runs every pass, so each costs one agent turn per pass.",
+          "items": {
+            "enum": [
+              "correctness",
+              "security",
+              "performance",
+              "tests",
+              "compatibility",
+              "accessibility"
+            ],
+            "type": "string"
+          },
+          "maxItems": 6,
+          "minItems": 1,
+          "title": "Review Lenses",
+          "type": "array"
+        },
+        "review_block_at": {
+          "default": "high",
+          "description": "With `review`: the least severe finding that sends the work back (`high` also sends back `critical`).",
+          "enum": ["info", "low", "medium", "high", "critical"],
+          "title": "Review Block At",
+          "type": "string"
+        },
+        "review_provider": {
+          "anyOf": [
+            {
+              "enum": ["claude", "copilot"],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "With `review`: run the lenses on this provider, to review with another model than the one that wrote. Unset uses the workspace default.",
+          "title": "Review Provider"
+        },
+        "review_model": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude-fable-5-1",
+                "claude-fable-5",
+                "claude-opus-5-5",
+                "claude-opus-5",
+                "claude-opus-4-8",
+                "claude-opus-4-7",
+                "claude-opus-4-6",
+                "claude-sonnet-5-5",
+                "claude-sonnet-5",
+                "claude-sonnet-4-6",
+                "claude-sonnet-4-5",
+                "claude-haiku-5-5",
+                "claude-haiku-4-5"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "With `review`: the model of the lenses. Unset uses the workspace default.",
+          "title": "Review Model"
+        },
+        "spec_model": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude-fable-5-1",
+                "claude-fable-5",
+                "claude-opus-5-5",
+                "claude-opus-5",
+                "claude-opus-4-8",
+                "claude-opus-4-7",
+                "claude-opus-4-6",
+                "claude-sonnet-5-5",
+                "claude-sonnet-5",
+                "claude-sonnet-4-6",
+                "claude-sonnet-4-5",
+                "claude-haiku-5-5",
+                "claude-haiku-4-5"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The model of the spec writer, the planner and the prototype writer. Unset uses the workspace default.",
+          "title": "Spec Model"
+        },
+        "planner_model": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude-fable-5-1",
+                "claude-fable-5",
+                "claude-opus-5-5",
+                "claude-opus-5",
+                "claude-opus-4-8",
+                "claude-opus-4-7",
+                "claude-opus-4-6",
+                "claude-sonnet-5-5",
+                "claude-sonnet-5",
+                "claude-sonnet-4-6",
+                "claude-sonnet-4-5",
+                "claude-haiku-5-5",
+                "claude-haiku-4-5"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The model of the task writer. Unset uses the workspace default.",
+          "title": "Planner Model"
+        },
+        "engineer_model": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude-fable-5-1",
+                "claude-fable-5",
+                "claude-opus-5-5",
+                "claude-opus-5",
+                "claude-opus-4-8",
+                "claude-opus-4-7",
+                "claude-opus-4-6",
+                "claude-sonnet-5-5",
+                "claude-sonnet-5",
+                "claude-sonnet-4-6",
+                "claude-sonnet-4-5",
+                "claude-haiku-5-5",
+                "claude-haiku-4-5"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The model of the lead and the engineers. Unset uses the workspace default.",
+          "title": "Engineer Model"
+        },
+        "reviewer_model": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude-fable-5-1",
+                "claude-fable-5",
+                "claude-opus-5-5",
+                "claude-opus-5",
+                "claude-opus-4-8",
+                "claude-opus-4-7",
+                "claude-opus-4-6",
+                "claude-sonnet-5-5",
+                "claude-sonnet-5",
+                "claude-sonnet-4-6",
+                "claude-sonnet-4-5",
+                "claude-haiku-5-5",
+                "claude-haiku-4-5"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The model of the synthesizer and the reviewer. Unset uses the workspace default.",
+          "title": "Reviewer Model"
+        },
+        "max_clarifications": {
+          "default": 2,
+          "description": "How many times the run may post its open questions and wait for the team's answers (7.9). With questions left after the last, the run asks whether to build on assumptions.",
+          "maximum": 3,
+          "minimum": 1,
+          "title": "Max Clarifications",
+          "type": "integer"
+        },
+        "answer_ttl_s": {
+          "default": 604800,
+          "description": "How long the run waits for answers before it ends as `waiting for answers expired`: 7 days by default.",
+          "maximum": 2592000,
+          "minimum": 3600,
+          "title": "Answer Ttl S",
+          "type": "integer"
+        },
+        "move_to": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The status to move the issue to once the pull request is open, such as \"In Review\". Unset leaves the status as it is.",
+          "title": "Move To"
+        }
+      },
+      "title": "SddParams",
+      "type": "object"
+    },
+    "filled": {
+      "max_passes": " 3 ",
+      "max_revisions": " 3 ",
+      "checks": true,
+      "test_first": true,
+      "check_rounds": " 3 ",
+      "coverage_min": " 3 ",
+      "review": true,
+      "review_lenses": "correctness\nsecurity",
+      "review_block_at": "critical",
+      "review_provider": "copilot",
+      "review_model": "claude-haiku-4-5",
+      "spec_model": "claude-haiku-4-5",
+      "planner_model": "claude-haiku-4-5",
+      "engineer_model": "claude-haiku-4-5",
+      "reviewer_model": "claude-haiku-4-5",
+      "max_clarifications": " 3 ",
+      "answer_ttl_s": " 3 ",
+      "move_to": "  some text  "
+    },
+    "untouched": "{\"max_passes\":2,\"max_revisions\":2,\"checks\":false,\"test_first\":false,\"check_rounds\":1,\"coverage_min\":80,\"review\":false,\"review_lenses\":[\"correctness\",\"security\",\"performance\"],\"review_block_at\":\"high\",\"max_clarifications\":2,\"answer_ttl_s\":604800}",
+    "payload": "{\"max_passes\":3,\"max_revisions\":3,\"checks\":true,\"test_first\":true,\"check_rounds\":3,\"coverage_min\":3,\"review\":true,\"review_lenses\":[\"correctness\",\"security\"],\"review_block_at\":\"critical\",\"review_provider\":\"copilot\",\"review_model\":\"claude-haiku-4-5\",\"spec_model\":\"claude-haiku-4-5\",\"planner_model\":\"claude-haiku-4-5\",\"engineer_model\":\"claude-haiku-4-5\",\"reviewer_model\":\"claude-haiku-4-5\",\"max_clarifications\":3,\"answer_ttl_s\":3,\"move_to\":\"some text\"}"
+  },
+  {
+    "id": "sdd-spec-file",
+    "schema": {
+      "additionalProperties": false,
+      "description": "The options of a \"Build from a spec file\" run (7.7); a \"Build from a Jira issue\" run\nhas these and `move_to` (`SddParams`).",
+      "properties": {
+        "max_passes": {
+          "default": 2,
+          "description": "How many times the reviewer may send the work back to the lead, counting the first pass.",
+          "maximum": 3,
+          "minimum": 1,
+          "title": "Max Passes",
+          "type": "integer"
+        },
+        "max_revisions": {
+          "default": 2,
+          "description": "How many times the person approving the specification may send it back with comments (7.8) before they can only approve or reject it.",
+          "maximum": 3,
+          "minimum": 1,
+          "title": "Max Revisions",
+          "type": "integer"
+        },
+        "checks": {
+          "default": false,
+          "description": "Check the merged work before you see it (13.4): it builds, its tests pass, the analyzers find nothing new, the tests cover the changed lines and each acceptance criterion has a test that fails before the change and passes after. A failing check sends the lead back with no one involved. Needs at least two passes.",
+          "title": "Checks",
+          "type": "boolean"
+        },
+        "test_first": {
+          "default": false,
+          "description": "Write the acceptance criteria's tests first (13.5): a test writer writes them, you approve them, and the engineers start from them and cannot change them. Needs `checks`.",
+          "title": "Test First",
+          "type": "boolean"
+        },
+        "check_rounds": {
+          "default": 1,
+          "description": "With `checks`: how many times the checks may send the work back. Fewer than `max_passes`: the last pass is never sent back.",
+          "maximum": 2,
+          "minimum": 1,
+          "title": "Check Rounds",
+          "type": "integer"
+        },
+        "coverage_min": {
+          "default": 80,
+          "description": "With `checks`: the share of the changed lines, in percent, the tests must run.",
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Coverage Min",
+          "type": "integer"
+        },
+        "review": {
+          "default": false,
+          "description": "Replace the single reviewer with an independent review (13.6): one fresh agent per lens reviews the merged work against the specification. Findings at or above `review_block_at` send the lead back with no one involved; the others reach you at the gate as comments on the lines they name, and what is left after you approve goes into the pull request as review notes. Needs at least two passes.",
+          "title": "Review",
+          "type": "boolean"
+        },
+        "review_lenses": {
+          "default": ["correctness", "security", "performance"],
+          "description": "With `review`: the lenses, a non-empty subset of correctness, security, performance, tests, compatibility, accessibility. Each runs every pass, so each costs one agent turn per pass.",
+          "items": {
+            "enum": [
+              "correctness",
+              "security",
+              "performance",
+              "tests",
+              "compatibility",
+              "accessibility"
+            ],
+            "type": "string"
+          },
+          "maxItems": 6,
+          "minItems": 1,
+          "title": "Review Lenses",
+          "type": "array"
+        },
+        "review_block_at": {
+          "default": "high",
+          "description": "With `review`: the least severe finding that sends the work back (`high` also sends back `critical`).",
+          "enum": ["info", "low", "medium", "high", "critical"],
+          "title": "Review Block At",
+          "type": "string"
+        },
+        "review_provider": {
+          "anyOf": [
+            {
+              "enum": ["claude", "copilot"],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "With `review`: run the lenses on this provider, to review with another model than the one that wrote. Unset uses the workspace default.",
+          "title": "Review Provider"
+        },
+        "review_model": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude-fable-5-1",
+                "claude-fable-5",
+                "claude-opus-5-5",
+                "claude-opus-5",
+                "claude-opus-4-8",
+                "claude-opus-4-7",
+                "claude-opus-4-6",
+                "claude-sonnet-5-5",
+                "claude-sonnet-5",
+                "claude-sonnet-4-6",
+                "claude-sonnet-4-5",
+                "claude-haiku-5-5",
+                "claude-haiku-4-5"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "With `review`: the model of the lenses. Unset uses the workspace default.",
+          "title": "Review Model"
+        },
+        "spec_model": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude-fable-5-1",
+                "claude-fable-5",
+                "claude-opus-5-5",
+                "claude-opus-5",
+                "claude-opus-4-8",
+                "claude-opus-4-7",
+                "claude-opus-4-6",
+                "claude-sonnet-5-5",
+                "claude-sonnet-5",
+                "claude-sonnet-4-6",
+                "claude-sonnet-4-5",
+                "claude-haiku-5-5",
+                "claude-haiku-4-5"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The model of the spec writer, the planner and the prototype writer. Unset uses the workspace default.",
+          "title": "Spec Model"
+        },
+        "planner_model": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude-fable-5-1",
+                "claude-fable-5",
+                "claude-opus-5-5",
+                "claude-opus-5",
+                "claude-opus-4-8",
+                "claude-opus-4-7",
+                "claude-opus-4-6",
+                "claude-sonnet-5-5",
+                "claude-sonnet-5",
+                "claude-sonnet-4-6",
+                "claude-sonnet-4-5",
+                "claude-haiku-5-5",
+                "claude-haiku-4-5"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The model of the task writer. Unset uses the workspace default.",
+          "title": "Planner Model"
+        },
+        "engineer_model": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude-fable-5-1",
+                "claude-fable-5",
+                "claude-opus-5-5",
+                "claude-opus-5",
+                "claude-opus-4-8",
+                "claude-opus-4-7",
+                "claude-opus-4-6",
+                "claude-sonnet-5-5",
+                "claude-sonnet-5",
+                "claude-sonnet-4-6",
+                "claude-sonnet-4-5",
+                "claude-haiku-5-5",
+                "claude-haiku-4-5"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The model of the lead and the engineers. Unset uses the workspace default.",
+          "title": "Engineer Model"
+        },
+        "reviewer_model": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude-fable-5-1",
+                "claude-fable-5",
+                "claude-opus-5-5",
+                "claude-opus-5",
+                "claude-opus-4-8",
+                "claude-opus-4-7",
+                "claude-opus-4-6",
+                "claude-sonnet-5-5",
+                "claude-sonnet-5",
+                "claude-sonnet-4-6",
+                "claude-sonnet-4-5",
+                "claude-haiku-5-5",
+                "claude-haiku-4-5"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The model of the synthesizer and the reviewer. Unset uses the workspace default.",
+          "title": "Reviewer Model"
+        }
+      },
+      "title": "SddFileParams",
+      "type": "object"
+    },
+    "filled": {
+      "max_passes": " 3 ",
+      "max_revisions": " 3 ",
+      "checks": true,
+      "test_first": true,
+      "check_rounds": " 3 ",
+      "coverage_min": " 3 ",
+      "review": true,
+      "review_lenses": "correctness\nsecurity",
+      "review_block_at": "critical",
+      "review_provider": "copilot",
+      "review_model": "claude-haiku-4-5",
+      "spec_model": "claude-haiku-4-5",
+      "planner_model": "claude-haiku-4-5",
+      "engineer_model": "claude-haiku-4-5",
+      "reviewer_model": "claude-haiku-4-5"
+    },
+    "untouched": "{\"max_passes\":2,\"max_revisions\":2,\"checks\":false,\"test_first\":false,\"check_rounds\":1,\"coverage_min\":80,\"review\":false,\"review_lenses\":[\"correctness\",\"security\",\"performance\"],\"review_block_at\":\"high\"}",
+    "payload": "{\"max_passes\":3,\"max_revisions\":3,\"checks\":true,\"test_first\":true,\"check_rounds\":3,\"coverage_min\":3,\"review\":true,\"review_lenses\":[\"correctness\",\"security\"],\"review_block_at\":\"critical\",\"review_provider\":\"copilot\",\"review_model\":\"claude-haiku-4-5\",\"spec_model\":\"claude-haiku-4-5\",\"planner_model\":\"claude-haiku-4-5\",\"engineer_model\":\"claude-haiku-4-5\",\"reviewer_model\":\"claude-haiku-4-5\"}"
+  },
+  {
+    "id": "long-build",
+    "schema": {
+      "additionalProperties": false,
+      "description": "The options of a \"Long-running build\" run.",
+      "properties": {
+        "from_spec_file": {
+          "default": false,
+          "description": "Take the build's description from a Markdown spec file (uploaded or in the repository) instead of a request typed in.",
+          "title": "From Spec File",
+          "type": "boolean"
+        },
+        "max_passes": {
+          "default": 20,
+          "description": "The most coder passes: each builds one feature on a fresh agent. Held to the workspace's `feature_passes` limit.",
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Max Passes",
+          "type": "integer"
+        },
+        "max_attempts": {
+          "default": 3,
+          "description": "Passes on one feature before it is marked stuck and the next is built.",
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Max Attempts",
+          "type": "integer"
+        },
+        "plan_passes": {
+          "default": 3,
+          "description": "How many times the initializer may write the tests, counting the first: the platform sends them back when a feature has no test that fails.",
+          "maximum": 3,
+          "minimum": 2,
+          "title": "Plan Passes",
+          "type": "integer"
+        },
+        "initializer_model": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude-fable-5-1",
+                "claude-fable-5",
+                "claude-opus-5-5",
+                "claude-opus-5",
+                "claude-opus-4-8",
+                "claude-opus-4-7",
+                "claude-opus-4-6",
+                "claude-sonnet-5-5",
+                "claude-sonnet-5",
+                "claude-sonnet-4-6",
+                "claude-sonnet-4-5",
+                "claude-haiku-5-5",
+                "claude-haiku-4-5"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The model of the initializer. Unset uses the workspace default.",
+          "title": "Initializer Model"
+        },
+        "coder_model": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude-fable-5-1",
+                "claude-fable-5",
+                "claude-opus-5-5",
+                "claude-opus-5",
+                "claude-opus-4-8",
+                "claude-opus-4-7",
+                "claude-opus-4-6",
+                "claude-sonnet-5-5",
+                "claude-sonnet-5",
+                "claude-sonnet-4-6",
+                "claude-sonnet-4-5",
+                "claude-haiku-5-5",
+                "claude-haiku-4-5"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The model of the coder. Unset uses the workspace default.",
+          "title": "Coder Model"
+        },
+        "provider": {
+          "anyOf": [
+            {
+              "enum": ["claude", "copilot"],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The provider of both agents. Unset uses the workspace default.",
+          "title": "Provider"
+        }
+      },
+      "title": "LongBuildParams",
+      "type": "object"
+    },
+    "filled": {
+      "from_spec_file": true,
+      "max_passes": " 3 ",
+      "max_attempts": " 3 ",
+      "plan_passes": " 3 ",
+      "initializer_model": "claude-haiku-4-5",
+      "coder_model": "claude-haiku-4-5",
+      "provider": "copilot"
+    },
+    "untouched": "{\"from_spec_file\":false,\"max_passes\":20,\"max_attempts\":3,\"plan_passes\":3}",
+    "payload": "{\"from_spec_file\":true,\"max_passes\":3,\"max_attempts\":3,\"plan_passes\":3,\"initializer_model\":\"claude-haiku-4-5\",\"coder_model\":\"claude-haiku-4-5\",\"provider\":\"copilot\"}"
+  },
+  {
+    "id": "jira-issue-answer",
+    "schema": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude-fable-5-1",
+                "claude-fable-5",
+                "claude-opus-5-5",
+                "claude-opus-5",
+                "claude-opus-4-8",
+                "claude-opus-4-7",
+                "claude-opus-4-6",
+                "claude-sonnet-5-5",
+                "claude-sonnet-5",
+                "claude-sonnet-4-6",
+                "claude-sonnet-4-5",
+                "claude-haiku-5-5",
+                "claude-haiku-4-5"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The analyst's model. Unset uses the workspace default.",
+          "title": "Model"
+        }
+      },
+      "title": "JiraIssueAnswerParams",
+      "type": "object"
+    },
+    "filled": {
+      "model": "claude-haiku-4-5"
+    },
+    "untouched": "{}",
+    "payload": "{\"model\":\"claude-haiku-4-5\"}"
+  },
+  {
+    "id": "published-all-kinds",
+    "schema": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "title": "Role",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "default": "Writer"
+        },
+        "instructions": {
+          "title": "Instructions",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20000
+        },
+        "paths": {
+          "title": "Paths",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "maxItems": 20
+        },
+        "severity": {
+          "title": "Severity",
+          "type": "string",
+          "enum": ["low", "high"],
+          "default": "low"
+        },
+        "lenses": {
+          "title": "Lenses",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["a", "b", "c"]
+          },
+          "uniqueItems": true
+        },
+        "passes": {
+          "title": "Passes",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5,
+          "default": 2
+        },
+        "strict": {
+          "title": "Strict",
+          "type": "boolean"
+        },
+        "fix": {
+          "title": "Fix",
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "required": ["instructions"]
+    },
+    "filled": {
+      "role": "  some text  ",
+      "instructions": "  some text  ",
+      "paths": " a \n\nb ",
+      "severity": "high",
+      "lenses": "a\nb",
+      "passes": " 3 ",
+      "strict": true,
+      "fix": false
+    },
+    "untouched": "{\"role\":\"Writer\",\"severity\":\"low\",\"lenses\":[],\"passes\":2,\"strict\":false,\"fix\":true}",
+    "payload": "{\"role\":\"some text\",\"instructions\":\"some text\",\"paths\":[\"a\",\"b\"],\"severity\":\"high\",\"lenses\":[\"a\",\"b\"],\"passes\":3,\"strict\":true,\"fix\":false}"
+  }
+]

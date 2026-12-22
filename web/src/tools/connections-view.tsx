@@ -1,6 +1,7 @@
 "use client";
 
-import { GlobeIcon, PlugIcon, PlusIcon } from "lucide-react";
+import { CompassIcon, GlobeIcon, PlugIcon, PlusIcon } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 
 import { RelativeTime } from "@/components/display";
@@ -9,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import { ConnectionCard } from "@/settings/connection-card";
 
 import { useToolConnections, type ToolConnection } from "./api";
-import { AddConnectionDialog } from "./add-connection-dialog";
 import { ReplaceSecretDialog } from "./replace-secret-dialog";
 
 /** What the connection sends: "No authentication", "Bearer token" or "Header X-Api-Key". */
@@ -68,34 +68,45 @@ function Card({
         </span>
       }
       actions={
-        connection.auth !== "none" ? (
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onReplace(connection.connection_id)}
-            aria-label={`Replace secret of ${connection.name}`}
-          >
-            Replace secret
-          </Button>
-        ) : null
+        <>
+          {connection.kind === "mcp" ? (
+            <Button asChild variant="outline">
+              <Link
+                href={`/tools/connections/${encodeURIComponent(connection.connection_id)}`}
+                aria-label={`Explore ${connection.name}`}
+              >
+                <CompassIcon aria-hidden="true" data-icon="inline-start" />
+                Explore
+              </Link>
+            </Button>
+          ) : null}
+          {connection.auth !== "none" ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onReplace(connection.connection_id)}
+              aria-label={`Replace secret of ${connection.name}`}
+            >
+              Replace secret
+            </Button>
+          ) : null}
+        </>
       }
       testId={`connection-${connection.connection_id}`}
     />
   );
 }
 
-/** The workspace's tool connections as cards, with the "Add connection" and "Replace secret"
- * dialogs. The page's "Add connection" action comes in as `adding`. */
+/** The workspace's tool connections as cards, with the "Replace secret" dialog. "Add connection"
+ * is the page's dialog: the empty state asks for it through `onAdd`. */
 export function ConnectionsView({
   workspaceId,
   baseUrl,
-  adding,
-  onAddingChange,
+  onAdd,
 }: {
   workspaceId: string;
   baseUrl?: string;
-  adding: boolean;
-  onAddingChange: (open: boolean) => void;
+  onAdd: () => void;
 }) {
   const connections = useToolConnections(workspaceId, baseUrl);
   const [replacing, setReplacing] = useState<string | null>(null);
@@ -116,7 +127,7 @@ export function ConnectionsView({
           message="No connections yet."
           description="A connection is the server your tools call, with the secret they send."
           action={
-            <Button type="button" onClick={() => onAddingChange(true)}>
+            <Button type="button" onClick={onAdd}>
               <PlusIcon aria-hidden="true" data-icon="inline-start" />
               Add connection
             </Button>
@@ -131,12 +142,6 @@ export function ConnectionsView({
           ))}
         </ul>
       )}
-      <AddConnectionDialog
-        open={adding}
-        onOpenChange={onAddingChange}
-        workspaceId={workspaceId}
-        baseUrl={baseUrl}
-      />
       <ReplaceSecretDialog
         connectionId={replacing}
         onClose={() => setReplacing(null)}

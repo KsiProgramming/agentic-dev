@@ -26,6 +26,7 @@ import {
   withRecordEvent,
   WRITER,
 } from "./runs";
+import { ensureShownMcp, mockExplorer } from "./explorer-mock";
 import { ensureShownTool } from "./tools";
 import { publishedTemplate, workflowFromTemplate } from "./workflows";
 import { mockEditShare } from "./edit-share-mock";
@@ -217,6 +218,9 @@ test("tools: the list, the connections, the definition sheet and a tool", async 
   await page.goto(`/tools/${toolId}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(`custom.${toolId}`);
   await checkPage(page, "tool");
+  await page.goto("/tools?explore=1");
+  await expect(page.getByRole("dialog").getByLabel("Kind")).toHaveValue("mcp");
+  await checkSheetOpen(page, "explore-mcp-dialog");
   await page.goto("/tools?new=1");
   await expect(page.getByRole("dialog").getByLabel("Tool id")).toBeVisible();
   await checkSheetOpen(page, "definition-sheet");
@@ -695,4 +699,46 @@ test("an unknown run", async ({ page }) => {
   await page.goto("/runs/00000000-0000-0000-0000-000000000000");
   await expect(page.getByText("Run not found.")).toBeVisible();
   await checkPage(page, "run-not-found");
+});
+
+test("the MCP explorer: overview, tools, resources, history and notifications", async ({
+  page,
+  request,
+}) => {
+  const connectionId = await ensureShownMcp(request);
+  await mockExplorer(page);
+  await page.goto(`/tools/connections/${connectionId}`);
+  await expect(page.getByRole("tab", { name: "Overview" })).toBeVisible();
+  await checkPage(page, "explorer-overview");
+  for (const [name, screenshotName, ready] of [
+    [/^Tools/, "explorer-tools", "lookup_owner"],
+    [/^Resources/, "explorer-resources", "handbook"],
+    [/^History/, "explorer-history", "tools/list"],
+    [/^Notifications/, "explorer-notifications", "notifications/message"],
+  ] as const) {
+    await page.getByRole("tab", { name }).click();
+    await expect(page.getByText(ready).filter({ visible: true }).first()).toBeVisible();
+    await checkPage(page, screenshotName);
+  }
+  await page.getByRole("tab", { name: /^History/ }).click();
+  await page
+    .getByRole("button", { name: /^tools\/list/ })
+    .filter({ visible: true })
+    .click();
+  await expect(page.getByText("Response").filter({ visible: true })).toBeVisible();
+  await checkPage(page, "explorer-history-entry");
+  // A nested form, and an answer in both views (schema-forms.md).
+  await page.getByRole("tab", { name: /^Tools/ }).click();
+  await page
+    .getByRole("button", { name: /^review_plan/ })
+    .filter({ visible: true })
+    .click();
+  await expect(page.getByLabel("Path").filter({ visible: true })).toBeVisible();
+  await checkPage(page, "explorer-nested-form");
+  await page.getByLabel("Path").filter({ visible: true }).fill("docs/a.md");
+  await page.getByRole("button", { name: "Run", exact: true }).filter({ visible: true }).click();
+  await expect(page.getByTestId("test-result").filter({ visible: true })).toBeVisible();
+  await checkPage(page, "explorer-result-rendered");
+  await page.getByRole("tab", { name: "JSON" }).filter({ visible: true }).click();
+  await checkPage(page, "explorer-result-json");
 });

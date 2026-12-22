@@ -277,7 +277,12 @@ export function NodePanel({
     context?.workspaceId ? pinnedVersion : null,
   );
   const argFields = useMemo(() => {
-    const parsed = pinnedTool.data ? parseSchema(pinnedTool.data.input_schema) : null;
+    const parsed = pinnedTool.data
+      ? parseSchema(pinnedTool.data.input_schema, {
+          tool: true,
+          about: pinnedTool.data.description,
+        })
+      : null;
     return parsed && "fields" in parsed ? parsed.fields : undefined;
   }, [pinnedTool.data]);
   const published = useMemo(() => new Map(team.map((t) => [t.id, t.version])), [team]);

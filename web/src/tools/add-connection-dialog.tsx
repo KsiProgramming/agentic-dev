@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { LoaderCircleIcon } from "lucide-react";
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { useForm, useWatch, type UseFormRegisterReturn } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -165,11 +165,15 @@ function SelectField({
 function AddConnectionForm({
   workspaceId,
   baseUrl,
+  kind,
   onClose,
+  onAdded,
 }: {
   workspaceId: string;
   baseUrl?: string;
+  kind: NewConnection["kind"];
   onClose: () => void;
+  onAdded: (added: NewConnection) => void;
 }) {
   const create = useCreateConnection(workspaceId, baseUrl);
   const form = useForm<Values>({
@@ -177,13 +181,23 @@ function AddConnectionForm({
     defaultValues: {
       connection_id: "",
       name: "",
-      kind: "http",
+      kind,
       base_url: "",
-      auth: "bearer",
+      // Opened to explore a server: the public ones ask for nothing.
+      auth: kind === "mcp" ? "none" : "bearer",
       header_name: "",
       secret: "",
     },
   });
+  // Escape or the close button can dismiss the dialog while the request is out: the connection is
+  // still saved, but a dialog the user left must not move them.
+  const shown = useRef(false);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
   const errors = form.formState.errors;
   const auth = useWatch({ control: form.control, name: "auth" });
   const pending = form.formState.isSubmitting;
@@ -202,7 +216,7 @@ function AddConnectionForm({
       await create.mutateAsync(body);
       form.reset();
       toast.success(`Connection ${values.connection_id} added.`);
-      onClose();
+      if (shown.current) onAdded(body);
     } catch (err) {
       const field = err instanceof ApiError ? errorField(err) : null;
       if (field) form.setError(field, { message: (err as ApiError).message });
@@ -316,17 +330,23 @@ function AddConnectionForm({
 }
 
 /** "Add connection" (15.7): where a team's tools call. The form is mounted only while the dialog
- * is open, so the secret is dropped with it. The secret goes up once and is never read back. */
+ * is open, so the secret is dropped with it. The secret goes up once and is never read back.
+ * `kind` preselects the kind (15.8, "Explore MCP server"). `onAdded` takes over from closing once
+ * the connection is saved: the caller closes the dialog or leaves the page. */
 export function AddConnectionDialog({
   open,
   onOpenChange,
   workspaceId,
   baseUrl,
+  kind = "http",
+  onAdded,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   workspaceId: string;
   baseUrl?: string;
+  kind?: NewConnection["kind"];
+  onAdded?: (added: NewConnection) => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -338,9 +358,13 @@ export function AddConnectionDialog({
           </DialogDescription>
         </DialogHeader>
         <AddConnectionForm
+          // The palette can ask for MCP while the dialog is already open on HTTP.
+          key={kind}
           workspaceId={workspaceId}
           baseUrl={baseUrl}
+          kind={kind}
           onClose={() => onOpenChange(false)}
+          onAdded={onAdded ?? (() => onOpenChange(false))}
         />
       </DialogContent>
     </Dialog>

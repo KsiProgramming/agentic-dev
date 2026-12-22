@@ -151,6 +151,13 @@ Mistakes that reached a real run, and the rule each one left. Read this before y
 - Other things the run showed: a public MCP host through the guarded client needs no network setting; the model's call carried the platform's intent `description` beside `repoName`, and only `repoName` reached the server (47 bytes); the first Copilot call came about 33 s after the step started.
 - What enforces it: the VersionList test for an MCP version with no `readOnlyHint`.
 
+### 28. A test that was written but never run proves nothing
+*From 15.8 (2026-12-22), the first run of the explorer on the dev stack.* The API tests and the e2e spec needed Docker, which was off while the feature was built, and both were wrong when first run: the stub could not stop while the app held a stream to it, an existing audit test did not expect the new field, and the e2e spec looked for a quoted key the JSON view never shows. The screenshots also showed that a nested collapsed node in `JsonView` looked open and empty (`group-open:` follows any open ancestor), which jsdom cannot see.
+- Say which tests were not run, and count them as unproven until they are.
+- Style a `details` from its own `open` attribute, never with `group-open:` where the element can nest.
+- Look at a new screen with real data before calling it done; a passing layout or a11y check does not read what is on it.
+- What enforces it: `web/e2e/explorer.spec.ts` (run it locally, CI skips it) and `packages/api/tests/test_explorer.py` and the `JsonView` test for the collapsed-node styles.
+
 ## Rules for writing workflows and templates
 
 - **Name the input.** Declare `input` (label, example) when the first step works on a request; mark it `required` when the workflow cannot do anything without it (rule 3).
