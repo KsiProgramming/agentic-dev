@@ -1,0 +1,121 @@
+/** A long server document: formatted part by part, with contents, folds and diagrams (15.8). */
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+
+import { UntrustedMarkdown } from "@/components/markdown";
+
+import { refusal } from "./diagram-source";
+import { WIKI } from "./fixture";
+import { formattable, sections } from "./sections";
+
+const mermaid = vi.hoisted(() => ({
+  initialize: vi.fn(),
+  render: vi.fn(async (_id: string, source: string) => {
+    if (source.startsWith("gitgraph")) throw new Error("no such diagram");
+    return {
+      svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 40"><text>A</text></svg>',
+    };
+  }),
+}));
+vi.mock("mermaid", () => ({ default: mermaid }));
+afterEach(() => vi.clearAllMocks());
+
+const show = (text: string) => render(<UntrustedMarkdown text={text} htmlAsText document />);
+
+test("a 140 KB document is formatted, whole, with its contents", async () => {
+  expect(WIKI.length).toBeGreaterThan(120_000);
+  const parts = sections(WIKI);
+  expect(formattable(parts).every(Boolean)).toBe(true);
+  expect(parts.map((p) => p.text).join("\n")).toBe(WIKI);
+  const { container } = show(WIKI);
+
+  // A definition written in the first page is followed from the last, which is drawn last.
+  await waitFor(
+    () => expect(screen.getAllByRole("link", { name: "the request rules" })).toHaveLength(20),
+    { timeout: 20_000 },
+  );
+  expect(container.querySelectorAll("details")).toHaveLength(20);
+  expect(container.textContent).not.toContain("<details>");
+  expect(screen.getAllByRole("cell", { name: /newest first/ })[0]!.textContent).not.toContain(
+    "<br",
+  );
+  expect(screen.queryByText(/too large to format/)).toBeNull();
+  expect(screen.getAllByRole("table")).toHaveLength(20);
+  const contents = screen.getByRole("navigation", { name: "Contents" });
+  expect(within(contents).getByRole("button", { name: "Page: Part 7" })).toBeTruthy();
+  // A link with no address is plain text.
+  expect(screen.queryByRole("link", { name: "README.md:1-78" })).toBeNull();
+}, 30_000);
+
+test("headings inside code are not cuts, and a part that is too heavy says so alone", () => {
+  const code = "```bash\n# not a heading\n```";
+  expect(sections(`# A\n\ntext\n\n${code}\n\n# B\n\nmore`)).toHaveLength(2);
+  const { container } = show(`# A\n\n**fine**\n\n# B\n\n${"a*b ".repeat(6000)}`);
+  expect(screen.getByText("fine").tagName).toBe("STRONG");
+  expect(screen.getByText(/too large to format/)).toBeTruthy();
+  expect(container.textContent).toContain("a*b a*b");
+});
+
+test("all the parts together are bounded too", () => {
+  const heavy = `# A\n\n${"a*b ".repeat(4900)}\n`;
+  const format = formattable(sections(heavy.repeat(10)));
+  expect(format.filter(Boolean)).toHaveLength(5);
+  const started = performance.now();
+  sections("# x\n\n[a]: b\n".repeat(20_000));
+  sections("<details>\n".repeat(50_000));
+  sections("```\n".repeat(50_000));
+  expect(performance.now() - started).toBeLessThan(1000);
+});
+
+test("only the exact tags fold, and hostile nesting stays text", () => {
+  const { container } = show(
+    [
+      '<details open onclick="x()">\n<summary>a</summary>\n\nhidden words\n\n</details>',
+      "<details>\n<summary>Files</summary>\n\n- one\n\n</details>",
+      "line<br>two <img src=x onerror=y>",
+    ].join("\n\n"),
+  );
+  expect(container.querySelectorAll("details")).toHaveLength(1);
+  expect(container.querySelector("summary")!.textContent).toBe("Files");
+  expect(container.querySelector("img, [onclick], details[open]")).toBeNull();
+  expect(container.textContent).toContain('<details open onclick="x()">');
+  expect(container.textContent).toContain("<img src=x onerror=y>");
+
+  const deep = show(`${"<details>\n\n".repeat(400)}x\n\n${"</details>\n\n".repeat(400)}`);
+  expect(deep.container.querySelectorAll("details").length).toBeLessThanOrEqual(5);
+});
+
+test("a diagram is drawn as an image, and one that cannot be read shows its source", async () => {
+  show("```mermaid\ngraph TD\n  A-->B\n```\n\n```mermaid\ngitgraph\n  commit\n```");
+  const drawn = await screen.findByRole("img", { name: /^Flowchart/ });
+  expect(drawn.getAttribute("src")).toMatch(/^data:image\/svg\+xml/);
+  expect(await screen.findByText(/Not drawn: it could not be read/)).toBeTruthy();
+  expect(mermaid.initialize).toHaveBeenCalledWith(
+    expect.objectContaining({ securityLevel: "strict", htmlLabels: false, startOnLoad: false }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Show source" }));
+  expect(screen.queryByRole("img")).toBeNull();
+  expect(screen.getByRole("button", { name: "Show diagram" })).toBeTruthy();
+});
+
+const HOSTILE = [
+  "graph TD\n  A[<img src='https://evil.example/p.png'>]",
+  'graph TD\n  A["#60;img src=x#62;"]',
+  'graph TD\n  A["&lt;iframe&gt;"]',
+  "graph TD\n  A-->B\n  style A fill:url(//evil.example/x)",
+  "graph TD\n  A-->B\n  style A fill:u\\72l(x)",
+  'graph TD\n  A@{ img: "x.png" }',
+  '%%{init: {"securityLevel": "loose"}}%%\ngraph TD\n  A',
+  "---\nconfig:\n  securityLevel: loose\n---\ngraph TD\n  A",
+  "graph TD\n  A-->B\n  click A callback",
+  'graph TD\n  A-->B\n  click A "javascript:alert(1)"',
+  `graph TD\n${"  A-->B\n".repeat(700)}`,
+  `graph TD\n  A[${"x".repeat(30_000)}]`,
+];
+
+test("a source that could load or lead elsewhere never reaches the library", async () => {
+  for (const source of HOSTILE) expect(refusal(source), source.slice(0, 80)).not.toBeNull();
+  show(HOSTILE.map((source) => "```mermaid\n" + source + "\n```").join("\n\n"));
+  await waitFor(() => expect(screen.getAllByText(/^Not drawn/)).toHaveLength(HOSTILE.length));
+  expect(mermaid.render).not.toHaveBeenCalled();
+});

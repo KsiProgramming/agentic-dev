@@ -218,7 +218,7 @@ function MarkdownResource({ text }: { text: string }) {
   return (
     <>
       {front ? <PlainText mono text={front[1]!} /> : null}
-      <UntrustedMarkdown text={front ? text.slice(front[0].length) : text} htmlAsText />
+      <UntrustedMarkdown text={front ? text.slice(front[0].length) : text} htmlAsText document />
     </>
   );
 }

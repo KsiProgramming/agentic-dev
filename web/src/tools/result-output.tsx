@@ -62,7 +62,7 @@ function Text({ text }: { text: string }) {
       </pre>
     );
   }
-  return <UntrustedMarkdown text={text} htmlAsText />;
+  return <UntrustedMarkdown text={text} htmlAsText document />;
 }
 
 /**

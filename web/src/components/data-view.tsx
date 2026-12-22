@@ -132,7 +132,7 @@ function Scalar({ value }: { value: unknown }) {
   }
   // A whole document in a field (a page's content) is drawn, not shown as source.
   if (isDocument(value)) {
-    return <UntrustedMarkdown text={text} htmlAsText />;
+    return <UntrustedMarkdown text={text} htmlAsText document />;
   }
   return <span className="break-words whitespace-pre-wrap">{text}</span>;
 }
