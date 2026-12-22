@@ -36,6 +36,29 @@ const TOOLS = [
     },
     annotations: { readOnlyHint: true },
   },
+  {
+    name: "review_plan",
+    description: "A plan for some files.",
+    input_schema: {
+      type: "object",
+      required: ["files"],
+      properties: {
+        files: {
+          type: "array",
+          items: {
+            type: "object",
+            required: ["path"],
+            properties: {
+              path: { type: "string", maxLength: 100 },
+              lines: { type: "integer", description: "Lines changed." },
+            },
+          },
+        },
+        due: { type: "string", format: "date" },
+      },
+    },
+    annotations: { readOnlyHint: true },
+  },
   { name: LONG, description: "Posts a note.", input_schema: { type: "object", properties: {} } },
 ];
 
@@ -76,7 +99,31 @@ const frames = [
   })}`,
 ];
 
+/** An answer with Markdown, a table with a nested value, a long path and another alphabet. */
+const ANSWER = {
+  ok: true,
+  status: null,
+  code: null,
+  ms: 41,
+  bytes_in: 640,
+  bytes_out: 120,
+  text: `## Plan\n\nTwo steps for **Zürich** and 東京:\n\n- read\n- review\n\n\`${LONG}\``,
+  data: {
+    due: "2026-12-31",
+    steps: [
+      { path: `docs/${LONG}.md`, owner: "team-docs", minutes: 8, checks: ["links", "style"] },
+      { path: "api/b.py", owner: "team-platform", minutes: 2, checks: [] },
+    ],
+  },
+  input_valid: true,
+  input_problem: null,
+  output_checked: false,
+  output_valid: null,
+  output_problem: null,
+};
+
 const ROUTES: Record<string, unknown> = {
+  "POST /shown/call-tool": ANSWER,
   "POST ": {
     session_id: "shown",
     name: "team",

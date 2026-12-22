@@ -127,6 +127,23 @@ for (const colorScheme of ["light", "dark"] as const) {
         await expect(page.getByText(ready).filter({ visible: true }).first()).toBeVisible();
         await expectNoSeriousIssues(page);
       }
+      // A nested form, and an answer in both views (schema-forms.md).
+      await page.getByRole("tab", { name: /^Tools/ }).click();
+      await page
+        .getByRole("button", { name: /^review_plan/ })
+        .filter({ visible: true })
+        .click();
+      await expect(page.getByLabel("Path").filter({ visible: true })).toBeVisible();
+      await expectNoSeriousIssues(page);
+      await page.getByLabel("Path").filter({ visible: true }).fill("docs/a.md");
+      await page
+        .getByRole("button", { name: "Run", exact: true })
+        .filter({ visible: true })
+        .click();
+      await expect(page.getByTestId("test-result").filter({ visible: true })).toBeVisible();
+      await expectNoSeriousIssues(page);
+      await page.getByRole("tab", { name: "JSON" }).filter({ visible: true }).click();
+      await expectNoSeriousIssues(page);
     });
 
     test("published templates: the gallery card, the run sheet and the publish sheet have no serious a11y issues", async ({

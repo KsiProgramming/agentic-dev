@@ -60,8 +60,12 @@ test("explore an MCP server and make a team tool from it: no JSON typed", async 
 
   // Enter from the Tools page's own button: saving the server opens it.
   await page.goto("/tools");
-  await page.getByRole("button", { name: "Explore MCP server" }).click();
   const dialog = page.getByRole("dialog", { name: "Add connection" });
+  // A click before the page has hydrated does nothing: click until the dialog is there.
+  await expect(async () => {
+    await page.getByRole("button", { name: "Explore MCP server" }).click();
+    await expect(dialog).toBeVisible({ timeout: 2000 });
+  }).toPass();
   await expect(dialog.getByLabel("Kind")).toHaveValue("mcp");
   await expect(dialog.getByLabel("Authentication")).toHaveValue("none");
   await dialog.getByLabel("Id").fill(connectionId);
@@ -86,7 +90,7 @@ test("explore an MCP server and make a team tool from it: no JSON typed", async 
 
   // The three lists.
   await tab(/^Tools/).click();
-  for (const name of ["lookup_owner", "post_release_note", "review_time"]) {
+  for (const name of ["lookup_owner", "post_release_note", "review_time", "review_plan"]) {
     await expect(pane().getByRole("button", { name: new RegExp(`^${name}`) })).toBeVisible();
   }
   await tab(/^Resources/).click();
@@ -113,9 +117,11 @@ test("explore an MCP server and make a team tool from it: no JSON typed", async 
   // Render a prompt with its argument.
   await tab(/^Prompts/).click();
   await pane().getByLabel("area", { exact: true }).fill("docs");
+  // The console's English, already filled in.
+  await expect(pane().getByLabel(/^lang/)).toHaveValue("en");
   await pane().getByRole("button", { name: "Render" }).click();
   await expect(pane().getByRole("region", { name: "Rendered messages" })).toContainText(
-    "Review the change to docs for correctness. team-docs owns it.",
+    "Review the change to docs for correctness. team-docs owns it. Answer in en.",
   );
 
   // Try a read-only tool with a number, then one the server does not call read-only.
@@ -137,6 +143,28 @@ test("explore an MCP server and make a team tool from it: no JSON typed", async 
   await pane().getByRole("button", { name: "Run" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Run tool" }).click();
   await expect(pane().getByTestId("test-result")).toContainText("team-docs");
+
+  // A nested form, no JSON typed: a list of files and a date in, a table and the JSON out.
+  await pane()
+    .getByRole("button", { name: /^review_plan/ })
+    .click();
+  await pane().getByLabel("Path").fill("docs/a.md");
+  await pane().getByLabel("Lines").fill("40");
+  await pane().getByRole("button", { name: "Add to Files" }).click();
+  await pane().getByLabel("Path").nth(1).fill("api/b.py");
+  await pane().getByLabel("Lines").nth(1).fill("10");
+  await pane().getByLabel(/^Due/).fill("2026-12-31");
+  await pane().getByRole("button", { name: "Run" }).click();
+  const answer = pane().getByTestId("test-result");
+  await expect(answer).toContainText("The call succeeded");
+  await expect(answer.getByRole("tab", { name: "Rendered" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(answer.getByRole("table")).toContainText("team-platform");
+  await answer.getByRole("tab", { name: "JSON" }).click();
+  await expect(answer.getByRole("group", { name: "JSON" })).toContainText('"team-docs"');
+  await answer.getByRole("tab", { name: "Rendered" }).click();
 
   // Ping.
   await page.getByRole("button", { name: "Ping" }).click();
@@ -193,4 +221,33 @@ test("explore an MCP server and make a team tool from it: no JSON typed", async 
   }
   await sheet.getByRole("button", { name: "Save draft" }).click();
   await expect(page).toHaveURL(new RegExp(`/tools/${toolId}$`));
+
+  // The nested tool as a team tool: the Test panel draws the same form and the same two views.
+  await page.goto(`/tools/connections/${connectionId}`);
+  await tab(/^Tools/).click();
+  await pane()
+    .getByRole("button", { name: /^review_plan/ })
+    .click();
+  await pane().getByRole("button", { name: "Make a team tool" }).click();
+  const planId = `plan_${stamp}`;
+  await sheet.getByLabel("Tool id").fill(planId);
+  for (const question of ["Reads private data", "Reads untrusted content", "Sends data out"]) {
+    await sheet
+      .getByRole("group", { name: new RegExp(question) })
+      .getByText("No", { exact: true })
+      .click();
+  }
+  await sheet.getByRole("button", { name: "Save draft" }).click();
+  await expect(page).toHaveURL(new RegExp(`/tools/${planId}$`));
+  // The explorer's page stays in the DOM, hidden.
+  const shown = { visible: true };
+  await page.getByRole("tab", { name: "Test" }).filter(shown).click();
+  await page.getByLabel("Path").filter(shown).fill("web/c.ts");
+  await page.getByLabel("Lines").filter(shown).fill("5");
+  await page.getByRole("button", { name: "Run test" }).click();
+  const tested = page.getByTestId("test-result").filter(shown);
+  await expect(tested).toContainText("The call succeeded");
+  await expect(tested.getByRole("table")).toContainText("team-frontend");
+  await tested.getByRole("tab", { name: "JSON" }).click();
+  await expect(tested.getByRole("group", { name: "JSON" })).toContainText('"team-frontend"');
 });

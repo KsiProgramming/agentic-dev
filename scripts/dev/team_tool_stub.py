@@ -6,9 +6,9 @@ behind a bearer token.
 
 HTTP:  POST /owner {"path"}  and  POST /notes {"title", "body"}
 MCP:   http://127.0.0.1:8765/mcp  with the tools `lookup_owner`, `post_release_note` and the
-       read-only `review_time`; the resources `team://handbook` (Markdown), `team://owners` (JSON)
-       and `team://logo` (binary), the template `team://owner/{area}` and the prompt
-       `review_change`
+       read-only `review_time` and `review_plan` (nested arguments, a table back); the resources
+       `team://handbook` (Markdown), `team://owners` (JSON) and `team://logo` (binary), the
+       template `team://owner/{area}` and the prompt `review_change`
 POST /announce (same token) makes the MCP server tell open sessions its tool list changed, between
 their requests (2026-07-28 sessions, which is what the explorer uses).
 GET /received lists every call the service saw (with the Idempotency-Key and the Agentic-* headers
@@ -22,6 +22,7 @@ import argparse
 import json
 import os
 import sys
+from datetime import date
 from typing import Any
 
 import mcp_types as types
@@ -30,6 +31,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.prompts.base import Message, UserMessage
 from mcp.server.mcpserver.resources import BinaryResource
 from mcp.server.subscriptions import InMemorySubscriptionBus, ToolsListChanged
+from pydantic import BaseModel, Field
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
@@ -42,6 +44,22 @@ OWNERS = {"docs": "team-docs", "api": "team-platform", "web": "team-frontend"}
 def owner_of(path: str) -> dict[str, str]:
     top = path.strip("/").split("/", 1)[0]
     return {"path": path, "owner": OWNERS.get(top, "team-unknown")}
+
+
+class ChangedFile(BaseModel):
+    path: str
+    lines: int = Field(description="Lines changed.")
+
+
+class ReviewStep(BaseModel):
+    path: str
+    owner: str
+    minutes: float
+
+
+class ReviewPlan(BaseModel):
+    due: date | None
+    steps: list[ReviewStep]
 
 
 def build(token: str) -> Starlette:
@@ -72,6 +90,18 @@ def build(token: str) -> Starlette:
         RECEIVED.append({"via": "mcp", "tool": "review_time", "lines": lines})
         return {"minutes": lines * minutes_per_line}
 
+    @mcp.tool(
+        description="A review plan for some files: a nested form in the console, a table back.",
+        annotations=types.ToolAnnotations(read_only_hint=True),
+    )
+    def review_plan(files: list[ChangedFile], due: date | None = None) -> ReviewPlan:
+        RECEIVED.append({"via": "mcp", "tool": "review_plan", "files": len(files)})
+        steps = [
+            ReviewStep(path=f.path, owner=owner_of(f.path)["owner"], minutes=f.lines * 0.2)
+            for f in files
+        ]
+        return ReviewPlan(due=due, steps=steps)
+
     @mcp.resource("team://handbook", name="handbook", mime_type="text/markdown")
     def handbook() -> str:
         return "# Handbook\n\nAsk the **owner** before a change.\n\n- docs\n- api\n- web\n"
@@ -91,9 +121,12 @@ def build(token: str) -> Starlette:
         return owner_of(area)["owner"]
 
     @mcp.prompt(description="Review a change to one area.")
-    def review_change(area: str, focus: str = "correctness") -> list[Message]:
+    def review_change(area: str, focus: str = "correctness", lang: str = "") -> list[Message]:
         owner_team = owner_of(area)["owner"]
-        return [UserMessage(f"Review the change to {area} for {focus}. {owner_team} owns it.")]
+        answer = f" Answer in {lang}." if lang else ""
+        return [
+            UserMessage(f"Review the change to {area} for {focus}. {owner_team} owns it.{answer}")
+        ]
 
     async def announce(_request: Request) -> Response:
         await bus.publish(ToolsListChanged())
