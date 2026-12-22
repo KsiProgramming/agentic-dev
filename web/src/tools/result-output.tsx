@@ -27,6 +27,12 @@ interface Answer {
   data: unknown;
 }
 
+/** A failure's data that only says again what its message says. */
+function repeats(text: string, data: unknown): boolean {
+  const error = (data as { error?: { message?: unknown } } | null | undefined)?.error;
+  return typeof error?.message === "string" && text.includes(error.message);
+}
+
 function answerOf(text: string, data: unknown): Answer {
   const structured = data !== null && data !== undefined;
   const parsed = parseJson(text);
@@ -73,13 +79,17 @@ export function ResultOutput({
   text,
   data,
   schema,
+  failed,
 }: {
   text: string;
   data: unknown;
   schema?: unknown;
+  /** The call failed: its message is enough to read, and its data is in the JSON view. */
+  failed?: boolean;
 }) {
   const [view, setView] = useState<View>(chosen);
-  const answer = answerOf(text, data);
+  const answer: Answer =
+    failed && repeats(text, data) ? { text, data: undefined } : answerOf(text, data);
   const empty = answer.text === null && answer.data === undefined;
   if (empty) {
     return <p className="text-meta text-foreground-secondary">The server sent nothing back.</p>;
@@ -111,7 +121,16 @@ export function ResultOutput({
           />
         </div>
         {answer.text !== null ? <Text text={answer.text} /> : null}
-        {answer.data !== undefined ? <DataView value={answer.data} schema={schema} /> : null}
+        {answer.data !== undefined ? (
+          <>
+            {answer.text !== null ? (
+              <p className="border-t border-divider pt-3 text-caption font-medium text-muted-foreground">
+                Data
+              </p>
+            ) : null}
+            <DataView value={answer.data} schema={schema} />
+          </>
+        ) : null}
       </TabsContent>
       <TabsContent value="json" className="flex min-w-0 flex-col gap-2">
         {json !== undefined ? (

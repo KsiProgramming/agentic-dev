@@ -24,6 +24,9 @@ import {
 
 /** Deeper than this, a value is shown as JSON. */
 const MAX_LEVELS = 4;
+/** A field's description longer than this is left to the output schema: under every value it
+ * buries them. */
+const MAX_HELP = 160;
 /** A list shows this many entries until asked for all of them. */
 const SHOWN = 50;
 
@@ -208,7 +211,7 @@ function Fields({
             >
               <Value value={child} schema={field.schema} context={context} level={level + 1} />
             </dd>
-            {help && field.description ? (
+            {help && field.description && field.description.length <= MAX_HELP ? (
               // Under the value and across both columns: in the label's column it is a tall strip.
               <dd className="max-w-prose text-caption text-foreground-secondary sm:col-span-2">
                 <InlineMarkup text={field.description} />

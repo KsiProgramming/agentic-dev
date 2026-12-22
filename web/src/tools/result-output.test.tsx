@@ -245,3 +245,23 @@ test("a page with no blank line under its title is still a document", () => {
   show("", { content: "# Triggers\nUse **one**.\n## Custom\nMore." });
   expect(screen.getByRole("heading", { name: "Triggers" })).toBeTruthy();
 });
+
+test("a failure's data that repeats its message is left to the JSON view", () => {
+  const data = { error: { code: -32007, message: "Provide a variable.", data: { reason: "x" } } };
+  render(<ResultOutput text="Error: Provide a variable." data={data} failed />);
+  expect(screen.queryByTestId("data-view")).toBeNull();
+  expect(screen.getByText(/Provide a variable/)).toBeTruthy();
+});
+
+test("a long field description is not repeated under the value", () => {
+  const schema = {
+    type: "object",
+    properties: {
+      a: { type: "string", description: "x".repeat(200) },
+      b: { type: "string", description: "Short help." },
+    },
+  };
+  render(<ResultOutput text="" data={{ a: "1", b: "2" }} schema={schema} />);
+  expect(screen.queryByText("x".repeat(200))).toBeNull();
+  expect(screen.getByText("Short help.")).toBeTruthy();
+});

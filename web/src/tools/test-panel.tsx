@@ -318,7 +318,12 @@ export function ResultView({
       </StatStrip>
       <div className="flex flex-col gap-2">
         <h4 className="text-caption font-medium text-muted-foreground">Output</h4>
-        <ResultOutput text={result.text} data={result.data} schema={outputSchema} />
+        <ResultOutput
+          text={result.text}
+          data={result.data}
+          schema={outputSchema}
+          failed={!result.ok}
+        />
       </div>
       <div className="flex flex-col gap-2">
         <h4 className="text-caption font-medium text-muted-foreground">Schema checks</h4>
