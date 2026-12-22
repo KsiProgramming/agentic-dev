@@ -57,6 +57,32 @@ Run Python tests per package, and API tests from `packages/api`. Never run `pack
 - [x] Look at every tab at 375 and 1440 px, in light and dark.
   - *Run 2026-12-22:* screenshots of all six tabs against the stub at 375 and 1440 px, light and dark; no horizontal page overflow measured. Found and fixed: nested collapsed JSON looked open and empty.
 
+## Inspection of every tab on real servers
+
+Run 2026-12-22 in a browser at 1440 and 375 px (the list and what to look for are in [schema-forms.md](schema-forms.md)). No horizontal page overflow and no page error on any view looked at. `right`: read and correct. `fixed`: a fault found, fixed and tested. `listed`: kept, with the reason below. `-`: the server offers nothing there.
+
+| Server | Overview | Tools | Resources | Prompts | History | Notifications |
+|---|---|---|---|---|---|---|
+| Shopping (Wherbi) | fixed (1) | right | right | listed (a) | right | right |
+| Weather (Open-Meteo) | fixed (1) | fixed (1, 2) | right | right | right | right |
+| PubMed | right | right | right | right | right | right |
+| MeteoSwiss | right | right | right | right | right | right |
+| Hugging Face | right | right | right | right | right | right |
+| Microsoft Learn | right | fixed (3, 4) | - | - | right | right |
+| Open Library | right | right, listed (b) | right | - | right | right |
+| Context7 | right | right | right | - | right | right |
+| DeepWiki | right | fixed (5), listed (c) | - | - | right | right |
+| Reference server | right | right | right | right | right | right |
+| Team stub | right | right | right | right | right | right |
+
+- **Fixed.** (1) Markdown in instructions, descriptions, prompt messages and field help showed as source. (2) Long field help in the data view stood in a narrow column, screens tall. (3) A second text block after the JSON made the whole answer show as raw JSON. (4) Documents inside data fields showed as source, then as a tall narrow table column. (5) A text that the data only wrapped showed as plain text.
+- **Listed.** (a) Wherbi's prompts and five of its resources are in Dutch: the server's content, whatever the request asks for. (b) The JSON view shows `\n` and `\"`, as JSON does. (c) `read_wiki_contents` answers more than 1 MB and fails at the cap (`response_too_large`).
+- **Test panel and tool page:** the same Rendered and JSON output, checked on a stub team tool.
+- **States:** a session ended by Disconnect was looked at (reference server, Open-Meteo), "not offered" on the servers above. Connecting, a failed call and an empty list are covered by component tests only.
+- **A wrong credential** reads "the endpoint could not be reached": the fixed codes of 15.7 have no other for a refused MCP handshake.
+- **Dark theme:** the nested form and a table result (stub), a Markdown result (Open-Meteo) and a 70 KB History entry (reference server), not every server.
+- The servers other than the stub, the reference server and Microsoft Learn's tool result were last looked at before the final changes to how text is drawn; those are covered by tests.
+
 ## Merge criteria
 - [ ] #304 is merged and this branch is rebased on `main`.
 - [ ] All checks above pass, in CI where CI runs them.

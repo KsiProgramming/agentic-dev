@@ -89,24 +89,24 @@ This breaks the phase's "with no JSON typed" for more than a third of real tools
 Continues the numbering of [plan.md](plan.md) after its last group. Each group leaves the project working.
 
 ### A. The schema model
-- [ ] Make `FieldSpec` recursive: groups, lists of groups, maps, unions, typed choices, number lists, formats, one-value JSON
-- [ ] Resolve local `$ref`, `allOf` and `type` lists, with the depth and field limits
-- [ ] `defaultValues`, `toZod`, `toParameters` and their inverse (saved arguments to form values) for every kind
-- [ ] Fixture `real-tool-schemas.json`: the 95 measured schemas with their server and date, descriptions removed
-- [ ] Regression test: the built-in templates and `schemas/fixtures/template-parameters.json` give the same payloads as before
+- [x] Make `FieldSpec` recursive: groups, lists of groups, maps, unions, typed choices, number lists, formats, one-value JSON
+- [x] Resolve local `$ref`, `allOf` and `type` lists, with the depth and field limits
+- [x] `defaultValues`, `toZod`, `toParameters` and their inverse (saved arguments to form values) for every kind
+- [x] Fixture `real-tool-schemas.json`: the 95 measured schemas with their server and date, descriptions removed
+- [x] Regression test: the built-in templates and `schemas/fixtures/template-parameters.json` give the same payloads as before
 
 ### B. The fields
-- [ ] `SchemaFields` draws every kind; groups are `FieldSet`s with a legend; Add and Remove are real buttons that keep the focus in a sensible place
-- [ ] "Optional fields (N)"; focus on the first error, opening what hides it
-- [ ] Use it in the explorer, the Test panel, `ToolArgsForm` and both run sheets; remove the whole-tool fallback
+- [x] `SchemaFields` draws every kind; groups are `FieldSet`s with a legend; Add and Remove are real buttons that keep the focus in a sensible place
+- [x] "Optional fields (N)"; focus on the first error, opening what hides it
+- [x] Use it in the explorer, the Test panel, `ToolArgsForm` and both run sheets; remove the whole-tool fallback
 
 ### C. The output
-- [ ] `ResultOutput` with Rendered and JSON, used by `ResultView`
-- [ ] A component that draws data from a value and an optional schema (fields, tables, cards, lists, limits)
+- [x] `ResultOutput` with Rendered and JSON, used by `ResultView`
+- [x] A component that draws data from a value and an optional schema (fields, tables, cards, lists, limits)
 
 ### D. Specs and proof
-- [ ] `roadmap.md` (15.8's row), `tech-stack.md` (Tools in the UI → Test and Known limits, MCP explorer → Screen, Published templates → UI, UI design system, a decisions-log row), `design-language.md` if a pattern is new, `CHANGELOG.md`; links to this file from the three others
-- [ ] The checks below, then a review by a second agent
+- [x] `roadmap.md` (15.8's row), `tech-stack.md` (Tools in the UI → Test and Known limits, MCP explorer → Screen, Published templates → UI, UI design system, a decisions-log row), `design-language.md` if a pattern is new, `CHANGELOG.md`; links to this file from the three others
+- [x] The checks below, then a review by a second agent
 
 ## Validation
 
@@ -114,22 +114,22 @@ Continues the numbering of [plan.md](plan.md) after its last group. Each group l
 > A tech lead tries a tool with dates, a nested object and a list of items on a real server without typing JSON, and reads the answer as text and tables, with the JSON one click away.
 
 ### Automated checks
-- [ ] All 95 real schemas give a form; the test prints how many fields fall back to JSON, and none does for the whole tool
-- [ ] Round trip for every kind: arguments → form values → the same arguments
-- [ ] An untouched optional field is not sent; an optional group that is off neither sends nor blocks
-- [ ] Language inputs on the real schemas: English on Wherbi, Open-Meteo, Kiwi and MeteoSwiss; empty on Microsoft Learn, Context7, PubMed and Open Library; a prompt's `lang` argument on the stub; nothing changed in a workflow node or a run's options, also with a French browser
-- [ ] Hostile names (`a.b`, `items[0]`, `__proto__`, `constructor`), a recursive `$ref`, and a schema past the limits
-- [ ] Run options: same payload as before for every built-in template and the shared fixture
-- [ ] Opening a workflow node with saved `args` makes no edit
-- [ ] Rendered output: Markdown, HTML shown as text, no image requested, `javascript:` not a link, text plus data, data that breaks its schema, an empty answer, a failure
-- [ ] `explorer.spec.ts`: fill a nested form on the stub, run it, switch Rendered and JSON; the same tool in the Test panel
-- [ ] Accessibility and layout specs for the nested form and both views; `pnpm lint`, `typecheck` and the whole web suite
+- [x] All 95 real schemas give a form; the test prints how many fields fall back to JSON, and none does for the whole tool
+- [x] Round trip for every kind: arguments → form values → the same arguments
+- [x] An untouched optional field is not sent; an optional group that is off neither sends nor blocks
+- [x] Language inputs on the real schemas: English on Wherbi, Open-Meteo, Kiwi and MeteoSwiss; empty on Microsoft Learn, Context7, PubMed and Open Library; a prompt's `lang` argument on the stub; nothing changed in a workflow node or a run's options, also with a French browser
+- [x] Hostile names (`a.b`, `items[0]`, `__proto__`, `constructor`), a recursive `$ref`, and a schema past the limits
+- [x] Run options: same payload as before for every built-in template and the shared fixture
+- [x] Opening a workflow node with saved `args` makes no edit
+- [x] Rendered output: Markdown, HTML shown as text, no image requested, `javascript:` not a link, text plus data, data that breaks its schema, an empty answer, a failure
+- [x] `explorer.spec.ts`: fill a nested form on the stub, run it, switch Rendered and JSON; the same tool in the Test panel
+- [x] Accessibility and layout specs for the nested form and both views; `pnpm lint`, `typecheck` and the whole web suite
 
 ### Manual checks (dev stack, no JSON typed)
-- [ ] `weather-open-meteo`: `openmeteo_get_forecast` with a start and an end date
-- [ ] `shopping-wherbi`: `optimize_basket` with two items
-- [ ] A run started from a built-in template and one from a published template send the same options as before (checked in the request; starting a run is not needed)
-- [ ] 375 and 1440 px, light and dark: the nested form, a table result, a Markdown result
+- [x] `weather-open-meteo`: `openmeteo_get_forecast` with a start and an end date
+- [x] `shopping-wherbi`: `optimize_basket` with two items
+- [x] A run started from a built-in template and one from a published template send the same options as before (checked in the request; starting a run is not needed)
+- [x] 375 and 1440 px, light and dark: the nested form, a table result, a Markdown result
 
 ### Inspection of every tab on real servers
 Asked for by the user: open each tab and view in a browser on the final build, and read the text as a user would. Fix what is wrong in this phase and add a test for it, or list it with the reason.
@@ -149,7 +149,7 @@ Servers: Shopping (Wherbi), Weather (Open-Meteo), DeepWiki, the reference server
 
 For each, check: no Markdown source, `\n`, `\"` or HTML entities showing where text is meant; no JSON inside JSON strings in Rendered; tables, lists and code blocks right; accents, emoji and non-Latin text intact; nothing cut without saying so; no overlap and no horizontal page scroll at 375 and 1440 px, light and dark.
 
-- [ ] Record the result as a table (server × tab: right, fixed, or listed) in `validation.md`, with what was fixed
+- [x] Record the result as a table (server × tab: right, fixed, or listed) in `validation.md`, with what was fixed
 
 ### Merge criteria
 - [ ] All of the above, plus those of [validation.md](validation.md)

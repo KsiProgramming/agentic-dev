@@ -110,9 +110,12 @@ function unwrapped(value: unknown): unknown {
 const isNested = (value: unknown) => typeof value === "object" && value !== null;
 
 const ADDRESS = /^https?:\/\/\S+$/i;
-/** Markdown that starts with a heading, or holds a fenced block. */
-const DOCUMENT = /^#{1,6} [^\n]*\n|^```/m;
-const isDocument = (value: unknown) => typeof value === "string" && DOCUMENT.test(value);
+/** A `#` line can be a comment in code or YAML, which must stay as written. A document opens with
+ * one and also has a blank line under it, a deeper heading or a link. */
+const TITLED = /^#{1,6} [^\n]*\n/;
+const MARKDOWN_SIGN = /^#{1,6} [^\n]*\n[ \t\r]*\n|\n#{2,6} |\]\(https?:\/\//;
+const isDocument = (value: unknown) =>
+  typeof value === "string" && TITLED.test(value) && MARKDOWN_SIGN.test(value);
 
 function Scalar({ value }: { value: unknown }) {
   if (value === null || value === undefined || value === "") {

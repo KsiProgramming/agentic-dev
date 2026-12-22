@@ -686,7 +686,7 @@ test("a server's Markdown is drawn, not shown as source, and its front matter is
   expect(await screen.findByRole("heading", { name: "Finds" })).toBeTruthy();
   const tools = panel(/Tools/);
   expect(tools.textContent).toContain("two <query>");
-  expect(tools.textContent).not.toContain("###\u0020Finds\n\n-");
+  expect(within(tools).getByRole("heading", { name: "Finds" })).toBeTruthy();
   expect(within(tools).getByText("path").tagName).toBe("CODE");
 
   openTab(/^Resources/);

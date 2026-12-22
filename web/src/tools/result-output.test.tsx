@@ -225,3 +225,23 @@ test("rows that hold a document are cards, never a table", () => {
   expect(screen.queryByRole("table")).toBeNull();
   expect(screen.getByRole("heading", { name: "Triggers" })).toBeTruthy();
 });
+
+test("source and YAML with comment lines stay as written", () => {
+  const content = "# Deploy\nspec:\n  name: __main__\n";
+  show("", { content });
+  expect(rendered().textContent).toContain(content);
+});
+
+test("an empty wrapped value and a different first block are still shown", () => {
+  const first = show("", { result: "" });
+  expect(rendered().textContent).toContain("Result");
+  first.unmount();
+
+  show('{"b":2}\nnote', { a: 1 });
+  expect(rendered().textContent).toContain('{"b":2}');
+});
+
+test("a page with no blank line under its title is still a document", () => {
+  show("", { content: "# Triggers\nUse **one**.\n## Custom\nMore." });
+  expect(screen.getByRole("heading", { name: "Triggers" })).toBeTruthy();
+});

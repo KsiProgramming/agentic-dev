@@ -41,10 +41,11 @@ function answerOf(text: string, data: unknown): Answer {
     const [head = "", ...rest] = text.split("\n");
     const first = structured && rest.length > 0 ? parseJson(head) : undefined;
     if (first !== undefined && (same(first, data) || wraps(first))) {
-      return { text: rest.join("\n").trim() || null, data };
+      const note = rest.join("\n").replace(/^(?:[ \t]*\r?\n)+/, "");
+      return { text: note.trimEnd() || null, data };
     }
     // Data that only wraps the text adds nothing, and as text it is drawn as Markdown.
-    if (wraps(text)) return { text, data: undefined };
+    if (text.trim() !== "" && wraps(text)) return { text, data: undefined };
     return { text: text.trim() === "" ? null : text, data: structured ? data : undefined };
   }
   // Text that is JSON is data. A server that wraps a list sends it as `{ result: [...] }`.

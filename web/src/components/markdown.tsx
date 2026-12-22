@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
+import { RenderBoundary } from "@/components/render-boundary";
 import { cn } from "@/lib/utils";
 
 /** The props react-markdown passes, without its `node` (not a DOM attribute). */
@@ -68,30 +69,62 @@ const UNTRUSTED: Components = {
 interface MdNode {
   type: string;
   value?: string;
+  identifier?: string;
+  position?: { start: { offset?: number }; end: { offset?: number } };
   children?: MdNode[];
 }
 
-/** Turns each piece of raw HTML into the text it is, so nothing is lost and nothing is rendered. */
-function htmlToText() {
-  const walk = (node: MdNode) => {
-    node.children = node.children?.map((child) => {
-      if (child.type !== "html") {
-        walk(child);
-        return child;
+/** What Markdown would leave out of the page: raw HTML, an image and its words, and a link or
+ * footnote definition nothing points to (`[//]: # (...)`, `[INFO]: done`). */
+function hiddenAsText() {
+  return (tree: MdNode, file: { value: unknown }) => {
+    const source = String(file.value);
+    const used = new Set<string>();
+    const collect = (node: MdNode) => {
+      if (node.type === "linkReference" || node.type === "footnoteReference") {
+        used.add(`${node.type === "linkReference" ? "link" : "note"}:${node.identifier}`);
       }
-      const text: MdNode = { type: "text", value: child.value };
-      // Between blocks, text needs a paragraph of its own.
-      return ["root", "blockquote", "listItem"].includes(node.type)
-        ? { type: "paragraph", children: [text] }
-        : text;
-    });
+      node.children?.forEach(collect);
+    };
+    collect(tree);
+
+    const written = (node: MdNode) =>
+      source.slice(node.position?.start.offset ?? 0, node.position?.end.offset ?? 0);
+    const unused = (node: MdNode) =>
+      (node.type === "definition" && !used.has(`link:${node.identifier}`)) ||
+      (node.type === "footnoteDefinition" && !used.has(`note:${node.identifier}`));
+
+    const walk = (node: MdNode) => {
+      node.children = node.children?.map((child) => {
+        const hidden = ["html", "image", "imageReference"].includes(child.type);
+        if (!hidden && !unused(child)) {
+          walk(child);
+          return child;
+        }
+        const text: MdNode = {
+          type: "text",
+          value: child.type === "html" ? child.value : written(child),
+        };
+        // Between blocks, text needs a paragraph of its own.
+        return ["root", "blockquote", "listItem", "footnoteDefinition"].includes(node.type)
+          ? { type: "paragraph", children: [text] }
+          : text;
+      });
+    };
+    walk(tree);
   };
-  return walk;
 }
 
+/** Past these, another system's text is shown as written: parsing it can take half a minute. */
+const MAX_LENGTH = 100_000;
+const MAX_MARKS = 5_000;
+
+const tooHeavy = (text: string) =>
+  text.length > MAX_LENGTH || (text.match(/[*_[]/g)?.length ?? 0) > MAX_MARKS;
+
 /** Markdown from another system (an MCP server's resource or prompt). Raw HTML and images are
- * never rendered: the text is data, not a page. HTML is dropped, or with `htmlAsText` shown as
- * the text it is. */
+ * never rendered: the text is data, not a page. HTML is dropped, or with `htmlAsText` everything
+ * Markdown would leave out is shown as the text it is. */
 export function UntrustedMarkdown({
   text,
   className,
@@ -101,24 +134,34 @@ export function UntrustedMarkdown({
   className?: string;
   htmlAsText?: boolean;
 }) {
+  const asWritten = <p className="break-words whitespace-pre-wrap">{text}</p>;
   return (
     <div data-testid="untrusted-markdown" className={cn(MARKDOWN_CLASS, className)}>
-      <Markdown
-        remarkPlugins={htmlAsText ? [remarkGfm, htmlToText] : [remarkGfm]}
-        components={UNTRUSTED}
-        disallowedElements={["img"]}
-        skipHtml
-      >
-        {text}
-      </Markdown>
+      {tooHeavy(text) ? (
+        asWritten
+      ) : (
+        <RenderBoundary key={text} fallback={asWritten}>
+          <Markdown
+            remarkPlugins={htmlAsText ? [remarkGfm, hiddenAsText] : [remarkGfm]}
+            components={UNTRUSTED}
+            disallowedElements={["img"]}
+            skipHtml
+          >
+            {text}
+          </Markdown>
+        </RenderBoundary>
+      )}
     </div>
   );
 }
 
+/** `code`, and **bold** that stands apart: `2**8` and `src/**` are not bold. */
+const MARKS = /(`[^`\n]+`|(?<![\w/*])\*\*[^\s*](?:[^*\n]*[^\s*])?\*\*(?![\w/*]))/;
+
 /** A line of another system's help text with its `code` and **bold** drawn, for places too small
  * for blocks (a field's help, a row's preview). Everything else is the text it is. */
 export function InlineMarkup({ text }: { text: string }) {
-  return text.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/).map((part, i) => {
+  return text.split(MARKS).map((part, i) => {
     if (i % 2 === 0) return part;
     return part.startsWith("`") ? (
       <code key={i} className="rounded-sm bg-muted px-1 font-mono text-[0.85em] break-all">
