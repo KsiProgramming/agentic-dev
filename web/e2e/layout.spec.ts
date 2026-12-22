@@ -27,8 +27,9 @@ import {
   WRITER,
 } from "./runs";
 import { ensureShownMcp, mockExplorer } from "./explorer-mock";
+import { ensureShownSkill } from "./skills";
 import { ensureShownTool } from "./tools";
-import { publishedTemplate, workflowFromTemplate } from "./workflows";
+import { createWorkflow, publishedTemplate, workflowFromTemplate } from "./workflows";
 import { mockEditShare } from "./edit-share-mock";
 import { mockWhyGate, WHY_RUN } from "./why-mock";
 
@@ -224,6 +225,58 @@ test("tools: the list, the connections, the definition sheet and a tool", async 
   await page.goto("/tools?new=1");
   await expect(page.getByRole("dialog").getByLabel("Tool id")).toBeVisible();
   await checkSheetOpen(page, "definition-sheet");
+});
+
+test("skills: the list, the import sheet, a skill and the picker", async ({ page, request }) => {
+  const skill = await ensureShownSkill(request);
+  await page.goto("/skills");
+  await expect(page.getByText(skill).filter({ visible: true }).first()).toBeVisible();
+  await checkPage(page, "skills");
+  await page.goto("/skills?import=1");
+  await expect(page.getByTestId("import-sheet").getByText("Choose a folder")).toBeVisible();
+  await checkSheetOpen(page, "skill-import-sheet");
+  await page.goto(`/skills/${skill}`);
+  await expect(page.getByText("Module brief").first()).toBeVisible();
+  await checkPage(page, "skill");
+  await page.getByRole("button", { name: "Edit as new version" }).click();
+  await expect(
+    page.getByTestId("edit-sheet").getByRole("textbox", { name: "Instructions" }),
+  ).toBeVisible();
+  await checkSheetOpen(page, "skill-edit-sheet");
+  await page.goto(`/skills/${skill}?tab=used-by`);
+  await expect(page.getByRole("status")).toHaveCount(0);
+  await checkPage(page, "skill-used-by");
+  const workflowId = `e2e-layout-skills-${Date.now()}`;
+  await createWorkflow(request, {
+    spec_version: "0",
+    id: workflowId,
+    name: "E2E layout skills",
+    root: {
+      type: "sequence",
+      id: "main",
+      steps: [
+        {
+          type: "agent",
+          id: "writer",
+          role: "Writer",
+          instructions: "Write.",
+          skills: [{ id: skill, version: 1 }],
+        },
+      ],
+    },
+  });
+  await page.goto(`/workflows/${workflowId}`);
+  await page.getByRole("button", { name: "Edit parameters of writer" }).click();
+  const panel = page.getByTestId("node-panel").filter({ visible: true });
+  await panel.getByRole("button", { name: "Grant 1 tool" }).scrollIntoViewIfNeeded();
+  if (page.viewportSize()!.width < 768) await checkSheetOpen(page, "skill-picker");
+  else {
+    // The picker stays inside its panel. Not the page: at 768 px the builder's own header
+    // actions are wider than the viewport, with or without skills.
+    const overflow = await panel.evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(overflow, "the panel scrolls sideways").toBeLessThanOrEqual(0);
+    await screenshot(page, "skill-picker");
+  }
 });
 
 test("published templates: the gallery card, the run sheet and the publish sheet", async ({

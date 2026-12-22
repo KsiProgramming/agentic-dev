@@ -28,8 +28,9 @@ import {
   WRITER,
 } from "./runs";
 import { ensureShownMcp, mockExplorer } from "./explorer-mock";
+import { ensureShownSkill } from "./skills";
 import { ensureShownTool } from "./tools";
-import { publishedTemplate, workflowFromTemplate } from "./workflows";
+import { createWorkflow, publishedTemplate, workflowFromTemplate } from "./workflows";
 import { mockEditShare } from "./edit-share-mock";
 import { mockWhyGate, WHY_RUN } from "./why-mock";
 
@@ -107,6 +108,53 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expectNoSeriousIssues(page);
       await open(page, `/tools/${toolId}`);
       await expect(page.getByRole("heading", { level: 1 })).toContainText(`custom.${toolId}`);
+      await expectNoSeriousIssues(page);
+    });
+
+    test("skills: the list, the import sheet, a skill's tabs, its edit sheet and the picker have no serious a11y issues", async ({
+      page,
+      request,
+    }) => {
+      const skill = await ensureShownSkill(request);
+      await open(page, "/skills");
+      await expect(page.getByText(skill).filter({ visible: true }).first()).toBeVisible();
+      await expectNoSeriousIssues(page);
+      await open(page, "/skills?import=1");
+      await expect(page.getByTestId("import-sheet").getByText("Choose a folder")).toBeVisible();
+      await expectNoSeriousIssues(page);
+      await open(page, `/skills/${skill}`);
+      await expect(page.getByText("Module brief").first()).toBeVisible();
+      await expectNoSeriousIssues(page);
+      await page.getByRole("button", { name: "Edit as new version" }).click();
+      const edit = page.getByTestId("edit-sheet");
+      await expect(edit.getByRole("textbox", { name: "Instructions" })).toBeVisible();
+      await expectNoSeriousIssues(page);
+      await open(page, `/skills/${skill}?tab=used-by`);
+      await expect(page.getByRole("status")).toHaveCount(0);
+      await expectNoSeriousIssues(page);
+      const workflowId = `e2e-a11y-skills-${colorScheme}-${Date.now()}`;
+      await createWorkflow(request, {
+        spec_version: "0",
+        id: workflowId,
+        name: "E2E a11y skills",
+        root: {
+          type: "sequence",
+          id: "main",
+          steps: [
+            {
+              type: "agent",
+              id: "writer",
+              role: "Writer",
+              instructions: "Write.",
+              skills: [{ id: skill, version: 1 }],
+            },
+          ],
+        },
+      });
+      await open(page, `/workflows/${workflowId}`);
+      await page.getByRole("button", { name: "Edit parameters of writer" }).click();
+      const panel = page.getByTestId("node-panel").filter({ visible: true });
+      await expect(panel.getByRole("button", { name: "Grant 1 tool" })).toBeVisible();
       await expectNoSeriousIssues(page);
     });
 
