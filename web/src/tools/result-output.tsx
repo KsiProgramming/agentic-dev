@@ -37,6 +37,12 @@ function answerOf(text: string, data: unknown): Answer {
     Object.keys(data).join() === "result" &&
     same((data as { result: unknown }).result, value);
   if (parsed === undefined) {
+    // A first block that repeats the data as JSON, with a note from the server after it.
+    const [head = "", ...rest] = text.split("\n");
+    const first = structured && rest.length > 0 ? parseJson(head) : undefined;
+    if (first !== undefined && (same(first, data) || wraps(first))) {
+      return { text: rest.join("\n").trim() || null, data };
+    }
     // Data that only wraps the text adds nothing, and as text it is drawn as Markdown.
     if (wraps(text)) return { text, data: undefined };
     return { text: text.trim() === "" ? null : text, data: structured ? data : undefined };

@@ -4,7 +4,7 @@ import { ChevronRightIcon } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 
 import { JsonView, parseJson } from "@/components/json-view";
-import { InlineMarkup, LINK_CLASS } from "@/components/markdown";
+import { InlineMarkup, LINK_CLASS, UntrustedMarkdown } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -110,6 +110,8 @@ function unwrapped(value: unknown): unknown {
 const isNested = (value: unknown) => typeof value === "object" && value !== null;
 
 const ADDRESS = /^https?:\/\/\S+$/i;
+/** Markdown that starts with a heading, or holds a fenced block. */
+const DOCUMENT = /^#{1,6} [^\n]*\n|^```/m;
 
 function Scalar({ value }: { value: unknown }) {
   if (value === null || value === undefined || value === "") {
@@ -123,6 +125,10 @@ function Scalar({ value }: { value: unknown }) {
         {text}
       </a>
     );
+  }
+  // A whole document in a field (a page's content) is drawn, not shown as source.
+  if (typeof value === "string" && DOCUMENT.test(text)) {
+    return <UntrustedMarkdown text={text} htmlAsText />;
   }
   return <span className="break-words whitespace-pre-wrap">{text}</span>;
 }

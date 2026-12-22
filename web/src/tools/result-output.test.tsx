@@ -208,3 +208,14 @@ test("a wrapped text is drawn as Markdown, once", () => {
   expect(within(rendered()).getByRole("listitem").textContent).toBe("one");
   expect(within(rendered()).queryByText("Result")).toBeNull();
 });
+
+test("a first block that repeats the data is left out, and a server's note after it stays", () => {
+  const data = { results: [{ title: "Triggers", content: "# Triggers\n\nUse **one**." }] };
+  show(`${JSON.stringify(data)}\nPass the session id next time.`, data);
+
+  expect(rendered().textContent).toContain("Pass the session id next time.");
+  expect(rendered().textContent).not.toContain('{"results"');
+  // A document in a field is drawn too.
+  expect(screen.getAllByRole("heading", { name: "Triggers" }).length).toBeGreaterThan(0);
+  expect(rendered().textContent).not.toContain("**one**");
+});
