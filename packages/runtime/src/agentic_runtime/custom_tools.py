@@ -56,6 +56,9 @@ REQUEST_TOO_LARGE: Final = "request_too_large"
 CONNECT_FAILED: Final = "connect_failed"
 UNKNOWN_TOOL: Final = "unknown_tool"
 REMOTE_TOOL_NOT_LISTED: Final = "remote_tool_not_listed"
+CLIENT_REQUEST_REFUSED: Final = "client_request_refused"
+"""An MCP server asked the client for something (sampling, roots, elicitation) during an explorer
+action; the platform answers none of them (15.8)."""
 ERROR_CODES: Final = frozenset(
     {
         INPUT_INVALID,
@@ -71,6 +74,7 @@ ERROR_CODES: Final = frozenset(
         CONNECT_FAILED,
         UNKNOWN_TOOL,
         REMOTE_TOOL_NOT_LISTED,
+        CLIENT_REQUEST_REFUSED,
     }
 )
 

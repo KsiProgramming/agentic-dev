@@ -12,6 +12,7 @@ from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from typing import Any, cast
 
+import httpx2
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from pydantic import BaseModel, JsonValue, SecretStr
@@ -82,6 +83,28 @@ class McpSession:
         """The remote tools whose listing was checked for `tool_changed` on this connection."""
         self.bytes_in = 0
 
+    def _guarded_client(
+        self, headers: dict[str, str]
+    ) -> tuple[httpx2.AsyncClient, GuardedTransport]:
+        return guarded_client(self._policy, timeout_s=TIMEOUT_MAX_S, headers=headers)
+
+    def _mcp_client(self, client: httpx2.AsyncClient) -> Client:
+        return Client(
+            streamable_http_client(
+                self._endpoint.base_url, http_client=client, terminate_on_close=False
+            ),
+            read_timeout_seconds=TIMEOUT_MAX_S,
+        )
+
+    async def _connected(
+        self, stack: AsyncExitStack, mcp: Client, transport: GuardedTransport
+    ) -> None:
+        """Runs in the session's task after the handshake, before the first job."""
+
+    def _describe(self, error: BaseException, transport: GuardedTransport) -> CallError:
+        """The fixed error of an exception a job raised."""
+        return _wrap(error, transport)
+
     async def _ensure_open(self) -> None:
         if self._task is None:
             loop = asyncio.get_running_loop()
@@ -94,7 +117,7 @@ class McpSession:
         headers = credential_headers(self._endpoint, self._secret)
         headers["Agentic-Run"] = self._run_id
         headers["Accept-Encoding"] = "identity"
-        client, transport = guarded_client(self._policy, timeout_s=TIMEOUT_MAX_S, headers=headers)
+        client, transport = self._guarded_client(headers)
         try:
             async with AsyncExitStack() as stack:
                 if self._secret is not None:
@@ -102,16 +125,8 @@ class McpSession:
                 await stack.enter_async_context(client)
                 try:
                     async with asyncio.timeout(self._timeout_s):
-                        mcp = await stack.enter_async_context(
-                            Client(
-                                streamable_http_client(
-                                    self._endpoint.base_url,
-                                    http_client=client,
-                                    terminate_on_close=False,
-                                ),
-                                read_timeout_seconds=TIMEOUT_MAX_S,
-                            )
-                        )
+                        mcp = await stack.enter_async_context(self._mcp_client(client))
+                    await self._connected(stack, mcp, transport)
                 except BaseException as e:
                     if isinstance(e, asyncio.CancelledError):
                         raise
@@ -137,8 +152,13 @@ class McpSession:
             except TimeoutError:
                 job.future.set_exception(CallError(TIMEOUT))
             except Exception as e:
-                job.future.set_exception(_wrap(e, transport))
+                job.future.set_exception(self._describe(e, transport))
                 transport.error = None
+            except BaseException:
+                # The session is torn down under the job: its caller must not wait for ever.
+                if not job.future.done():
+                    job.future.set_exception(CallError(CONNECT_FAILED))
+                raise
             else:
                 job.future.set_result(result)
 
@@ -150,6 +170,8 @@ class McpSession:
 
     async def _submit(self, work: Callable[[Client], Awaitable[Any]], timeout_s: float) -> Any:
         await self._ensure_open()
+        if self._task is None or self._task.done():
+            raise CallError(CONNECT_FAILED)
         loop = asyncio.get_running_loop()
         job = _Job(work, timeout_s, loop.create_future())
         await self._queue.put(job)

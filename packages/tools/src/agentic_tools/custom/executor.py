@@ -221,9 +221,13 @@ def _definition(version: CustomToolVersionData) -> ToolDefinition:
 
 
 def _invalid(version: CustomToolVersionData, arguments: dict[str, JsonValue]) -> str | None:
+    return _invalid_arguments(version.input_schema, arguments)
+
+
+def _invalid_arguments(schema: dict[str, JsonValue], arguments: dict[str, JsonValue]) -> str | None:
     from agentic_engine.ports import check_value
 
-    errors = check_value(version.input_schema, arguments)
+    errors = check_value(schema, arguments)
     if not errors:
         return None
     return "; ".join(f"{e.pointer or '(arguments)'}: {e.message}" for e in errors)[:300]

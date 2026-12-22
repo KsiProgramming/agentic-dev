@@ -14,11 +14,11 @@ Before group 1, read `specs/lessons.md` (10, 14, 26 and 27 apply directly) and t
 - [x] `findings.md` in this folder answers the open questions. If a finding breaks a decision in `requirements.md`, stop and ask the user.
 
 ## 2. Guard and session core (`packages/tools/src/agentic_tools/custom`)
-- [ ] `net.py`: limits for a long-lived stream (per event, no idle read timeout), chosen per request and off by default. Its errors are kept apart from `GuardedTransport.error`. A test proves the worker's and the Test route's limits did not change.
-- [ ] `explorer.py`: `ExplorerSession`, sharing `McpSession`'s task-owned connection rather than copying it. It has a recording transport, the notification stream of each protocol generation, `terminate_on_close=True`, and `ping`, the four lists (paged, SDK cache bypassed), `read_resource`, `get_prompt` and `call_tool`.
-- [ ] The exchange buffer: sequence numbers, 200 entries or 4 MB, 256 KB per body, redaction, and a dropped count.
-- [ ] `client_request_refused` added to the fixed codes in `agentic_runtime.custom_tools`.
-- [ ] `testing.py`: a stub MCP server with tools (read-only and not), text, Markdown, JSON, HTML and binary resources, a template, a prompt with arguments, a notification sent between requests, and a sampling request. Tests run on both protocol generations (client `mode`).
+- [x] `net.py`: limits for a long-lived stream (per event, no idle read timeout), chosen per request and off by default. Its errors are kept apart from `GuardedTransport.error`. A test proves the worker's and the Test route's limits did not change.
+- [x] `explorer.py`: `ExplorerSession`, sharing `McpSession`'s task-owned connection rather than copying it. It has a recording transport, the notification stream of each protocol generation, `terminate_on_close=True`, and `ping`, the four lists (paged, SDK cache bypassed), `read_resource`, `get_prompt` and `call_tool`.
+- [x] The exchange buffer: sequence numbers, 200 entries or 4 MB, 256 KB per body, redaction, and a dropped count.
+- [x] `client_request_refused` added to the fixed codes in `agentic_runtime.custom_tools`.
+- [x] `testing.py`: a stub MCP server with tools (read-only and not), text, Markdown, JSON, HTML and binary resources, a template, a prompt with arguments, a notification sent between requests, and a sampling request. Tests run on both protocol generations (client `mode`).
 
 ## 3. API routes (`packages/api/src/agentic_api/custom_tools`)
 - [ ] `explorer.py`: the session registry on `app.state` (limits, 60 s idle, 30 min lifetime, a sweep, close on secret change and in the lifespan's shutdown).
