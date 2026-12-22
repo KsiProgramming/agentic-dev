@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import path from "node:path";
 
 import { expect, test } from "@playwright/test";
@@ -42,7 +42,8 @@ test.beforeAll(async () => {
 test.afterAll(() => {
   // `uv run` starts the stub as its child: on Windows, killing `uv` alone leaves the stub bound.
   if (stub?.pid && process.platform === "win32") {
-    spawn("taskkill", ["/pid", String(stub.pid), "/T", "/F"], { stdio: "ignore" });
+    // Waited for: the worker exits right after this hook.
+    spawnSync("taskkill", ["/pid", String(stub.pid), "/T", "/F"], { stdio: "ignore" });
   } else {
     stub?.kill();
   }
