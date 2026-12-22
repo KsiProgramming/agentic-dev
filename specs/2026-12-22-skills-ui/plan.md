@@ -35,13 +35,13 @@ One PR, one commit per group. Before group 2, read `web/AGENTS.md`, tech-stack â
 - [x] Tests beside `side-panel-tools.test.tsx`.
 
 ## 5. Activity
-- [ ] `runs/timeline.ts`: `step.skills` from `node_started`, and `skill_loaded` kept on the step.
+- [x] `runs/timeline.ts`: `step.skills` from `node_started`, and `skill_loaded` kept on the step.
   - Join a load to its call by node, tool, skill and path, never by order. Each load is used once.
   - A load with no call yet shows as its own line, and folds into the call when that arrives.
   - `skill_loaded` has no `item`: for a map, use the running item whose call matches.
-- [ ] `runs/console/skills-note.tsx`, beside `RulesNote` in `work-block.tsx`.
-- [ ] `tool-describe.ts`: `skills.load` and `skills.read_file`, including the group summary ("Loaded 1 skill, read 2 skill files").
-- [ ] Timeline tests from recorded events in both orders: load before call (Copilot) and after. Take the Copilot order from a real run.
+- [x] `runs/console/skills-note.tsx`, beside `RulesNote` in `work-block.tsx`.
+- [x] `tool-describe.ts`: `skills.load` and `skills.read_file`, including the group summary ("Loaded 1 skill, read 2 skill files").
+- [x] Timeline tests from recorded events in both orders: load before call (Copilot) and after. Take the Copilot order from a real run.
 
 ## 6. End to end, real runs and specs
 - [ ] `web/e2e/skills.spec.ts` on the fake stack, needing no outside service so that CI runs it: import a folder, publish, attach from the side panel, "Grant", validate with no issue; then edit, compare, publish v2, "Use v2", Used by. Activity through mocked events, as `why-mock.ts`.

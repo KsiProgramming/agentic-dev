@@ -6,6 +6,7 @@ import {
   GitCompareIcon,
   GitPullRequestIcon,
   KeyRoundIcon,
+  BookOpenIcon,
   PackageIcon,
   ScanSearchIcon,
   SearchIcon,
@@ -14,7 +15,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import type { ToolTurn } from "../timeline";
+import type { SkillCall, ToolTurn } from "../timeline";
 
 /** How a tool call reads in the console: "Read `src/app.ts`", "Reading `src/app.ts`…". */
 export interface ToolDescription {
@@ -59,9 +60,38 @@ function asWriter(args: unknown): { suffix?: string } {
   return node ? { suffix: `as ${node} left it` } : {};
 }
 
+/** The version after a skill's name, and "cut" when what was served was cut short (15.6). */
+function ofSkill(skill: SkillCall | undefined): string {
+  return [skill?.version != null ? `v${skill.version}` : "", skill?.cut ? "(cut)" : ""]
+    .filter(Boolean)
+    .join(" ");
+}
+
 /** How to show a tool call: its icon, verbs and target. */
-export function describeTool(name: string, args: unknown): ToolDescription {
+export function describeTool(name: string, args: unknown, skill?: SkillCall): ToolDescription {
   switch (name) {
+    case "skills.load":
+      return {
+        icon: BookOpenIcon,
+        done: "Loaded the skill",
+        doing: "Loading the skill",
+        target: arg(args, "name"),
+        suffix: ofSkill(skill) || undefined,
+        verb: "loaded",
+        noun: ["skill", "skills"],
+      };
+    case "skills.read_file": {
+      const of = ["of", arg(args, "name"), ofSkill(skill)].filter(Boolean).join(" ");
+      return {
+        icon: BookOpenIcon,
+        done: "Read",
+        doing: "Reading",
+        target: arg(args, "path"),
+        suffix: of,
+        verb: "read",
+        noun: ["skill file", "skill files"],
+      };
+    }
     case "repo.read_file":
       return {
         icon: FileTextIcon,

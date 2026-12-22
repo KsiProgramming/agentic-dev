@@ -55,6 +55,32 @@ export interface ToolTurn {
   endedAt: string | null;
   /** The folder rule files that came with the call's result (15.1), from `rule_file_loaded`. */
   ruleFiles: RuleFileLoaded[];
+  /** Set for a `skills.load` or `skills.read_file` call (15.6): the version its step was pinned
+   * to, and what its `skill_loaded` said once joined. */
+  skill?: SkillCall;
+}
+
+export interface SkillCall {
+  version: number | null;
+  cut: boolean;
+  /** True once a `skill_loaded` was joined to the call. */
+  loaded: boolean;
+}
+
+/** A skill version an agent's step was pinned to (15.3), from its `node_started`'s `skills`. */
+export interface SkillPin {
+  id: string;
+  version: number;
+}
+
+/** A `skill_loaded` with no call to go under yet (15.6): Copilot writes it before the call. */
+export interface SkillLoad {
+  seq: number;
+  tool: string;
+  skill: string;
+  version: number | null;
+  path: string;
+  cut: boolean;
 }
 
 /** A rule file of the root, given to an agent at its start (15.1), from its `node_started`. */
@@ -214,6 +240,10 @@ export interface Step {
   ruleFiles: RuleFileUse[];
   /** True when the agent was given the workspace's rules (15.1). */
   workspaceRules: boolean;
+  /** The skills the agent was pinned to (15.6), from its `node_started`'s `skills`. */
+  skills: SkillPin[];
+  /** Skills loaded or files read that no call shows yet (15.6). */
+  skillLoads: SkillLoad[];
   /** The versions of run artifacts the step read, from its `node_started`'s `reads`. */
   artifactsRead: ArtifactVersion[];
   /** The writers that ran before the step and that it may read (13.1), from its `node_started`'s
@@ -470,6 +500,46 @@ function parseRuleFiles(value: unknown): RuleFileUse[] {
   });
 }
 
+function parseSkillPins(value: unknown): SkillPin[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((v): SkillPin[] => {
+    if (typeof v !== "object" || v === null) return [];
+    const pin = v as Record<string, unknown>;
+    const id = str(pin.id);
+    const version = num(pin.version);
+    return id === null || version === null ? [] : [{ id, version }];
+  });
+}
+
+/** True for the tools that serve skills (15.3). */
+export function isSkillTool(name: string): boolean {
+  return name === "skills.load" || name === "skills.read_file";
+}
+
+/** Whether a call asked for what a load served: the same tool, skill and, for a read, path. */
+function asksFor(tool: string, args: unknown, load: SkillLoad): boolean {
+  if (tool !== load.tool || typeof args !== "object" || args === null) return false;
+  const { name, path } = args as Record<string, unknown>;
+  // The tool accepts "./x.md" for "x.md"; the event names the file as stored.
+  const asked = typeof path === "string" ? path.replace(/^(\.\/)+/, "") : "";
+  return name === load.skill && (tool === "skills.load" || asked === load.path);
+}
+
+/** Every step with the id, wherever it is nested, in the order they appear. */
+function stepsOf(steps: Step[], id: string, found: Step[] = []): Step[] {
+  for (const step of steps) {
+    if (step.id === id) found.push(step);
+    for (const iteration of step.iterations ?? []) stepsOf(iteration.steps, id, found);
+    if (step.router) stepsOf(step.router.steps, id, found);
+    if (step.subflow) stepsOf(step.subflow.steps, id, found);
+    for (const task of step.orchestrator?.tasks ?? []) stepsOf(task.steps, id, found);
+    for (const entry of [...(step.items ?? []), ...(step.branches ?? [])]) {
+      stepsOf(entry.steps, id, found);
+    }
+  }
+  return found;
+}
+
 function parseWriters(value: unknown): WorkBefore[] | null {
   if (!Array.isArray(value)) return null;
   return value.flatMap((w): WorkBefore[] => {
@@ -551,6 +621,8 @@ function newStep(id: string, at: string): Step {
     protectedPaths: null,
     ruleFiles: [],
     workspaceRules: false,
+    skills: [],
+    skillLoads: [],
     gate: null,
     prUrl: null,
     createdRepo: null,
@@ -710,6 +782,9 @@ class Builder {
 
     // Events a loop, map or parallel writes about itself.
     switch (event.type) {
+      case "skill_loaded":
+        this.skillLoaded(nodeId, event.seq, payload);
+        return;
       case "evidence_collected":
         this.evidence.set(nodeId, parseEvidence(payload));
         return;
@@ -938,6 +1013,7 @@ class Builder {
       step.protectedPaths = parseProtectedPaths(payload.protected);
       step.ruleFiles = parseRuleFiles(payload.rule_files);
       step.workspaceRules = payload.workspace_rules === true;
+      step.skills = parseSkillPins(payload.skills);
       step.reviewInput = parseReviewInput(payload.review);
       if (payload.items !== undefined) {
         step.items ??= [];
@@ -1107,8 +1183,8 @@ class Builder {
         }
         return;
       }
-      case "tool_call":
-        step.turns.push({
+      case "tool_call": {
+        const call: ToolTurn = {
           kind: "tool",
           key: event.seq,
           callId: str(payload.call_id) ?? String(event.seq),
@@ -1120,8 +1196,11 @@ class Builder {
           startedAt: at,
           endedAt: null,
           ruleFiles: [],
-        });
+        };
+        if (isSkillTool(call.name)) this.skillCalled(nodeId, step, call);
+        step.turns.push(call);
         return;
+      }
       case "rule_file_loaded": {
         // Under the call it came with; without a known call, under the node's latest one.
         const callId = str(payload.call_id);
@@ -1156,6 +1235,53 @@ class Builder {
       case "failed":
         step.error = str(payload.error) ?? step.error;
         return;
+    }
+  }
+
+  /** Joins a `skill_loaded` to its call by node, tool, skill and path, never by order or
+   * `call_id`: Copilot writes it before the call, and it has no map `item` (15.6). The earliest
+   * call still waiting for one takes it, running steps first; with none it is kept on the step. */
+  private skillLoaded(nodeId: string, seq: number, payload: Record<string, unknown>) {
+    const skill = str(payload.skill);
+    const tool = str(payload.tool);
+    if (skill === null || tool === null) return;
+    const load: SkillLoad = {
+      seq,
+      tool,
+      skill,
+      version: num(payload.version),
+      path: str(payload.path) ?? "",
+      cut: payload.cut === true,
+    };
+    const steps = stepsOf(this.timeline.steps, nodeId);
+    const running = steps.filter((s) => s.status === "running");
+    for (const step of [...running, ...steps.filter((s) => s.status !== "running")]) {
+      const call = step.turns.find(
+        (t): t is ToolTurn =>
+          t.kind === "tool" &&
+          t.status !== "failed" &&
+          t.skill?.loaded === false &&
+          asksFor(t.name, t.arguments, load),
+      );
+      if (call) {
+        call.skill = { version: load.version, cut: load.cut, loaded: true };
+        return;
+      }
+    }
+    (running.at(-1) ?? steps.at(-1))?.skillLoads.push(load);
+  }
+
+  /** A new skills call takes a load of the node that came before it. */
+  private skillCalled(nodeId: string, step: Step, call: ToolTurn) {
+    const name = (call.arguments as { name?: unknown } | null)?.name;
+    const pinned = step.skills.find((p) => p.id === name);
+    call.skill = { version: pinned?.version ?? null, cut: false, loaded: false };
+    for (const owner of [step, ...stepsOf(this.timeline.steps, nodeId)]) {
+      const i = owner.skillLoads.findIndex((l) => asksFor(call.name, call.arguments, l));
+      if (i < 0) continue;
+      const [load] = owner.skillLoads.splice(i, 1);
+      call.skill = { version: load!.version, cut: load!.cut, loaded: true };
+      return;
     }
   }
 
