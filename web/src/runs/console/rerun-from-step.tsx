@@ -112,7 +112,11 @@ function RerunFromStepForm({
   const types = useNodeTypes(baseUrl, workspaceId);
   const rerun = useRerun({ baseUrl });
   const manifest = types.data?.find((m) => m.kind === node.type);
-  const before = nodeParams(node, manifest);
+  // A run's stored spec writes unset fields as null, which the step's schema refuses: with one
+  // on the form, no change would ever leave it.
+  const before = Object.fromEntries(
+    Object.entries(nodeParams(node, manifest)).filter(([, value]) => value !== null),
+  );
   const [after, setAfter] = useState<Json>(before);
   const [useWip, setUseWip] = useState(false);
   const formId = useId();

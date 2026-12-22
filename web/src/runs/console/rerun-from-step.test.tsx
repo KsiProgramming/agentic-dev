@@ -146,6 +146,43 @@ describe("rerun from a step (12.4)", () => {
 });
 
 describe("skills on a rerun from a step (15.6)", () => {
+  // A run's stored spec writes every unset field as null, which the step's schema refuses: the
+  // form would keep every change to itself.
+  it("sends a change to a step whose stored spec has its unset fields as null", async () => {
+    let posted: unknown = null;
+    stubApi({
+      [`GET /node-types?workspace_id=${DEFAULT_WORKSPACE_ID}`]: () => json(200, NODE_TYPES),
+      [`POST /runs/${RUN_ID}/rerun`]: async (request) => {
+        posted = await request.json();
+        return json(202, { run_id: NEW_ID, status: "queued", events_url: "" });
+      },
+    });
+    const stored = { ...REVIEWER, provider: null, model: null, rationale: null, writes: null };
+    renderWithQueries(
+      <RerunFromStepButton
+        runId={RUN_ID}
+        node={stored as unknown as SpecNode}
+        wipAvailable={false}
+        baseUrl="http://api.test"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Rerun from here" }));
+    fireEvent.change(await screen.findByLabelText(/Instructions/), {
+      target: { value: "Review it kindly." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Start rerun" }));
+
+    await waitFor(() => expect(nav.push).toHaveBeenCalled());
+    expect(posted).toEqual({
+      from: {
+        node_id: "reviewer",
+        set_params: [{ path: "instructions", value: "Review it kindly." }],
+        use_wip: false,
+      },
+    });
+  });
+
   it("draws the skill field, and attaching then granting goes into the new run", async () => {
     let posted: unknown = null;
     const skill = {
