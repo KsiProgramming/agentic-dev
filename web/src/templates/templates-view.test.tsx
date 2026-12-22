@@ -421,6 +421,18 @@ test("a template whose options are not an object says so instead of a partial fo
   expect(sheet().getByRole("button", { name: "Start run" })).toHaveProperty("disabled", true);
 });
 
+test("a run's options are never given the console's English", async () => {
+  const parameters = {
+    type: "object",
+    properties: { language: { type: "string", description: "An ISO 639 language code." } },
+  };
+  stub(connected({ "GET /templates": () => json(200, [{ ...DOCS_TEMPLATE, parameters }]) }));
+  show("generate-docs");
+
+  const field = await sheet().findByLabelText<HTMLTextAreaElement>("Language (optional)");
+  expect(field.value).toBe("");
+});
+
 test("an install result from GitHub is shown above the gallery", async () => {
   stub(connected());
   navigation.search = new URLSearchParams({ github: "connected" });

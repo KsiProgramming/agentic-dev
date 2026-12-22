@@ -154,6 +154,9 @@ test("explore an MCP server and make a team tool from it: no JSON typed", async 
   await pane().getByLabel("Path").nth(1).fill("api/b.py");
   await pane().getByLabel("Lines").nth(1).fill("10");
   await pane().getByLabel(/^Due/).fill("2026-12-31");
+  // A nested object, off until added: `Optional[Reviewer] = None` on the server.
+  await pane().getByRole("button", { name: "Add Reviewer" }).click();
+  await pane().getByLabel("Name", { exact: true }).fill("Ada");
   await pane().getByRole("button", { name: "Run" }).click();
   const answer = pane().getByTestId("test-result");
   await expect(answer).toContainText("The call succeeded");
@@ -162,6 +165,7 @@ test("explore an MCP server and make a team tool from it: no JSON typed", async 
     "true",
   );
   await expect(answer.getByRole("table")).toContainText("team-platform");
+  await expect(answer).toContainText("Ada (platform)");
   await answer.getByRole("tab", { name: "JSON" }).click();
   await expect(answer.getByRole("group", { name: "JSON" })).toContainText('"team-docs"');
   await answer.getByRole("tab", { name: "Rendered" }).click();

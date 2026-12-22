@@ -1,5 +1,5 @@
 /** The schema-driven form (15.8): every kind, hostile names, limits, real servers' schemas. */
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import realSchemas from "./fixtures/real-tool-schemas.json";
 import runOptions from "./fixtures/run-option-payloads.json";
@@ -337,3 +337,79 @@ test.each(runOptions)(
     expect(JSON.stringify(toParameters(fields, values))).toBe(payload);
   },
 );
+
+test("a default of null is no default: nothing filled in, nothing sent", () => {
+  const orNull = (kind: object) => ({ anyOf: [kind, { type: "null" }], default: null });
+  const fields = fieldsOf(
+    object({
+      filter: orNull(object({ q: { type: "string" } }, ["q"])),
+      ids: orNull({ type: "array", items: { type: "integer" } }),
+      m: orNull({ type: "object", additionalProperties: { type: "string" } }),
+      u: { anyOf: [{ type: "string" }, { type: "integer" }, { type: "null" }], default: null },
+      any: { default: null },
+      rows: orNull({ type: "array", items: object({ a: { type: "string" } }) }),
+    }),
+    { tool: true },
+  );
+  const values = defaultValues(fields);
+
+  expect(fields.map((f) => f.kind)).toEqual([
+    "group",
+    "number-list",
+    "map",
+    "union",
+    "json",
+    "list",
+  ]);
+  expect(problems(fields, values)).toEqual([]);
+  expect(toParameters(fields, values)).toEqual({});
+});
+
+test("a saved value that leaves out a defaulted field is still drawn as a form", () => {
+  const item = object({ sku: { type: "string" }, count: { type: "integer", default: 1 } });
+  const fields = fieldsOf(object({ items: { type: "array", items: item }, one: item }), {
+    tool: true,
+  });
+  const values = valuesFrom(fields, { items: [{ sku: "a" }], one: { sku: "b" } });
+
+  expect(JSON.stringify(values)).not.toContain('"raw"');
+  expect(toParameters(fields, values)).toEqual({
+    items: [{ sku: "a", count: 1 }],
+    one: { sku: "b", count: 1 },
+  });
+});
+
+test("a saved object takes the kind that has its names, and none keeps one out of sight", () => {
+  const byName = object({ name: { type: "string" } }, ["name"]);
+  const byId = object({ id: { type: "integer" } }, ["id"]);
+  const fields = fieldsOf(object({ t: { oneOf: [byName, byId] }, g: byName }), { tool: true });
+
+  const values = valuesFrom(fields, { t: { id: 4 } });
+  expect(values.f0).toMatchObject({ kind: "1", v1: { f0: "4" } });
+  expect(toParameters(fields, values)).toEqual({ t: { id: 4 } });
+
+  const odd = { t: { id: 4, more: true }, g: { name: "n", more: 1 } };
+  const kept = valuesFrom(fields, odd);
+  expect(kept.f0).toHaveProperty("raw");
+  expect(kept.f1).toHaveProperty("raw");
+  expect(toParameters(fields, kept)).toEqual(odd);
+});
+
+test("a schema that multiplies itself by reference is given up on, quickly", () => {
+  const $defs: Record<string, unknown> = { d0: object({ a: { type: "string" } }, ["a"]) };
+  for (let i = 1; i <= 40; i++) {
+    const below = { $ref: `#/$defs/d${i - 1}` };
+    $defs[`d${i}`] = { allOf: [below, below] };
+  }
+  const fields = fieldsOf({ type: "object", $defs, properties: { x: { $ref: "#/$defs/d40" } } });
+
+  expect(fields[0]).toMatchObject({ kind: "json", reason: "it combines too many schemas" });
+});
+
+test("English does not come from the browser", () => {
+  vi.stubGlobal("navigator", { language: "fr-FR", languages: ["fr-FR"] });
+  const fields = fieldsOf(object({ lang: { type: "string" } }), { tool: true, english: true });
+
+  expect(toParameters(fields, defaultValues(fields))).toEqual({ lang: "en" });
+  vi.unstubAllGlobals();
+});

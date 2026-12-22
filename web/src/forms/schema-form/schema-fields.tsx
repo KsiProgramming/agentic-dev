@@ -376,9 +376,10 @@ function Group({ spec, path, control, disabled }: Props<Of<"group">>) {
 function Repeated({ spec, path, control, disabled }: Props<Of<"list"> | Of<"map">>) {
   const { fields, append, remove } = useFieldArray({ name: `${path}.items`, control });
   const add = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLFieldSetElement>(null);
   const max = spec.kind === "list" ? spec.maxItems : undefined;
   return (
-    <FieldSet className={BOX}>
+    <FieldSet ref={box} tabIndex={-1} className={BOX}>
       <FieldLegend variant="label" className="px-1">
         {labelOf(spec)}
       </FieldLegend>
@@ -418,8 +419,10 @@ function Repeated({ spec, path, control, disabled }: Props<Of<"list"> | Of<"map"
                 aria-label={`Remove ${name}`}
                 onClick={() => {
                   // Focus first: a field that loses focus after its row is gone puts it back.
-                  add.current?.focus();
+                  // The list takes it for now, as Add is off while the list is full.
+                  box.current?.focus();
                   remove(i);
+                  setTimeout(() => add.current?.focus(), 0);
                 }}
               >
                 <Trash2Icon aria-hidden="true" data-icon="inline-start" />

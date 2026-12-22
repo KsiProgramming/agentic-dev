@@ -30,16 +30,19 @@ interface Answer {
 function answerOf(text: string, data: unknown): Answer {
   const structured = data !== null && data !== undefined;
   const parsed = parseJson(text);
+  // A server that wraps one value sends it as `{ result: ... }`.
+  const wraps = (value: unknown) =>
+    typeof data === "object" &&
+    data !== null &&
+    Object.keys(data).join() === "result" &&
+    same((data as { result: unknown }).result, value);
   if (parsed === undefined) {
-    return { text: text.trim() === "" ? null : text, data: structured ? data : undefined };
+    const shown = text.trim() === "" || wraps(text) ? null : text;
+    return { text: shown, data: structured ? data : undefined };
   }
   // Text that is JSON is data. A server that wraps a list sends it as `{ result: [...] }`.
   if (!structured) return { text: null, data: parsed };
-  const wrapped =
-    typeof data === "object" &&
-    Object.keys(data as object).join() === "result" &&
-    same((data as { result: unknown }).result, parsed);
-  return { text: same(parsed, data) || wrapped ? null : text, data };
+  return { text: same(parsed, data) || wraps(parsed) ? null : text, data };
 }
 
 function Text({ text }: { text: string }) {
@@ -90,7 +93,12 @@ export function ResultOutput({
       <TabsContent value="rendered" className="flex min-w-0 flex-col gap-3">
         <div className="flex justify-end">
           <Copy
-            text={answer.text ?? JSON.stringify(answer.data, null, 2)}
+            text={[
+              answer.text,
+              answer.data === undefined ? null : JSON.stringify(answer.data, null, 2),
+            ]
+              .filter((part) => part !== null)
+              .join("\n\n")}
             label="Copy the answer"
           />
         </div>

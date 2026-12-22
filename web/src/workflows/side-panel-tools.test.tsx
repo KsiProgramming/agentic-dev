@@ -230,5 +230,12 @@ describe("the team tools picker", () => {
     expect(lang.value).toBe("");
     await new Promise((done) => setTimeout(done, 50));
     expect(onEdit).not.toHaveBeenCalled();
+
+    // What was saved is on screen, and editing one field keeps the rest.
+    fireEvent.change(lang, { target: { value: "fr" } });
+    await waitFor(() => expect(onEdit).toHaveBeenCalled());
+    const [op] = onEdit.mock.lastCall![0].ops;
+    const sent = op?.op === "setParam" ? (op.value as Record<string, unknown>) : {};
+    expect(sent).toMatchObject({ ...args, lang: "fr" });
   });
 });

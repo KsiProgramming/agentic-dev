@@ -229,7 +229,9 @@ test("a nested form is filled without typing JSON, and sends each value with its
   expect(screen.getAllByLabelText("Sku")).toHaveLength(2);
   fireEvent.click(screen.getByRole("button", { name: "Remove Basket 2" }));
   expect(screen.getAllByLabelText("Sku")).toHaveLength(1);
-  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add to Basket" }));
+  await waitFor(() =>
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add to Basket" })),
+  );
 
   fireEvent.click(more);
   type("Day (optional)", "2026-03-01");
@@ -276,4 +278,22 @@ test("an added group asks for its required field, and removing it lets the call 
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add Filter" }));
   run();
   await waitFor(() => expect(posts(fetch)).toHaveLength(1));
+});
+
+test("removing from a full list leaves the keyboard on Add", async () => {
+  const schema = {
+    type: "object",
+    required: ["ids"],
+    properties: {
+      ids: { type: "array", maxItems: 2, items: { type: "object", properties: { n: {} } } },
+    },
+  };
+  show(toolVersion({ input_schema: schema }), () => json(200, testResult()));
+  const add = screen.getByRole("button", { name: "Add to Ids" });
+  fireEvent.click(add);
+  fireEvent.click(add);
+  expect(add).toHaveProperty("disabled", true);
+  fireEvent.click(screen.getByRole("button", { name: "Remove Ids 2" }));
+  await waitFor(() => expect(document.activeElement).toBe(add));
+  expect(screen.getAllByRole("button", { name: /^Remove Ids/ })).toHaveLength(1);
 });

@@ -75,15 +75,25 @@ interface Context {
   root: unknown;
 }
 
+/** `price_max`, `nextPage`: a field's name. A path, a constant or a brand is data as it is. */
+const FIELD_NAME = /^([a-z]{2,}|[A-Z][a-z]+)([_-]?[A-Za-z0-9]+)*$/;
+
 function property(context: Context, schema: unknown, name: string) {
   const at = described(context.root, schema);
   const found = described(context.root, own(own(at, "properties"), name));
-  const inner = found ?? described(context.root, own(at, "additionalProperties"));
+  const entry = described(context.root, own(at, "additionalProperties"));
+  const inner = found ?? entry;
   const title = own(found, "title");
   const description = own(found, "description");
   return {
     schema: inner,
-    label: typeof title === "string" && title ? title : fromName(name),
+    // A map's names are data.
+    label:
+      typeof title === "string" && title
+        ? title
+        : (found !== undefined || !isObject(entry)) && FIELD_NAME.test(name)
+          ? fromName(name)
+          : name,
     description: typeof description === "string" ? description : undefined,
   };
 }
@@ -217,6 +227,13 @@ function List({ values, schema, context, level }: Omit<Props, "value"> & { value
   );
 }
 
+/** How many levels of objects and lists a value holds. */
+function depthOf(value: unknown, stop: number): number {
+  const inner = unwrapped(value);
+  if (!isNested(inner) || stop === 0) return 0;
+  return 1 + Math.max(0, ...Object.values(inner as Json).map((v) => depthOf(v, stop - 1)));
+}
+
 /** "3 items", "2 fields": what a cell says of a nested value. */
 function counted(value: unknown): string {
   const [n, what] = Array.isArray(value)
@@ -231,27 +248,31 @@ function Records({ rows, schema, context, level }: Omit<Props, "value"> & { rows
   const names = [...new Set(rows.flatMap((row) => Object.keys(row)))];
   if (names.length === 0) return <span className="text-muted-foreground">Empty</span>;
   const columns = names.map((name) => ({ name, ...property(context, items, name) }));
+  // Deeper than this, a value is drawn as JSON, which never goes in a table: cards then.
+  const flat = level + depthOf(rows, MAX_LEVELS + 3) - 2 <= MAX_LEVELS;
   return (
     <div className="flex min-w-0 flex-col gap-2">
-      <div className="hidden min-w-0 overflow-x-auto rounded-md border border-border md:block">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              {columns.map((column) => (
-                <TableHead key={column.name} title={column.description}>
-                  {column.label}
-                </TableHead>
+      {flat ? (
+        <div className="hidden min-w-0 overflow-x-auto rounded-md border border-border md:block">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                {columns.map((column) => (
+                  <TableHead key={column.name} title={column.description}>
+                    {column.label}
+                  </TableHead>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {shown.map((row, i) => (
+                <Row key={i} row={row} columns={columns} context={context} level={level} />
               ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {shown.map((row, i) => (
-              <Row key={i} row={row} columns={columns} context={context} level={level} />
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-      <ul className="flex min-w-0 flex-col gap-2 md:hidden">
+            </TableBody>
+          </Table>
+        </div>
+      ) : null}
+      <ul className={`flex min-w-0 flex-col gap-2 ${flat ? "md:hidden" : ""}`}>
         {shown.map((row, i) => (
           <li key={i} className="min-w-0 rounded-md border border-border p-3">
             <Fields value={row} schema={items} context={context} level={level + 1} help={false} />

@@ -51,6 +51,11 @@ class ChangedFile(BaseModel):
     lines: int = Field(description="Lines changed.")
 
 
+class Reviewer(BaseModel):
+    name: str
+    team: str = "platform"
+
+
 class ReviewStep(BaseModel):
     path: str
     owner: str
@@ -59,6 +64,7 @@ class ReviewStep(BaseModel):
 
 class ReviewPlan(BaseModel):
     due: date | None
+    reviewer: str | None
     steps: list[ReviewStep]
 
 
@@ -94,13 +100,16 @@ def build(token: str) -> Starlette:
         description="A review plan for some files: a nested form in the console, a table back.",
         annotations=types.ToolAnnotations(read_only_hint=True),
     )
-    def review_plan(files: list[ChangedFile], due: date | None = None) -> ReviewPlan:
+    def review_plan(
+        files: list[ChangedFile], due: date | None = None, reviewer: Reviewer | None = None
+    ) -> ReviewPlan:
         RECEIVED.append({"via": "mcp", "tool": "review_plan", "files": len(files)})
         steps = [
             ReviewStep(path=f.path, owner=owner_of(f.path)["owner"], minutes=f.lines * 0.2)
             for f in files
         ]
-        return ReviewPlan(due=due, steps=steps)
+        named = f"{reviewer.name} ({reviewer.team})" if reviewer else None
+        return ReviewPlan(due=due, reviewer=named, steps=steps)
 
     @mcp.resource("team://handbook", name="handbook", mime_type="text/markdown")
     def handbook() -> str:

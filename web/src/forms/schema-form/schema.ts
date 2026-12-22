@@ -152,7 +152,11 @@ interface Context {
   tool: boolean;
   english: boolean;
   fields: number;
+  /** References and `allOf` parts followed: a few lines of schema can ask for millions. */
+  followed: number;
 }
+
+const MAX_FOLLOWED = 5000;
 
 /** What `#/a/b` points to in the schema. */
 function pointed(root: Json, pointer: string): unknown {
@@ -171,6 +175,8 @@ function resolve(
   seen: ReadonlySet<string>,
 ): { schema: Json; seen: ReadonlySet<string> } | string {
   const { $ref: ref, allOf, ...rest } = schema;
+  context.followed += 1;
+  if (context.followed > MAX_FOLLOWED) return "it combines too many schemas";
   if (typeof ref === "string") {
     if (!ref.startsWith("#/")) return "it refers to another document";
     if (seen.has(ref)) return "it refers to itself";
@@ -203,7 +209,7 @@ function resolve(
       ...merged,
       ...next,
       ...(Object.keys(properties).length > 0 ? { properties } : {}),
-      ...(required.length > 0 ? { required } : {}),
+      ...(required.length > 0 ? { required: [...new Set(required)] } : {}),
     };
   }
   return { schema: merged, seen: all };
@@ -273,7 +279,8 @@ function parseField(
     ...common(),
     kind: "json",
     reason,
-    default: property.default,
+    // A default of `null` is the server's own "not given": nothing to fill in or send.
+    default: property.default ?? undefined,
   });
 
   if (!isObject(raw)) return json("it has no schema");
@@ -335,13 +342,13 @@ function parseField(
         kind: "union",
         variants,
         required: at.required && !nullable,
-        default: property.default,
+        default: property.default ?? undefined,
       };
     }
   }
 
   const base: Common = { ...common(), ...(nullable ? { nullable: true } : {}) };
-  const fallback = property.default;
+  const fallback = property.default ?? undefined;
 
   if ("const" in property) {
     return { ...base, kind: "const", value: property.const, default: fallback };
@@ -538,7 +545,7 @@ export function parseSchema(
   { tool = false, english = false }: { tool?: boolean; english?: boolean } = {},
 ): { fields: FieldSpec[] } | { error: string } {
   if (!isObject(schema)) return { error: "the schema is not an object" };
-  const context: Context = { root: schema, tool, english, fields: 0 };
+  const context: Context = { root: schema, tool, english, fields: 0, followed: 0 };
   const resolved = resolve(context, schema, new Set());
   if (typeof resolved === "string") return { error: resolved };
   const root = resolved.schema;
@@ -737,6 +744,22 @@ export function toParameters(fields: FieldSpec[], values: FormValues): Parameter
   return Object.fromEntries([...entries, ...Object.entries(extra)]);
 }
 
+/** Whether `sent` is `saved`, perhaps with a default filled in for what `saved` left out. */
+function keeps(sent: unknown, saved: unknown): boolean {
+  if (Array.isArray(saved)) {
+    return (
+      Array.isArray(sent) &&
+      sent.length === saved.length &&
+      saved.every((v, i) => keeps(sent[i], v))
+    );
+  }
+  if (!isObject(saved)) return equal(sent, saved);
+  return (
+    isObject(sent) &&
+    Object.keys(saved).every((k) => Object.hasOwn(sent, k) && keeps(own(sent, k), own(saved, k)))
+  );
+}
+
 /** The form's value for `value`, or `undefined` when the field cannot hold it. */
 function fill(f: FieldSpec, value: unknown): FormValue | undefined {
   switch (f.kind) {
@@ -764,7 +787,10 @@ function fill(f: FieldSpec, value: unknown): FormValue | undefined {
     case "const":
       return "";
     case "group":
-      return isObject(value) ? { on: true, ...valuesFrom(f.fields, value) } : undefined;
+      // A name the group has no field for would be kept out of sight: the whole is JSON then.
+      return isObject(value) && Object.keys(value).every((k) => keyOf(f.fields, k) !== undefined)
+        ? { on: true, ...valuesFrom(f.fields, value) }
+        : undefined;
     case "list":
       return Array.isArray(value)
         ? { items: value.map((v) => ({ v: valueFrom(f.item, v) })) }
@@ -778,7 +804,7 @@ function fill(f: FieldSpec, value: unknown): FormValue | undefined {
     case "union": {
       for (const [i, variant] of f.variants.entries()) {
         const filled = fill(variant, value);
-        if (filled !== undefined && equal(serialize(variant, filled), value)) {
+        if (filled !== undefined && keeps(serialize(variant, filled), value)) {
           return { ...record(emptyValue(f)), kind: String(i), [variant.key]: filled };
         }
       }
@@ -792,7 +818,7 @@ function fill(f: FieldSpec, value: unknown): FormValue | undefined {
 /** The form's value for a saved one. What the field cannot hold exactly is kept as JSON. */
 export function valueFrom(f: FieldSpec, value: unknown): FormValue {
   const filled = fill(f, value);
-  if (filled !== undefined && equal(serialize(f, filled), value)) return filled;
+  if (filled !== undefined && keeps(serialize(f, filled), value)) return filled;
   return f.kind === "json"
     ? JSON.stringify(value, null, 2)
     : { raw: JSON.stringify(value, null, 2) };

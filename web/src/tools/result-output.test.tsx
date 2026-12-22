@@ -162,3 +162,42 @@ test("the answer can be copied, and the chosen view is kept for the next one", a
   view("Rendered");
   vi.unstubAllGlobals();
 });
+
+test("names that are data are shown as they are", () => {
+  const counts = { "src/my_file.py": 3, MAX_RETRIES: 5, iPhone: 1 };
+  const schema = {
+    type: "object",
+    properties: { by_file: { type: "object", additionalProperties: { type: "integer" } } },
+  };
+  show("", { by_file: { ...counts, total_count: 9 }, loose: counts }, schema);
+
+  for (const name of ["src/my_file.py", "MAX_RETRIES", "iPhone"]) {
+    expect(screen.getAllByText(name)).toHaveLength(2);
+  }
+  expect(screen.getByText("total_count")).toBeTruthy();
+});
+
+test("JSON is never drawn inside a table", () => {
+  show("", { a: [{ b: [{ c: [{ d: { e: 1 } }] }] }] });
+  for (let open = screen.queryAllByRole("button"); open.length;) {
+    const closed = open.filter((b) => b.getAttribute("aria-expanded") === "false");
+    if (closed.length === 0) break;
+    fireEvent.click(closed[0]!);
+    open = screen.queryAllByRole("button");
+  }
+  expect(document.querySelector('td [data-slot="json-view"]')).toBeNull();
+  expect(screen.getAllByRole("group", { name: "JSON" }).length).toBeGreaterThan(0);
+});
+
+test("one wrapped value is not shown twice, and Copy takes the text and the data", () => {
+  const writeText = vi.fn(() => Promise.resolve());
+  vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+  const first = show("hello", { result: "hello" });
+  expect(screen.getAllByText("hello")).toHaveLength(1);
+  first.unmount();
+
+  show("Found one.", { count: 1 });
+  fireEvent.click(screen.getByRole("button", { name: "Copy the answer" }));
+  expect(writeText).toHaveBeenCalledWith('Found one.\n\n{\n  "count": 1\n}');
+  vi.unstubAllGlobals();
+});
