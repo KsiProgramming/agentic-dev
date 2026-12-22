@@ -117,9 +117,11 @@ def test_agent_parameters() -> None:
         "rationale",
     }
     assert parameters["required"] == ["role", "instructions"]
-    # 15.3: skills are edited as JSON, under Advanced, until the picker of 15.6.
-    ui = next(m for m in NODE_MANIFESTS if m.kind == "agent").ui["skills"]
-    assert ui == {"ui:field": "json", "ui:options": {"advanced": True}}
+    # 15.6: skills have their own picker, shown after the tools rather than under Advanced.
+    agent = next(m for m in NODE_MANIFESTS if m.kind == "agent")
+    assert agent.ui["skills"] == {"ui:field": "skills"}
+    order = cast("list[str]", agent.ui["ui:order"])
+    assert order.index("skills") == order.index("tools") + 1
 
 
 def test_router_routes_keep_their_fields_but_not_their_node() -> None:

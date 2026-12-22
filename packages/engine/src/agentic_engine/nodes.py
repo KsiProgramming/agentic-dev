@@ -66,9 +66,10 @@ irreversible, so only a tool node may call those (`publish_not_tool_node`,
 UI_WIDGETS = frozenset({"textarea", "checkboxes"})
 """The `ui:widget`s a manifest's `ui` may name; the side panel draws each."""
 
-UI_FIELDS = frozenset({"json", "workflow_ref"})
+UI_FIELDS = frozenset({"json", "workflow_ref", "skills"})
 """The `ui:field`s a manifest's `ui` may name: `json` edits an object as JSON text,
-`workflow_ref` picks a stored workflow of the workspace and one of its versions (6.5)."""
+`workflow_ref` picks a stored workflow of the workspace and one of its versions (6.5), and
+`skills` picks published skills of the workspace for an agent (15.6)."""
 
 UI_OPTIONS = frozenset({"advanced", "addable", "removable", "orderable"})
 """The `ui:options` a manifest's `ui` may set: `advanced` puts a field in the panel's collapsed
@@ -123,7 +124,7 @@ class NodeManifest(BaseModel):
         default_factory=dict[str, Any],
         description="How the side panel lays out `parameters`: an rjsf `uiSchema` keyed by "
         "field, with `ui:order`, `ui:widget` (`textarea`, `checkboxes`), `ui:field` (`json`, "
-        "`workflow_ref`), `ui:placeholder`, `ui:readonly` and `ui:options` (`advanced`, "
+        "`workflow_ref`, `skills`), `ui:placeholder`, `ui:readonly` and `ui:options` (`advanced`, "
         "`addable`, `removable`, `orderable`).",
     )
     composite: CompositeRef | None = Field(
@@ -307,14 +308,14 @@ NODE_MANIFESTS: tuple[NodeManifest, ...] = (
         choices={"tools": AGENT_TOOLS},
         tools=AGENT_TOOLS,
         ui={
-            "ui:order": ["role", "instructions", "provider", "model", "tools", "*"],
+            "ui:order": ["role", "instructions", "provider", "model", "tools", "skills", "*"],
             "instructions": _TEXTAREA,
             "model": _MODEL,
             "tools": {"ui:widget": "checkboxes"},
             "start_from": _ADVANCED,
             "review": _ADVANCED,
             "paths": _ADVANCED,
-            "skills": _JSON_ADVANCED,
+            "skills": {"ui:field": "skills"},
             **_PORTS_AND_ARTIFACTS,
         },
     ),

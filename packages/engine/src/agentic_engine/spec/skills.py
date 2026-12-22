@@ -32,27 +32,34 @@ type SkillCatalogue = Mapping[tuple[str, int], SkillEntry]
 does not have is not in it."""
 
 
-def skill_refs(raw: object) -> Iterator[tuple[str, int]]:
-    """The `(skill id, version)` every agent in the decoded document `raw` attaches, as written
-    (malformed ones left out): read before a check, which is synchronous."""
+def skill_uses(raw: object) -> Iterator[tuple[str, str, int]]:
+    """The `(node id, skill id, version)` of every skill every agent in the decoded document
+    `raw` attaches, as written (malformed ones left out). Workflows it calls are not read."""
     match raw:
-        case {"type": "agent", "skills": list()}:
+        case {"type": "agent", "id": str() as node_id, "skills": list()}:
             for item in cast("list[object]", cast("dict[str, object]", raw)["skills"]):
                 match item:
                     case {"id": str() as skill_id, "version": int() as version} if not isinstance(
                         version, bool
                     ):
-                        yield skill_id, version
+                        yield node_id, skill_id, version
                     case _:
                         pass
         case dict():
             for value in cast(dict[str, object], raw).values():
-                yield from skill_refs(value)
+                yield from skill_uses(value)
         case list():
             for value in cast(list[object], raw):
-                yield from skill_refs(value)
+                yield from skill_uses(value)
         case _:
             pass
+
+
+def skill_refs(raw: object) -> Iterator[tuple[str, int]]:
+    """The `(skill id, version)` every agent in the decoded document `raw` attaches, as written
+    (malformed ones left out): read before a check, which is synchronous."""
+    for _, skill_id, version in skill_uses(raw):
+        yield skill_id, version
 
 
 def node_skills(node: Node) -> list[SkillRef]:

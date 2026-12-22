@@ -177,6 +177,7 @@ async def test_a_skill_exists_once_and_a_new_version_keeps_its_name(
 
     assert again.status_code == 409
     assert again.json()["detail"]["code"] == "skill_exists"
+    assert again.json()["detail"]["skill_id"] == "adr-writer"
     assert mismatch.status_code == 422
     assert mismatch.json()["detail"]["code"] == "skill_name_mismatch"
     assert unknown.status_code == 404
@@ -255,13 +256,14 @@ async def test_another_workspace_s_skill_is_a_404_everywhere(
         await client.get("/skills/adr-writer", params=other),
         await client.get("/skills/adr-writer/versions", params=other),
         await client.get("/skills/adr-writer/files/a.md", params=other),
+        await client.get("/skills/adr-writer/used-by", params=other),
         await client.post("/skills/adr-writer/publish", params=other, json={"version": 1}),
         await client.post(
             "/skills/adr-writer/versions", params=other, json={"skill_md": skill_md()}
         ),
     ]
 
-    assert [r.status_code for r in responses] == [404] * 5
+    assert [r.status_code for r in responses] == [404] * 6
     assert (await client.get("/skills", params=other)).json() == {"items": []}
     assert (await client.get("/skills", params={"workspace_id": str(uuid4())})).status_code == 404
     assert FILE not in "".join(r.text for r in responses)
@@ -408,3 +410,116 @@ async def test_two_imports_of_one_name_at_once_are_a_409_and_a_201(
     )
 
     assert sorted([first.status_code, second.status_code]) == [201, 409]
+
+
+async def listed(client: AsyncClient, workspace: UUID) -> list[dict[str, Any]]:
+    response = await client.get("/skills", params=params(workspace))
+    assert response.status_code == 200, response.text
+    return response.json()["items"]
+
+
+async def test_the_list_describes_the_latest_version_and_the_published_one_apart(
+    client: AsyncClient, workspace: UUID
+) -> None:
+    await create(client, workspace, tools=["repo.read_file"])
+    await publish(client, workspace, "adr-writer", 1)
+    await client.post(
+        "/skills/adr-writer/versions",
+        params=params(workspace),
+        json={
+            "skill_md": skill_md().replace("Write an ADR when asked.", "A draft of v2."),
+            "files": [{"path": "a.md", "content": FILE}, {"path": "b.md", "content": "b"}],
+        },
+    )
+    await create(client, workspace, "never-published")
+
+    adr, draft = await listed(client, workspace)
+
+    assert (adr["latest_version"], adr["description"], adr["files"]) == (2, "A draft of v2.", 2)
+    assert adr["published_version"] == 1
+    assert adr["published"] == {
+        "version": 1,
+        "description": "Write an ADR when asked.",
+        "tools": ["repo.read_file"],
+    }
+    assert (draft["files"], draft["published_version"], draft["published"]) == (0, None, None)
+
+
+async def test_used_by_lists_the_nodes_of_each_workflows_latest_version(
+    client: AsyncClient, workspace: UUID
+) -> None:
+    await create(client, workspace)
+    await create(client, workspace, "other")
+
+    def agent(node_id: str, *skills: tuple[str, int]) -> dict[str, Any]:
+        return {
+            "type": "agent",
+            "id": node_id,
+            "role": "Writer",
+            "instructions": "Write.",
+            "skills": [{"id": s, "version": v} for s, v in skills],
+        }
+
+    def document(workflow_id: str, name: str, *steps: dict[str, Any]) -> dict[str, Any]:
+        root = {"type": "sequence", "id": "main", "steps": list(steps)}
+        return {"spec_version": "0", "id": workflow_id, "name": name, "root": root}
+
+    async def save(spec: dict[str, Any]) -> None:
+        response = await client.post("/workflows", params=params(workspace), json={"spec": spec})
+        assert response.status_code == 201, response.text
+
+    nested = [
+        {
+            "type": "loop",
+            "id": "again",
+            "max_iterations": 2,
+            "until": "results.in_loop.text",
+            "body": agent("in_loop", ("adr-writer", 1)),
+        },
+        {
+            "type": "map",
+            "id": "each",
+            "over": "input.items",
+            "max_concurrency": 2,
+            "body": agent("in_map", ("adr-writer", 2), ("other", 1)),
+        },
+        {
+            "type": "orchestrator",
+            "id": "team",
+            "max_workers": 2,
+            "max_concurrency": 2,
+            "hub": {"role": "Lead", "instructions": "Plan."},
+            "body": agent("worker", ("adr-writer", 1)),
+        },
+    ]
+    await save(document("nested", "Zebra", *nested))
+    await save(document("flat", "Alpha", agent("a", ("adr-writer", 1))))
+    await save(document("unrelated", "Beta", agent("b", ("other", 1))))
+    # A workflow whose latest version no longer attaches it is not counted.
+    await save(document("dropped", "Gamma", agent("c", ("adr-writer", 1))))
+    patched = await client.patch(
+        "/workflows/dropped",
+        params=params(workspace),
+        json={
+            "base_version": 1,
+            "ops": [{"op": "setParam", "node_id": "c", "path": "skills", "value": None}],
+        },
+    )
+    assert patched.status_code == 201, patched.text
+
+    response = await client.get("/skills/adr-writer/used-by", params=params(workspace))
+
+    assert response.status_code == 200, response.text
+    assert [
+        (u["name"], u["workflow_id"], u["latest_version"]) for u in response.json()["items"]
+    ] == [
+        ("Alpha", "flat", 1),
+        ("Zebra", "nested", 1),
+    ]
+    assert [(n["node_id"], n["version"]) for n in response.json()["items"][1]["nodes"]] == [
+        ("in_loop", 1),
+        ("in_map", 2),
+        ("worker", 1),
+    ]
+    missing = await client.get("/skills/nope/used-by", params=params(workspace))
+    assert missing.status_code == 404

@@ -5306,7 +5306,7 @@
           "skills"
         ],
         "summary": "List All",
-        "description": "The workspace's skills by id, each with its latest version's name and description and its\nhighest published version.",
+        "description": "The workspace's skills by id, each with its latest version's name, description and file\ncount and its highest published version's description and tools.",
         "operationId": "listSkills",
         "parameters": [
           {
@@ -5421,6 +5421,71 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SkillVersionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace, skill or version"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/skills/{skill_id}/used-by": {
+      "get": {
+        "tags": [
+          "skills"
+        ],
+        "summary": "Used By",
+        "description": "The workflows whose latest version attaches the skill, each with the nodes and the\nversions they pin. Older workflow versions are not counted.",
+        "operationId": "listSkillUses",
+        "parameters": [
+          {
+            "name": "skill_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Skill Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillUsesResponse"
                 }
               }
             }
@@ -15960,7 +16025,7 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Ui",
-            "description": "How the side panel lays out `parameters`: an rjsf `uiSchema` keyed by field, with `ui:order`, `ui:widget` (`textarea`, `checkboxes`), `ui:field` (`json`, `workflow_ref`), `ui:placeholder`, `ui:readonly` and `ui:options` (`advanced`, `addable`, `removable`, `orderable`)."
+            "description": "How the side panel lays out `parameters`: an rjsf `uiSchema` keyed by field, with `ui:order`, `ui:widget` (`textarea`, `checkboxes`), `ui:field` (`json`, `workflow_ref`, `skills`), `ui:placeholder`, `ui:readonly` and `ui:options` (`advanced`, `addable`, `removable`, `orderable`)."
           },
           "composite": {
             "anyOf": [
@@ -17060,6 +17125,33 @@
           "version"
         ],
         "title": "PublishWorkflowRequest"
+      },
+      "PublishedSkillOut": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "tools": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tools"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "description",
+          "tools"
+        ],
+        "title": "PublishedSkillOut",
+        "description": "What a skill's highest published version says: what a node that attaches it pins."
       },
       "PublishedTemplateOut": {
         "properties": {
@@ -22027,6 +22119,18 @@
           "message": {
             "type": "string",
             "title": "Message"
+          },
+          "skill_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skill Id",
+            "description": "With `skill_exists`, the id of the skill that has the name, so a client can offer the import as its next version without reading the `SKILL.md` itself."
           }
         },
         "type": "object",
@@ -22129,6 +22233,11 @@
             "type": "integer",
             "title": "Latest Version"
           },
+          "files": {
+            "type": "integer",
+            "title": "Files",
+            "description": "How many files the latest version has, besides `SKILL.md`."
+          },
           "published_version": {
             "anyOf": [
               {
@@ -22140,6 +22249,17 @@
             ],
             "title": "Published Version",
             "description": "The highest published version; null while none is."
+          },
+          "published": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublishedSkillOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The highest published version's description and tools; null while none is. The fields above describe the latest version, which may be a draft."
           },
           "updated_at": {
             "type": "string",
@@ -22154,11 +22274,81 @@
           "name",
           "description",
           "latest_version",
+          "files",
           "published_version",
+          "published",
           "updated_at"
         ],
         "title": "SkillSummaryOut",
         "description": "A skill in the workspace's list."
+      },
+      "SkillUseNodeOut": {
+        "properties": {
+          "node_id": {
+            "type": "string",
+            "title": "Node Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version",
+            "description": "The version the node pins."
+          }
+        },
+        "type": "object",
+        "required": [
+          "node_id",
+          "version"
+        ],
+        "title": "SkillUseNodeOut"
+      },
+      "SkillUseOut": {
+        "properties": {
+          "workflow_id": {
+            "type": "string",
+            "title": "Workflow Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "latest_version": {
+            "type": "integer",
+            "title": "Latest Version"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/SkillUseNodeOut"
+            },
+            "type": "array",
+            "title": "Nodes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "workflow_id",
+          "name",
+          "latest_version",
+          "nodes"
+        ],
+        "title": "SkillUseOut",
+        "description": "A workflow whose latest version attaches the skill."
+      },
+      "SkillUsesResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SkillUseOut"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "By name. Only each workflow's latest version is counted."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "SkillUsesResponse"
       },
       "SkillVersionResponse": {
         "properties": {

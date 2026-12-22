@@ -1,6 +1,7 @@
 """The workspace's skills (15.3): `POST /skills`, `POST /skills/{id}/versions`,
-`POST /skills/{id}/publish`, `GET /skills`, `GET /skills/{id}`, `GET /skills/{id}/versions` and
-`GET /skills/{id}/files/{path}`. Another workspace's skill, version or file is a `404`."""
+`POST /skills/{id}/publish`, `GET /skills`, `GET /skills/{id}`, `GET /skills/{id}/versions`,
+`GET /skills/{id}/used-by` (15.6) and `GET /skills/{id}/files/{path}`. Another workspace's skill,
+version or file is a `404`."""
 
 from typing import Annotated, Any, NoReturn
 from uuid import UUID
@@ -15,6 +16,8 @@ from agentic_api.skills.models import (
     SkillErrorDetail,
     SkillsResponse,
     SkillSummaryOut,
+    SkillUseOut,
+    SkillUsesResponse,
     SkillVersionResponse,
     SkillVersionsResponse,
 )
@@ -28,7 +31,9 @@ from agentic_store import (
     SkillVersionOut,
     create_skill,
     get_skill,
+    list_skill_uses,
     list_skills,
+    skill_exists,
 )
 from agentic_store.skills import add_version, list_versions, publish_version, read_file
 from agentic_store.workflows import AlreadyPublishedError
@@ -47,8 +52,8 @@ def _sessions(request: Request) -> async_sessionmaker[AsyncSession]:
     return request.app.state.sessions
 
 
-def _refuse(code: str, message: str, http: int) -> NoReturn:
-    detail = {"code": code, "message": message}
+def _refuse(code: str, message: str, http: int, **more: str) -> NoReturn:
+    detail = {"code": code, "message": message, **more}
     raise HTTPException(http, detail)
 
 
@@ -101,14 +106,15 @@ async def create(
             f"skill {parsed.name} already exists; add a version with "
             f"POST /skills/{parsed.name}/versions",
             status.HTTP_409_CONFLICT,
+            skill_id=parsed.name,
         )
     return _response(stored)
 
 
 @router.get("", operation_id="listSkills", responses={404: {"description": "No such workspace"}})
 async def list_all(request: Request, workspace_id: Workspace) -> SkillsResponse:
-    """The workspace's skills by id, each with its latest version's name and description and its
-    highest published version."""
+    """The workspace's skills by id, each with its latest version's name, description and file
+    count and its highest published version's description and tools."""
     rows = await list_skills(_sessions(request), workspace_id)
     return SkillsResponse(items=[SkillSummaryOut.model_validate(r.model_dump()) for r in rows])
 
@@ -129,6 +135,16 @@ async def get(
     except (SkillNotFoundError, SkillVersionNotFoundError) as e:
         raise HTTPException(status.HTTP_404_NOT_FOUND, _not_found(skill_id, version)) from e
     return _response(stored)
+
+
+@router.get("/{skill_id}/used-by", operation_id="listSkillUses", responses=_NOT_FOUND)
+async def used_by(skill_id: str, request: Request, workspace_id: Workspace) -> SkillUsesResponse:
+    """The workflows whose latest version attaches the skill, each with the nodes and the
+    versions they pin. Older workflow versions are not counted."""
+    if not await skill_exists(_sessions(request), workspace_id, skill_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, _not_found(skill_id))
+    uses = await list_skill_uses(_sessions(request), workspace_id, skill_id)
+    return SkillUsesResponse(items=[SkillUseOut.model_validate(u.model_dump()) for u in uses])
 
 
 @router.get("/{skill_id}/versions", operation_id="listSkillVersions", responses=_NOT_FOUND)

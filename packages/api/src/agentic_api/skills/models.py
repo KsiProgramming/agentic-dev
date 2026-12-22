@@ -77,6 +77,11 @@ class SkillErrorDetail(BaseModel):
         "already_published",
     ]
     message: str
+    skill_id: str | None = Field(
+        default=None,
+        description="With `skill_exists`, the id of the skill that has the name, so a client can "
+        "offer the import as its next version without reading the `SKILL.md` itself.",
+    )
 
 
 class SkillFileOut(BaseModel):
@@ -107,6 +112,14 @@ class SkillVersionsResponse(BaseModel):
     items: list[SkillVersionResponse] = Field(description="Newest first.")
 
 
+class PublishedSkillOut(BaseModel):
+    """What a skill's highest published version says: what a node that attaches it pins."""
+
+    version: int
+    description: str
+    tools: list[str]
+
+
 class SkillSummaryOut(BaseModel):
     """A skill in the workspace's list."""
 
@@ -114,11 +127,36 @@ class SkillSummaryOut(BaseModel):
     name: str
     description: str
     latest_version: int
+    files: int = Field(description="How many files the latest version has, besides `SKILL.md`.")
     published_version: int | None = Field(
         description="The highest published version; null while none is."
+    )
+    published: PublishedSkillOut | None = Field(
+        description="The highest published version's description and tools; null while none is. "
+        "The fields above describe the latest version, which may be a draft."
     )
     updated_at: datetime = Field(description="When the latest version was imported.")
 
 
 class SkillsResponse(BaseModel):
     items: list[SkillSummaryOut] = Field(description="By id.")
+
+
+class SkillUseNodeOut(BaseModel):
+    node_id: str
+    version: int = Field(description="The version the node pins.")
+
+
+class SkillUseOut(BaseModel):
+    """A workflow whose latest version attaches the skill."""
+
+    workflow_id: str
+    name: str
+    latest_version: int
+    nodes: list[SkillUseNodeOut]
+
+
+class SkillUsesResponse(BaseModel):
+    items: list[SkillUseOut] = Field(
+        description="By name. Only each workflow's latest version is counted."
+    )

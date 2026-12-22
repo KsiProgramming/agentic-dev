@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, JsonValue
 from sqlalchemy import Select, func, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from agentic_engine.spec import GraphOp, apply_graph_ops, subflow_refs
+from agentic_engine.spec import GraphOp, apply_graph_ops, skill_uses, subflow_refs
 from agentic_store.audit import audit
 from agentic_store.connections import WorkspaceNotFoundError
 from agentic_store.models import Workflow, WorkflowPublication, WorkflowVersion, Workspace
@@ -88,6 +88,26 @@ class WorkflowCaller(BaseModel):
     name: str
     latest_version: int
     calls_version: int
+
+
+class SkillUseNode(BaseModel):
+    """A node that attaches a skill, and the version it pins."""
+
+    model_config = ConfigDict(frozen=True)
+
+    node_id: str
+    version: int
+
+
+class SkillUse(BaseModel):
+    """A workflow whose latest version attaches a skill (15.6)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    workflow_id: str
+    name: str
+    latest_version: int
+    nodes: list[SkillUseNode]
 
 
 async def create_workflow(
@@ -337,6 +357,33 @@ async def list_callers(
             )
         )
     return sorted(callers, key=lambda c: (c.name.casefold(), c.workflow_id))
+
+
+async def list_skill_uses(
+    sessions: async_sessionmaker[AsyncSession], workspace_id: UUID, skill_id: str
+) -> list[SkillUse]:
+    """The workspace's workflows whose latest version attaches the skill `skill_id` (15.6), by
+    name, each with the nodes that do and the version each pins. Older workflow versions are not
+    counted, as `list_callers` does not."""
+    async with sessions() as session:
+        rows = (await session.execute(_latest_versions(workspace_id))).all()
+    uses: list[SkillUse] = []
+    for workflow, latest in rows:
+        nodes = [
+            SkillUseNode(node_id=node_id, version=version)
+            for node_id, found, version in skill_uses(latest.spec)
+            if found == skill_id
+        ]
+        if nodes:
+            uses.append(
+                SkillUse(
+                    workflow_id=workflow.id,
+                    name=cast(str, latest.spec.get("name", workflow.id)),
+                    latest_version=workflow.latest_version,
+                    nodes=nodes,
+                )
+            )
+    return sorted(uses, key=lambda u: (u.name.casefold(), u.workflow_id))
 
 
 async def get_workflow_version(

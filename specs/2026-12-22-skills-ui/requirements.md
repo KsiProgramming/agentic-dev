@@ -45,7 +45,8 @@ It unblocks 15.5, whose skill drafts open in this phase's edit form, and 15.9, w
 - **API additions** (all else exists):
   - `GET /skills` items gain `files` (a count) and `published: {version, description, tools} | null`. Today an item describes the latest version, which may be a draft, and says nothing of tools.
   - `GET /skills/{id}/used-by`: `{items: [{workflow_id, name, latest_version, nodes: [{node_id, version}]}]}`.
-- **Bug fix.** A rerun from a step checks skills only when a changed path is exactly `skills`. Moving a pin sends `skills[0].version`, which skips the check, so a draft version or an ungranted tool would get through. Removing a needed tool on a rerun skips it too.
+  - The `skill_exists` refusal (`409`) carries `skill_id`, so the sheet can offer "Import as a new version" without reading the `SKILL.md` (found while building).
+- **Bug fix.** A rerun from a step checks skills only when a changed path is exactly `skills`. Moving a pin sends `skills[0].version`, which skips the check, so a draft version or an ungranted tool would get through. Removing a needed tool on a rerun skips it too. The check judges only the edited step's skills: another step's pin that became a draft since the run started is not what the edit changes.
 
 ### Out of scope
 

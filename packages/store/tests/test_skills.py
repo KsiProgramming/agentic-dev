@@ -2,6 +2,7 @@
 run keeps, and audit entries that carry sizes and never text."""
 
 import json
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -14,7 +15,10 @@ from agentic_engine.spec import SkillEntry, WorkflowSpec, parse_spec
 from agentic_runtime.skills import parse_skill_md
 from agentic_store import (
     AuditEvent,
+    PolicyViolationError,
+    RerunFromStep,
     Run,
+    RunEventRow,
     SkillExistsError,
     SkillNameMismatchError,
     SkillNotFoundError,
@@ -316,3 +320,76 @@ async def test_a_rerun_keeps_the_pins_of_the_spec_it_holds(sessions: Sessions) -
     kept = await get_run(sessions, again)
     assert kept is not None and kept.skills == {"a": [{"id": "adr-writer", "version": 1}]}
     assert (await get_run(sessions, again_plain)).skills is None  # type: ignore[union-attr]
+
+
+@pytest.mark.parametrize(
+    ("path", "value", "code"),
+    [
+        ("skills[0].version", 2, "skill_unpublished"),
+        ("skills", [{"id": "adr-writer", "version": 2}], "skill_unpublished"),
+        ("tools", [], "skill_tool_not_granted"),
+    ],
+)
+async def test_a_rerun_from_a_step_checks_what_its_edits_change_about_skills(
+    sessions: Sessions, path: str, value: Any, code: str
+) -> None:
+    workspace_id = await new_workspace(sessions)
+    await create_skill(sessions, workspace_id, parsed(), ["repo.read_file"])
+    await publish_version(sessions, workspace_id, "adr-writer", 1)
+    await add_version(sessions, workspace_id, "adr-writer", parsed(), ["repo.read_file"])
+    spec = spec_of(("adr-writer", 1), tools=["repo.read_file"])
+    original = await create_run(sessions, spec, workspace_id=workspace_id)
+    async with sessions.begin() as session:
+        await session.execute(update(Run).where(Run.id == original).values(status="failed"))
+        session.add(
+            RunEventRow(
+                run_id=original, seq=1, type="node_started", node_id="a", payload={},
+                created_at=datetime.now(UTC),
+            )
+        )  # fmt: skip
+
+    with pytest.raises(PolicyViolationError) as refused:
+        await create_rerun(sessions, original, from_step=RerunFromStep("a", [(path, value)]))
+
+    assert [i.code for i in refused.value.issues] == [code]
+
+
+async def test_a_rerun_edit_does_not_judge_another_step_s_pin(sessions: Sessions) -> None:
+    workspace_id = await new_workspace(sessions)
+    await create_skill(sessions, workspace_id, parsed())
+    await add_version(sessions, workspace_id, "adr-writer", parsed())
+    spec = parse_spec(
+        {
+            "spec_version": "0",
+            "id": "w",
+            "name": "W",
+            "root": {
+                "type": "sequence",
+                "id": "seq",
+                "steps": [
+                    {"type": "agent", "id": "a", "role": "Dev", "instructions": "Work."},
+                    {
+                        "type": "agent",
+                        "id": "b",
+                        "role": "Dev",
+                        "instructions": "Work.",
+                        "skills": [{"id": "adr-writer", "version": 1}],
+                    },
+                ],
+            },
+        }
+    )
+    original = await create_run(sessions, spec, workspace_id=workspace_id)
+    async with sessions.begin() as session:
+        await session.execute(update(Run).where(Run.id == original).values(status="failed"))
+        session.add(
+            RunEventRow(
+                run_id=original, seq=1, type="node_started", node_id="a", payload={},
+                created_at=datetime.now(UTC),
+            )
+        )  # fmt: skip
+    # v2 is published meanwhile, so b's v1 is a draft now
+    await publish_version(sessions, workspace_id, "adr-writer", 2)
+
+    edit = RerunFromStep("a", [("tools", ["repo.read_file"])])
+    assert await create_rerun(sessions, original, from_step=edit)

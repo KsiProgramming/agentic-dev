@@ -20,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, JsonValue
 from sqlalchemy import func, select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import aliased
 
 from agentic_engine.spec import SkillCatalogue, SkillEntry, skill_refs
 from agentic_runtime.skills import ParsedSkill, SkillFile, SkillVersionData
@@ -72,8 +73,19 @@ class SkillVersionOut(BaseModel):
     published_at: datetime | None = None
 
 
+class PublishedSkill(BaseModel):
+    """A skill's highest published version, as a list shows it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    version: int
+    description: str
+    tools: list[str]
+
+
 class SkillSummary(BaseModel):
-    """A skill in a workspace's list: its latest version's name and description."""
+    """A skill in a workspace's list: its latest version's name, description and file count, and
+    what its highest published version says."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -81,7 +93,9 @@ class SkillSummary(BaseModel):
     name: str
     description: str
     latest_version: int
+    files: int
     published_version: int | None
+    published: PublishedSkill | None
     updated_at: datetime
 
 
@@ -167,39 +181,76 @@ async def publish_version(
 async def list_skills(
     sessions: async_sessionmaker[AsyncSession], workspace_id: UUID
 ) -> list[SkillSummary]:
-    """The workspace's skills by id: each one's latest version's name and description, and its
-    highest published version, if any."""
+    """The workspace's skills by id: each one's latest version's name, description and file
+    count, and its highest published version with that version's description and tools, if any.
+    One query, and no file's text is read."""
+    highest = (
+        select(
+            SkillPublication.skill_id.label("skill_id"),
+            func.max(SkillPublication.version).label("version"),
+        )
+        .where(SkillPublication.workspace_id == workspace_id)
+        .group_by(SkillPublication.skill_id)
+        .subquery()
+    )
+    latest = aliased(SkillVersion)
+    released = aliased(SkillVersion)
     async with sessions() as session:
-        rows = (
-            await session.execute(
-                select(Skill, SkillVersion)
-                .join(
-                    SkillVersion,
-                    (SkillVersion.workspace_id == Skill.workspace_id)
-                    & (SkillVersion.skill_id == Skill.skill_id)
-                    & (SkillVersion.version == Skill.latest_version),
-                )
-                .where(Skill.workspace_id == workspace_id)
-                .order_by(Skill.skill_id)
+        rows = await session.execute(
+            select(
+                Skill.skill_id,
+                Skill.latest_version,
+                latest.name,
+                latest.description,
+                func.jsonb_array_length(latest.files).label("files"),
+                latest.created_at,
+                released.version.label("published_version"),
+                released.description.label("published_description"),
+                released.tools.label("published_tools"),
             )
-        ).all()
-        published = await session.execute(
-            select(SkillPublication.skill_id, func.max(SkillPublication.version))
-            .where(SkillPublication.workspace_id == workspace_id)
-            .group_by(SkillPublication.skill_id)
+            .join(
+                latest,
+                (latest.workspace_id == Skill.workspace_id)
+                & (latest.skill_id == Skill.skill_id)
+                & (latest.version == Skill.latest_version),
+            )
+            .outerjoin(highest, highest.c.skill_id == Skill.skill_id)
+            .outerjoin(
+                released,
+                (released.workspace_id == Skill.workspace_id)
+                & (released.skill_id == Skill.skill_id)
+                & (released.version == highest.c.version),
+            )
+            .where(Skill.workspace_id == workspace_id)
+            .order_by(Skill.skill_id)
         )
-        highest = {skill_id: version for skill_id, version in published}
-    return [
-        SkillSummary(
-            skill_id=skill.skill_id,
-            name=latest.name,
-            description=latest.description,
-            latest_version=skill.latest_version,
-            published_version=highest.get(skill.skill_id),
-            updated_at=latest.created_at,
-        )
-        for skill, latest in rows
-    ]
+        return [
+            SkillSummary(
+                skill_id=row.skill_id,
+                name=row.name,
+                description=row.description,
+                latest_version=row.latest_version,
+                files=row.files,
+                published_version=row.published_version,
+                published=None
+                if row.published_version is None
+                else PublishedSkill(
+                    version=row.published_version,
+                    description=row.published_description,
+                    tools=list(row.published_tools),
+                ),
+                updated_at=row.created_at,
+            )
+            for row in rows
+        ]
+
+
+async def skill_exists(
+    sessions: async_sessionmaker[AsyncSession], workspace_id: UUID, skill_id: str
+) -> bool:
+    """Whether the workspace has a skill with this id."""
+    async with sessions() as session:
+        return await session.get(Skill, (workspace_id, skill_id)) is not None
 
 
 async def get_skill(

@@ -3,11 +3,11 @@
 One PR, one commit per group. Before group 2, read `web/AGENTS.md`, tech-stack → "UI design system" and "Tools in the UI (15.7)", `design-language.md`, and `specs/lessons.md` (21 and 24 to 28).
 
 ## 1. API gaps, the rerun fix and the contract
-- [ ] `agentic_store.skills.list_skills` and `SkillSummaryOut`: add `files` (count, latest version) and `published: {version, description, tools} | null` (highest published version). Keep `published_version`. One query, not one per skill.
-- [ ] `GET /skills/{skill_id}/used-by` (`listSkillUses`): a store function beside `list_callers`, over `_latest_versions`. It needs node ids, which `skill_refs` does not give: add a small walker in `agentic_engine/spec/skills.py`. Sorted by name; `404` for another workspace's skill.
-- [ ] `agentic_store/rerun.py`: check skills when a changed path starts with `skills` (including `skills[0].version`) or `tools`. Write the failing test first.
-- [ ] Agent manifest (`agentic_engine/nodes.py`): `skills` gets `ui:field: skills`, is no longer advanced, and follows `tools` in `ui:order`. Re-export any generated schema or fixture.
-- [ ] Tests in `packages/api/tests/test_skills.py` (run from `packages/api`), the store and the engine. Regenerate `web/src/api/schema.d.ts`.
+- [x] `agentic_store.skills.list_skills` and `SkillSummaryOut`: add `files` (count, latest version) and `published: {version, description, tools} | null` (highest published version). Keep `published_version`. One query, not one per skill.
+- [x] `GET /skills/{skill_id}/used-by` (`listSkillUses`): a store function beside `list_callers`, over `_latest_versions`. It needs node ids, which `skill_refs` does not give: add a small walker in `agentic_engine/spec/skills.py`. Sorted by name; `404` for another workspace's skill.
+- [x] `agentic_store/rerun.py`: check skills when a changed path starts with `skills` (including `skills[0].version`) or `tools`. Write the failing test first.
+- [x] Agent manifest (`agentic_engine/nodes.py`): `skills` gets `ui:field: skills`, is no longer advanced, and follows `tools` in `ui:order`. Re-export any generated schema or fixture.
+- [x] Tests in `packages/api/tests/test_skills.py` (run from `packages/api`), the store and the engine. Regenerate `web/src/api/schema.d.ts`.
 
 ## 2. Skills section, list and import
 - [ ] `components/shell/nav.ts`: "Skills" after Tools (`BookOpenIcon`), `/skills` in `READABLE_IDS`. `command-palette.tsx`: "Import skill" (`/skills?import=1`) and skills by id.
