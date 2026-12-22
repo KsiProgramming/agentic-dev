@@ -209,7 +209,8 @@ export function Panel({
   children: ReactNode;
 }) {
   return (
-    <section className="min-w-0 overflow-hidden rounded-lg border bg-card">
+    // Clipped, not hidden: a hidden overflow would stop a document's contents from sticking.
+    <section className="min-w-0 overflow-clip rounded-lg border bg-card">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-surface-subtle px-4 py-3">
         <h2 className="min-w-0 text-section font-semibold break-all">{title}</h2>
         {actions}

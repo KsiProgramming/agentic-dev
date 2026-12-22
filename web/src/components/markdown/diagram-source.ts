@@ -16,7 +16,8 @@ const decoded = (source: string) =>
 
 const OUTSIDE: [RegExp, string][] = [
   [/(?:https?:|ftp:|file:|wss?:)\s*\/|\/\/[a-z0-9-]+\.[a-z0-9]/i, "an address"],
-  [/(?:data|javascript|vbscript)\s*:/i, "an address"],
+  // A data address, not a class or a label that ends in "Data :".
+  [/\b(?:javascript|vbscript)\s*:|\bdata:\s*(?:[a-z]+\/[a-z0-9+.-]+|[,;])/i, "an address"],
   [
     /<\s*\/?\s*(?:img|image|iframe|frame|link|style|script|object|embed|video|audio|source|svg|a|use|foreignobject|input|form|meta|base)\b/i,
     "HTML",

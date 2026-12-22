@@ -14,6 +14,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { cn } from "@/lib/utils";
 
 /**
  * Data from another system (a tool's answer), drawn for reading: labelled fields, a list of
@@ -113,6 +114,15 @@ function unwrapped(value: unknown): unknown {
 const isNested = (value: unknown) => typeof value === "object" && value !== null;
 
 const ADDRESS = /^https?:\/\/\S+$/i;
+/** A column wide enough to read: a paragraph or an address in a narrow one is screens tall. */
+const widthFor = (value: unknown) =>
+  typeof value !== "string" || value.length <= 30
+    ? undefined
+    : ADDRESS.test(value)
+      ? "min-w-56"
+      : value.length > 120
+        ? "min-w-72"
+        : undefined;
 /** A `#` line can be a comment in code or YAML, which must stay as written. A document opens with
  * one and also has a blank line under it, a deeper heading or a link. */
 const TITLED = /^#{1,6} [^\n]*\n/;
@@ -327,7 +337,10 @@ function Row({
           return (
             <TableCell
               key={column.name}
-              className="max-w-96 min-w-24 align-top break-words whitespace-normal"
+              className={cn(
+                "max-w-96 min-w-24 align-top break-words whitespace-normal",
+                widthFor(value),
+              )}
             >
               {sent === undefined ? null : nested.includes(column) ? (
                 <Button

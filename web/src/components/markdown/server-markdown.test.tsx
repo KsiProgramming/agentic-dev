@@ -119,3 +119,10 @@ test("a source that could load or lead elsewhere never reaches the library", asy
   await waitFor(() => expect(screen.getAllByText(/^Not drawn/)).toHaveLength(HOSTILE.length));
   expect(mermaid.render).not.toHaveBeenCalled();
 });
+
+test("a class or label that ends in Data is not taken for a data address", () => {
+  expect(refusal('classDiagram\n    UserData --> CurrencyData : "Currency navigation"')).toBeNull();
+  expect(refusal("flowchart LR\n  A[Metadata: rows]-->B")).toBeNull();
+  expect(refusal('flowchart LR\n  A["data:image/png;base64,AA"]')).not.toBeNull();
+  expect(refusal('flowchart LR\n  A["DATA: text/html,x"]')).not.toBeNull();
+});

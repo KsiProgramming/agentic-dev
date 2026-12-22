@@ -19,6 +19,9 @@ interface Drawing {
   height: number;
 }
 
+/** The smallest a drawing is scaled to before its box scrolls instead. */
+const MIN_SCALE = 0.7;
+
 /** One at a time: drawing blocks the page, and the library keeps its settings in one place. */
 let queue: Promise<unknown> = Promise.resolve();
 
@@ -31,7 +34,8 @@ async function draw(id: string, source: string, dark: boolean): Promise<Drawing>
     securityLevel: "strict",
     suppressErrorRendering: true,
     htmlLabels: false,
-    flowchart: { htmlLabels: false },
+    // Wide enough that a name is not broken in the middle of a word.
+    flowchart: { htmlLabels: false, wrappingWidth: 400 },
     class: { htmlLabels: false },
     theme: dark ? "dark" : "neutral",
     fontFamily: "ui-sans-serif, system-ui, sans-serif",
@@ -204,7 +208,9 @@ export function Diagram({ source }: { source: string }) {
               width={drawing.width}
               height={drawing.height}
               alt={`${kind}. Its source is one button away.`}
-              className="mx-auto max-w-none"
+              // Fitted to the box, and never so small that its text cannot be read.
+              style={{ minWidth: drawing.width * MIN_SCALE, maxWidth: drawing.width }}
+              className="mx-auto h-auto w-full"
             />
           </div>
         </div>
