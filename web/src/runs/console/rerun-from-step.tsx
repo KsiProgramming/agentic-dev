@@ -30,6 +30,9 @@ import { useRunChanges } from "../use-run-changes";
 
 type Json = Record<string, unknown>;
 
+const toolsOf = (values: Json): string[] =>
+  Array.isArray(values.tools) ? (values.tools as string[]) : [];
+
 /** Whether `nodeId` is a top-level step of `spec`, which a run can be rerun from (12.4). */
 export function isTopLevelStep(spec: WorkflowSpec | null, nodeId: string): boolean {
   return spec !== null && topLevelSteps(spec).some((step) => step.id === nodeId);
@@ -133,8 +136,17 @@ function RerunFromStepForm({
         idPrefix={`rerun-${node.id}`}
         schema={schema}
         ui={(manifest.ui ?? {}) as UiSchema}
-        values={before}
+        values={after}
         tools={manifest.tools}
+        extraContext={{
+          skillPicker: {
+            workspaceId,
+            baseUrl,
+            nodeTools: toolsOf(after),
+            grant: (tools: string[]) =>
+              setAfter((now) => ({ ...now, tools: [...toolsOf(now), ...tools] })),
+          },
+        }}
         onChange={setAfter}
       />
     );

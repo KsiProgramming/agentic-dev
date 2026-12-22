@@ -28,11 +28,11 @@ One PR, one commit per group. Before group 2, read `web/AGENTS.md`, tech-stack â
 - [x] Used by: workflow, nodes, pinned version, and "vM available" when the pin is older.
 
 ## 4. Picker in the side panel
-- [ ] `web/src/workflows/form/skills-field.tsx`, registered as `skills` in `form/theme.tsx`. It gets the published skills, the node's `tools` and a grant callback through `formContext`.
-- [ ] Attach, remove and "Use vM" are ordinary `skills` changes. "Grant N tools" is one edit on `tools`, so it is one undo step.
-- [ ] A pin that is not the latest published version reads that version's own needed tools (`GET /skills/{id}?version=`).
-- [ ] `rerun-from-step.tsx` passes the same context. With no workspace, or when the list fails to load, attached skills are still listed and removable.
-- [ ] Tests beside `side-panel-tools.test.tsx`.
+- [x] `web/src/workflows/form/skills-field.tsx`, registered as `skills` in `form/theme.tsx`. It gets the published skills, the node's `tools` and a grant callback through `formContext`.
+- [x] Attach, remove and "Use vM" are ordinary `skills` changes. "Grant N tools" is one edit on `tools`, so it is one undo step.
+- [x] A pin that is not the latest published version reads that version's own needed tools (`GET /skills/{id}?version=`).
+- [x] `rerun-from-step.tsx` passes the same context. With no workspace, or when the list fails to load, attached skills are still listed and removable.
+- [x] Tests beside `side-panel-tools.test.tsx`.
 
 ## 5. Activity
 - [ ] `runs/timeline.ts`: `step.skills` from `node_started`, and `skill_loaded` kept on the step.

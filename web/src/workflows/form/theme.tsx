@@ -45,6 +45,7 @@ import { cn } from "@/lib/utils";
 
 import type { FieldSpec } from "@/forms/schema-form/schema";
 
+import { SkillsField } from "./skills-field";
 import { ToolArgsForm } from "./tool-args-form";
 import { ToolLegs, toolFromRegistry } from "./tool-legs";
 import { WorkflowRefField } from "./workflow-ref-field";
@@ -52,7 +53,7 @@ import { WorkflowRefField } from "./workflow-ref-field";
 /**
  * The side panel's form theme (5.4): `@rjsf/core` drawn with this app's primitives, tokens and
  * type scale. No rjsf stylesheet is used. A manifest's `ui` picks among these by name
- * (`textarea`, `checkboxes`, `json`, `workflow_ref`); see tech-stack → Node manifests.
+ * (`textarea`, `checkboxes`, `json`, `workflow_ref`, `skills`); see tech-stack → Node manifests.
  */
 
 /** Schema descriptions are written for the spec (with `code` in backticks); shown as text. */
@@ -614,6 +615,7 @@ function ToolArgsField(props: FieldProps) {
 export const fields: RegistryFieldsType = {
   json: JsonField,
   workflow_ref: WorkflowRefField,
+  skills: SkillsField,
   tool_args: ToolArgsField,
 };
 
