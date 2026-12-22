@@ -378,6 +378,7 @@
         "provider",
         "model",
         "tools",
+        "skills",
         "*"
       ],
       "instructions": {
@@ -405,10 +406,7 @@
         }
       },
       "skills": {
-        "ui:field": "json",
-        "ui:options": {
-          "advanced": true
-        }
+        "ui:field": "skills"
       },
       "input_schema": {
         "ui:field": "json",

@@ -312,6 +312,28 @@ export function NodePanel({
         context={context}
         tools={teamTools.manifests}
         extraContext={{
+          skillPicker:
+            node.type === "agent" && context?.workspaceId
+              ? {
+                  workspaceId: context.workspaceId,
+                  nodeTools: node.tools ?? [],
+                  grant: readOnly
+                    ? undefined
+                    : (tools: string[]) =>
+                        // Its own edit, with no key, so one undo takes back just the grant.
+                        onEdit({
+                          label: `Grant ${tools.join(", ")} to ${node.id}`,
+                          ops: [
+                            {
+                              op: "setParam",
+                              node_id: node.id,
+                              path: "tools",
+                              value: [...(node.tools ?? []), ...tools],
+                            },
+                          ],
+                        }),
+                }
+              : undefined,
           disabledTools: teamTools.disabled,
           argFields,
           argKey: `${calledId}@${pinnedVersion}`,

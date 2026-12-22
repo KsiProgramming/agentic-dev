@@ -30,6 +30,9 @@ import { useRunChanges } from "../use-run-changes";
 
 type Json = Record<string, unknown>;
 
+const toolsOf = (values: Json): string[] =>
+  Array.isArray(values.tools) ? (values.tools as string[]) : [];
+
 /** Whether `nodeId` is a top-level step of `spec`, which a run can be rerun from (12.4). */
 export function isTopLevelStep(spec: WorkflowSpec | null, nodeId: string): boolean {
   return spec !== null && topLevelSteps(spec).some((step) => step.id === nodeId);
@@ -109,7 +112,11 @@ function RerunFromStepForm({
   const types = useNodeTypes(baseUrl, workspaceId);
   const rerun = useRerun({ baseUrl });
   const manifest = types.data?.find((m) => m.kind === node.type);
-  const before = nodeParams(node, manifest);
+  // A run's stored spec writes unset fields as null, which the step's schema refuses: with one
+  // on the form, no change would ever leave it.
+  const before = Object.fromEntries(
+    Object.entries(nodeParams(node, manifest)).filter(([, value]) => value !== null),
+  );
   const [after, setAfter] = useState<Json>(before);
   const [useWip, setUseWip] = useState(false);
   const formId = useId();
@@ -133,8 +140,17 @@ function RerunFromStepForm({
         idPrefix={`rerun-${node.id}`}
         schema={schema}
         ui={(manifest.ui ?? {}) as UiSchema}
-        values={before}
+        values={after}
         tools={manifest.tools}
+        extraContext={{
+          skillPicker: {
+            workspaceId,
+            baseUrl,
+            nodeTools: toolsOf(after),
+            grant: (tools: string[]) =>
+              setAfter((now) => ({ ...now, tools: [...toolsOf(now), ...tools] })),
+          },
+        }}
         onChange={setAfter}
       />
     );

@@ -36,10 +36,10 @@ describe("breadcrumbsFor", () => {
     ]);
   });
 
-  test("Tools sits between Templates and Settings", () => {
+  test("Tools and Skills sit between Templates and Settings", () => {
     const hrefs = NAV_ITEMS.map((item) => item.href);
     expect(hrefs.indexOf("/tools")).toBe(hrefs.indexOf("/templates") + 1);
-    expect(hrefs.indexOf("/settings")).toBe(hrefs.indexOf("/tools") + 1);
+    expect(hrefs.indexOf("/settings")).toBe(hrefs.indexOf("/skills") + 1);
   });
 
   test("a run links back to Runs and shortens its id", () => {
@@ -72,5 +72,14 @@ test("an explorer page sits under Tools, then Connections", () => {
     { label: "Tools", href: "/tools" },
     { label: "Connections", href: "/tools?tab=connections" },
     { label: "team-mcp", mono: true },
+  ]);
+});
+
+test("a skill's id shows in full, after Skills, which follows Tools", () => {
+  const hrefs = NAV_ITEMS.map((i) => i.href);
+  expect(hrefs.indexOf("/skills")).toBe(hrefs.indexOf("/tools") + 1);
+  expect(breadcrumbsFor("/skills/write-module-briefs")).toEqual([
+    { label: "Skills", href: "/skills" },
+    { label: "write-module-briefs", title: undefined, mono: true },
   ]);
 });

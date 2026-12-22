@@ -454,6 +454,7 @@ from agentic_store.sink import (
     repo_created,
 )
 from agentic_store.skills import (
+    PublishedSkill,
     SkillExistsError,
     SkillFileInfo,
     SkillNameMismatchError,
@@ -469,6 +470,7 @@ from agentic_store.skills import (
     load_skill_catalogue,
     load_versions,
     pins_column,
+    skill_exists,
 )
 from agentic_store.subflows import load_drafts, load_subflows, resolve_workflow, run_spec
 from agentic_store.summaries import (
@@ -486,6 +488,8 @@ from agentic_store.summaries import (
 from agentic_store.workflows import (
     AlreadyLatestError,
     AlreadyPublishedError,
+    SkillUse,
+    SkillUseNode,
     StoredComposite,
     StoredWorkflowSummary,
     StoredWorkflowVersion,
@@ -498,6 +502,7 @@ from agentic_store.workflows import (
     latest_publications,
     list_callers,
     list_composites,
+    list_skill_uses,
     list_workflow_versions,
     list_workflows,
     publish_workflow,
@@ -642,6 +647,7 @@ __all__ = [
     "ProfileKey",
     "ProviderGapError",
     "ProviderSettings",
+    "PublishedSkill",
     "QuestionFinishedError",
     "QuestionInProgressError",
     "QuestionNotFoundError",
@@ -689,6 +695,8 @@ __all__ = [
     "SkillNameMismatchError",
     "SkillNotFoundError",
     "SkillSummary",
+    "SkillUse",
+    "SkillUseNode",
     "SkillVersionNotFoundError",
     "SkillVersionOut",
     "SourceStats",
@@ -867,6 +875,7 @@ __all__ = [
     "list_run_events",
     "list_run_summaries",
     "list_saved_branches",
+    "list_skill_uses",
     "list_skills",
     "list_threads",
     "list_tool_connections",
@@ -973,6 +982,7 @@ __all__ = [
     "set_run_rule_files",
     "set_summary",
     "set_summary_error",
+    "skill_exists",
     "template_history",
     "template_start",
     "template_start_in",

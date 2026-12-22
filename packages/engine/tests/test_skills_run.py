@@ -3,9 +3,10 @@ reports, and that a skill changes nothing about tools, gates or egress."""
 
 import json
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
+import pytest
 from pydantic import JsonValue
 
 from agentic_engine.artifacts import InMemoryArtifactStore
@@ -19,8 +20,9 @@ from agentic_runtime.skills import PinnedSkills, SkillFile, SkillRef, SkillVersi
 from agentic_tools.skills import SkillTools
 
 from .test_gate import saver
-from .test_orchestrator import HUB, Team, orchestrator, plan
+from .test_orchestrator import HUB, Desk, Team, orchestrator, plan
 from .test_orchestrator import spec as orchestrated
+from .test_orchestrator_integrate import Merger
 
 BODY = "Write an ADR with Context, Decision and Consequences."
 BODY2 = "Write an ADR with Context, Decision, Consequences and Risks."
@@ -95,7 +97,7 @@ class Recorder:
 
 
 async def run(
-    spec: WorkflowSpec, runtime: Any, skills: PinnedSkills | None
+    spec: WorkflowSpec, runtime: Any, skills: PinnedSkills | None, integrator: Merger | None = None
 ) -> tuple[Any, InMemoryEventSink]:
     sink = InMemoryEventSink()
     result = await run_workflow(
@@ -107,6 +109,7 @@ async def run(
         checkpointer=saver(),
         artifacts=InMemoryArtifactStore(),
         skills=skills,
+        integrator=integrator,
     )
     return result, sink
 
@@ -273,3 +276,55 @@ async def test_an_orchestrator_worker_takes_its_nodes_pins() -> None:
     assert hub.skills == []
     starts = [e for e in sink.events if e.type == "node_started" and e.node_id == "worker"]
     assert starts and all(e.payload["skills"] == [{"id": "adr", "version": 1}] for e in starts)
+
+
+@pytest.mark.parametrize(
+    ("key_owner", "steps"),
+    [
+        # A writer in an orchestrator's task calls its tools as the task.
+        ("fixer", [orchestrator(agent("fixer", tools=["repo.write_file"]))]),
+        # A reader after that work calls its tools as the orchestrator, to read what it merged.
+        (
+            "reviewer",
+            [
+                orchestrator(agent("fixer", tools=["repo.write_file"])),
+                agent("reviewer", tools=["repo.read_file"]),
+            ],
+        ),
+    ],
+)
+async def test_skill_loaded_names_the_step_that_loaded(
+    key_owner: str, steps: list[dict[str, Any]]
+) -> None:
+    """The console joins a load to its call by the step (15.6), whatever the step's tool calls go
+    out as."""
+    skills = pins(nodes=(key_owner,))
+    desk = Desk()
+
+    class Both(Tools):
+        async def call(
+            self, name: str, arguments: dict[str, JsonValue], *, node_id: str | None = None
+        ) -> ToolOutput:
+            if name.startswith("skills."):
+                return await super().call(name, arguments, node_id=node_id)
+            return await desk.call(name, arguments, node_id=node_id)
+
+    tools = Both(skills)
+    scripts: dict[str, Any] = {f"{HUB}.a": LOAD[:-1]} if key_owner == "fixer" else {}
+    team = Team(plan("a"), scripts=scripts, tools=cast("Desk", tools))
+
+    class Runtime:
+        def start(self, request: AgentRequest) -> AgentRun:
+            # The reviewer's calls go out under the orchestrator's id, as its hub's do; only the
+            # reviewer has skills.
+            if request.node_id == HUB and request.skills:
+                return FakeRuntime({HUB: LOAD}, tools=tools).start(request)
+            return team.start(request)
+
+    _, sink = await run(orchestrated(*steps), Runtime(), skills, Merger())
+
+    [event] = [e for e in sink.events if e.type == SKILL_LOADED]
+    assert event.node_id == key_owner
+    assert event.payload.get("task") == (f"{HUB}.a" if key_owner == "fixer" else None)
+    [call] = [e for e in sink.events if e.type == "tool_call" and e.node_id == key_owner]
+    assert event.payload.get("call_id") == call.payload["call_id"]

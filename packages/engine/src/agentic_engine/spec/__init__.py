@@ -155,6 +155,7 @@ from agentic_engine.spec.skills import (
     skill_issues,
     skill_pins,
     skill_refs,
+    skill_uses,
 )
 from agentic_engine.spec.subflows import (
     ExpandedWorkflow,
@@ -317,6 +318,7 @@ __all__ = [
     "skill_issues",
     "skill_pins",
     "skill_refs",
+    "skill_uses",
     "subflow_issues",
     "subflow_key",
     "subflow_refs",

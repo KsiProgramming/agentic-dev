@@ -5,6 +5,7 @@ A rerun from a step (12.4) starts at one of the original's top-level steps inste
 checkpoint before that step and with its code as it was then (`agentic_engine.graph.fork`,
 `agentic_store.branches.rerun_branches`), with that step's parameters edited at most."""
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -107,8 +108,10 @@ async def create_rerun(
         if follow_up is not None:
             await check_follow_up(session, follow_up)
         new_spec = run_spec(spec, original.subflows)
+        # A path names an item too (`skills[0].version`), and a removed tool can be one a skill
+        # needs.
         if from_step is not None and any(
-            p.split(".")[0] == "skills" for p, _ in from_step.set_params
+            re.split(r"[.\[]", p)[0] in ("skills", "tools") for p, _ in from_step.set_params
         ):
             # A pin set on the rerun is checked as a new run's is (15.3): the workspace has it,
             # it is published, and the node grants the tools it needs.
@@ -117,7 +120,10 @@ async def create_rerun(
                 (str(pin["id"]), int(str(pin["version"]))) for node in pins.values() for pin in node
             }
             catalogue = await load_catalogue(session, original.workspace_id, refs)
-            if issues := skill_issues(new_spec.root, catalogue):
+            # Only the edited step is judged: another step's pin, a draft since a newer version
+            # was published, was accepted when the run started and is not what this edit changes.
+            found = skill_issues(new_spec.root, catalogue)
+            if issues := [i for i in found if i.node_id == from_step.node_id]:
                 raise PolicyViolationError(issues)
         resolved = await resolve_for_rerun(
             session,

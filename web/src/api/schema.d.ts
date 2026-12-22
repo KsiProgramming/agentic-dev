@@ -1508,8 +1508,8 @@ export interface paths {
         };
         /**
          * List All
-         * @description The workspace's skills by id, each with its latest version's name and description and its
-         *     highest published version.
+         * @description The workspace's skills by id, each with its latest version's name, description and file
+         *     count and its highest published version's description and tools.
          */
         get: operations["listSkills"];
         put?: never;
@@ -1539,6 +1539,27 @@ export interface paths {
          *     the tools it needs and when it was published.
          */
         get: operations["getSkill"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/skills/{skill_id}/used-by": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Used By
+         * @description The workflows whose latest version attaches the skill, each with the nodes and the
+         *     versions they pin. Older workflow versions are not counted.
+         */
+        get: operations["listSkillUses"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5390,7 +5411,7 @@ export interface components {
             tools?: components["schemas"]["ToolManifest"][];
             /**
              * Ui
-             * @description How the side panel lays out `parameters`: an rjsf `uiSchema` keyed by field, with `ui:order`, `ui:widget` (`textarea`, `checkboxes`), `ui:field` (`json`, `workflow_ref`), `ui:placeholder`, `ui:readonly` and `ui:options` (`advanced`, `addable`, `removable`, `orderable`).
+             * @description How the side panel lays out `parameters`: an rjsf `uiSchema` keyed by field, with `ui:order`, `ui:widget` (`textarea`, `checkboxes`), `ui:field` (`json`, `workflow_ref`, `skills`), `ui:placeholder`, `ui:readonly` and `ui:options` (`advanced`, `addable`, `removable`, `orderable`).
              */
             ui?: {
                 [key: string]: unknown;
@@ -5864,6 +5885,18 @@ export interface components {
              * @description The version to publish; it must be able to run.
              */
             version: number;
+        };
+        /**
+         * PublishedSkillOut
+         * @description What a skill's highest published version says: what a node that attaches it pins.
+         */
+        PublishedSkillOut: {
+            /** Version */
+            version: number;
+            /** Description */
+            description: string;
+            /** Tools */
+            tools: string[];
         };
         /**
          * PublishedTemplateOut
@@ -8126,6 +8159,11 @@ export interface components {
             code: "skill_md_invalid" | "skill_name_invalid" | "skill_description_missing" | "skill_too_large" | "skill_path_invalid" | "skill_file_not_text" | "unknown_tool" | "skill_name_mismatch" | "skill_exists" | "already_published";
             /** Message */
             message: string;
+            /**
+             * Skill Id
+             * @description With `skill_exists`, the id of the skill that has the name, so a client can offer the import as its next version without reading the `SKILL.md` itself.
+             */
+            skill_id?: string | null;
         };
         /**
          * SkillFileIn
@@ -8188,16 +8226,55 @@ export interface components {
             /** Latest Version */
             latest_version: number;
             /**
+             * Files
+             * @description How many files the latest version has, besides `SKILL.md`.
+             */
+            files: number;
+            /**
              * Published Version
              * @description The highest published version; null while none is.
              */
             published_version: number | null;
+            /** @description The highest published version's description and tools; null while none is. The fields above describe the latest version, which may be a draft. */
+            published: components["schemas"]["PublishedSkillOut"] | null;
             /**
              * Updated At
              * Format: date-time
              * @description When the latest version was imported.
              */
             updated_at: string;
+        };
+        /** SkillUseNodeOut */
+        SkillUseNodeOut: {
+            /** Node Id */
+            node_id: string;
+            /**
+             * Version
+             * @description The version the node pins.
+             */
+            version: number;
+        };
+        /**
+         * SkillUseOut
+         * @description A workflow whose latest version attaches the skill.
+         */
+        SkillUseOut: {
+            /** Workflow Id */
+            workflow_id: string;
+            /** Name */
+            name: string;
+            /** Latest Version */
+            latest_version: number;
+            /** Nodes */
+            nodes: components["schemas"]["SkillUseNodeOut"][];
+        };
+        /** SkillUsesResponse */
+        SkillUsesResponse: {
+            /**
+             * Items
+             * @description By name. Only each workflow's latest version is counted.
+             */
+            items: components["schemas"]["SkillUseOut"][];
         };
         /**
          * SkillVersionResponse
@@ -13629,6 +13706,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SkillVersionResponse"];
+                };
+            };
+            /** @description No such workspace, skill or version */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listSkillUses: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                skill_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkillUsesResponse"];
                 };
             };
             /** @description No such workspace, skill or version */

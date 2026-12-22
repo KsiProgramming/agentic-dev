@@ -746,7 +746,7 @@ def compile_workflow(
         rules.on_loaded = _rule_loaded_event(log)
     if skills is not None:
         limits.skills = skills
-        skills.on_loaded = _skill_loaded_event(log)
+        skills.on_loaded = _skill_loaded_event(log, skills)
     if custom is not None:
         limits.custom_writes = custom.writing()
         custom.on_request = _custom_request_event(log)
@@ -1515,7 +1515,7 @@ def _custom_request_event(
 
 
 def _skill_loaded_event(
-    log: RunEventLog,
+    log: RunEventLog, pins: PinnedSkills
 ) -> Callable[[str, str, dict[str, JsonValue], dict[str, JsonValue]], Awaitable[None]]:
     """What the skill tools call back for each load or file read (15.3): one `skill_loaded` event
     with the skill, its version, the path, the size and whether it was cut, never its text."""
@@ -1523,13 +1523,14 @@ def _skill_loaded_event(
     async def loaded(
         key: str, tool: str, arguments: dict[str, JsonValue], info: dict[str, JsonValue]
     ) -> None:
-        owner = owner_node(key)
+        # The step that loaded, under which its tool calls are logged: not what they go out as.
+        node_id = pins.node_of(key) or owner_node(key)
         payload: dict[str, JsonValue] = {**info, "tool": tool}
-        if (call_id := log.call_id(owner, tool, arguments)) is not None:
+        if (call_id := log.call_id(node_id, tool, arguments)) is not None:
             payload["call_id"] = call_id
-        if owner != key:
+        if owner_node(key) != key:
             payload["task"] = key
-        await log.emit(SKILL_LOADED, node_id=owner, payload=payload)
+        await log.emit(SKILL_LOADED, node_id=node_id, payload=payload)
 
     return loaded
 
