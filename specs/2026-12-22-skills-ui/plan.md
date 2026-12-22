@@ -46,7 +46,7 @@ One PR, one commit per group. Before group 2, read `web/AGENTS.md`, tech-stack â
 ## 6. End to end, real runs and specs
 - [x] `web/e2e/skills.spec.ts` on the fake stack, needing no outside service so that CI runs it: import a folder, publish, attach from the side panel, "Grant", validate with no issue; then edit, compare, publish v2, "Use v2", Used by. Activity through mocked events, as `why-mock.ts`.
 - [x] Add `/skills`, the import sheet, `/skills/[id]` (each tab) and the picker to `a11y.spec.ts` and `layout.spec.ts`.
-- [ ] Two real Copilot runs of the flow built in the UI (see `validation.md`), read step by step. A new lesson if they teach one.
+- [x] Two real Copilot runs of the flow built in the UI (see `validation.md`), read step by step. A new lesson if they teach one.
 - [x] Specs and docs in the same PR:
   - tech-stack: "Skills in the UI (15.6)", the two API additions in the 15.3 contract, and decisions-log rows;
   - `docs/integrations/skills.md`: a short guide for tech leads, as `team-tools.md`;

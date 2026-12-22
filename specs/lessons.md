@@ -158,6 +158,12 @@ Mistakes that reached a real run, and the rule each one left. Read this before y
 - Look at a new screen with real data before calling it done; a passing layout or a11y check does not read what is on it.
 - What enforces it: `web/e2e/explorer.spec.ts` (run it locally, CI skips it) and `packages/api/tests/test_explorer.py` and the `JsonView` test for the collapsed-node styles.
 
+### 29. A stored spec writes unset fields as null
+
+- What happened: in the 15.6 real run, unticking a tool in "Rerun from here" changed nothing that was sent. A run's stored spec has `provider`, `model` and `rationale` as `null`, the step's form schema refuses `null`, and a form with any error keeps every change to itself. The rerun tests built their step by hand, without the nulls.
+- The rule: test a form over a stored object with the object as the API returns it, and drop `null` before drawing it.
+- What enforces it: `web/src/runs/console/rerun-from-step.test.tsx` ("unset fields as null").
+
 ## Rules for writing workflows and templates
 
 - **Name the input.** Declare `input` (label, example) when the first step works on a request; mark it `required` when the workflow cannot do anything without it (rule 3).
