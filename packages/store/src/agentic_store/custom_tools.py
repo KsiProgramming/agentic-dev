@@ -18,7 +18,7 @@ import json
 import re
 from collections.abc import Collection, Iterable, Mapping
 from datetime import UTC, datetime
-from typing import Final
+from typing import Final, Literal
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
@@ -515,6 +515,42 @@ async def publish_version(
         return _out(row, connection, publications.get(version), published=True)
 
 
+type ExplorerAction = Literal[
+    "tool_connection.session_opened",
+    "tool_connection.listed",
+    "tool_connection.resource_read",
+    "tool_connection.prompt_rendered",
+    "tool_connection.tool_tried",
+]
+
+
+async def audit_explorer(
+    sessions: async_sessionmaker[AsyncSession],
+    workspace_id: UUID,
+    connection_id: str,
+    action: ExplorerAction,
+    *,
+    host: str,
+    code: str | None = None,
+    details: dict[str, str | int | bool] | None = None,
+) -> None:
+    """Record one thing the MCP explorer did (15.8): the id, host and outcome code, with counts
+    and sizes and a prompt's or tool's name. Never a URI, arguments or an answer."""
+    async with sessions.begin() as session:
+        audit(
+            session,
+            workspace_id,
+            action,
+            details={
+                "connection_id": connection_id,
+                "host": host,
+                "ok": code is None,
+                "code": code,
+                **(details or {}),
+            },
+        )
+
+
 async def audit_connection_listed(
     sessions: async_sessionmaker[AsyncSession],
     workspace_id: UUID,
@@ -530,7 +566,12 @@ async def audit_connection_listed(
             session,
             workspace_id,
             "tool_connection.listed",
-            details={"connection_id": connection_id, "host": host, "count": count},
+            details={
+                "connection_id": connection_id,
+                "host": host,
+                "count": count,
+                "list": "tools",
+            },
         )
 
 

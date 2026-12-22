@@ -2377,6 +2377,10 @@
                       "tool_connection.created",
                       "tool_connection.secret_set",
                       "tool_connection.listed",
+                      "tool_connection.session_opened",
+                      "tool_connection.resource_read",
+                      "tool_connection.prompt_rendered",
+                      "tool_connection.tool_tried",
                       "tool.created",
                       "tool.versioned",
                       "tool.published",
@@ -7867,6 +7871,1053 @@
           }
         }
       }
+    },
+    "/tool-connections/{connection_id}/explorer-sessions": {
+      "post": {
+        "tags": [
+          "tools"
+        ],
+        "summary": "Open Session",
+        "description": "Connect to an MCP connection's server and keep the session until it is closed, idle for\n60 s or 30 minutes old. Audited as `tool_connection.session_opened`.",
+        "operationId": "openExplorerSession",
+        "parameters": [
+          {
+            "name": "connection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Connection Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExplorerSessionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace or connection"
+          },
+          "422": {
+            "description": "`not_mcp` or the connection's code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolErrorDetail"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`too_many_sessions`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolErrorDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tool-connections/{connection_id}/explorer-sessions/{session_id}": {
+      "delete": {
+        "tags": [
+          "tools"
+        ],
+        "summary": "Close Session",
+        "description": "Close the session, on the server too.",
+        "operationId": "closeExplorerSession",
+        "parameters": [
+          {
+            "name": "connection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Connection Id"
+            }
+          },
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "`session_gone`, or no such workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolErrorDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tool-connections/{connection_id}/explorer-sessions/{session_id}/events": {
+      "get": {
+        "tags": [
+          "tools"
+        ],
+        "summary": "Stream Events",
+        "description": "The session's History as it grows: `exchange` and `notification` frames (their `id` is\nwhat `Last-Event-ID` replays from), `stream` when the server's notification stream opens or\ngoes, and `closed` with the reason, after which the stream ends. Bodies are not sent, except\na notification's: `GET .../exchanges/{seq}` gives them.",
+        "operationId": "streamExplorerEvents",
+        "parameters": [
+          {
+            "name": "connection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Connection Id"
+            }
+          },
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          },
+          {
+            "name": "last-event-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last-Event-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/event-stream": {
+                "itemSchema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "string",
+                      "contentMediaType": "application/json",
+                      "contentSchema": {
+                        "anyOf": [
+                          {
+                            "$ref": "#/components/schemas/ExplorerExchangeFrame"
+                          },
+                          {
+                            "$ref": "#/components/schemas/ExplorerNotificationFrame"
+                          },
+                          {
+                            "$ref": "#/components/schemas/ExplorerStreamFrame"
+                          },
+                          {
+                            "$ref": "#/components/schemas/ExplorerClosedFrame"
+                          }
+                        ]
+                      }
+                    },
+                    "event": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "retry": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`session_gone`, or no such workspace",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolErrorDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tool-connections/{connection_id}/explorer-sessions/{session_id}/exchanges/{seq}": {
+      "get": {
+        "tags": [
+          "tools"
+        ],
+        "summary": "Get Exchange",
+        "description": "One request and its response, as sent and received, redacted. `404` when it was\ndropped.",
+        "operationId": "getExplorerExchange",
+        "parameters": [
+          {
+            "name": "seq",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Seq"
+            }
+          },
+          {
+            "name": "connection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Connection Id"
+            }
+          },
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExchangeDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`session_gone`, or no such workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolErrorDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tool-connections/{connection_id}/explorer-sessions/{session_id}/ping": {
+      "post": {
+        "tags": [
+          "tools"
+        ],
+        "summary": "Ping",
+        "description": "`ping`, or on a 2026-07-28 server `server/discover`: whether it answered and how fast.",
+        "operationId": "pingExplorerSession",
+        "parameters": [
+          {
+            "name": "connection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Connection Id"
+            }
+          },
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PingResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`session_gone`, or no such workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolErrorDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tool-connections/{connection_id}/explorer-sessions/{session_id}/tools": {
+      "get": {
+        "tags": [
+          "tools"
+        ],
+        "summary": "List Tools",
+        "description": "The server's tools, always read from the server.",
+        "operationId": "listExplorerTools",
+        "parameters": [
+          {
+            "name": "connection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Connection Id"
+            }
+          },
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExplorerToolsResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`session_gone`, or no such workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolErrorDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A fixed refusal code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolErrorDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tool-connections/{connection_id}/explorer-sessions/{session_id}/resources": {
+      "get": {
+        "tags": [
+          "tools"
+        ],
+        "summary": "List Resources",
+        "operationId": "listExplorerResources",
+        "parameters": [
+          {
+            "name": "connection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Connection Id"
+            }
+          },
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExplorerResourcesResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`session_gone`, or no such workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolErrorDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A fixed refusal code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolErrorDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tool-connections/{connection_id}/explorer-sessions/{session_id}/resource-templates": {
+      "get": {
+        "tags": [
+          "tools"
+        ],
+        "summary": "List Resource Templates",
+        "operationId": "listExplorerResourceTemplates",
+        "parameters": [
+          {
+            "name": "connection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Connection Id"
+            }
+          },
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExplorerTemplatesResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`session_gone`, or no such workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolErrorDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A fixed refusal code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolErrorDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tool-connections/{connection_id}/explorer-sessions/{session_id}/prompts": {
+      "get": {
+        "tags": [
+          "tools"
+        ],
+        "summary": "List Prompts",
+        "operationId": "listExplorerPrompts",
+        "parameters": [
+          {
+            "name": "connection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Connection Id"
+            }
+          },
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExplorerPromptsResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`session_gone`, or no such workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolErrorDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A fixed refusal code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolErrorDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tool-connections/{connection_id}/explorer-sessions/{session_id}/read-resource": {
+      "post": {
+        "tags": [
+          "tools"
+        ],
+        "summary": "Read Resource",
+        "description": "Read one resource. A binary one comes back as its type and size only.",
+        "operationId": "readExplorerResource",
+        "parameters": [
+          {
+            "name": "connection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Connection Id"
+            }
+          },
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadResourceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`session_gone`, or no such workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolErrorDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A fixed refusal code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolErrorDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tool-connections/{connection_id}/explorer-sessions/{session_id}/get-prompt": {
+      "post": {
+        "tags": [
+          "tools"
+        ],
+        "summary": "Get Prompt",
+        "description": "Render one of the server's prompts with `arguments`.",
+        "operationId": "getExplorerPrompt",
+        "parameters": [
+          {
+            "name": "connection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Connection Id"
+            }
+          },
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GetPromptRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptRendered"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`session_gone`, or no such workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolErrorDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A fixed refusal code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolErrorDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tool-connections/{connection_id}/explorer-sessions/{session_id}/call-tool": {
+      "post": {
+        "tags": [
+          "tools"
+        ],
+        "summary": "Call Tool",
+        "description": "Call a tool, for real. Arguments that do not match its input schema are reported and\nnothing is sent; a tool the server does not say is read-only needs `confirm: true`\n(`422 write_not_confirmed`).",
+        "operationId": "callExplorerTool",
+        "parameters": [
+          {
+            "name": "connection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Connection Id"
+            }
+          },
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Session Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CallExplorerToolRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestToolResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`session_gone`, or no such workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolErrorDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A fixed refusal code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolErrorDetail"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -8654,6 +9705,10 @@
               "tool_connection.created",
               "tool_connection.secret_set",
               "tool_connection.listed",
+              "tool_connection.session_opened",
+              "tool_connection.resource_read",
+              "tool_connection.prompt_rendered",
+              "tool_connection.tool_tried",
               "tool.created",
               "tool.versioned",
               "tool.published",
@@ -9085,6 +10140,36 @@
         "type": "object",
         "title": "BreakersSpec",
         "description": "A workflow's own circuit-breaker thresholds (13.7), over its workspace's. Each field a\nworkflow does not set keeps the workspace's. A value outside the platform range\n(`BREAKER_RANGES`) is a `breakers_out_of_range` issue; no field turns a breaker off."
+      },
+      "CallExplorerToolRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "arguments": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Arguments"
+          },
+          "confirm": {
+            "type": "boolean",
+            "title": "Confirm",
+            "description": "Required unless the server says the tool is read-only: the call is real.",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "CallExplorerToolRequest",
+        "description": "A real call of one of the server's tools."
       },
       "CancelResponse": {
         "properties": {
@@ -11484,6 +12569,562 @@
         "title": "EvidencePack",
         "description": "The checks of one gate pass, and how many send-backs remain."
       },
+      "ExchangeDetail": {
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "title": "Seq"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/ExchangeDirection",
+            "description": "Who sent the first message."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ExchangeKind"
+          },
+          "method": {
+            "type": "string",
+            "title": "Method"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ExchangeStatus"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code",
+            "description": "The JSON-RPC error code."
+          },
+          "ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ms",
+            "description": "Until the response; none for a notice."
+          },
+          "request_bytes": {
+            "type": "integer",
+            "title": "Request Bytes"
+          },
+          "response_bytes": {
+            "type": "integer",
+            "title": "Response Bytes",
+            "default": 0
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "request": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "request_cut": {
+            "type": "boolean",
+            "title": "Request Cut",
+            "default": false
+          },
+          "response": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "response_cut": {
+            "type": "boolean",
+            "title": "Response Cut",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "seq",
+          "direction",
+          "kind",
+          "method",
+          "status",
+          "request_bytes",
+          "at",
+          "request"
+        ],
+        "title": "ExchangeDetail",
+        "description": "One exchange with its messages as sent and received, redacted. A message over 256 KB is\ncut to text and says so."
+      },
+      "ExchangeDirection": {
+        "enum": [
+          "client",
+          "server"
+        ],
+        "type": "string"
+      },
+      "ExchangeKind": {
+        "enum": [
+          "request",
+          "notification"
+        ],
+        "type": "string"
+      },
+      "ExchangeStatus": {
+        "enum": [
+          "pending",
+          "ok",
+          "error"
+        ],
+        "type": "string"
+      },
+      "ExplorerArgument": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "required": {
+            "type": "boolean",
+            "title": "Required",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "ExplorerArgument"
+      },
+      "ExplorerCapabilities": {
+        "properties": {
+          "tools": {
+            "type": "boolean",
+            "title": "Tools"
+          },
+          "resources": {
+            "type": "boolean",
+            "title": "Resources"
+          },
+          "prompts": {
+            "type": "boolean",
+            "title": "Prompts"
+          },
+          "logging": {
+            "type": "boolean",
+            "title": "Logging"
+          },
+          "completions": {
+            "type": "boolean",
+            "title": "Completions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tools",
+          "resources",
+          "prompts",
+          "logging",
+          "completions"
+        ],
+        "title": "ExplorerCapabilities"
+      },
+      "ExplorerPrompt": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "arguments": {
+            "items": {
+              "$ref": "#/components/schemas/ExplorerArgument"
+            },
+            "type": "array",
+            "title": "Arguments"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "ExplorerPrompt"
+      },
+      "ExplorerPromptsResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ExplorerPrompt"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "ExplorerPromptsResponse"
+      },
+      "ExplorerResource": {
+        "properties": {
+          "uri": {
+            "type": "string",
+            "title": "Uri"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "mime_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mime Type"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uri",
+          "name"
+        ],
+        "title": "ExplorerResource"
+      },
+      "ExplorerResourcesResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ExplorerResource"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "ExplorerResourcesResponse"
+      },
+      "ExplorerSessionResponse": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "instructions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instructions"
+          },
+          "protocol_version": {
+            "type": "string",
+            "title": "Protocol Version"
+          },
+          "capabilities": {
+            "$ref": "#/components/schemas/ExplorerCapabilities"
+          },
+          "session_id": {
+            "type": "string",
+            "title": "Session Id"
+          },
+          "notification_stream": {
+            "type": "boolean",
+            "title": "Notification Stream",
+            "description": "Whether notifications sent between requests can arrive."
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "title",
+          "version",
+          "instructions",
+          "protocol_version",
+          "capabilities",
+          "session_id",
+          "notification_stream",
+          "expires_at"
+        ],
+        "title": "ExplorerSessionResponse",
+        "description": "A connected session and what its server said."
+      },
+      "ExplorerTemplate": {
+        "properties": {
+          "uri_template": {
+            "type": "string",
+            "title": "Uri Template"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "mime_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mime Type"
+          },
+          "variables": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Variables",
+            "description": "The template's variables, in order."
+          }
+        },
+        "type": "object",
+        "required": [
+          "uri_template",
+          "name",
+          "variables"
+        ],
+        "title": "ExplorerTemplate"
+      },
+      "ExplorerTemplatesResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ExplorerTemplate"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "ExplorerTemplatesResponse"
+      },
+      "ExplorerTool": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "input_schema": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Input Schema"
+          },
+          "output_schema": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Schema"
+          },
+          "annotations": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annotations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "input_schema"
+        ],
+        "title": "ExplorerTool"
+      },
+      "ExplorerToolsResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ExplorerTool"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "In the order the server lists them."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "ExplorerToolsResponse"
+      },
       "Extract": {
         "properties": {
           "op": {
@@ -12406,6 +14047,30 @@
         ],
         "title": "GateSelect",
         "description": "What a selection gate asks the approver to choose from (6.7): the items of a JSON run\nartifact. Approving names the chosen items by their key."
+      },
+      "GetPromptRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "arguments": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "maxProperties": 64,
+            "title": "Arguments"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "GetPromptRequest"
       },
       "GithubErrorDetail": {
         "properties": {
@@ -14872,6 +16537,55 @@
           "record"
         ]
       },
+      "PingResult": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "ping",
+              "server/discover"
+            ],
+            "title": "Method"
+          },
+          "ms": {
+            "type": "integer",
+            "title": "Ms"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "method",
+          "ms"
+        ],
+        "title": "PingResult"
+      },
       "PlanAction": {
         "type": "string",
         "enum": [
@@ -15075,6 +16789,101 @@
           "price"
         ],
         "title": "PriceOverride"
+      },
+      "PromptMessageOut": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type",
+            "description": "`text`, `image`, `audio`, `resource` or `resource_link`."
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "mime_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mime Type"
+          },
+          "uri": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uri"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size",
+            "description": "Of binary content, in bytes."
+          }
+        },
+        "type": "object",
+        "required": [
+          "role",
+          "type"
+        ],
+        "title": "PromptMessageOut"
+      },
+      "PromptRendered": {
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/PromptMessageOut"
+            },
+            "type": "array",
+            "title": "Messages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "messages"
+        ],
+        "title": "PromptRendered"
       },
       "ProtectPolicy": {
         "properties": {
@@ -15979,6 +17788,48 @@
         ],
         "title": "QuestionView"
       },
+      "ReadResourceRequest": {
+        "properties": {
+          "uri": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uri"
+          },
+          "uri_template": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uri Template"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "maxProperties": 64,
+            "title": "Values"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ReadResourceRequest",
+        "description": "A resource by `uri`, or a template's URI with `values` for its variables."
+      },
       "Readiness": {
         "properties": {
           "status": {
@@ -16600,6 +18451,68 @@
         "additionalProperties": false,
         "type": "object",
         "title": "RerunRequest"
+      },
+      "ResourceContent": {
+        "properties": {
+          "uri": {
+            "type": "string",
+            "title": "Uri"
+          },
+          "mime_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mime Type"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "binary": {
+            "type": "boolean",
+            "title": "Binary",
+            "default": false
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "uri",
+          "size"
+        ],
+        "title": "ResourceContent",
+        "description": "One content of a read resource. A binary one has only its type and size."
+      },
+      "ResourceRead": {
+        "properties": {
+          "contents": {
+            "items": {
+              "$ref": "#/components/schemas/ResourceContent"
+            },
+            "type": "array",
+            "title": "Contents"
+          }
+        },
+        "type": "object",
+        "required": [
+          "contents"
+        ],
+        "title": "ResourceRead"
       },
       "RestoreWorkflowRequest": {
         "properties": {
@@ -24194,6 +26107,210 @@
           "compatibility",
           "accessibility"
         ]
+      },
+      "ExplorerExchangeFrame": {
+        "description": "An `exchange` frame: a request with its response, or a notice the client sent.",
+        "properties": {
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/ExchangeDirection",
+            "description": "Who sent the first message."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ExchangeKind"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ExchangeStatus"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The JSON-RPC error code.",
+            "title": "Error Code"
+          },
+          "ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Until the response; none for a notice.",
+            "title": "Ms"
+          },
+          "request_bytes": {
+            "title": "Request Bytes",
+            "type": "integer"
+          },
+          "response_bytes": {
+            "default": 0,
+            "title": "Response Bytes",
+            "type": "integer"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "dropped": {
+            "description": "Exchanges no longer kept: those with `seq` up to this.",
+            "title": "Dropped",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq",
+          "direction",
+          "kind",
+          "method",
+          "status",
+          "request_bytes",
+          "at",
+          "dropped"
+        ],
+        "title": "ExplorerExchangeFrame",
+        "type": "object"
+      },
+      "ExplorerNotificationFrame": {
+        "description": "A `notification` frame: what the server sent on its own.",
+        "properties": {
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/ExchangeDirection",
+            "description": "Who sent the first message."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ExchangeKind"
+          },
+          "method": {
+            "title": "Method",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ExchangeStatus"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The JSON-RPC error code.",
+            "title": "Error Code"
+          },
+          "ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Until the response; none for a notice.",
+            "title": "Ms"
+          },
+          "request_bytes": {
+            "title": "Request Bytes",
+            "type": "integer"
+          },
+          "response_bytes": {
+            "default": 0,
+            "title": "Response Bytes",
+            "type": "integer"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "dropped": {
+            "description": "Exchanges no longer kept: those with `seq` up to this.",
+            "title": "Dropped",
+            "type": "integer"
+          },
+          "message": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "message_cut": {
+            "default": false,
+            "title": "Message Cut",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "seq",
+          "direction",
+          "kind",
+          "method",
+          "status",
+          "request_bytes",
+          "at",
+          "dropped",
+          "message"
+        ],
+        "title": "ExplorerNotificationFrame",
+        "type": "object"
+      },
+      "ExplorerStreamFrame": {
+        "description": "A `stream` frame: whether notifications between requests can arrive.",
+        "properties": {
+          "open": {
+            "title": "Open",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "open"
+        ],
+        "title": "ExplorerStreamFrame",
+        "type": "object"
+      },
+      "ExplorerClosedFrame": {
+        "properties": {
+          "reason": {
+            "enum": [
+              "closed",
+              "idle",
+              "expired",
+              "secret_replaced",
+              "connection_lost",
+              "shutdown"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "ExplorerClosedFrame",
+        "type": "object"
       }
     }
   }

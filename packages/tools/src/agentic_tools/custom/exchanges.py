@@ -31,19 +31,19 @@ _ACK = "notifications/subscriptions/acknowledged"
 _CANCELLED = "notifications/cancelled"
 _LISTEN = "subscriptions/listen"
 
-type Direction = Literal["client", "server"]
-type Kind = Literal["request", "notification"]
-type Status = Literal["pending", "ok", "error"]
+type ExchangeDirection = Literal["client", "server"]
+type ExchangeKind = Literal["request", "notification"]
+type ExchangeStatus = Literal["pending", "ok", "error"]
 
 
 class ExchangeSummary(BaseModel):
     """One exchange without its bodies."""
 
     seq: int
-    direction: Direction = Field(description="Who sent the first message.")
-    kind: Kind
+    direction: ExchangeDirection = Field(description="Who sent the first message.")
+    kind: ExchangeKind
     method: str
-    status: Status
+    status: ExchangeStatus
     error_code: int | None = Field(default=None, description="The JSON-RPC error code.")
     ms: int | None = Field(default=None, description="Until the response; none for a notice.")
     request_bytes: int
@@ -66,10 +66,10 @@ class Entry:
     seq: int
     rev: int
     """The log's revision when the entry last changed: the event id a stream replays from."""
-    direction: Direction
-    kind: Kind
+    direction: ExchangeDirection
+    kind: ExchangeKind
     method: str
-    status: Status
+    status: ExchangeStatus
     request: JsonValue
     request_bytes: int
     request_cut: bool
@@ -130,7 +130,7 @@ class ExchangeLog:
         self._entries: OrderedDict[int, Entry] = OrderedDict()
         self._seq = 0
         self._bytes = 0
-        self._pending: dict[tuple[Direction, str], int] = {}
+        self._pending: dict[tuple[ExchangeDirection, str], int] = {}
         self.rev = 0
         self.dropped = 0
         self.refusals = 0
@@ -202,17 +202,17 @@ class ExchangeLog:
         if entry is not None and entry.method != _LISTEN:
             self._finish(entry, "error")
 
-    def _finish(self, entry: Entry, status: Status) -> None:
+    def _finish(self, entry: Entry, status: ExchangeStatus) -> None:
         entry.status = status
         entry.ms = int((time.monotonic() - entry.started) * 1000)
         entry.rev = self.bump()
 
-    def _record(self, direction: Direction, message: dict[str, Any]) -> None:
+    def _record(self, direction: ExchangeDirection, message: dict[str, Any]) -> None:
         method = message.get("method")
         if method is None:
             self._respond(direction, message)
             return
-        kind: Kind = "request" if "id" in message else "notification"
+        kind: ExchangeKind = "request" if "id" in message else "notification"
         request, size, cut = _kept(message)
         self._seq += 1
         entry = Entry(
@@ -234,8 +234,8 @@ class ExchangeLog:
         entry.rev = self.bump()
         self._trim()
 
-    def _respond(self, direction: Direction, message: dict[str, Any]) -> None:
-        asker: Direction = "server" if direction == "client" else "client"
+    def _respond(self, direction: ExchangeDirection, message: dict[str, Any]) -> None:
+        asker: ExchangeDirection = "server" if direction == "client" else "client"
         seq = self._pending.pop((asker, str(message.get("id"))), None)
         entry = self._entries.get(seq) if seq is not None else None
         if entry is None:

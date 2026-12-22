@@ -21,11 +21,11 @@ Before group 1, read `specs/lessons.md` (10, 14, 26 and 27 apply directly) and t
 - [x] `testing.py`: a stub MCP server with tools (read-only and not), text, Markdown, JSON, HTML and binary resources, a template, a prompt with arguments, a notification sent between requests, and a sampling request. Tests run on both protocol generations (client `mode`).
 
 ## 3. API routes (`packages/api/src/agentic_api/custom_tools`)
-- [ ] `explorer.py`: the session registry on `app.state` (limits, 60 s idle, 30 min lifetime, a sweep, close on secret change and in the lifespan's shutdown).
-- [ ] The routes and models of `requirements.md`, with `operation_id`s, the SSE frame schemas and the fixed error codes. A session belongs to one workspace and one connection; anything else is a `404`.
-- [ ] The audit writers in `agentic_store.custom_tools`. `tool_connection.listed` gains which list was read; 15.7's `remote-tools` route keeps working.
-- [ ] Tests in `packages/api/tests/test_explorer.py`, run from `packages/api`.
-- [ ] Regenerate `web/src/api/schema.d.ts`, once.
+- [x] `explorer.py`: the session registry on `app.state` (limits, 60 s idle, 30 min lifetime, a sweep, close on secret change and in the lifespan's shutdown).
+- [x] The routes and models of `requirements.md`, with `operation_id`s, the SSE frame schemas and the fixed error codes. A session belongs to one workspace and one connection; anything else is a `404`.
+- [x] The audit writers in `agentic_store.custom_tools`. `tool_connection.listed` gains which list was read; 15.7's `remote-tools` route keeps working.
+- [x] Tests in `packages/api/tests/test_explorer.py`, run from `packages/api`.
+- [x] Regenerate `web/src/api/schema.d.ts`, once.
 
 ## 4. Dev stub
 - [ ] `scripts/dev/team_tool_stub.py`: resources, a template, a prompt and a read-only tool over MCP, plus `POST /announce`, which makes the MCP server send a list change between requests. Update its header.

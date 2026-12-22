@@ -172,6 +172,8 @@ async def set_secret(
         ) from e
     except ConnectionInvalidError as e:
         _refuse(e.code, str(e), status.HTTP_422_UNPROCESSABLE_CONTENT)
+    # Explorer sessions of this process hold the old secret.
+    request.app.state.explorer.close_connection(workspace_id, connection_id)
     return ToolConnectionResponse.model_validate(stored.model_dump())
 
 

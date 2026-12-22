@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, SecretStr
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, SecretStr, model_validator
 
 from agentic_runtime.custom_tools import (
     CONNECTION_ID_PATTERN,
@@ -15,6 +15,14 @@ from agentic_runtime.custom_tools import (
     TIMEOUT_MAX_S,
     TOOL_ID_PATTERN,
     ConnectionKind,
+)
+from agentic_tools.custom import (
+    ExchangeSummary,
+    ExplorerPrompt,
+    ExplorerResource,
+    ExplorerServer,
+    ExplorerTemplate,
+    ExplorerTool,
 )
 
 AuthKind = Literal["none", "bearer", "header"]
@@ -210,3 +218,91 @@ class TestToolResponse(BaseModel):
     output_problem: str | None
     bytes_out: int
     bytes_in: int
+
+
+# The MCP explorer (15.8) --------------------------------------------------------------------
+
+
+class ExplorerSessionResponse(ExplorerServer):
+    """A connected session and what its server said."""
+
+    session_id: str
+    notification_stream: bool = Field(
+        description="Whether notifications sent between requests can arrive."
+    )
+    expires_at: datetime
+
+
+class ExplorerToolsResponse(BaseModel):
+    items: list[ExplorerTool] = Field(description="In the order the server lists them.")
+
+
+class ExplorerResourcesResponse(BaseModel):
+    items: list[ExplorerResource]
+
+
+class ExplorerTemplatesResponse(BaseModel):
+    items: list[ExplorerTemplate]
+
+
+class ExplorerPromptsResponse(BaseModel):
+    items: list[ExplorerPrompt]
+
+
+class ReadResourceRequest(BaseModel):
+    """A resource by `uri`, or a template's URI with `values` for its variables."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    uri: str | None = Field(default=None, min_length=1, max_length=2_048)
+    uri_template: str | None = Field(default=None, min_length=1, max_length=2_048)
+    values: dict[str, str] = Field(default_factory=dict[str, str], max_length=64)
+
+    @model_validator(mode="after")
+    def _one_of(self) -> "ReadResourceRequest":
+        if (self.uri is None) == (self.uri_template is None):
+            raise ValueError("give `uri` or `uri_template`")
+        return self
+
+
+class GetPromptRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=256)
+    arguments: dict[str, str] = Field(default_factory=dict[str, str], max_length=64)
+
+
+class CallExplorerToolRequest(BaseModel):
+    """A real call of one of the server's tools."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=256)
+    arguments: dict[str, JsonValue] = Field(default_factory=dict[str, JsonValue])
+    confirm: bool = Field(
+        default=False,
+        description="Required unless the server says the tool is read-only: the call is real.",
+    )
+
+
+class ExplorerExchangeFrame(ExchangeSummary):
+    """An `exchange` frame: a request with its response, or a notice the client sent."""
+
+    dropped: int = Field(description="Exchanges no longer kept: those with `seq` up to this.")
+
+
+class ExplorerNotificationFrame(ExplorerExchangeFrame):
+    """A `notification` frame: what the server sent on its own."""
+
+    message: JsonValue
+    message_cut: bool = False
+
+
+class ExplorerStreamFrame(BaseModel):
+    """A `stream` frame: whether notifications between requests can arrive."""
+
+    open: bool
+
+
+class ExplorerClosedFrame(BaseModel):
+    reason: Literal["closed", "idle", "expired", "secret_replaced", "connection_lost", "shutdown"]
