@@ -27,6 +27,7 @@ import {
   withRecordEvent,
   WRITER,
 } from "./runs";
+import { ensureShownMcp, mockExplorer } from "./explorer-mock";
 import { ensureShownTool } from "./tools";
 import { publishedTemplate, workflowFromTemplate } from "./workflows";
 import { mockEditShare } from "./edit-share-mock";
@@ -102,6 +103,25 @@ for (const colorScheme of ["light", "dark"] as const) {
       await open(page, `/tools/${toolId}`);
       await expect(page.getByRole("heading", { level: 1 })).toContainText(`custom.${toolId}`);
       await expectNoSeriousIssues(page);
+    });
+
+    test("the MCP explorer: its tabs have no serious a11y issues", async ({ page, request }) => {
+      const connectionId = await ensureShownMcp(request);
+      await mockExplorer(page);
+      await open(page, `/tools/connections/${connectionId}`);
+      await expect(page.getByRole("tab", { name: "Overview" })).toBeVisible();
+      await expectNoSeriousIssues(page);
+      for (const [name, ready] of [
+        [/^Tools/, "lookup_owner"],
+        [/^Resources/, "handbook"],
+        [/^Prompts/, "This server offers no prompts."],
+        [/^History/, "tools/list"],
+        [/^Notifications/, "notifications/message"],
+      ] as const) {
+        await page.getByRole("tab", { name }).click();
+        await expect(page.getByText(ready).filter({ visible: true }).first()).toBeVisible();
+        await expectNoSeriousIssues(page);
+      }
     });
 
     test("published templates: the gallery card, the run sheet and the publish sheet have no serious a11y issues", async ({

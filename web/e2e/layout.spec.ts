@@ -26,6 +26,7 @@ import {
   withRecordEvent,
   WRITER,
 } from "./runs";
+import { ensureShownMcp, mockExplorer } from "./explorer-mock";
 import { ensureShownTool } from "./tools";
 import { publishedTemplate, workflowFromTemplate } from "./workflows";
 import { mockEditShare } from "./edit-share-mock";
@@ -695,4 +696,32 @@ test("an unknown run", async ({ page }) => {
   await page.goto("/runs/00000000-0000-0000-0000-000000000000");
   await expect(page.getByText("Run not found.")).toBeVisible();
   await checkPage(page, "run-not-found");
+});
+
+test("the MCP explorer: overview, tools, resources, history and notifications", async ({
+  page,
+  request,
+}) => {
+  const connectionId = await ensureShownMcp(request);
+  await mockExplorer(page);
+  await page.goto(`/tools/connections/${connectionId}`);
+  await expect(page.getByRole("tab", { name: "Overview" })).toBeVisible();
+  await checkPage(page, "explorer-overview");
+  for (const [name, screenshotName, ready] of [
+    [/^Tools/, "explorer-tools", "lookup_owner"],
+    [/^Resources/, "explorer-resources", "handbook"],
+    [/^History/, "explorer-history", "tools/list"],
+    [/^Notifications/, "explorer-notifications", "notifications/message"],
+  ] as const) {
+    await page.getByRole("tab", { name }).click();
+    await expect(page.getByText(ready).filter({ visible: true }).first()).toBeVisible();
+    await checkPage(page, screenshotName);
+  }
+  await page.getByRole("tab", { name: /^History/ }).click();
+  await page
+    .getByRole("button", { name: /^tools\/list/ })
+    .filter({ visible: true })
+    .click();
+  await expect(page.getByText("Response").filter({ visible: true })).toBeVisible();
+  await checkPage(page, "explorer-history-entry");
 });
