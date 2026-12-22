@@ -15,7 +15,8 @@ type View = "rendered" | "json";
 let chosen: View = "rendered";
 
 /** A page of HTML or XML: Markdown would drop its tags and show next to nothing. */
-const MARKUP = /^\s*<(!doctype|!--|\?xml|(?!https?:|mailto:)[a-z][\w:.-]*(\s|\/|>))/i;
+const MARKUP =
+  /^\s*<(!doctype|!--|\?xml|(?!https?:|mailto:|details[\s>]|br[\s/>])[a-z][\w:.-]*(\s|\/|>))/i;
 
 function same(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
@@ -29,8 +30,11 @@ interface Answer {
 
 /** A failure's data that only says again what its message says. */
 function repeats(text: string, data: unknown): boolean {
-  const error = (data as { error?: { message?: unknown } } | null | undefined)?.error;
-  return typeof error?.message === "string" && text.includes(error.message);
+  if (typeof data !== "object" || data === null || Object.keys(data).join() !== "error")
+    return false;
+  const error = (data as { error: { message?: unknown } | null }).error;
+  const message = error?.message;
+  return typeof message === "string" && message !== "" && text.includes(message);
 }
 
 function answerOf(text: string, data: unknown): Answer {

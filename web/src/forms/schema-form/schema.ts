@@ -307,7 +307,10 @@ function listedNames(text: string): string[] {
 function needed(fields: FieldSpec[], root: Json, texts: string[]): string[][] {
   const groups: string[][] = [];
   const several = root.anyOf ?? root.oneOf;
-  if (Array.isArray(several) && several.every((s) => isObject(s) && Array.isArray(s.required))) {
+  // Only one name each: `[["a", "b"], ["c"]]` is not "at least one of a, b, c".
+  const single = (s: unknown) =>
+    isObject(s) && Array.isArray(s.required) && s.required.length === 1;
+  if (Array.isArray(several) && several.every(single)) {
     groups.push(several.flatMap((s) => (s as Json).required as string[]));
   }
   for (const text of texts) {

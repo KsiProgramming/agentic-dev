@@ -109,7 +109,11 @@ const Part = memo(function Part({
   return (
     <RenderBoundary fallback={asWritten}>
       <Markdown
-        remarkPlugins={[remarkGfm, knownHtml, [hiddenAsText, { own: section.text.length }]]}
+        remarkPlugins={[
+          remarkGfm,
+          knownHtml,
+          [hiddenAsText, { own: section.text.length, lent: section.lent }],
+        ]}
         components={components}
         disallowedElements={["img"]}
         skipHtml
@@ -179,7 +183,7 @@ export function ServerMarkdown({
           tabIndex={listed ? -1 : undefined}
           className={cn(
             partClassName,
-            "scroll-mt-16 outline-none",
+            "scroll-mt-16 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
             document && i > 0 && section.level === 1 && "border-t border-divider pt-4",
           )}
         >

@@ -126,3 +126,58 @@ test("a class or label that ends in Data is not taken for a data address", () =>
   expect(refusal('flowchart LR\n  A["data:image/png;base64,AA"]')).not.toBeNull();
   expect(refusal('flowchart LR\n  A["DATA: text/html,x"]')).not.toBeNull();
 });
+
+test("a source that would call out while it is drawn is refused", () => {
+  const found = [
+    'sequenceDiagram\nparticipant A\nproperties A: {"icon":"/api/probe"}',
+    'sequenceDiagram\nparticipant A; details A: {"x":1}',
+    "stateDiagram-v2\nclassDef x mask-image:u\\rl(\\/\\/evil.example/p)",
+    "sequenceDiagram\nrect u\\rl(/\\/evil.example/p)\nend",
+    'sequenceDiagram\nparticipant A\nproperties A: {"icon":"\\u002f\\u002fevil.example/p"}',
+  ];
+  for (const source of found) expect(refusal(source), source).not.toBeNull();
+  expect(refusal('flowchart LR\n  details --> properties["two\\nlines"]')).toBeNull();
+});
+
+test("the browser is told to load pictures, styles and frames from the console only", async () => {
+  const config = (await import("../../../next.config")).default;
+  const [{ headers }] = await config.headers!();
+  const policy = headers[0]!.value;
+  expect(policy).toContain("img-src 'self' data: blob:;");
+  expect(policy).toContain("style-src 'self' 'unsafe-inline';");
+});
+
+test("a heading line of spaces is split without a freeze", () => {
+  const start = performance.now();
+  sections("# a" + " ".repeat(300_000) + "x\n" + " #".repeat(100_000));
+  expect(performance.now() - start).toBeLessThan(1000);
+});
+
+test("what would take seconds or all the memory to parse is shown as written", () => {
+  expect(formattable(sections("a<!--".repeat(19_000)))).toEqual([false]);
+  const wide = "|h".repeat(300) + "|\n" + "|-".repeat(300) + "|\n" + "|x|\n".repeat(2000);
+  expect(formattable(sections(wide))).toEqual([false]);
+});
+
+test("a document with Windows line ends is split, and its code is not cut", () => {
+  const code = "```\r\n" + "line\r\n\r\n".repeat(5000) + "```";
+  const parts = sections(`# One\r\n\r\ntext\r\n\r\n# Two\r\n\r\n${code}\r\n`);
+  expect(parts.filter((p) => p.title).map((p) => p.title)).toEqual(["One", "Two"]);
+  expect(parts.find((p) => p.title === "Two")!.text.match(/```/g)).toHaveLength(2);
+});
+
+test("a definition used by another part is not printed where it is written", () => {
+  show(
+    "# One\n\nSee [the docs][d] and a note[^n].\n\n# Two\n\nmore\n\n" +
+      "[d]: https://example.com\n[^n]: The note.",
+  );
+  expect(document.body.textContent).not.toContain("[d]:");
+  expect(document.body.textContent).not.toContain("[^n]:");
+  expect(screen.getByRole("link", { name: "the docs" })).toBeTruthy();
+});
+
+test("a details tag in the middle of a line stays text", () => {
+  show("before <details><summary>s</summary>in</details> after");
+  expect(document.querySelector("details")).toBeNull();
+  expect(document.body.textContent).toContain("<details>");
+});

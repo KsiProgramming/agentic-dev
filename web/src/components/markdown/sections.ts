@@ -8,21 +8,30 @@ export interface Section {
   text: string;
   /** Definitions written in other parts that this one points to. */
   borrowed: string;
+  /** Definitions written here that other parts point to (`^` before a footnote's). */
+  lent?: string[];
   /** The first heading, for the contents list. */
   title?: string;
   level?: number;
 }
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
-const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)[ \t#]*$/;
+// No lazy group before a trailing class: on a long line of spaces that takes minutes.
+const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*)$/;
 const DEFINITION = /^ {0,3}\[(\^?[^\]\n]{1,200})\]:/;
 /** A part longer than this is also cut at a blank line, or in spite of an open `<details>`. */
 const LONG = 20_000;
 
+/** Without the spaces and `#` that may close a heading. */
+function unclosed(text: string): string {
+  let end = text.length;
+  while (end > 0 && " \t#".includes(text[end - 1]!)) end -= 1;
+  return text.slice(0, end);
+}
+
 /** A heading without the marks of its inline Markdown. */
 const plainTitle = (text: string) =>
-  text
-    .slice(0, 200)
+  unclosed(text.slice(0, 200))
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/[`*]/g, "")
     .trim();
@@ -47,7 +56,7 @@ export function sections(text: string): Section[] {
     title = level = undefined;
   };
 
-  for (const line of text.split("\n")) {
+  for (const line of text.split(/\r\n|\r|\n/)) {
     const mark = FENCE.exec(line);
     if (fence) {
       if (mark && mark[1]!.startsWith(fence) && mark[2]!.trim() === "") fence = null;
@@ -90,7 +99,10 @@ export function sections(text: string): Section[] {
       for (const [, label = ""] of section.text.matchAll(/\[([^[\]\n]{1,200})\]/g)) {
         const name = label.toLowerCase();
         const line = definitions.get(name);
-        if (line !== undefined && !section.text.includes(line)) wanted.add(line);
+        if (line === undefined || section.text.includes(line)) continue;
+        wanted.add(line);
+        const home = found.find((other) => other.text.includes(line));
+        if (home) (home.lent ??= []).push(name);
       }
       section.borrowed = [...wanted].join("\n");
     }
@@ -105,6 +117,25 @@ export const MAX_MARKS = 5_000;
 export const MAX_MARKS_IN_ALL = 25_000;
 export const MAX_LENGTH_IN_ALL = 1_200_000;
 
+/** Past this many cells a table takes all the memory: every short row is filled out. */
+export const MAX_CELLS = 20_000;
+
+/** What a part costs to parse. A comment or a tag left open is read to the end each time. */
+function marksOf(text: string): number {
+  return (text.match(/[*_[<]/g)?.length ?? 0) + 4 * (text.match(/<[!?]/g)?.length ?? 0);
+}
+
+/** The most cells a table in the text could have: its widest delimiter row, on every line. */
+function cellsOf(text: string): number {
+  const lines = text.split("\n");
+  let columns = 0;
+  for (const line of lines) {
+    if (!line.includes("-") || !/^[ \t>|:-]+$/.test(line)) continue;
+    columns = Math.max(columns, line.split("|").length - 1);
+  }
+  return columns * lines.length;
+}
+
 /** Which parts are formatted: each within its limits, and all of them within the total. */
 export function formattable(parts: Section[]): boolean[] {
   let marks = 0;
@@ -112,8 +143,8 @@ export function formattable(parts: Section[]): boolean[] {
   return parts.map(({ text, borrowed }) => {
     const size = text.length + borrowed.length;
     if (size > MAX_LENGTH) return false;
-    const found = (text.match(/[*_[]/g)?.length ?? 0) + (borrowed.match(/[*_[]/g)?.length ?? 0);
-    if (found > MAX_MARKS) return false;
+    const found = marksOf(text) + marksOf(borrowed);
+    if (found > MAX_MARKS || cellsOf(text) > MAX_CELLS) return false;
     if (marks + found > MAX_MARKS_IN_ALL || length + size > MAX_LENGTH_IN_ALL) return false;
     marks += found;
     length += size;

@@ -1,7 +1,7 @@
 "use client";
 
 import { CheckIcon, CopyIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 
@@ -158,7 +158,7 @@ export function Diagram({ source }: { source: string }) {
   const [box, near] = useNear();
   const dark = useDark();
   const [asSource, setAsSource] = useState(false);
-  const refused = refusal(source);
+  const refused = useMemo(() => refusal(source), [source]);
   const [result, setResult] = useState<{ drawing?: Drawing; failed?: true; dark: boolean }>();
 
   useEffect(() => {

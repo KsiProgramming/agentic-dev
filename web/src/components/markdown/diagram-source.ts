@@ -19,10 +19,11 @@ const OUTSIDE: [RegExp, string][] = [
   // A data address, not a class or a label that ends in "Data :".
   [/\b(?:javascript|vbscript)\s*:|\bdata:\s*(?:[a-z]+\/[a-z0-9+.-]+|[,;])/i, "an address"],
   [
-    /<\s*\/?\s*(?:img|image|iframe|frame|link|style|script|object|embed|video|audio|source|svg|a|use|foreignobject|input|form|meta|base)\b/i,
+    /<(?:\s*\/)?\s*(?:img|image|iframe|frame|link|style|script|object|embed|video|audio|source|svg|a|use|foreignobject|input|form|meta|base)\b/i,
     "HTML",
   ],
-  [/url\s*\(|@import|image-set\s*\(|\\[0-9a-f]/i, "a style that loads"],
+  // Any escape but `\n`: `u\rl(` is `url(` to a style sheet, `\/\/` an address to JSON.
+  [/url\s*\(|@import|image-set\s*\(|\\(?!n)/i, "a style that loads"],
   [/@\{/, "a shape with attributes"],
   [/%%\{|^\s*---/, "its own settings"],
   [/^\s*(?:click|href|link|links)\s/im, "a link"],
@@ -34,6 +35,9 @@ export function refusal(source: string): string | null {
     return "it is too large";
   if ((source.match(/--|==|-\.|~~~/g)?.length ?? 0) > 2 * MAX_EDGES) return "it is too large";
   const text = decoded(source);
+  // A sequence diagram's `properties` and `details` name an icon or a page to load.
+  if (/^\s*sequenceDiagram/.test(text) && /(?:^|;)\s*(?:properties|details)\s/im.test(text))
+    return "it holds a link";
   const found = OUTSIDE.find(([pattern]) => pattern.test(text));
   return found ? `it holds ${found[1]}` : null;
 }

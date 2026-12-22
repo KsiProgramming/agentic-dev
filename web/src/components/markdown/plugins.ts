@@ -62,7 +62,11 @@ function folded(children: MdNode[], room: number): MdNode[] {
 export function knownHtml() {
   const walk = (node: MdNode, inside = 0) => {
     if (!node.children) return;
-    node.children = folded(node.children, MAX_NESTED - inside).map((child) => {
+    // Only between blocks: in the middle of a line there is no room for a block.
+    const siblings = BLOCKS.includes(node.type)
+      ? folded(node.children, MAX_NESTED - inside)
+      : node.children;
+    node.children = siblings.map((child) => {
       if (child.type === "html" && BREAK.test(child.value?.trim() ?? "")) {
         const line: MdNode = { type: "break" };
         return BLOCKS.includes(node.type) ? { type: "paragraph", children: [line] } : line;
@@ -77,7 +81,11 @@ export function knownHtml() {
 /** What Markdown would leave out of the page: raw HTML, an image and its words, and a link or
  * footnote definition nothing points to (`[//]: # (...)`, `[INFO]: done`). Definitions past
  * `own` characters were borrowed from another part, and are dropped when unused. */
-export function hiddenAsText({ own }: { own: number }) {
+export function hiddenAsText({ own, lent = [] }: { own: number; lent?: string[] }) {
+  // Definitions another part points to are in use there.
+  const elsewhere = new Set(
+    lent.map((name) => (name.startsWith("^") ? `note:${name.slice(1)}` : `link:${name}`)),
+  );
   return (tree: MdNode, file: { value: unknown }) => {
     const source = String(file.value);
     const used = new Set<string>();
@@ -89,6 +97,10 @@ export function hiddenAsText({ own }: { own: number }) {
     };
     collect(tree);
 
+    const inUseElsewhere = (node: MdNode) =>
+      (node.type === "definition" && elsewhere.has(`link:${node.identifier}`)) ||
+      (node.type === "footnoteDefinition" && elsewhere.has(`note:${node.identifier}`));
+
     const written = (node: MdNode) =>
       source.slice(node.position?.start.offset ?? 0, node.position?.end.offset ?? 0);
     const unused = (node: MdNode) =>
@@ -97,7 +109,13 @@ export function hiddenAsText({ own }: { own: number }) {
 
     const walk = (node: MdNode) => {
       node.children = node.children
-        ?.filter((child) => !(unused(child) && (child.position?.start.offset ?? 0) >= own))
+        ?.filter(
+          (child) =>
+            !(
+              unused(child) &&
+              (inUseElsewhere(child) || (child.position?.start.offset ?? 0) >= own)
+            ),
+        )
         .map((child) => {
           const hidden = ["html", "image", "imageReference"].includes(child.type);
           if (!hidden && !unused(child)) {

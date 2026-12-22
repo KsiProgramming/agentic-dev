@@ -245,6 +245,15 @@ function Grows({
     <div className="flex min-w-0 flex-col items-start gap-2">
       <div
         id={id}
+        // A link or a fold reached by keyboard past the cut must be seen.
+        onFocus={(event) => {
+          const box = event.currentTarget;
+          const below = event.target.getBoundingClientRect().bottom;
+          if (cut && (box.scrollTop > 0 || below > box.getBoundingClientRect().bottom)) {
+            box.scrollTop = 0;
+            setAll(true);
+          }
+        }}
         className={cn(
           "w-full rounded-md border bg-surface-subtle p-3 text-meta text-foreground",
           cut && "max-h-128 overflow-hidden",

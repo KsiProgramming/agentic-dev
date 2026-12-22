@@ -619,16 +619,17 @@ function OneField({ mentioned, ...props }: Props) {
   const own =
     rawOf(value) === null &&
     !["group", "list", "map", "union", "json", "const"].includes(spec.kind);
-  if (!mentioned || own) return <Drawn {...props} value={value} mentioned={mentioned} />;
+  if (own) return <Drawn {...props} value={value} mentioned={mentioned} />;
+  // Wrapped whether mentioned or not, so a mark does not draw the fields inside anew.
   return (
     <div
-      role="group"
-      tabIndex={-1}
-      data-mentioned
-      aria-labelledby={id}
+      role={mentioned ? "group" : undefined}
+      tabIndex={mentioned ? -1 : undefined}
+      data-mentioned={mentioned || undefined}
+      aria-labelledby={mentioned ? id : undefined}
       className="flex min-w-0 flex-col gap-2"
     >
-      <Mention id={id} />
+      {mentioned ? <Mention id={id} /> : null}
       <Drawn {...props} value={value} />
     </div>
   );

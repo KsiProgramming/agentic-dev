@@ -265,3 +265,20 @@ test("a long field description is not repeated under the value", () => {
   expect(screen.queryByText("x".repeat(200))).toBeNull();
   expect(screen.getByText("Short help.")).toBeTruthy();
 });
+
+test("a failure's data with more than the error is still shown", () => {
+  render(
+    <ResultOutput text="Error: X" data={{ error: { message: "X" }, allowed: ["a"] }} failed />,
+  );
+  expect(screen.getByTestId("data-view")).toBeTruthy();
+});
+
+test("an answer that opens with a details block is drawn, not shown as markup", () => {
+  render(
+    <ResultOutput
+      text={"<details>\n\n<summary>More</summary>\n\nbody\n\n</details>"}
+      data={null}
+    />,
+  );
+  expect(document.querySelector("details summary")?.textContent).toBe("More");
+});
