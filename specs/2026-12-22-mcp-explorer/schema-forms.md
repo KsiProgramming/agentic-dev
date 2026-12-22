@@ -46,6 +46,13 @@ This breaks the phase's "with no JSON typed" for more than a third of real tools
   - Otherwise it stays empty: `language` is the programming language on Microsoft Learn and Context7, and a search filter on PubMed and Open Library.
 - **Errors** show on the field they belong to, at any depth, and the first one gets the focus.
 
+**Server hints (added on 2026-12-22 after the user's real run).** Real servers say in prose what their schema does not, so the form reads it and shows it, never as a rule:
+
+- **Suggestions.** A list of text with no `enum` offers the field's `examples`, else the first quoted bracket list in its description with two or more usable items (at most 20, each at most 64 characters, in the first 6,000). They are buttons labelled "Examples from the server": click adds, click again removes, typing still works. Never a closed list and never validation.
+- **"At least one of these".** A description of the field or the tool that says "at least one of a, b, or c" with exact property names, or an `anyOf` of `required`, puts those optional fields (two or more) outside the folded section under "At least one of these is needed", saying it was read from the server's description. It never blocks Run; the server decides.
+- **Fields an error names.** After a failed call whose arguments matched the schema, a field the server's message names is marked "The server's message mentions this field.", the optional section opens and the first one is focused; the next run clears it. It never says the value is wrong. The rule against false matches: a distinct name (with `_`, `-`, a digit or camel case) matches as a whole word; a plain word such as `query` only when quoted or in backticks, beside "parameter", "field", "argument" or "property", or alone at the start of a line.
+- **Where.** All three in "Try it" and the Test panel. Suggestions and the group also show in a workflow tool node and in run options, which use the same form: they change nothing that is saved or sent. Error marks need an answer, so only the first two have them.
+
 **Output: Rendered and JSON.** The result of the explorer's "Try it" and of the Test panel has two views, **Rendered** (first) and **JSON**. The chosen view is kept for the next result on the page.
 
 - **Rendered**
@@ -57,6 +64,7 @@ This breaks the phase's "with no JSON typed" for more than a third of real tools
   - Data that does not match its output schema is still drawn from what was received; the schema check says what is wrong.
 - **JSON:** the data in `JsonView`. For an answer with text only, the raw text, saying the server sent no JSON.
 - Both views can be copied. A failed call shows its code and message in both.
+- When there is text and data, a "Data" caption divides them. A failed call whose data only repeats its message shows the message in Rendered and the data in JSON. A field's help longer than 160 characters is not repeated under each value.
 
 ### Out of scope
 
@@ -76,6 +84,16 @@ This breaks the phase's "with no JSON typed" for more than a third of real tools
 | Unknown schema | Refuse one field, never the form | One odd field cost the user the other ten |
 | First view | Rendered | The user asked for a readable answer; JSON is one click away |
 | Run options | Same payload as today, byte for byte | A run must not change because its form did |
+
+### Long documents (added on 2026-12-22)
+
+DeepWiki answers with 139,000 characters of Markdown, which the 100 KB limit showed as source. It is now read as a document.
+
+- **Parts.** The text is split at headings outside code fences and open `<details>`; a part over 20,000 characters is cut at a blank line. Each part is within 100,000 characters and 5,000 marks, the whole within 1,200,000 characters and 25,000 marks. Only a part past its limit is shown as written, saying so. Reference links and footnotes defined elsewhere are lent to the part that uses them. The first three parts draw at once, the rest a few at a time; the whole text is in the page from the start, so find and "Copy the answer" work.
+- **Contents.** A document over 5,000 characters with four headings or more has a contents list: beside the text in a wide box, staying in view and scrolling by itself, a "Contents" button above it in a narrow one. Levels 1 and 2 when there are more than 40 entries, else 1 to 3.
+- **HTML.** Only `<details>`, `<summary>` and `<br>`, written exactly so, with no attributes, up to 5 levels deep; they are drawn by our own elements and nothing is copied from the source. Any other tag stays visible as text. No `rehype-raw`.
+- **Diagrams.** A `mermaid` block is drawn when it comes into view, one at a time, with mermaid's `strict` level and no HTML labels, and shown as an image (`data:` SVG): a browser runs no script, follows no link and loads nothing from an image. The library draws in the page before that, so a source that could load or lead somewhere while it is measured is not drawn: over 20,000 characters, 400 lines or 600 edges, an address or `data:` or `javascript:` URL, an HTML tag (also written as an entity), `url(`, `@import` or a CSS escape, a `@{` shape, its own `%%{` or `---` settings, `click`, `href` or `link`. It then shows as source with the reason, as does one mermaid cannot read. A diagram has "Show source" and Copy, is fitted to its box down to 70% of its size, and scrolls past that.
+- **Code** has its language and a Copy button, and no syntax colours: colour means status.
 
 ## Rules for the build
 
