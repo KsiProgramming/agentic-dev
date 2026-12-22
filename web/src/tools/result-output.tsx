@@ -3,7 +3,7 @@
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { useState } from "react";
 
-import { DataView, holdsTable } from "@/components/data-view";
+import { DataView, restatesTable } from "@/components/data-view";
 import { JsonView, parseJson, TextView } from "@/components/json-view";
 import { UntrustedMarkdown } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
@@ -99,9 +99,8 @@ export function ResultOutput({
     return <p className="text-meta text-foreground-secondary">The server sent nothing back.</p>;
   }
   const json = data !== null && data !== undefined ? data : parseJson(text);
-  // A table says it better than the same rows written out, so the table comes first.
-  const tableFirst =
-    !failed && answer.text !== null && answer.data !== undefined && holdsTable(answer.data);
+  // A table says it better than the same rows written out, so the table comes first then.
+  const tableFirst = !failed && answer.text !== null && restatesTable(answer.text, answer.data);
   return (
     <Tabs
       value={view}

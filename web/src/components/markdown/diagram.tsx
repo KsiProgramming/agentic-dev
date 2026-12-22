@@ -192,7 +192,12 @@ function Large({ drawing, kind }: { drawing: Drawing; kind: string }) {
     return Math.min(width / drawing.width, height / drawing.height) || 1;
   };
   const by = (factor: number) =>
-    setZoom((now) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, (now ?? fitted()) * factor)));
+    setZoom((now) => {
+      // Fitted, a drawing may be past either limit: a step never turns it the other way.
+      const fit = fitted();
+      const next = (now ?? fit) * factor;
+      return Math.min(Math.max(MAX_ZOOM, fit), Math.max(Math.min(MIN_ZOOM, fit), next));
+    });
   return (
     <Dialog onOpenChange={() => setZoom(null)}>
       <DialogTrigger asChild>

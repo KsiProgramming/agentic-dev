@@ -33,6 +33,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { useClipped } from "@/components/use-clipped";
 
 import { defaultValue, listItems, rawOf, type FieldSpec, type FormValue } from "./schema";
 
@@ -94,6 +95,8 @@ const labelOf = (spec: FieldSpec) =>
 interface Helping {
   text?: string;
   after?: string;
+  /** The field's label, for the name of its "More". */
+  of?: string;
 }
 
 function helpOf(spec: FieldSpec): Helping | undefined {
@@ -110,7 +113,7 @@ function helpOf(spec: FieldSpec): Helping | undefined {
     .filter(Boolean)
     .join(" ");
   return spec.description || after
-    ? { text: spec.description, after: after || undefined }
+    ? { text: spec.description, after: after || undefined, of: spec.label }
     : undefined;
 }
 
@@ -126,23 +129,30 @@ const INPUT_TYPES: Record<string, string> = {
 /** Help longer than this shows its first two lines until asked for. */
 const LONG_HELP = 160;
 
-function Help({ id, children, after }: { id?: string; children?: string; after?: string }) {
+function Help({
+  id,
+  children,
+  after,
+  of,
+}: {
+  id?: string;
+  children?: string;
+  after?: string;
+  of?: string;
+}) {
   const [open, setOpen] = useState(false);
-  if (!children && !after) return null;
   const long = (children?.length ?? 0) > LONG_HELP;
+  const [box, clipped] = useClipped<HTMLSpanElement>(open, long);
+  if (!children && !after) return null;
   const words = children ? <InlineMarkup text={children} /> : null;
   return (
-    <div
-      className="flex min-w-0 flex-col items-start gap-0.5"
-      // A link reached by keyboard under the cut must be seen.
-      onFocus={(event) => {
-        if (long && event.target.tagName === "A") setOpen(true);
-      }}
-    >
+    <div className="flex min-w-0 flex-col items-start gap-0.5">
       <FieldDescription id={id} className="whitespace-pre-line">
         {long ? (
           // Cut for the eye only: a screen reader is given all of it.
-          <span className={open ? "block" : "line-clamp-2"}>{words}</span>
+          <span ref={box} className={open ? "block" : "line-clamp-2"}>
+            {words}
+          </span>
         ) : (
           words
         )}
@@ -153,12 +163,13 @@ function Help({ id, children, after }: { id?: string; children?: string; after?:
           </span>
         ) : null}
       </FieldDescription>
-      {long ? (
+      {long && clipped ? (
         <Button
           type="button"
           variant="link"
           size="sm"
           className="h-6 p-0 text-caption"
+          aria-label={`${open ? "Less" : "More"}${of ? ` about ${of}` : ""}`}
           aria-expanded={open}
           onClick={() => setOpen(!open)}
         >
@@ -263,7 +274,7 @@ function Leaf({ spec, path, control, disabled, mentioned }: Props) {
         <FieldContent>
           <FieldLabel htmlFor={id}>{spec.label}</FieldLabel>
           {mention}
-          <Help id={helpId} after={help?.after}>
+          <Help id={helpId} after={help?.after} of={help?.of}>
             {help?.text}
           </Help>
           {error}
@@ -286,7 +297,7 @@ function Leaf({ spec, path, control, disabled, mentioned }: Props) {
       <FieldSet data-invalid={invalid || undefined} aria-describedby={describedBy || undefined}>
         <FieldLegend variant="label">{labelOf(spec)}</FieldLegend>
         {mention}
-        <Help id={helpId} after={help?.after}>
+        <Help id={helpId} after={help?.after} of={help?.of}>
           {help?.text}
         </Help>
         <div className="grid gap-2 sm:grid-cols-2">
@@ -413,7 +424,7 @@ function Leaf({ spec, path, control, disabled, mentioned }: Props) {
           onChange={field.onChange}
         />
       ) : null}
-      <Help id={helpId} after={help?.after}>
+      <Help id={helpId} after={help?.after} of={help?.of}>
         {help?.text}
       </Help>
       {error}
@@ -447,7 +458,7 @@ function JsonInput({ spec, path, control, disabled, reason }: Props & { reason: 
         onBlur={field.onBlur}
         disabled={disabled}
       />
-      <Help id={`${id}-help`} after={help.after}>
+      <Help id={`${id}-help`} after={help.after} of={spec.label}>
         {help.text}
       </Help>
       {fieldState.error?.message ? (

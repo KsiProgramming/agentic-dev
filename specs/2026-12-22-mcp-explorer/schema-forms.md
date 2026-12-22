@@ -58,7 +58,7 @@ This breaks the phase's "with no JSON typed" for more than a third of real tools
 - **Rendered**
   - Text that is not JSON is Markdown, through `UntrustedMarkdown`. Text that looks like HTML or XML is shown as plain text, because `UntrustedMarkdown` drops raw HTML and would show nothing.
   - Structured data is drawn as labelled fields; a list of objects is a table from `md` and cards below; a list of plain values is a list. Labels and descriptions come from the output schema, else from the names.
-  - When there is both text and data, the text comes first, then the data. When the data holds a list of records drawn as a table and the call succeeded, the data comes first and the text is under it in a closed section, "The server's text": the table says the same rows better. Text that is only the data as JSON is not repeated.
+  - When there is both text and data, the text comes first, then the data. When the data holds a list of records drawn as a table, the text only writes those rows out (at least 60% of the table's values are in it) and the call succeeded, the data comes first and the text is under it in a closed section, "The server's text". A text that says more than the table stays first and open. Text that is only the data as JSON is not repeated.
   - A nested value in a table cell is a count ("3 items") and its row opens to show it: JSON is never in a cell. Past 4 levels, `JsonView`.
   - Lists show 50 rows first, then "Show all N".
   - Data that does not match its output schema is still drawn from what was received; the schema check says what is wrong.

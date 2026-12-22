@@ -14,6 +14,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useClipped } from "@/components/use-clipped";
 import { cn } from "@/lib/utils";
 
 /**
@@ -79,30 +80,39 @@ interface Context {
   root: unknown;
   /** Inside a list of records, where a row must stay easy to scan. */
   compact?: boolean;
+  of?: string;
 }
 
 /** In a record, a longer text shows its first lines until asked for. */
 const LONG_CELL = 140;
 
-function Clamped({ text }: { text: string }) {
+function Clamped({ text, of }: { text: string; of?: string }) {
   const [open, setOpen] = useState(false);
+  const [box, clipped] = useClipped<HTMLSpanElement>(open, true);
   const id = useId();
   return (
     <span className="flex min-w-0 flex-col items-start">
-      <span id={id} className={cn("break-words whitespace-pre-wrap", !open && "line-clamp-3")}>
+      <span
+        ref={box}
+        id={id}
+        className={cn("break-words whitespace-pre-wrap", !open && "line-clamp-3")}
+      >
         {text}
       </span>
-      <Button
-        type="button"
-        variant="link"
-        size="sm"
-        className="h-6 p-0 text-caption"
-        aria-expanded={open}
-        aria-controls={id}
-        onClick={() => setOpen(!open)}
-      >
-        {open ? "Show less" : "Show more"}
-      </Button>
+      {clipped ? (
+        <Button
+          type="button"
+          variant="link"
+          size="sm"
+          className="h-6 p-0 text-caption"
+          aria-label={`${open ? "Show less" : "Show more"}${of ? ` of ${of}` : ""}`}
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => setOpen(!open)}
+        >
+          {open ? "Show less" : "Show more"}
+        </Button>
+      ) : null}
     </span>
   );
 }
@@ -154,7 +164,16 @@ const MARKDOWN_SIGN = /^#{1,6} [^\n]*\n[ \t\r]*\n|\n#{2,6} |\]\(https?:\/\//;
 const isDocument = (value: unknown) =>
   typeof value === "string" && TITLED.test(value) && MARKDOWN_SIGN.test(value);
 
-function Scalar({ value, compact }: { value: unknown; compact?: boolean }) {
+function Scalar({
+  value,
+  compact,
+  of,
+}: {
+  value: unknown;
+  compact?: boolean;
+  /** The column or field the value is in, for the name of its "Show more". */
+  of?: string;
+}) {
   if (value === null || value === undefined || value === "") {
     return <span className="text-muted-foreground">{value === "" ? "Empty" : "None"}</span>;
   }
@@ -178,7 +197,7 @@ function Scalar({ value, compact }: { value: unknown; compact?: boolean }) {
   if (isDocument(value)) {
     return <UntrustedMarkdown text={text} htmlAsText document />;
   }
-  if (compact && text.length > LONG_CELL) return <Clamped text={text} />;
+  if (compact && text.length > LONG_CELL) return <Clamped text={text} of={of} />;
   return <span className="break-words whitespace-pre-wrap">{text}</span>;
 }
 
@@ -205,7 +224,7 @@ interface Props {
 
 function Value({ value: sent, schema, context, level }: Props): ReactNode {
   const value = unwrapped(sent);
-  if (!isNested(value)) return <Scalar value={value} compact={context.compact} />;
+  if (!isNested(value)) return <Scalar value={value} compact={context.compact} of={context.of} />;
   const entries = Array.isArray(value) ? value : Object.keys(value as Json);
   if (entries.length === 0) {
     return <span className="text-muted-foreground">{Array.isArray(value) ? "None" : "Empty"}</span>;
@@ -251,7 +270,12 @@ function Fields({
                   : "max-w-prose min-w-0 text-body"
               }
             >
-              <Value value={child} schema={field.schema} context={context} level={level + 1} />
+              <Value
+                value={child}
+                schema={field.schema}
+                context={{ ...context, of: field.label }}
+                level={level + 1}
+              />
             </dd>
             {help && field.description && field.description.length <= MAX_HELP ? (
               // Under the value and across both columns: in the label's column it is a tall strip.
@@ -290,20 +314,42 @@ function depthOf(value: unknown, stop: number): number {
   return 1 + Math.max(0, ...Object.values(inner as Json).map((v) => depthOf(v, stop - 1)));
 }
 
-/** Whether the data has a list of records that is drawn as a table. */
-export function holdsTable(value: unknown, level = 1): boolean {
+/** The rows of the data's first list of records that is drawn as a table, if it has one. */
+function tableRows(value: unknown, level = 1): Json[] | null {
   const inner = unwrapped(value);
-  if (!isNested(inner) || level > MAX_LEVELS) return false;
+  if (!isNested(inner) || level > MAX_LEVELS) return null;
   if (Array.isArray(inner)) {
     const rows = inner.map(unwrapped);
     if (rows.length > 0 && rows.every(isObject)) {
-      return (
+      const table =
         rows.some((row) => Object.keys(row).length > 0) &&
-        !rows.some((row) => Object.values(row).some(isDocument))
-      );
+        !rows.some((row) => Object.values(row).some(isDocument));
+      return table ? rows : null;
     }
   }
-  return Object.values(inner as Json).some((child) => holdsTable(child, level + 1));
+  for (const child of Object.values(inner as Json)) {
+    const rows = tableRows(child, level + 1);
+    if (rows) return rows;
+  }
+  return null;
+}
+
+/** How many of a table's values are looked for in the text, and the share that must be there. */
+const [SAMPLED, RESTATED] = [200, 0.6];
+
+/**
+ * Whether the text only writes out what a table of the data shows: most of its values are in it.
+ * A text that says something else (an answer beside its sources, a note on what was cut) does not.
+ */
+export function restatesTable(text: string, data: unknown): boolean {
+  const values = (tableRows(data) ?? [])
+    .flatMap((row) => Object.values(row))
+    .filter((v) => typeof v === "number" || typeof v === "string")
+    .map(String)
+    .filter((v) => v !== "")
+    .slice(0, SAMPLED);
+  if (values.length < 3) return false;
+  return values.filter((v) => text.includes(v)).length >= values.length * RESTATED;
 }
 
 /** What a row is known by: its column comes first. */
@@ -368,7 +414,9 @@ function Records({ rows, schema, context, level }: Omit<Props, "value"> & { rows
         {shown.map((row, i) => (
           <li key={i} className="min-w-0 rounded-md border border-border p-3">
             <Fields
-              value={Object.fromEntries(names.filter((n) => n in row).map((n) => [n, own(row, n)]))}
+              value={Object.fromEntries(
+                names.filter((n) => Object.hasOwn(row, n)).map((n) => [n, own(row, n)]),
+              )}
               schema={items}
               context={inRecords}
               level={level + 1}
@@ -430,7 +478,12 @@ function Row({
                   {counted(value)}
                 </Button>
               ) : (
-                <Value value={sent} schema={column.schema} context={context} level={level + 1} />
+                <Value
+                  value={sent}
+                  schema={column.schema}
+                  context={{ ...context, of: column.label }}
+                  level={level + 1}
+                />
               )}
             </TableCell>
           );

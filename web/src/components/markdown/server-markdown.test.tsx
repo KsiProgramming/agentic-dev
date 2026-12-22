@@ -221,3 +221,19 @@ test("a drawn diagram opens large, zooms, fits again and closes with Escape", as
   fireEvent.keyDown(dialog, { key: "Escape" });
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
+
+test("a zoom step from the fitted size never goes the other way", async () => {
+  const size = (width: number, height: number) => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(height);
+  };
+  show("```mermaid\nflowchart LR\n  A-->B\n```");
+  fireEvent.click(await screen.findByRole("button", { name: "Open large" }));
+  const image = () => screen.getByRole("dialog").querySelector("img")!;
+  const natural = Number(document.querySelector("figure img")!.getAttribute("width") ?? 0);
+  // A box far larger than the drawing: it fits above the upper limit.
+  size(natural * 20, natural * 20);
+  fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+  expect(Number.parseFloat(image().style.width)).toBeGreaterThan(natural * 8);
+  vi.restoreAllMocks();
+});

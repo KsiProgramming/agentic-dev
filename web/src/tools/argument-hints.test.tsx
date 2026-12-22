@@ -139,7 +139,7 @@ test("long help shows two lines until More, and the whole text is what the field
   expect(
     help.some((e) => e.querySelector(".line-clamp-2")?.textContent?.includes("One per line.")),
   ).toBe(false);
-  const more = screen.getAllByRole("button", { name: "More" })[0]!;
+  const more = screen.getAllByRole("button", { name: /^More about / })[0]!;
   fireEvent.click(more);
   expect(more.getAttribute("aria-expanded")).toBe("true");
 });
