@@ -50,6 +50,7 @@ Use these headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Secur
   - **Console:** each saved version records its commits (`run_branches.commit_log`, migration 0056, `commit_log` on `GET /runs/{id}/changes`); the changes sheet has a Commits list; `⌘K` opens a run from a pasted `Agentic-Run:` line or trailer block.
 
 ### Fixed
+- `skill_loaded` named the orchestrator instead of the agent that loaded the skill, for a task's writer and for a reader after an orchestrator's work, so the console could not join it to its call (15.6).
 - Parameters changed in "Rerun from here" were not sent when the run's stored spec had unset fields: the new run started unchanged (15.6).
 - A rerun from a step now checks an edit of the step's skills or tools against the workspace's skills: a change that left a skill without a tool it needs was accepted before (15.6).
 - A JSON view showed a nested collapsed entry as open and empty; it now shows its chevron closed

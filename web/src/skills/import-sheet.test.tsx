@@ -84,6 +84,7 @@ test("a refused file blocks the import and is named", async () => {
 test.each([
   ["skill_md_invalid", 422, "skill_md"],
   ["skill_name_invalid", 422, "skill_md"],
+  ["skill_name_mismatch", 422, "skill_md"],
   ["skill_description_missing", 422, "skill_md"],
   ["skill_path_invalid", 422, "files"],
   ["skill_file_not_text", 422, "files"],

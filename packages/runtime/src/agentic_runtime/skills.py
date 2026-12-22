@@ -332,7 +332,7 @@ class PinnedSkills:
             for ref in refs:
                 if (ref.id, ref.version) not in self._versions:
                     raise ValueError(f"skill {ref.id!r} version {ref.version} was not loaded")
-        self._active: dict[str, tuple[int, tuple[SkillVersionData, ...]]] = {}
+        self._active: dict[str, tuple[int, str, tuple[SkillVersionData, ...]]] = {}
         self.on_loaded: OnSkillLoaded | None = None
         """The engine's hook, which writes `skill_loaded`."""
 
@@ -361,23 +361,28 @@ class PinnedSkills:
         have = self.of(node_id)
         if not have:
             return
-        count, _ = self._active.get(key, (0, have))
-        self._active[key] = (count + 1, have)
+        count = self._active[key][0] if key in self._active else 0
+        self._active[key] = (count + 1, node_id, have)
 
     def leave(self, key: str) -> None:
         if key not in self._active:
             return
-        count, have = self._active[key]
+        count, node_id, have = self._active[key]
         if count <= 1:
             del self._active[key]
         else:
-            self._active[key] = (count - 1, have)
+            self._active[key] = (count - 1, node_id, have)
 
     def attached(self, key: str | None, name: str) -> SkillVersionData | None:
         """The version of skill `name` the agent running as `key` is pinned to, if any."""
         if key is None or key not in self._active:
             return None
-        return next((v for v in self._active[key][1] if v.name == name), None)
+        return next((v for v in self._active[key][2] if v.name == name), None)
+
+    def node_of(self, key: str) -> str | None:
+        """The node of the agent running as `key`: not the key itself for a task's writer, or for
+        a reader that reads as the orchestrator."""
+        return self._active[key][1] if key in self._active else None
 
     async def loaded(
         self, key: str, tool: str, arguments: dict[str, JsonValue], info: dict[str, JsonValue]
