@@ -114,3 +114,25 @@ export function UntrustedMarkdown({
     </div>
   );
 }
+
+/** A line of another system's help text with its `code` and **bold** drawn, for places too small
+ * for blocks (a field's help, a row's preview). Everything else is the text it is. */
+export function InlineMarkup({ text }: { text: string }) {
+  return text.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/).map((part, i) => {
+    if (i % 2 === 0) return part;
+    return part.startsWith("`") ? (
+      <code key={i} className="rounded-sm bg-muted px-1 font-mono text-[0.85em] break-all">
+        {part.slice(1, -1)}
+      </code>
+    ) : (
+      <strong key={i} className="font-semibold">
+        {part.slice(2, -2)}
+      </strong>
+    );
+  });
+}
+
+/** The text without the marks that start a heading or a list item, for a two-line preview. */
+export function previewOf(markdown: string): string {
+  return markdown.replace(/^[ \t]*(#{1,6}|[-*])[ \t]+/gm, "");
+}

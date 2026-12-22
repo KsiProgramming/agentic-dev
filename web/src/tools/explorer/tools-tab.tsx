@@ -20,6 +20,7 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { InlineMarkup, previewOf, UntrustedMarkdown } from "@/components/markdown";
 import { parseSchema } from "@/forms/schema-form/schema";
 
 import { DefinitionSheet, suggestToolId } from "../definition-form";
@@ -75,7 +76,7 @@ export function ToolsTab({
                     </span>
                     {tool.description ? (
                       <span className="line-clamp-2 text-caption text-foreground-secondary">
-                        {tool.description}
+                        <InlineMarkup text={previewOf(tool.description)} />
                       </span>
                     ) : null}
                   </Row>
@@ -132,7 +133,7 @@ function ToolDetail({
         }
       >
         {tool.description ? (
-          <p className="max-w-prose text-body whitespace-pre-wrap">{tool.description}</p>
+          <UntrustedMarkdown text={tool.description} htmlAsText />
         ) : (
           <p className="text-meta text-foreground-secondary">The server gives no description.</p>
         )}

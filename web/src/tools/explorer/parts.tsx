@@ -8,6 +8,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { LG_UP, useMediaQuery } from "@/lib/use-media-query";
+import { UntrustedMarkdown } from "@/components/markdown";
 import { cn } from "@/lib/utils";
 
 import type { SessionRef } from "./api";
@@ -231,5 +232,15 @@ export function PlainText({ text, mono = false }: { text: string; mono?: boolean
     >
       {text}
     </pre>
+  );
+}
+
+/** A server's Markdown in a box of its own (instructions, a prompt's message): nothing in it is
+ * rendered as HTML, and a tag is shown as the text it is. */
+export function MarkdownBox({ text }: { text: string }) {
+  return (
+    <div className="max-h-96 overflow-auto rounded-md border bg-surface-subtle p-3 text-meta text-foreground">
+      <UntrustedMarkdown text={text} htmlAsText />
+    </div>
   );
 }

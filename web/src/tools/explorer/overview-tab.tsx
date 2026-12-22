@@ -2,7 +2,7 @@ import { CheckIcon, MinusIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { ExplorerSessionInfo } from "./api";
-import { Label, Panel, PlainText } from "./parts";
+import { Label, MarkdownBox, Panel } from "./parts";
 
 const CAPABILITIES = [
   ["tools", "Tools"],
@@ -67,7 +67,7 @@ export function OverviewTab({
       <div className="flex flex-col gap-2">
         <Label>Instructions</Label>
         {info.instructions ? (
-          <PlainText text={info.instructions} />
+          <MarkdownBox text={info.instructions} />
         ) : (
           <p className="text-meta text-foreground-secondary">The server gave none.</p>
         )}

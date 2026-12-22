@@ -12,6 +12,7 @@ import {
   type FieldValues,
 } from "react-hook-form";
 
+import { InlineMarkup } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -89,7 +90,7 @@ const INPUT_TYPES: Record<string, string> = {
 function Help({ id, children }: { id?: string; children?: string }) {
   return children ? (
     <FieldDescription id={id} className="whitespace-pre-line">
-      {children}
+      <InlineMarkup text={children} />
     </FieldDescription>
   ) : null;
 }

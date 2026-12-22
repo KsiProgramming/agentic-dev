@@ -645,3 +645,52 @@ test("a prompt's language argument starts in English, and can be cleared", async
   fireEvent.change(lang, { target: { value: "" } });
   expect(lang.value).toBe("");
 });
+
+test("a server's Markdown is drawn, not shown as source, and its front matter is kept apart", async () => {
+  await connected({
+    [OPEN]: () => json(201, info({ instructions: "## Use it\n\nAsk **first** with `<q>`." })),
+    [at("GET", "/tools")]: () =>
+      json(200, {
+        items: [
+          {
+            name: "find",
+            description: "### Finds\n\n- one\n- **two** <query>",
+            input_schema: {
+              type: "object",
+              properties: { q: { type: "string", description: "A `path`." } },
+            },
+            annotations: { readOnlyHint: true },
+          },
+        ],
+      }),
+    [at("GET", "/resources")]: () =>
+      json(200, { items: [{ uri: "skill://a", name: "guide", mime_type: "text/markdown" }] }),
+    [at("POST", "/read-resource")]: () =>
+      json(200, {
+        contents: [
+          {
+            uri: "skill://a",
+            mime_type: "text/markdown",
+            text: "---\nname: guide\n---\n\n# Guide",
+            binary: false,
+            size: 30,
+          },
+        ],
+      }),
+  });
+  const overview = panel(/Overview/);
+  expect(within(overview).getByRole("heading", { name: "Use it" })).toBeTruthy();
+  expect(overview.textContent).not.toContain("**");
+
+  openTab(/^Tools/);
+  expect(await screen.findByRole("heading", { name: "Finds" })).toBeTruthy();
+  const tools = panel(/Tools/);
+  expect(tools.textContent).toContain("two <query>");
+  expect(tools.textContent).not.toContain("###\u0020Finds\n\n-");
+  expect(within(tools).getByText("path").tagName).toBe("CODE");
+
+  openTab(/^Resources/);
+  fireEvent.click(await screen.findByRole("button", { name: "Read" }));
+  expect(await screen.findByRole("heading", { name: "Guide" })).toBeTruthy();
+  expect(screen.getByText("name: guide").tagName).toBe("PRE");
+});

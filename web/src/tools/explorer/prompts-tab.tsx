@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { InlineMarkup, previewOf, UntrustedMarkdown } from "@/components/markdown";
 import { ENGLISH_NOTE, promptDefault } from "@/forms/schema-form/schema";
 import { FieldMessage } from "@/forms/schema-form/schema-fields";
 import { numberFormat } from "@/lib/locale";
@@ -21,7 +22,7 @@ import {
   type PromptMessage,
   type SessionRef,
 } from "./api";
-import { Ended, ListStates, MasterDetail, Panel, PlainText, Row, Rows, useList } from "./parts";
+import { Ended, ListStates, MarkdownBox, MasterDetail, Panel, Row, Rows, useList } from "./parts";
 import type { ExplorerSession } from "./use-explorer-session";
 
 /** The server's prompts, and rendering one with its arguments. */
@@ -51,7 +52,7 @@ export function PromptsTab({ session, active }: { session: ExplorerSession; acti
                     </span>
                     {prompt.description ? (
                       <span className="line-clamp-2 text-caption text-foreground-secondary">
-                        {prompt.description}
+                        <InlineMarkup text={previewOf(prompt.description)} />
                       </span>
                     ) : null}
                   </Row>
@@ -72,9 +73,7 @@ function Detail({ prompt, session }: { prompt: ExplorerPrompt; session: Explorer
   const ended = state.phase !== "open";
   return (
     <Panel title={<span className="font-mono">{prompt.name}</span>}>
-      {prompt.description ? (
-        <p className="max-w-prose text-body whitespace-pre-wrap">{prompt.description}</p>
-      ) : null}
+      {prompt.description ? <UntrustedMarkdown text={prompt.description} htmlAsText /> : null}
       {ended ? <Ended onReconnect={session.reconnect} /> : null}
       {seen ? <Render prompt={prompt} session={session} sessionRef={seen} ended={ended} /> : null}
     </Panel>
@@ -149,7 +148,11 @@ function Render({
                 }
                 onChange={(e) => setValues((v) => ({ ...v, [arg.name]: e.target.value }))}
               />
-              {help ? <FieldDescription id={`${id}-help`}>{help}</FieldDescription> : null}
+              {help ? (
+                <FieldDescription id={`${id}-help`}>
+                  <InlineMarkup text={help} />
+                </FieldDescription>
+              ) : null}
               {invalid ? (
                 <FieldMessage id={`${id}-error`}>{arg.name} is required.</FieldMessage>
               ) : null}
@@ -196,7 +199,7 @@ function Message({ message }: { message: PromptMessage }) {
         <Badge variant="outline">{message.role === "user" ? "User" : "Assistant"}</Badge>
       </div>
       {message.text != null ? (
-        <PlainText text={message.text} />
+        <MarkdownBox text={message.text} />
       ) : (
         <p className="text-meta break-all text-foreground-secondary">
           {message.type}

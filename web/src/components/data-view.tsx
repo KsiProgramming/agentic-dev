@@ -4,7 +4,7 @@ import { ChevronRightIcon } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 
 import { JsonView, parseJson } from "@/components/json-view";
-import { LINK_CLASS } from "@/components/markdown";
+import { InlineMarkup, LINK_CLASS } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -190,7 +190,7 @@ function Fields({
               {field.label}
               {help && field.description ? (
                 <span className="block text-caption text-foreground-secondary">
-                  {field.description}
+                  <InlineMarkup text={field.description} />
                 </span>
               ) : null}
             </dt>

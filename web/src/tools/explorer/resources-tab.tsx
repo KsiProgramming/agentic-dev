@@ -118,7 +118,7 @@ function Detail({ entry, session }: { entry: Entry; session: ExplorerSession }) 
       <Panel title={nameOf(entry)}>
         <p className="font-mono text-meta break-all text-foreground">{uriOf(entry)}</p>
         {described.description ? (
-          <p className="max-w-prose text-body whitespace-pre-wrap">{described.description}</p>
+          <UntrustedMarkdown text={described.description} htmlAsText />
         ) : null}
         {described.mime_type ? (
           <p className="text-meta text-foreground-secondary">
@@ -210,6 +210,19 @@ function Read({
   );
 }
 
+/** The `---` block a Markdown file (a skill) may start with: YAML, not Markdown. */
+const FRONT_MATTER = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(\r?\n|$)/;
+
+function MarkdownResource({ text }: { text: string }) {
+  const front = FRONT_MATTER.exec(text);
+  return (
+    <>
+      {front ? <PlainText mono text={front[1]!} /> : null}
+      <UntrustedMarkdown text={front ? text.slice(front[0].length) : text} htmlAsText />
+    </>
+  );
+}
+
 /** One part of a read resource. Markdown is sanitised, JSON is shown as a tree, anything else
  * (HTML included) as text; a binary part is named, never shown. */
 export function Content({ content }: { content: ResourceContent }) {
@@ -231,7 +244,7 @@ export function Content({ content }: { content: ResourceContent }) {
       ) : json !== undefined ? (
         <JsonView value={json} openDepth={2} />
       ) : type === "text/markdown" ? (
-        <UntrustedMarkdown text={content.text} />
+        <MarkdownResource text={content.text} />
       ) : (
         <PlainText mono text={content.text} />
       )}
