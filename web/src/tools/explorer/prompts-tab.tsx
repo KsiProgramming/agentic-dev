@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { ENGLISH_NOTE, promptDefault } from "@/forms/schema-form/schema";
 import { FieldMessage } from "@/forms/schema-form/schema-fields";
 import { numberFormat } from "@/lib/locale";
 
@@ -92,14 +93,25 @@ function Render({
   ended: boolean;
 }) {
   const uid = useId();
-  const [values, setValues] = useState<Record<string, string>>({});
+  const args = prompt.arguments ?? [];
+  // The console's English for an argument that chooses the language of the answer.
+  const english = (arg: (typeof args)[number]) => promptDefault(arg.name, arg.description ?? "");
+  const [values, setValues] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      args.flatMap((arg) => {
+        const value = english(arg);
+        return value === undefined ? [] : [[arg.name, value]];
+      }),
+    ),
+  );
   const [attempted, setAttempted] = useState(false);
   const render = useMutation({
     mutationFn: (args: Record<string, string>) => getPrompt(sessionRef, prompt.name, args),
     onError: session.failed,
   });
-  const args = prompt.arguments ?? [];
-  const missing = (name: string) => (values[name] ?? "") === "";
+  // A server may name an argument `constructor`: only what was typed counts.
+  const typed = (name: string) => (Object.hasOwn(values, name) ? values[name]! : "");
+  const missing = (name: string) => typed(name) === "";
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -109,9 +121,7 @@ function Render({
     }
     // An optional argument left empty is not sent.
     render.mutate(
-      Object.fromEntries(
-        args.filter((a) => !missing(a.name)).map((a) => [a.name, values[a.name]!]),
-      ),
+      Object.fromEntries(args.filter((a) => !missing(a.name)).map((a) => [a.name, typed(a.name)])),
     );
   }
 
@@ -121,6 +131,8 @@ function Render({
         {args.map((arg) => {
           const id = `${uid}-${arg.name}`;
           const invalid = attempted && arg.required && missing(arg.name);
+          const note = english(arg) === undefined ? undefined : ENGLISH_NOTE;
+          const help = [arg.description, note].filter(Boolean).join(" ");
           return (
             <Field key={arg.name} data-invalid={invalid || undefined}>
               <FieldLabel htmlFor={id}>
@@ -129,18 +141,15 @@ function Render({
               <Input
                 id={id}
                 autoComplete="off"
-                value={values[arg.name] ?? ""}
+                value={typed(arg.name)}
                 aria-invalid={invalid || undefined}
                 aria-describedby={
-                  [arg.description ? `${id}-help` : "", invalid ? `${id}-error` : ""]
-                    .join(" ")
-                    .trim() || undefined
+                  [help ? `${id}-help` : "", invalid ? `${id}-error` : ""].join(" ").trim() ||
+                  undefined
                 }
                 onChange={(e) => setValues((v) => ({ ...v, [arg.name]: e.target.value }))}
               />
-              {arg.description ? (
-                <FieldDescription id={`${id}-help`}>{arg.description}</FieldDescription>
-              ) : null}
+              {help ? <FieldDescription id={`${id}-help`}>{help}</FieldDescription> : null}
               {invalid ? (
                 <FieldMessage id={`${id}-error`}>{arg.name} is required.</FieldMessage>
               ) : null}

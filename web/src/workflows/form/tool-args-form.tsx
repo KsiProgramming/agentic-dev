@@ -7,30 +7,18 @@ import { z } from "zod";
 
 import { SchemaFields } from "@/forms/schema-form/schema-fields";
 import {
-  defaultValues,
   toParameters,
   toZod,
+  valuesFrom,
   type FieldSpec,
   type FormValues,
 } from "@/forms/schema-form/schema";
 
-/** `args` as the form's values: text for every field but a yes/no, one list item per line. */
-function valuesOf(fields: FieldSpec[], args: Record<string, unknown>): FormValues {
-  const values = defaultValues(fields);
-  for (const f of fields) {
-    const v = args[f.name];
-    if (v === undefined || v === null) continue;
-    if (f.kind === "boolean") values[f.name] = v === true;
-    else if (Array.isArray(v)) values[f.name] = v.map(String).join("\n");
-    else values[f.name] = String(v);
-  }
-  return values;
-}
-
 /**
  * A custom tool's `args` (15.7) drawn from the input schema of the version the workflow pins: the
  * same fields the Test panel shows. Each valid change is passed up as the whole arguments object;
- * an invalid one is shown on its field and kept out of the spec.
+ * an invalid one is shown on its field and kept out of the spec. A saved value the form cannot
+ * hold stays in that field's JSON editor, so opening a node changes nothing.
  */
 export function ToolArgsForm({
   fields,
@@ -46,11 +34,11 @@ export function ToolArgsForm({
   const schema = useMemo(() => z.object({ args: toZod(fields) }), [fields]);
   const form = useForm<{ args: FormValues }>({
     resolver: zodResolver(schema),
-    defaultValues: { args: valuesOf(fields, args) },
+    defaultValues: { args: valuesFrom(fields, args) },
     mode: "onChange",
   });
   // What was last passed up: a new `onChange` identity alone must not send it again.
-  const sent = useRef(JSON.stringify(toParameters(fields, valuesOf(fields, args))));
+  const sent = useRef(JSON.stringify(toParameters(fields, valuesFrom(fields, args))));
   const watched = useWatch({ control: form.control, name: "args" });
   useEffect(() => {
     const parsed = schema.safeParse({ args: watched });

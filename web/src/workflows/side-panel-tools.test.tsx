@@ -201,4 +201,34 @@ describe("the team tools picker", () => {
       }),
     );
   });
+
+  test.each([
+    ["values of every shape", { path: "docs", depth: 3, filter: { field: "a" }, ids: [1, 2] }],
+    ["values the form cannot hold", { path: 5, depth: "three", filter: [], other: true }],
+    ["nothing", {}],
+  ])("opening a tool node with %s saved makes no edit", async (_, args) => {
+    const schema = {
+      type: "object",
+      properties: {
+        path: { type: "string" },
+        depth: { type: "integer", default: 1 },
+        filter: { type: "object", properties: { field: { type: "string" } } },
+        ids: { type: "array", items: { type: "integer" } },
+        lang: { type: "string" },
+      },
+    };
+    stubApi({
+      [TOOLS_ROUTE]: () => json(200, { items: [summary("owner")] }),
+      [`GET /tools/owner?workspace_id=${WS}&version=2`]: () =>
+        json(200, toolVersion({ tool_id: "owner", version: 2, input_schema: schema })),
+    });
+    const node = { type: "tool", id: "t", tool: "custom.owner", args };
+    const onEdit = panel(node, spec(node, [{ id: "owner", version: 2 }]));
+
+    const lang = await screen.findByLabelText<HTMLTextAreaElement>("Lang (optional)");
+    // A node's arguments are never given the console's English.
+    expect(lang.value).toBe("");
+    await new Promise((done) => setTimeout(done, 50));
+    expect(onEdit).not.toHaveBeenCalled();
+  });
 });

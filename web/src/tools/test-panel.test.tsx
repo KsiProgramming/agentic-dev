@@ -44,7 +44,10 @@ test("it draws the arguments from the input schema and shows a success", async (
   expect(screen.getByText("2m 05s")).toBeTruthy();
   expect(screen.getByText("17 B")).toBeTruthy();
   expect(screen.getByText("21 B")).toBeTruthy();
+  expect(screen.getByText("team-docs")).toBeTruthy();
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "JSON" }), { button: 0 });
   expect(screen.getByText(/"team-docs"/)).toBeTruthy();
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Rendered" }), { button: 0 });
   expect(screen.getByText("The arguments match the input schema.")).toBeTruthy();
   expect(screen.getByText(/No output schema/)).toBeTruthy();
 });
@@ -97,22 +100,42 @@ test("the schema checks show their problems", async () => {
   expect(screen.getByText(/owner must be a number/)).toBeTruthy();
 });
 
-test("a schema the form cannot draw is tested with JSON arguments", async () => {
-  const schema = { type: "object", properties: { depth: { type: "object" } } };
+test("one value the form cannot draw is typed as JSON, the rest stays a form", async () => {
+  const schema = {
+    type: "object",
+    properties: { depth: { type: "object" }, path: { type: "string" } },
+  };
   const { fetch } = show(toolVersion({ input_schema: schema }), () => json(200, testResult()));
-  expect(screen.getByText(/typed as JSON/)).toBeTruthy();
+  expect(screen.getByText(/Typed as JSON: it takes any names and values/)).toBeTruthy();
 
-  fireEvent.change(screen.getByLabelText("Arguments (JSON)"), { target: { value: "[" } });
+  fireEvent.change(screen.getByLabelText("Depth (optional)"), { target: { value: "[" } });
   fireEvent.click(screen.getByRole("button", { name: "Run test" }));
   expect(await screen.findByText("This is not valid JSON.")).toBeTruthy();
   expect(posts(fetch)).toHaveLength(0);
 
+  fireEvent.change(screen.getByLabelText("Depth (optional)"), {
+    target: { value: '{"max": 1.5}' },
+  });
+  fireEvent.change(screen.getByLabelText("Path (optional)"), { target: { value: "docs" } });
+  fireEvent.click(screen.getByRole("button", { name: "Run test" }));
+  await waitFor(() => expect(posts(fetch)).toHaveLength(1));
+  expect(await body(fetch)).toEqual({
+    arguments: { depth: { max: 1.5 }, path: "docs" },
+    write: false,
+  });
+});
+
+test("arguments that are not an object are typed as JSON as a whole", async () => {
+  const schema = { type: "object", additionalProperties: { type: "string" } };
+  const { fetch } = show(toolVersion({ input_schema: schema }), () => json(200, testResult()));
+  expect(screen.getByText(/typed as JSON/)).toBeTruthy();
+
   fireEvent.change(screen.getByLabelText("Arguments (JSON)"), {
-    target: { value: '{"depth": 1.5}' },
+    target: { value: '{"a": "b"}' },
   });
   fireEvent.click(screen.getByRole("button", { name: "Run test" }));
   await waitFor(() => expect(posts(fetch)).toHaveLength(1));
-  expect(await body(fetch)).toEqual({ arguments: { depth: 1.5 }, write: false });
+  expect(await body(fetch)).toEqual({ arguments: { a: "b" }, write: false });
 });
 
 test("a writing tool asks first, and sends write true only once confirmed", async () => {
@@ -162,4 +185,95 @@ test("a number argument is a field, sent as a number", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Run test" }));
   await waitFor(() => expect(posts(fetch)).toHaveLength(1));
   expect(await body(fetch)).toEqual({ arguments: { depth: 1.5 }, write: false });
+});
+
+const NESTED = {
+  type: "object",
+  required: ["basket"],
+  properties: {
+    basket: {
+      type: "array",
+      items: {
+        type: "object",
+        required: ["sku"],
+        properties: { sku: { type: "string" }, count: { type: "integer" } },
+      },
+    },
+    filter: {
+      type: "object",
+      title: "Filter",
+      required: ["field"],
+      properties: { field: { type: "string" } },
+    },
+    day: { type: "string", format: "date" },
+    size: { enum: [1, 2] },
+    strict: { type: "boolean" },
+    when: { anyOf: [{ type: "string" }, { type: "integer" }] },
+    lang: { type: "string" },
+  },
+};
+
+const run = () => fireEvent.click(screen.getByRole("button", { name: "Run test" }));
+const type = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+test("a nested form is filled without typing JSON, and sends each value with its type", async () => {
+  const { fetch } = show(toolVersion({ input_schema: NESTED }), () => json(200, testResult()));
+
+  // Required first; the six optional ones are folded away.
+  const more = screen.getByRole("button", { name: "Optional fields (6)" });
+  expect(more.getAttribute("aria-expanded")).toBe("false");
+  expect(screen.queryByRole("button", { name: "Add Filter" })).toBeNull();
+  type("Sku", "a-1");
+  fireEvent.click(screen.getByRole("button", { name: "Add to Basket" }));
+  expect(screen.getAllByLabelText("Sku")).toHaveLength(2);
+  fireEvent.click(screen.getByRole("button", { name: "Remove Basket 2" }));
+  expect(screen.getAllByLabelText("Sku")).toHaveLength(1);
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add to Basket" }));
+
+  fireEvent.click(more);
+  type("Day (optional)", "2026-03-01");
+  type("Size (optional)", "2");
+  type("Strict (optional)", "false");
+  type("Kind of When (optional)", "1");
+  type("When", "7");
+  expect(screen.getByLabelText<HTMLInputElement>("Lang (optional)").value).toBe("en");
+  run();
+
+  await waitFor(() => expect(posts(fetch)).toHaveLength(1));
+  expect(await body(fetch)).toEqual({
+    arguments: {
+      basket: [{ sku: "a-1" }],
+      day: "2026-03-01",
+      size: 2,
+      strict: false,
+      when: 7,
+      lang: "en",
+    },
+    write: false,
+  });
+});
+
+test("an added group asks for its required field, and removing it lets the call go", async () => {
+  const { fetch } = show(toolVersion({ input_schema: NESTED }), () => json(200, testResult()));
+  type("Sku", "a-1");
+  fireEvent.click(screen.getByRole("button", { name: "Optional fields (6)" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add Filter" }));
+  const field = screen.getByLabelText("Field");
+  expect(document.activeElement).toBe(field);
+
+  // Folded away again, the error opens it and takes the keyboard there.
+  fireEvent.click(screen.getByRole("button", { name: "Optional fields (6)" }));
+  run();
+  expect(await screen.findByText("Field is required.")).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "Optional fields (6)" }).getAttribute("aria-expanded"),
+  ).toBe("true");
+  await waitFor(() => expect(document.activeElement).toBe(field));
+  expect(posts(fetch)).toHaveLength(0);
+
+  fireEvent.click(screen.getByRole("button", { name: "Remove Filter" }));
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add Filter" }));
+  run();
+  await waitFor(() => expect(posts(fetch)).toHaveLength(1));
 });

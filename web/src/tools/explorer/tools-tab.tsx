@@ -206,7 +206,10 @@ function TryTool({
   ended: boolean;
 }) {
   const [pending, setPending] = useState<Record<string, unknown> | null>(null);
-  const parsed = useMemo(() => parseSchema(tool.input_schema), [tool.input_schema]);
+  const parsed = useMemo(
+    () => parseSchema(tool.input_schema, { tool: true, english: true }),
+    [tool.input_schema],
+  );
   const call = useMutation({
     mutationFn: ({ args, confirm }: { args: Record<string, unknown>; confirm: boolean }) =>
       callTool(sessionRef, tool.name, args, confirm),
@@ -248,7 +251,7 @@ function TryTool({
           <AlertDescription>{failure(call.error)}</AlertDescription>
         </Alert>
       ) : null}
-      {call.data ? <ResultView result={call.data} /> : null}
+      {call.data ? <ResultView result={call.data} outputSchema={tool.output_schema} /> : null}
       <AlertDialog open={pending !== null} onOpenChange={(o) => (o ? null : setPending(null))}>
         <AlertDialogContent>
           <AlertDialogHeader>

@@ -7,7 +7,6 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 
 import { Duration, StatStrip, StatTile } from "@/components/display";
-import { JsonView } from "@/components/json-view";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,7 +21,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
-import { FieldMessage, SchemaFields } from "@/forms/schema-form/schema-fields";
+import { FieldMessage, focusFirstError, SchemaFields } from "@/forms/schema-form/schema-fields";
 import {
   defaultValues,
   parseSchema,
@@ -33,11 +32,12 @@ import {
 } from "@/forms/schema-form/schema";
 
 import { useTestToolVersion, type TestResult, type ToolVersion } from "./api";
+import { ResultOutput } from "./result-output";
 
 /**
  * Calls the endpoint of a saved version with arguments (15.7): a form drawn from its input
- * schema when `SchemaFields` can draw it, else JSON. A version that writes asks first, and only
- * then sends `write: true`. The answer is data from another system: shown as text or JSON only.
+ * schema (15.8: one JSON field for a value the form cannot draw). A version that writes asks
+ * first, and only then sends `write: true`. The answer is data from another system.
  */
 export function TestPanel({
   workspaceId,
@@ -53,7 +53,10 @@ export function TestPanel({
 }) {
   const test = useTestToolVersion(workspaceId, version.tool_id, baseUrl);
   const [pending, setPending] = useState<Record<string, unknown> | null>(null);
-  const parsed = useMemo(() => parseSchema(version.input_schema), [version.input_schema]);
+  const parsed = useMemo(
+    () => parseSchema(version.input_schema, { tool: true, english: true }),
+    [version.input_schema],
+  );
 
   async function run(args: Record<string, unknown>, write: boolean) {
     try {
@@ -81,7 +84,7 @@ export function TestPanel({
           <AlertDescription>{test.error.message}</AlertDescription>
         </Alert>
       ) : null}
-      {test.data ? <ResultView result={test.data} /> : null}
+      {test.data ? <ResultView result={test.data} outputSchema={version.output_schema} /> : null}
       <AlertDialog
         open={pending !== null}
         onOpenChange={(open) => (open ? null : setPending(null))}
@@ -155,12 +158,16 @@ export function ArgumentsForm({
   const form = useForm<{ args: FormValues }>({
     resolver: zodResolver(schema),
     defaultValues: { args: defaultValues(fields) },
+    shouldFocusError: false,
   });
   return (
     <form
       noValidate
       className="flex flex-col gap-4"
-      onSubmit={form.handleSubmit((values) => onRun(toParameters(fields, values.args)))}
+      onSubmit={form.handleSubmit(
+        (values) => onRun(toParameters(fields, values.args)),
+        (_, event) => focusFirstError(event?.target as HTMLElement),
+      )}
     >
       {fields.length === 0 ? (
         <p className="text-meta text-foreground-secondary">This tool takes no arguments.</p>
@@ -242,8 +249,13 @@ function Check({ ok, children }: { ok: boolean; children: ReactNode }) {
 }
 
 /** The answer of a test. `text` and `data` come from the endpoint: text and JSON, nothing else. */
-export function ResultView({ result }: { result: TestResult }) {
-  const structured = typeof result.data === "object" && result.data !== null;
+export function ResultView({
+  result,
+  outputSchema,
+}: {
+  result: TestResult;
+  outputSchema?: unknown;
+}) {
   const status = result.status === null ? "No status" : `HTTP ${result.status}`;
   return (
     <section aria-label="Test result" className="flex flex-col gap-4" data-testid="test-result">
@@ -266,15 +278,7 @@ export function ResultView({ result }: { result: TestResult }) {
       </StatStrip>
       <div className="flex flex-col gap-2">
         <h4 className="text-caption font-medium text-muted-foreground">Output</h4>
-        {structured ? (
-          <JsonView value={result.data} openDepth={2} />
-        ) : result.text !== "" ? (
-          <pre className="max-h-80 overflow-auto rounded-md border border-border bg-surface-subtle p-3 font-mono text-meta break-words whitespace-pre-wrap text-foreground">
-            {result.text}
-          </pre>
-        ) : (
-          <p className="text-meta text-foreground-secondary">The endpoint sent nothing back.</p>
-        )}
+        <ResultOutput text={result.text} data={result.data} schema={outputSchema} />
       </div>
       <div className="flex flex-col gap-2">
         <h4 className="text-caption font-medium text-muted-foreground">Schema checks</h4>

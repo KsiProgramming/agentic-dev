@@ -609,3 +609,39 @@ test("a stream that was there and went is said to be lost", async () => {
   openTab(/Notifications/);
   expect(screen.getByText(/notification stream was lost/)).toBeTruthy();
 });
+
+test("a prompt's language argument starts in English, and can be cleared", async () => {
+  const { fetch } = await connected({
+    [at("GET", "/prompts")]: () =>
+      json(200, {
+        items: [
+          {
+            name: "digest",
+            arguments: [
+              { name: "lang", required: false },
+              { name: "language", description: "The programming language.", required: false },
+              { name: "constructor", required: false },
+            ],
+          },
+        ],
+      }),
+    [at("POST", "/get-prompt")]: () => json(200, { messages: [] }),
+  });
+  openTab("Prompts");
+
+  const lang = await screen.findByLabelText<HTMLInputElement>("lang (optional)");
+  expect(lang.value).toBe("en");
+  expect(screen.getByText("Set to English by the console.")).toBeTruthy();
+  expect(screen.getByLabelText<HTMLInputElement>("language (optional)").value).toBe("");
+  expect(screen.getByLabelText<HTMLInputElement>("constructor (optional)").value).toBe("");
+
+  fireEvent.click(screen.getByRole("button", { name: "Render" }));
+  await screen.findByText("The server sent no messages.");
+  expect(await sentBody(fetch, "/get-prompt")).toEqual({
+    name: "digest",
+    arguments: { lang: "en" },
+  });
+
+  fireEvent.change(lang, { target: { value: "" } });
+  expect(lang.value).toBe("");
+});

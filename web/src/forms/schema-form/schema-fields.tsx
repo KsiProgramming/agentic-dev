@@ -1,9 +1,18 @@
 "use client";
 
-import { CircleAlertIcon } from "lucide-react";
-import { useId, type ReactNode } from "react";
-import { Controller, type Control, type FieldValues, type Path } from "react-hook-form";
+import { ChevronRightIcon, CircleAlertIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  get,
+  useController,
+  useFieldArray,
+  useFormState,
+  useWatch,
+  type Control,
+  type FieldValues,
+} from "react-hook-form";
 
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Field,
@@ -17,7 +26,10 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 
-import type { FieldSpec } from "./schema";
+import { defaultValue, rawOf, type FieldSpec, type FormValue } from "./schema";
+
+/** With more optional fields than this, they sit under "Optional fields (N)". */
+const OPTIONAL_SHOWN = 4;
 
 /** A field's error under it, with an icon, announced when it appears. */
 export function FieldMessage({ id, children }: { id: string; children: ReactNode }) {
@@ -29,182 +41,565 @@ export function FieldMessage({ id, children }: { id: string; children: ReactNode
   );
 }
 
-function OneField<T extends FieldValues>({
-  spec,
-  control,
-  prefix,
-  disabled,
-}: {
-  spec: FieldSpec;
-  control: Control<T>;
-  prefix?: string;
+/** Puts the keyboard on the first field with an error, once what hides it has opened. */
+export function focusFirstError(form: HTMLElement | null) {
+  setTimeout(() => {
+    form?.querySelector<HTMLElement>('[aria-invalid="true"], [data-focus-error]')?.focus();
+  }, 0);
+}
+
+type AnyControl = Control<FieldValues>;
+
+interface Props<S extends FieldSpec = FieldSpec> {
+  spec: S;
+  /** Where the value lives in the form. */
+  path: string;
+  control: AnyControl;
   disabled?: boolean;
-}) {
+}
+
+type Of<K extends FieldSpec["kind"]> = Extract<FieldSpec, { kind: K }>;
+
+const labelOf = (spec: FieldSpec) => (spec.required ? spec.label : `${spec.label} (optional)`);
+
+function helpOf(spec: FieldSpec): string | undefined {
+  const parts = [
+    spec.description,
+    spec.kind === "string-list" || spec.kind === "number-list" ? "One per line." : undefined,
+    spec.kind === "string" && spec.format && !INPUT_TYPES[spec.format]
+      ? `Format: ${spec.format}.`
+      : undefined,
+    spec.kind === "string" && spec.format === "date-time"
+      ? "Sent with your time zone's offset."
+      : undefined,
+    spec.note,
+  ];
+  return parts.filter(Boolean).join(" ") || undefined;
+}
+
+/** The native input of a string format. Any other format is plain text that names it. */
+const INPUT_TYPES: Record<string, string> = {
+  date: "date",
+  "date-time": "datetime-local",
+  time: "time",
+  email: "email",
+  uri: "url",
+};
+
+function Help({ id, children }: { id?: string; children?: string }) {
+  return children ? (
+    <FieldDescription id={id} className="whitespace-pre-line">
+      {children}
+    </FieldDescription>
+  ) : null;
+}
+
+/** A field's control with its aria wiring, label, help and error. */
+function Leaf({ spec, path, control, disabled }: Props) {
   const id = useId();
   const helpId = `${id}-help`;
   const errorId = `${id}-error`;
-  const label = spec.required ? spec.label : `${spec.label} (optional)`;
-  const help =
-    spec.kind === "string-list"
-      ? [spec.description, "One per line."].filter(Boolean).join(" ")
-      : spec.description;
+  const {
+    field: { ref, ...field },
+    fieldState,
+  } = useController({ name: path, control });
+  const help = helpOf(spec);
+  const invalid = fieldState.error !== undefined;
+  const describedBy = [help ? helpId : null, invalid ? errorId : null].filter(Boolean).join(" ");
+  const aria = {
+    id,
+    "aria-invalid": invalid || undefined,
+    "aria-describedby": describedBy || undefined,
+  };
+  const error = fieldState.error?.message ? (
+    <FieldMessage id={errorId}>{fieldState.error.message}</FieldMessage>
+  ) : null;
 
-  return (
-    <Controller
-      name={(prefix ? `${prefix}.${spec.name}` : spec.name) as Path<T>}
-      control={control}
-      render={({ field, fieldState }) => {
-        const invalid = fieldState.error !== undefined;
-        const describedBy = [help ? helpId : null, invalid ? errorId : null]
-          .filter(Boolean)
-          .join(" ");
-        const aria = {
-          id,
-          "aria-invalid": invalid || undefined,
-          "aria-describedby": describedBy || undefined,
-        };
-        const error = fieldState.error?.message ? (
-          <FieldMessage id={errorId}>{fieldState.error.message}</FieldMessage>
-        ) : null;
+  if (spec.kind === "boolean" && !spec.unsettable) {
+    return (
+      <Field orientation="horizontal" data-invalid={invalid || undefined}>
+        <Checkbox
+          {...aria}
+          ref={ref}
+          name={field.name}
+          checked={field.value === true}
+          onCheckedChange={(checked) => field.onChange(checked === true)}
+          onBlur={field.onBlur}
+          disabled={disabled}
+        />
+        <FieldContent>
+          <FieldLabel htmlFor={id}>{spec.label}</FieldLabel>
+          <Help id={helpId}>{help}</Help>
+          {error}
+        </FieldContent>
+      </Field>
+    );
+  }
 
-        if (spec.kind === "boolean") {
-          return (
-            <Field orientation="horizontal" data-invalid={invalid || undefined}>
-              <Checkbox
-                {...aria}
-                name={field.name}
-                checked={field.value === true}
-                onCheckedChange={(checked) => field.onChange(checked === true)}
-                onBlur={field.onBlur}
-                disabled={disabled}
-              />
-              <FieldContent>
-                <FieldLabel htmlFor={id}>{spec.label}</FieldLabel>
-                {help ? <FieldDescription id={helpId}>{help}</FieldDescription> : null}
-                {error}
-              </FieldContent>
-            </Field>
-          );
-        }
-
-        const value = typeof field.value === "string" ? field.value : "";
-        if (spec.kind === "enum-list") {
-          // One checkbox per option; the value holds the checked ones, one per line.
-          const picked = new Set(value.split("\n").filter(Boolean));
-          const toggle = (option: string, on: boolean) => {
-            const next = new Set(picked);
-            if (on) next.add(option);
-            else next.delete(option);
-            field.onChange(spec.options.filter((o) => next.has(o)).join("\n"));
-          };
-          return (
-            <FieldSet
-              data-invalid={invalid || undefined}
-              aria-describedby={describedBy || undefined}
-            >
-              <FieldLegend variant="label">{label}</FieldLegend>
-              {help ? <FieldDescription id={helpId}>{help}</FieldDescription> : null}
-              <div className="grid gap-2 sm:grid-cols-2">
-                {spec.options.map((option) => {
-                  const optionId = `${id}-${option}`;
-                  return (
-                    <Field key={option} orientation="horizontal">
-                      <Checkbox
-                        id={optionId}
-                        name={field.name}
-                        checked={picked.has(option)}
-                        onCheckedChange={(checked) => toggle(option, checked === true)}
-                        onBlur={field.onBlur}
-                        disabled={disabled}
-                      />
-                      <FieldLabel htmlFor={optionId} className="font-normal">
-                        {option}
-                      </FieldLabel>
-                    </Field>
-                  );
-                })}
-              </div>
-              {error}
-            </FieldSet>
-          );
-        }
-        let control: ReactNode;
-        if (spec.kind === "enum") {
-          control = (
-            <NativeSelect
-              {...aria}
-              name={field.name}
-              value={value}
-              onChange={(e) => field.onChange(e.target.value)}
-              onBlur={field.onBlur}
-              disabled={disabled}
-            >
-              {spec.required ? null : <NativeSelectOption value="">Default</NativeSelectOption>}
-              {spec.options.map((option) => (
-                <NativeSelectOption key={option} value={option}>
+  const value = typeof field.value === "string" ? field.value : "";
+  if (spec.kind === "enum-list") {
+    // One checkbox per option; the value holds the checked ones, one per line.
+    const picked = new Set(value.split("\n").filter(Boolean));
+    const toggle = (option: string, on: boolean) => {
+      const next = new Set(picked);
+      if (on) next.add(option);
+      else next.delete(option);
+      field.onChange(spec.options.filter((o) => next.has(o)).join("\n"));
+    };
+    return (
+      <FieldSet data-invalid={invalid || undefined} aria-describedby={describedBy || undefined}>
+        <FieldLegend variant="label">{labelOf(spec)}</FieldLegend>
+        <Help id={helpId}>{help}</Help>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {spec.options.map((option, i) => {
+            const optionId = `${id}-${i}`;
+            return (
+              <Field key={option} orientation="horizontal">
+                <Checkbox
+                  id={optionId}
+                  ref={i === 0 ? ref : undefined}
+                  name={field.name}
+                  aria-invalid={invalid || undefined}
+                  checked={picked.has(option)}
+                  onCheckedChange={(checked) => toggle(option, checked === true)}
+                  onBlur={field.onBlur}
+                  disabled={disabled}
+                />
+                <FieldLabel htmlFor={optionId} className="font-normal">
                   {option}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          );
-        } else if (spec.kind === "string-list" || (spec.kind === "string" && spec.multiline)) {
-          control = (
-            <Textarea
-              {...aria}
-              name={field.name}
-              value={value}
-              onChange={(e) => field.onChange(e.target.value)}
-              onBlur={field.onBlur}
-              disabled={disabled}
-              rows={3}
-              className={spec.kind === "string-list" ? "font-mono" : undefined}
-            />
-          );
-        } else if (spec.kind === "integer" || spec.kind === "number") {
-          control = (
-            <Input
-              {...aria}
-              type="number"
-              inputMode={spec.kind === "integer" ? "numeric" : "decimal"}
-              step={spec.kind === "integer" ? 1 : "any"}
-              min={spec.minimum}
-              max={spec.maximum}
-              name={field.name}
-              value={value}
-              onChange={(e) => field.onChange(e.target.value)}
-              onBlur={field.onBlur}
-              disabled={disabled}
-              className="w-32"
-            />
-          );
-        } else {
-          control = (
-            <Input
-              {...aria}
-              name={field.name}
-              value={value}
-              onChange={(e) => field.onChange(e.target.value)}
-              onBlur={field.onBlur}
-              disabled={disabled}
-              autoComplete="off"
-            />
-          );
-        }
-        return (
-          <Field data-invalid={invalid || undefined}>
-            <FieldLabel htmlFor={id}>{label}</FieldLabel>
-            {control}
-            {help ? <FieldDescription id={helpId}>{help}</FieldDescription> : null}
-            {error}
-          </Field>
-        );
-      }}
-    />
+                </FieldLabel>
+              </Field>
+            );
+          })}
+        </div>
+        {error}
+      </FieldSet>
+    );
+  }
+
+  const shared = {
+    ...aria,
+    ref,
+    name: field.name,
+    value,
+    onBlur: field.onBlur,
+    disabled,
+  };
+  const change = (e: { target: { value: string } }) => field.onChange(e.target.value);
+  let input: ReactNode;
+  if (spec.kind === "enum" || spec.kind === "boolean") {
+    input = (
+      <NativeSelect {...shared} onChange={change}>
+        {spec.kind === "boolean" ? (
+          <>
+            <NativeSelectOption value="">Not set</NativeSelectOption>
+            <NativeSelectOption value="true">Yes</NativeSelectOption>
+            <NativeSelectOption value="false">No</NativeSelectOption>
+          </>
+        ) : (
+          <>
+            {spec.required && !spec.nullable ? null : (
+              <NativeSelectOption value="">{spec.tool ? "Not set" : "Default"}</NativeSelectOption>
+            )}
+            {spec.required && !spec.nullable && !spec.options.includes(value) ? (
+              <NativeSelectOption value="">Pick one</NativeSelectOption>
+            ) : null}
+            {spec.options.map((option) => (
+              <NativeSelectOption key={option} value={option}>
+                {option}
+              </NativeSelectOption>
+            ))}
+          </>
+        )}
+      </NativeSelect>
+    );
+  } else if (
+    spec.kind === "string-list" ||
+    spec.kind === "number-list" ||
+    (spec.kind === "string" && spec.multiline)
+  ) {
+    input = (
+      <Textarea
+        {...shared}
+        onChange={change}
+        rows={3}
+        placeholder={spec.example}
+        className={spec.kind === "string" ? undefined : "font-mono"}
+      />
+    );
+  } else if (spec.kind === "integer" || spec.kind === "number") {
+    input = (
+      <Input
+        {...shared}
+        onChange={change}
+        type="number"
+        inputMode={spec.kind === "integer" ? "numeric" : "decimal"}
+        step={spec.kind === "integer" ? 1 : "any"}
+        min={spec.minimum}
+        max={spec.maximum}
+        placeholder={spec.example}
+        className="w-40"
+      />
+    );
+  } else {
+    const format = spec.kind === "string" ? spec.format : undefined;
+    input = (
+      <Input
+        {...shared}
+        onChange={change}
+        type={format ? (INPUT_TYPES[format] ?? "text") : "text"}
+        placeholder={spec.example}
+        autoComplete="off"
+        className={format === "date" || format === "time" ? "w-44" : undefined}
+      />
+    );
+  }
+  return (
+    <Field data-invalid={invalid || undefined}>
+      <FieldLabel htmlFor={id}>{labelOf(spec)}</FieldLabel>
+      {input}
+      <Help id={helpId}>{help}</Help>
+      {error}
+    </Field>
   );
 }
 
-/** The inputs of a template's options, from its parsed schema (`parseSchema`). With `prefix`,
- * the values live under that key of the form (`<prefix>.<option>`). */
+/** One value typed as JSON: its schema cannot be drawn, or a saved value does not fit it. */
+function JsonInput({ spec, path, control, disabled, reason }: Props & { reason: string }) {
+  const id = useId();
+  const {
+    field: { ref, ...field },
+    fieldState,
+  } = useController({ name: path, control });
+  const help = [spec.description, `Typed as JSON: ${reason}.`].filter(Boolean).join(" ");
+  const invalid = fieldState.error !== undefined;
+  return (
+    <Field data-invalid={invalid || undefined}>
+      <FieldLabel htmlFor={id}>{labelOf(spec)}</FieldLabel>
+      <Textarea
+        id={id}
+        ref={ref}
+        name={field.name}
+        rows={4}
+        spellCheck={false}
+        className="font-mono"
+        value={typeof field.value === "string" ? field.value : ""}
+        aria-invalid={invalid || undefined}
+        aria-describedby={[`${id}-help`, invalid ? `${id}-error` : ""].join(" ").trim()}
+        onChange={(e) => field.onChange(e.target.value)}
+        onBlur={field.onBlur}
+        disabled={disabled}
+      />
+      <Help id={`${id}-help`}>{help}</Help>
+      {fieldState.error?.message ? (
+        <FieldMessage id={`${id}-error`}>{fieldState.error.message}</FieldMessage>
+      ) : null}
+    </Field>
+  );
+}
+
+/** An error of a whole group or list ("Add at least 2."). */
+function SelfError({ path, control }: { path: string; control: AnyControl }) {
+  const id = useId();
+  const { fieldState } = useController({ name: `${path}.self`, control });
+  return fieldState.error?.message ? (
+    <div tabIndex={-1} data-focus-error>
+      <FieldMessage id={id}>{fieldState.error.message}</FieldMessage>
+    </div>
+  ) : null;
+}
+
+const BOX = "min-w-0 gap-3 rounded-md border border-border p-3";
+
+/** A nested object. An optional one is off until added, so its required fields block nothing. */
+function Group({ spec, path, control, disabled }: Props<Of<"group">>) {
+  const { field } = useController({ name: `${path}.on`, control });
+  const on = spec.required || field.value === true;
+  const box = useRef<HTMLFieldSetElement>(null);
+  const add = useRef<HTMLButtonElement>(null);
+  const moved = useRef(false);
+  useEffect(() => {
+    if (!moved.current) return;
+    moved.current = false;
+    if (on) box.current?.querySelector<HTMLElement>("input, select, textarea, button")?.focus();
+    else add.current?.focus();
+  }, [on]);
+  const toggle = (next: boolean) => {
+    moved.current = true;
+    field.onChange(next);
+  };
+
+  if (!on) {
+    return (
+      <div className="flex flex-col items-start gap-1">
+        <Button
+          ref={add}
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={disabled}
+          onClick={() => toggle(true)}
+        >
+          <PlusIcon aria-hidden="true" data-icon="inline-start" />
+          Add {spec.label}
+        </Button>
+        <Help>{spec.description}</Help>
+      </div>
+    );
+  }
+  return (
+    <FieldSet ref={box} className={BOX}>
+      <FieldLegend variant="label" className="px-1">
+        {labelOf(spec)}
+      </FieldLegend>
+      <Help>{spec.description}</Help>
+      <Fields fields={spec.fields} prefix={path} control={control} disabled={disabled} />
+      {spec.required ? null : (
+        <div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={disabled}
+            onClick={() => toggle(false)}
+          >
+            <Trash2Icon aria-hidden="true" data-icon="inline-start" />
+            Remove {spec.label}
+          </Button>
+        </div>
+      )}
+    </FieldSet>
+  );
+}
+
+/** Repeatable items: a list of objects, lists or anything else, and a map's name and value. */
+function Repeated({ spec, path, control, disabled }: Props<Of<"list"> | Of<"map">>) {
+  const { fields, append, remove } = useFieldArray({ name: `${path}.items`, control });
+  const add = useRef<HTMLButtonElement>(null);
+  const max = spec.kind === "list" ? spec.maxItems : undefined;
+  return (
+    <FieldSet className={BOX}>
+      <FieldLegend variant="label" className="px-1">
+        {labelOf(spec)}
+      </FieldLegend>
+      <Help>{spec.description}</Help>
+      {fields.map((row, i) => {
+        const name = `${spec.label} ${i + 1}`;
+        const item = { ...spec.item, label: spec.kind === "map" ? "Value" : name };
+        return (
+          <div key={row.id} className="flex min-w-0 flex-col gap-2 border-b border-divider pb-3">
+            {spec.kind === "map" ? (
+              <Leaf
+                spec={{
+                  kind: "string",
+                  name: "k",
+                  key: "k",
+                  label: "Name",
+                  required: true,
+                  multiline: false,
+                }}
+                path={`${path}.items.${i}.k`}
+                control={control}
+                disabled={disabled}
+              />
+            ) : null}
+            <OneField
+              spec={item}
+              path={`${path}.items.${i}.v`}
+              control={control}
+              disabled={disabled}
+            />
+            <div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={disabled}
+                aria-label={`Remove ${name}`}
+                onClick={() => {
+                  // Focus first: a field that loses focus after its row is gone puts it back.
+                  add.current?.focus();
+                  remove(i);
+                }}
+              >
+                <Trash2Icon aria-hidden="true" data-icon="inline-start" />
+                Remove
+              </Button>
+            </div>
+          </div>
+        );
+      })}
+      <SelfError path={path} control={control} />
+      <div>
+        <Button
+          ref={add}
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={disabled || (max !== undefined && fields.length >= max)}
+          onClick={() =>
+            append(
+              spec.kind === "map"
+                ? { k: "", v: defaultValue(spec.item) }
+                : { v: defaultValue(spec.item) },
+            )
+          }
+        >
+          <PlusIcon aria-hidden="true" data-icon="inline-start" />
+          Add to {spec.label}
+        </Button>
+      </div>
+    </FieldSet>
+  );
+}
+
+/** Several kinds of value: pick the kind, then fill its field. */
+function Union({ spec, path, control, disabled }: Props<Of<"union">>) {
+  const id = useId();
+  const {
+    field: { ref, ...field },
+    fieldState,
+  } = useController({ name: `${path}.kind`, control });
+  const kind = typeof field.value === "string" ? field.value : "";
+  const variant = kind === "" ? undefined : spec.variants[Number(kind)];
+  const invalid = fieldState.error !== undefined;
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      <Field data-invalid={invalid || undefined}>
+        <FieldLabel htmlFor={id}>{`Kind of ${labelOf(spec)}`}</FieldLabel>
+        <NativeSelect
+          id={id}
+          ref={ref}
+          name={field.name}
+          value={kind}
+          onChange={(e) => field.onChange(e.target.value)}
+          onBlur={field.onBlur}
+          disabled={disabled}
+          aria-invalid={invalid || undefined}
+          aria-describedby={invalid ? `${id}-error` : undefined}
+        >
+          {spec.required && kind !== "" ? null : (
+            <NativeSelectOption value="">Not set</NativeSelectOption>
+          )}
+          {spec.variants.map((v, i) => (
+            <NativeSelectOption key={v.key} value={String(i)}>
+              {v.label}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+        <Help>{spec.description}</Help>
+        {fieldState.error?.message ? (
+          <FieldMessage id={`${id}-error`}>{fieldState.error.message}</FieldMessage>
+        ) : null}
+      </Field>
+      {variant ? (
+        <OneField
+          key={variant.key}
+          spec={{ ...variant, label: spec.label }}
+          path={`${path}.${variant.key}`}
+          control={control}
+          disabled={disabled}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function OneField({ spec, path, control, disabled }: Props) {
+  const value = useWatch({ control, name: path }) as FormValue | undefined;
+  const props = { path, control, disabled };
+  if (spec.kind === "json") return <JsonInput spec={spec} reason={spec.reason} {...props} />;
+  if (rawOf(value) !== null) {
+    return (
+      <JsonInput
+        spec={spec}
+        reason="the saved value does not fit the form"
+        {...props}
+        path={`${path}.raw`}
+      />
+    );
+  }
+  switch (spec.kind) {
+    case "group":
+      return <Group spec={spec} {...props} />;
+    case "list":
+    case "map":
+      return <Repeated spec={spec} {...props} />;
+    case "union":
+      return <Union spec={spec} {...props} />;
+    case "const":
+      return (
+        <p className="text-meta text-foreground-secondary">
+          {spec.label}: <span className="font-mono break-all">{JSON.stringify(spec.value)}</span>
+        </p>
+      );
+    default:
+      return <Leaf spec={spec} {...props} />;
+  }
+}
+
+/** Required fields first; many optional ones are folded away until asked for, or in error. */
+function Fields({
+  fields,
+  prefix,
+  control,
+  disabled,
+}: {
+  fields: FieldSpec[];
+  prefix: string;
+  control: AnyControl;
+  disabled?: boolean;
+}) {
+  const id = useId();
+  const [opened, setOpened] = useState(false);
+  const { errors } = useFormState({ control });
+  const required = fields.filter((f) => f.required);
+  const optional = fields.filter((f) => !f.required);
+  const folded = optional.length > OPTIONAL_SHOWN;
+  const open = opened || optional.some((f) => get(errors, `${prefix}.${f.key}`) !== undefined);
+  const draw = (spec: FieldSpec) => (
+    <OneField
+      key={spec.key}
+      spec={spec}
+      path={`${prefix}.${spec.key}`}
+      control={control}
+      disabled={disabled}
+    />
+  );
+  return (
+    <>
+      {required.map(draw)}
+      {folded ? (
+        <>
+          <div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-expanded={open}
+              aria-controls={id}
+              onClick={() => setOpened(!open)}
+            >
+              <ChevronRightIcon
+                aria-hidden="true"
+                data-icon="inline-start"
+                className={open ? "rotate-90" : undefined}
+              />
+              Optional fields ({optional.length})
+            </Button>
+          </div>
+          <div id={id} hidden={!open} className={open ? "flex min-w-0 flex-col gap-4" : undefined}>
+            {optional.map(draw)}
+          </div>
+        </>
+      ) : (
+        optional.map(draw)
+      )}
+    </>
+  );
+}
+
+/** The inputs of a parsed schema (`parseSchema`), with the values under `prefix` of the form. */
 export function SchemaFields<T extends FieldValues>({
   fields,
   control,
@@ -213,20 +608,15 @@ export function SchemaFields<T extends FieldValues>({
 }: {
   fields: FieldSpec[];
   control: Control<T>;
-  prefix?: string;
+  prefix: string;
   disabled?: boolean;
 }) {
   return (
-    <>
-      {fields.map((spec) => (
-        <OneField
-          key={spec.name}
-          spec={spec}
-          control={control}
-          prefix={prefix}
-          disabled={disabled}
-        />
-      ))}
-    </>
+    <Fields
+      fields={fields}
+      prefix={prefix}
+      control={control as unknown as AnyControl}
+      disabled={disabled}
+    />
   );
 }

@@ -403,14 +403,14 @@ test("a workspace that cannot create repos says why, and Start run stays disable
   expect(sheet().getByRole("button", { name: "Start run" })).toHaveProperty("disabled", true);
 });
 
-test("a template whose options cannot be shown says so instead of a partial form", async () => {
+test("a template whose options are not an object says so instead of a partial form", async () => {
   stub(
     connected({
       "GET /templates": () =>
         json(200, [
           {
             ...DOCS_TEMPLATE,
-            parameters: { type: "object", properties: { depth: { type: "object" } } },
+            parameters: { type: "array" },
           },
         ]),
     }),

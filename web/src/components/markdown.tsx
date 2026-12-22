@@ -65,13 +65,46 @@ const UNTRUSTED: Components = {
   },
 };
 
+interface MdNode {
+  type: string;
+  value?: string;
+  children?: MdNode[];
+}
+
+/** Turns each piece of raw HTML into the text it is, so nothing is lost and nothing is rendered. */
+function htmlToText() {
+  const walk = (node: MdNode) => {
+    node.children = node.children?.map((child) => {
+      if (child.type !== "html") {
+        walk(child);
+        return child;
+      }
+      const text: MdNode = { type: "text", value: child.value };
+      // Between blocks, text needs a paragraph of its own.
+      return ["root", "blockquote", "listItem"].includes(node.type)
+        ? { type: "paragraph", children: [text] }
+        : text;
+    });
+  };
+  return walk;
+}
+
 /** Markdown from another system (an MCP server's resource or prompt). Raw HTML and images are
- * dropped, never rendered: the text is data, not a page. */
-export function UntrustedMarkdown({ text, className }: { text: string; className?: string }) {
+ * never rendered: the text is data, not a page. HTML is dropped, or with `htmlAsText` shown as
+ * the text it is. */
+export function UntrustedMarkdown({
+  text,
+  className,
+  htmlAsText,
+}: {
+  text: string;
+  className?: string;
+  htmlAsText?: boolean;
+}) {
   return (
     <div data-testid="untrusted-markdown" className={cn(MARKDOWN_CLASS, className)}>
       <Markdown
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={htmlAsText ? [remarkGfm, htmlToText] : [remarkGfm]}
         components={UNTRUSTED}
         disallowedElements={["img"]}
         skipHtml

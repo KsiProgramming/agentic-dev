@@ -1,0 +1,138 @@
+"use client";
+
+import { CheckIcon, CopyIcon } from "lucide-react";
+import { useState } from "react";
+
+import { DataView } from "@/components/data-view";
+import { JsonView, parseJson, TextView } from "@/components/json-view";
+import { UntrustedMarkdown } from "@/components/markdown";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+
+type View = "rendered" | "json";
+
+/** The view last chosen: the next result on the page opens in it. */
+let chosen: View = "rendered";
+
+/** A page of HTML or XML: Markdown would drop its tags and show next to nothing. */
+const MARKUP = /^\s*<(!doctype|!--|\?xml|(?!https?:|mailto:)[a-z][\w:.-]*(\s|\/|>))/i;
+
+function same(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+interface Answer {
+  /** The text to show, or null when it is only the data as JSON. */
+  text: string | null;
+  data: unknown;
+}
+
+function answerOf(text: string, data: unknown): Answer {
+  const structured = data !== null && data !== undefined;
+  const parsed = parseJson(text);
+  if (parsed === undefined) {
+    return { text: text.trim() === "" ? null : text, data: structured ? data : undefined };
+  }
+  // Text that is JSON is data. A server that wraps a list sends it as `{ result: [...] }`.
+  if (!structured) return { text: null, data: parsed };
+  const wrapped =
+    typeof data === "object" &&
+    Object.keys(data as object).join() === "result" &&
+    same((data as { result: unknown }).result, parsed);
+  return { text: same(parsed, data) || wrapped ? null : text, data };
+}
+
+function Text({ text }: { text: string }) {
+  if (parseJson(text) !== undefined) return <DataView value={parseJson(text)} />;
+  if (MARKUP.test(text)) {
+    return (
+      <pre className="max-h-96 overflow-auto rounded-md border border-border bg-surface-subtle p-3 font-mono text-meta break-words whitespace-pre-wrap text-foreground">
+        {text}
+      </pre>
+    );
+  }
+  return <UntrustedMarkdown text={text} htmlAsText />;
+}
+
+/**
+ * A tool's answer in two views: Rendered (the text as Markdown, the data as fields and tables) and
+ * JSON (what was received). The answer is data from another system: text only.
+ */
+export function ResultOutput({
+  text,
+  data,
+  schema,
+}: {
+  text: string;
+  data: unknown;
+  schema?: unknown;
+}) {
+  const [view, setView] = useState<View>(chosen);
+  const answer = answerOf(text, data);
+  const empty = answer.text === null && answer.data === undefined;
+  if (empty) {
+    return <p className="text-meta text-foreground-secondary">The server sent nothing back.</p>;
+  }
+  const json = data !== null && data !== undefined ? data : parseJson(text);
+  return (
+    <Tabs
+      value={view}
+      onValueChange={(next) => {
+        chosen = next as View;
+        setView(chosen);
+      }}
+      className="min-w-0 gap-3"
+    >
+      <TabsList>
+        <TabsTrigger value="rendered">Rendered</TabsTrigger>
+        <TabsTrigger value="json">JSON</TabsTrigger>
+      </TabsList>
+      <TabsContent value="rendered" className="flex min-w-0 flex-col gap-3">
+        <div className="flex justify-end">
+          <Copy
+            text={answer.text ?? JSON.stringify(answer.data, null, 2)}
+            label="Copy the answer"
+          />
+        </div>
+        {answer.text !== null ? <Text text={answer.text} /> : null}
+        {answer.data !== undefined ? <DataView value={answer.data} schema={schema} /> : null}
+      </TabsContent>
+      <TabsContent value="json" className="flex min-w-0 flex-col gap-2">
+        {json !== undefined ? (
+          <JsonView value={json} openDepth={2} />
+        ) : (
+          <>
+            <p className="text-meta text-foreground-secondary">
+              The server sent no JSON. This is its text.
+            </p>
+            <TextView text={text} label="text" />
+          </>
+        )}
+      </TabsContent>
+    </Tabs>
+  );
+}
+
+function Copy({ text, label }: { text: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      onClick={() => {
+        void navigator.clipboard?.writeText(text).then(() => {
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1500);
+        });
+      }}
+    >
+      {copied ? (
+        <CheckIcon aria-hidden="true" data-icon="inline-start" />
+      ) : (
+        <CopyIcon aria-hidden="true" data-icon="inline-start" />
+      )}
+      {label}
+    </Button>
+  );
+}

@@ -42,7 +42,7 @@ This breaks the phase's "with no JSON typed" for more than a third of real tools
 - **Labels** come from `title`, else the property's name with `_` and camelCase split. `description` is the help text and the first `examples` value the placeholder.
 - **Language inputs start in English**, the console's language (not the browser's), in the explorer's "Try it", the Test panel and a prompt's arguments. The field says "Set to English by the console" and can be changed or cleared. Never in a workflow node or a run's options: what they send must not change by itself. Only an argument named `lang`, `language` or `locale` (any case, or as the last word of the name) counts, and only when it chooses the language of the answer:
   - its choices include English: `en`, else an `en-*` one. This wins over the server's own default (MeteoSwiss: `de`);
-  - it has no list of choices, is not described as a programming language or as a filter, and is `lang` or `locale`, or its description gives language codes: `en`.
+  - it has no list of choices, is not described as a programming language or as a filter ("filter", "restrict"), and is `lang` or `locale`, or its description gives language codes: `en`.
   - Otherwise it stays empty: `language` is the programming language on Microsoft Learn and Context7, and a search filter on PubMed and Open Library.
 - **Errors** show on the field they belong to, at any depth, and the first one gets the focus.
 
