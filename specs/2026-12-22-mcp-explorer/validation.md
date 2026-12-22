@@ -3,6 +3,8 @@
 ## Done when (from roadmap)
 > On a connection to an MCP server that offers tools, resources and prompts, a tech lead lists all three, reads a resource, renders a prompt with its arguments, tries a tool and makes a team tool from it, with no JSON typed; Ping answers with its latency and the History shows each of those requests with its response
 
+The schema-driven forms and rendered output have their own checks in [schema-forms.md](schema-forms.md); both lists must pass.
+
 ## Automated checks
 
 Run Python tests per package, and API tests from `packages/api`. Never run `packages/sandbox/tests` whole, and never start a second compose worker: both delete the dev stack's sandboxes.

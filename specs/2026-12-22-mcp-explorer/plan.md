@@ -2,6 +2,8 @@
 
 Before group 1, read `specs/lessons.md` (10, 14, 26 and 27 apply directly) and tech-stack → "User tools (15.4)" and "Tools in the UI (15.7)". Before group 5, read `web/AGENTS.md`, tech-stack → "UI design system" and `design-language.md`.
 
+The addition of 2026-12-22 (schema-driven forms, rendered output, inspection of every tab) continues in [schema-forms.md](schema-forms.md).
+
 ## 1. Spike on real servers
 - [x] A throwaway script, not committed, that connects through `guarded_client` to: the Python stub, the reference server (`npx @modelcontextprotocol/server-everything streamableHttp`) and DeepWiki (`https://mcp.deepwiki.com/mcp`).
 - [x] For each server, write down:

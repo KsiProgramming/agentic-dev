@@ -5,6 +5,8 @@ Branch: plan/15.8-mcp-explorer
 
 ## Context
 
+Schema-driven tool forms and rendered output were added to this phase on 2026-12-22: [schema-forms.md](schema-forms.md).
+
 Adding an MCP connection (15.4, 15.7) shows only the server's tools, and only inside the "New tool" form. A tech lead cannot see the server's resources or prompts, try a call before defining a tool, or judge what the server would give an agent. 15.7's run against DeepWiki made the gap plain. Milestone 15 works this phase right after 15.7, and it needs nothing from 15.5 or 15.6.
 
 The row exists only on `roadmap/15.8-mcp-explorer` (PR #304, open), so this branch starts from that one, not from `main`. Merge #304 first, then rebase.
