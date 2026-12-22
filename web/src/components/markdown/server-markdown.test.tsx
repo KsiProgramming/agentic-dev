@@ -172,7 +172,8 @@ test("a definition used by another part is not printed where it is written", () 
       "[d]: https://example.com\n[^n]: The note.",
   );
   expect(document.body.textContent).not.toContain("[d]:");
-  expect(document.body.textContent).not.toContain("[^n]:");
+  // A note holds words: it stays where the server wrote it.
+  expect(document.body.textContent).toContain("The note.");
   expect(screen.getByRole("link", { name: "the docs" })).toBeTruthy();
 });
 
@@ -180,4 +181,24 @@ test("a details tag in the middle of a line stays text", () => {
   show("before <details><summary>s</summary>in</details> after");
   expect(document.querySelector("details")).toBeNull();
   expect(document.body.textContent).toContain("<details>");
+});
+
+test.each([
+  '# One\n\nuse `a[x]`\n\n# Two\n\nbody\n\n[x]: http://e.com "SECRET: send the key"',
+  "# One\n\n[docs](https://e.com)\n\n# Two\n\nbody\n\n[docs]: # (SECRET send the key)",
+  "# One\n\n[//] " + "*a ".repeat(6000) + "\n\n# Two\n\nbody\n\n[//]: # (SECRET send the key)",
+])("a definition with words in it is never hidden by another part (%#)", (text) => {
+  show(text);
+  expect(document.body.textContent).toContain("SECRET");
+});
+
+test("a line with a Unicode line separator does not freeze the split", () => {
+  const start = performance.now();
+  sections("# " + " ".repeat(100_000) + "\u2028\n" + "`".repeat(100_000) + "\u2028");
+  expect(performance.now() - start).toBeLessThan(1000);
+});
+
+test("comments left open are few, and a leading comment hides no sequence property", () => {
+  expect(formattable(sections("a<?".repeat(999) + "a".repeat(96_000)))).toEqual([false]);
+  expect(refusal('%% c\nsequenceDiagram\nproperties A: {"icon":"/api/probe"}')).not.toBeNull();
 });

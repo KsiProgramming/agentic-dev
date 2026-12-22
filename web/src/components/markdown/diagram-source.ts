@@ -36,7 +36,8 @@ export function refusal(source: string): string | null {
   if ((source.match(/--|==|-\.|~~~/g)?.length ?? 0) > 2 * MAX_EDGES) return "it is too large";
   const text = decoded(source);
   // A sequence diagram's `properties` and `details` name an icon or a page to load.
-  if (/^\s*sequenceDiagram/.test(text) && /(?:^|;)\s*(?:properties|details)\s/im.test(text))
+  // Anywhere at a line's start: comments may come first.
+  if (/^\s*sequenceDiagram/m.test(text) && /(?:^|;)\s*(?:properties|details)\s/im.test(text))
     return "it holds a link";
   const found = OUTSIDE.find(([pattern]) => pattern.test(text));
   return found ? `it holds ${found[1]}` : null;

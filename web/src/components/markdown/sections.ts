@@ -15,9 +15,10 @@ export interface Section {
   level?: number;
 }
 
-const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+// `[\s\S]`, not `.`: a U+2028 in a line stops `.`, and the failing match backtracks for minutes.
+const FENCE = /^ {0,3}(`{3,}|~{3,})([\s\S]*)$/;
 // No lazy group before a trailing class: on a long line of spaces that takes minutes.
-const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*)$/;
+const HEADING = /^ {0,3}(#{1,6})[ \t]+([\s\S]*)$/;
 const DEFINITION = /^ {0,3}\[(\^?[^\]\n]{1,200})\]:/;
 /** A part longer than this is also cut at a blank line, or in spite of an open `<details>`. */
 const LONG = 20_000;
@@ -120,9 +121,10 @@ export const MAX_LENGTH_IN_ALL = 1_200_000;
 /** Past this many cells a table takes all the memory: every short row is filled out. */
 export const MAX_CELLS = 20_000;
 
-/** What a part costs to parse. A comment or a tag left open is read to the end each time. */
+/** What a part costs to parse. A comment left open is read to the end each time: about 100 of
+ * them in a long part are seconds, so one counts fifty marks. */
 function marksOf(text: string): number {
-  return (text.match(/[*_[<]/g)?.length ?? 0) + 4 * (text.match(/<[!?]/g)?.length ?? 0);
+  return (text.match(/[*_[<]/g)?.length ?? 0) + 49 * (text.match(/<[!?]/g)?.length ?? 0);
 }
 
 /** The most cells a table in the text could have: its widest delimiter row, on every line. */

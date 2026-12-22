@@ -4,6 +4,8 @@ export interface MdNode {
   type: string;
   value?: string;
   identifier?: string;
+  url?: string;
+  title?: string | null;
   data?: { hName: string };
   position?: { start: { offset?: number }; end: { offset?: number } };
   children?: MdNode[];
@@ -82,10 +84,7 @@ export function knownHtml() {
  * footnote definition nothing points to (`[//]: # (...)`, `[INFO]: done`). Definitions past
  * `own` characters were borrowed from another part, and are dropped when unused. */
 export function hiddenAsText({ own, lent = [] }: { own: number; lent?: string[] }) {
-  // Definitions another part points to are in use there.
-  const elsewhere = new Set(
-    lent.map((name) => (name.startsWith("^") ? `note:${name.slice(1)}` : `link:${name}`)),
-  );
+  const elsewhere = new Set(lent);
   return (tree: MdNode, file: { value: unknown }) => {
     const source = String(file.value);
     const used = new Set<string>();
@@ -97,9 +96,13 @@ export function hiddenAsText({ own, lent = [] }: { own: number; lent?: string[] 
     };
     collect(tree);
 
-    const inUseElsewhere = (node: MdNode) =>
-      (node.type === "definition" && elsewhere.has(`link:${node.identifier}`)) ||
-      (node.type === "footnoteDefinition" && elsewhere.has(`note:${node.identifier}`));
+    // Another part may link with it, or only seem to (a `[x]` in code): it is left out here only
+    // when it holds nothing but an address, so that no words of the server's are ever hidden.
+    const onlyAnAddress = (node: MdNode) =>
+      node.type === "definition" &&
+      elsewhere.has(node.identifier ?? "") &&
+      !node.title &&
+      /^https?:\/\/\S+$/i.test(node.url ?? "");
 
     const written = (node: MdNode) =>
       source.slice(node.position?.start.offset ?? 0, node.position?.end.offset ?? 0);
@@ -113,7 +116,7 @@ export function hiddenAsText({ own, lent = [] }: { own: number; lent?: string[] 
           (child) =>
             !(
               unused(child) &&
-              (inUseElsewhere(child) || (child.position?.start.offset ?? 0) >= own)
+              (onlyAnAddress(child) || (child.position?.start.offset ?? 0) >= own)
             ),
         )
         .map((child) => {
