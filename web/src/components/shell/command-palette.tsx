@@ -3,6 +3,7 @@
 import {
   AlertCircleIcon,
   CheckCircleIcon,
+  CompassIcon,
   ExternalLinkIcon,
   LoaderCircleIcon,
   MoonIcon,
@@ -171,6 +172,12 @@ export function CommandPalette({
       href: "/workflows?blank=1",
     },
     { id: "new-tool", label: "New tool", icon: WrenchIcon, href: "/tools?new=1" },
+    {
+      id: "explore-mcp",
+      label: "Explore MCP server",
+      icon: CompassIcon,
+      href: "/tools?explore=1",
+    },
     {
       id: "theme",
       label: resolvedTheme === "dark" ? "Switch to light theme" : "Switch to dark theme",

@@ -44,6 +44,7 @@ Before group 1, read `specs/lessons.md` (10, 14, 26 and 27 apply directly) and t
 - [x] Resources and templates, and Prompts.
 - [x] History and Notifications, with "Refresh" on a list that changed.
 - [x] Every tab has its loading, empty, error, not offered and session ended states. Component tests cover each.
+- [x] The way in (added 2026-12-22): "Explore MCP server" in the Tools header and in `⌘K` (`?explore=1`), and a saved MCP connection opens its explorer. `AddConnectionDialog` moves from `ConnectionsView` to `ToolsView`.
 
 ## 7. End to end, specs and real runs
 - [x] `web/e2e/explorer.spec.ts` follows the "Done when" path, started like `tools.spec.ts` (`E2E_TEAM_TOOL_URL`). Add the page to `a11y.spec.ts` and `layout.spec.ts`.

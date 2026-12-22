@@ -1,6 +1,6 @@
 "use client";
 
-import { PlusIcon, WrenchIcon } from "lucide-react";
+import { CompassIcon, PlusIcon, WrenchIcon } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
@@ -11,7 +11,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useNow } from "@/runs/use-now";
 import { useWorkspaceId } from "@/workspace";
 
-import { useTools } from "./api";
+import { AddConnectionDialog } from "./add-connection-dialog";
+import { useTools, type NewConnection } from "./api";
 import { ConnectionsView } from "./connections-view";
 import { NewToolSheet } from "./new-tool-sheet";
 import { ToolsList } from "./tools-list";
@@ -21,7 +22,9 @@ type Tab = "tools" | "connections";
 /**
  * The Tools section (15.7): the workspace's own tools and the connections they call, as two
  * page tabs (`?tab=connections`). "New tool" (also `?new=1`) opens the definition sheet and
- * lands on the new tool's page; "Add connection" belongs to the Connections tab.
+ * lands on the new tool's page; "Add connection" belongs to the Connections tab. "Explore MCP
+ * server" (15.8, also `?explore=1`) is on both tabs: it opens the same dialog with MCP
+ * preselected. A saved MCP connection opens its explorer.
  */
 export function ToolsView({
   baseUrl,
@@ -36,6 +39,7 @@ export function ToolsView({
   const pathname = usePathname();
   const tab: Tab = searchParams.get("tab") === "connections" ? "connections" : "tools";
   const newTool = searchParams.get("new") === "1";
+  const explore = searchParams.get("explore") === "1";
   const [addingConnection, setAddingConnection] = useState(false);
   const tools = useTools(workspaceId, baseUrl);
   const items = tools.data ?? [];
@@ -43,8 +47,21 @@ export function ToolsView({
 
   const go = (query: string) =>
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  const tabQuery = tab === "connections" ? "tab=connections" : "";
   const openNew = () => go("new=1");
-  const closeNew = () => go(tab === "connections" ? "tab=connections" : "");
+  const closeNew = () => go(tabQuery);
+  const openExplore = () => go(tabQuery ? `${tabQuery}&explore=1` : "explore=1");
+  const closeConnection = () => {
+    setAddingConnection(false);
+    if (explore) go(tabQuery);
+  };
+  const added = (connection: NewConnection) => {
+    if (connection.kind !== "mcp") return closeConnection();
+    setAddingConnection(false);
+    // Back from the explorer goes to the connections, not to an open dialog.
+    window.history.replaceState(null, "", `${pathname}?tab=connections`);
+    router.push(`/tools/connections/${encodeURIComponent(connection.connection_id)}`);
+  };
 
   const newToolButton = (
     <Button type="button" onClick={openNew}>
@@ -63,14 +80,20 @@ export function ToolsView({
         title="Tools"
         description="Tools your agents call on your own services, each with a version you publish."
         actions={
-          tab === "connections" ? (
-            <Button type="button" onClick={() => setAddingConnection(true)}>
-              <PlusIcon aria-hidden="true" data-icon="inline-start" />
-              Add connection
+          <>
+            <Button type="button" variant="outline" onClick={openExplore}>
+              <CompassIcon aria-hidden="true" data-icon="inline-start" />
+              Explore MCP server
             </Button>
-          ) : (
-            newToolButton
-          )
+            {tab === "connections" ? (
+              <Button type="button" onClick={() => setAddingConnection(true)}>
+                <PlusIcon aria-hidden="true" data-icon="inline-start" />
+                Add connection
+              </Button>
+            ) : (
+              newToolButton
+            )}
+          </>
         }
         tabs={
           <TabsList aria-label="Tools sections">
@@ -99,10 +122,17 @@ export function ToolsView({
         <ConnectionsView
           workspaceId={workspaceId}
           baseUrl={baseUrl}
-          adding={addingConnection}
-          onAddingChange={setAddingConnection}
+          onAdd={() => setAddingConnection(true)}
         />
       </TabsContent>
+      <AddConnectionDialog
+        open={addingConnection || explore}
+        onOpenChange={(next) => (next ? undefined : closeConnection())}
+        workspaceId={workspaceId}
+        baseUrl={baseUrl}
+        kind={explore ? "mcp" : "http"}
+        onAdded={added}
+      />
       <NewToolSheet
         open={newTool}
         onOpenChange={(next) => (next ? undefined : closeNew())}

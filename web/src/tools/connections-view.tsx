@@ -10,7 +10,6 @@ import { Button } from "@/components/ui/button";
 import { ConnectionCard } from "@/settings/connection-card";
 
 import { useToolConnections, type ToolConnection } from "./api";
-import { AddConnectionDialog } from "./add-connection-dialog";
 import { ReplaceSecretDialog } from "./replace-secret-dialog";
 
 /** What the connection sends: "No authentication", "Bearer token" or "Header X-Api-Key". */
@@ -98,18 +97,16 @@ function Card({
   );
 }
 
-/** The workspace's tool connections as cards, with the "Add connection" and "Replace secret"
- * dialogs. The page's "Add connection" action comes in as `adding`. */
+/** The workspace's tool connections as cards, with the "Replace secret" dialog. "Add connection"
+ * is the page's dialog: the empty state asks for it through `onAdd`. */
 export function ConnectionsView({
   workspaceId,
   baseUrl,
-  adding,
-  onAddingChange,
+  onAdd,
 }: {
   workspaceId: string;
   baseUrl?: string;
-  adding: boolean;
-  onAddingChange: (open: boolean) => void;
+  onAdd: () => void;
 }) {
   const connections = useToolConnections(workspaceId, baseUrl);
   const [replacing, setReplacing] = useState<string | null>(null);
@@ -130,7 +127,7 @@ export function ConnectionsView({
           message="No connections yet."
           description="A connection is the server your tools call, with the secret they send."
           action={
-            <Button type="button" onClick={() => onAddingChange(true)}>
+            <Button type="button" onClick={onAdd}>
               <PlusIcon aria-hidden="true" data-icon="inline-start" />
               Add connection
             </Button>
@@ -145,12 +142,6 @@ export function ConnectionsView({
           ))}
         </ul>
       )}
-      <AddConnectionDialog
-        open={adding}
-        onOpenChange={onAddingChange}
-        workspaceId={workspaceId}
-        baseUrl={baseUrl}
-      />
       <ReplaceSecretDialog
         connectionId={replacing}
         onClose={() => setReplacing(null)}

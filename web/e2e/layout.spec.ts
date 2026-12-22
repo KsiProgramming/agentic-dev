@@ -218,6 +218,9 @@ test("tools: the list, the connections, the definition sheet and a tool", async 
   await page.goto(`/tools/${toolId}`);
   await expect(page.getByRole("heading", { level: 1 })).toContainText(`custom.${toolId}`);
   await checkPage(page, "tool");
+  await page.goto("/tools?explore=1");
+  await expect(page.getByRole("dialog").getByLabel("Kind")).toHaveValue("mcp");
+  await checkSheetOpen(page, "explore-mcp-dialog");
   await page.goto("/tools?new=1");
   await expect(page.getByRole("dialog").getByLabel("Tool id")).toBeVisible();
   await checkSheetOpen(page, "definition-sheet");

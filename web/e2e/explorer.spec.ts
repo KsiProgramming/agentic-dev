@@ -58,19 +58,26 @@ test("explore an MCP server and make a team tool from it: no JSON typed", async 
   url.port = `${port()}`;
   url.pathname = "/mcp";
 
-  // Add the MCP connection and open it.
-  await page.goto("/tools?tab=connections");
-  await page.getByRole("button", { name: "Add connection" }).first().click();
+  // Enter from the Tools page's own button: saving the server opens it.
+  await page.goto("/tools");
+  await page.getByRole("button", { name: "Explore MCP server" }).click();
   const dialog = page.getByRole("dialog", { name: "Add connection" });
+  await expect(dialog.getByLabel("Kind")).toHaveValue("mcp");
+  await expect(dialog.getByLabel("Authentication")).toHaveValue("none");
   await dialog.getByLabel("Id").fill(connectionId);
   await dialog.getByLabel("Name").fill(`E2E MCP ${stamp}`);
-  await dialog.getByLabel("Kind").selectOption("mcp");
   await dialog.getByLabel("Base URL").fill(url.toString());
   await dialog.getByLabel("Authentication").selectOption("bearer");
   await dialog.getByLabel("Secret").fill(TOKEN);
   await dialog.getByRole("button", { name: "Add connection" }).click();
+  const explorer = new RegExp(`/tools/connections/${connectionId}$`);
+  await expect(page).toHaveURL(explorer);
+  // Back leads to the connections with no dialog left open; its card opens the server again.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/tools\?tab=connections$/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("link", { name: `Explore E2E MCP ${stamp}` }).click();
-  await expect(page).toHaveURL(new RegExp(`/tools/connections/${connectionId}$`));
+  await expect(page).toHaveURL(explorer);
 
   const tab = (name: RegExp) => page.getByRole("tab", { name });
   const pane = () => page.getByRole("tabpanel").filter({ visible: true });

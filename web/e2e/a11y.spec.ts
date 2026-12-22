@@ -95,6 +95,11 @@ for (const colorScheme of ["light", "dark"] as const) {
       await open(page, "/tools?tab=connections");
       await expect(page.getByText("e2e-shown").filter({ visible: true }).first()).toBeVisible();
       await expectNoSeriousIssues(page);
+      await open(page, "/tools?explore=1");
+      const adding = page.getByRole("dialog", { name: "Add connection" });
+      await expect(adding.getByLabel("Kind")).toHaveValue("mcp");
+      await adding.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+      await expectNoSeriousIssues(page);
       await open(page, "/tools?new=1");
       const sheet = page.getByRole("dialog");
       await expect(sheet.getByLabel("Tool id")).toBeVisible();

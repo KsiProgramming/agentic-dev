@@ -255,6 +255,16 @@ test("New tool opens the tools page with its sheet", async () => {
   expect(nav.push).toHaveBeenCalledWith("/tools?new=1");
 });
 
+test("Explore MCP server opens the tools page with its dialog", async () => {
+  render(<AppShell>page</AppShell>);
+  const dialog = await openPalette();
+
+  type(dialog, "mcp");
+  fireEvent.click(await within(dialog).findByRole("option", { name: "Explore MCP server" }));
+
+  expect(nav.push).toHaveBeenCalledWith("/tools?explore=1");
+});
+
 test("a tool is found by its id and opens its page", async () => {
   render(<AppShell>page</AppShell>);
   const dialog = await openPalette();

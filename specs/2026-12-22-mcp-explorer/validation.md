@@ -31,6 +31,9 @@ Run Python tests per package, and API tests from `packages/api`. Never run `pack
 - [x] e2e: `explorer.spec.ts` runs the "Done when" path on the real stack with no JSON typed, then triggers `/announce` and sees the notification. `a11y.spec.ts` finds no serious issue. `layout.spec.ts` shows no horizontal page scroll at 375, 768 and 1440 px.
   - *Run 2026-12-22:* `explorer.spec.ts` 1 passed against the dev stack; the explorer and tools cases of `a11y.spec.ts` and `layout.spec.ts` 20 passed. It ran with a throwaway global setup, because the repo's own needs the fake providers and the stack runs real ones.
 
+- [x] The way in: component tests for the header button on both tabs, the preselected dialog, the redirect of a saved MCP connection (and none for HTTP) and the `⌘K` command; `explorer.spec.ts` enters through the button and checks Back; the `?explore=1` dialog is in the a11y and layout specs.
+  - *Run 2026-12-22:* web suite passed; `explorer.spec.ts` and `tools.spec.ts` 1 passed each and the a11y and layout cases 20 passed, on the dev stack's database. The two functional specs ran against a temporary second API (private networks allowed) and a dev web server, so the running api kept its sessions.
+
 `explorer.spec.ts` is skipped without `E2E_TEAM_TOOL_URL`, so a green CI does not prove it ran. Run it locally and paste its result in the PR.
 
 ## Manual / demo checks
