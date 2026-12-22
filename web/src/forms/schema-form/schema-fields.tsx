@@ -1,6 +1,13 @@
 "use client";
 
-import { ChevronRightIcon, CircleAlertIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import {
+  CheckIcon,
+  ChevronRightIcon,
+  CircleAlertIcon,
+  InfoIcon,
+  PlusIcon,
+  Trash2Icon,
+} from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   get,
@@ -27,7 +34,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 
-import { defaultValue, rawOf, type FieldSpec, type FormValue } from "./schema";
+import { defaultValue, listItems, rawOf, type FieldSpec, type FormValue } from "./schema";
 
 /** With more optional fields than this, they sit under "Optional fields (N)". */
 const OPTIONAL_SHOWN = 4;
@@ -49,6 +56,21 @@ export function focusFirstError(form: HTMLElement | null) {
   }, 0);
 }
 
+/** Puts the keyboard on the first field a server's message mentions. */
+export function focusFirstMentioned(form: HTMLElement | null) {
+  setTimeout(() => form?.querySelector<HTMLElement>("[data-mentioned]")?.focus(), 0);
+}
+
+/** Said of a field the server's error names. Not that its value is wrong. */
+function Mention({ id }: { id: string }) {
+  return (
+    <p id={id} className="flex items-start gap-1.5 text-caption text-foreground">
+      <InfoIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+      <span>The server&apos;s message mentions this field.</span>
+    </p>
+  );
+}
+
 type AnyControl = Control<FieldValues>;
 
 interface Props<S extends FieldSpec = FieldSpec> {
@@ -57,11 +79,15 @@ interface Props<S extends FieldSpec = FieldSpec> {
   path: string;
   control: AnyControl;
   disabled?: boolean;
+  /** The server's last error names this field. */
+  mentioned?: boolean;
 }
 
 type Of<K extends FieldSpec["kind"]> = Extract<FieldSpec, { kind: K }>;
 
-const labelOf = (spec: FieldSpec) => (spec.required ? spec.label : `${spec.label} (optional)`);
+// A field of a "one of these" group is not called optional: the group says what is needed.
+const labelOf = (spec: FieldSpec) =>
+  spec.required || spec.oneOf !== undefined ? spec.label : `${spec.label} (optional)`;
 
 function helpOf(spec: FieldSpec): string | undefined {
   const parts = [
@@ -95,10 +121,64 @@ function Help({ id, children }: { id?: string; children?: string }) {
   ) : null;
 }
 
+/** The server's example values for a list, each added or taken out with a click. */
+function Suggestions({
+  id,
+  labelId,
+  values,
+  text,
+  max,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  labelId: string;
+  values: string[];
+  text: string;
+  max?: number;
+  disabled?: boolean;
+  onChange: (text: string) => void;
+}) {
+  const lines = listItems(text);
+  const full = max !== undefined && lines.length >= max;
+  return (
+    <div
+      role="group"
+      aria-labelledby={`${labelId} ${id}`}
+      className="flex min-w-0 flex-wrap items-center gap-1.5"
+    >
+      <span id={id} className="text-caption text-muted-foreground">
+        Examples from the server
+      </span>
+      {values.map((value) => {
+        const on = lines.includes(value);
+        return (
+          <Button
+            key={value}
+            type="button"
+            variant={on ? "default" : "outline"}
+            size="sm"
+            aria-pressed={on}
+            disabled={disabled || (full && !on)}
+            className="h-auto max-w-full py-1 whitespace-normal"
+            onClick={() =>
+              onChange((on ? lines.filter((l) => l !== value) : [...lines, value]).join("\n"))
+            }
+          >
+            {on ? <CheckIcon aria-hidden="true" data-icon="inline-start" /> : null}
+            <span className="min-w-0 font-mono break-all">{value}</span>
+          </Button>
+        );
+      })}
+    </div>
+  );
+}
+
 /** A field's control with its aria wiring, label, help and error. */
-function Leaf({ spec, path, control, disabled }: Props) {
+function Leaf({ spec, path, control, disabled, mentioned }: Props) {
   const id = useId();
   const helpId = `${id}-help`;
+  const mentionId = `${id}-mention`;
   const errorId = `${id}-error`;
   const {
     field: { ref, ...field },
@@ -106,12 +186,16 @@ function Leaf({ spec, path, control, disabled }: Props) {
   } = useController({ name: path, control });
   const help = helpOf(spec);
   const invalid = fieldState.error !== undefined;
-  const describedBy = [help ? helpId : null, invalid ? errorId : null].filter(Boolean).join(" ");
+  const describedBy = [mentioned ? mentionId : null, help ? helpId : null, invalid ? errorId : null]
+    .filter(Boolean)
+    .join(" ");
   const aria = {
     id,
     "aria-invalid": invalid || undefined,
     "aria-describedby": describedBy || undefined,
+    "data-mentioned": mentioned || undefined,
   };
+  const mention = mentioned ? <Mention id={mentionId} /> : null;
   const error = fieldState.error?.message ? (
     <FieldMessage id={errorId}>{fieldState.error.message}</FieldMessage>
   ) : null;
@@ -130,6 +214,7 @@ function Leaf({ spec, path, control, disabled }: Props) {
         />
         <FieldContent>
           <FieldLabel htmlFor={id}>{spec.label}</FieldLabel>
+          {mention}
           <Help id={helpId}>{help}</Help>
           {error}
         </FieldContent>
@@ -150,6 +235,7 @@ function Leaf({ spec, path, control, disabled }: Props) {
     return (
       <FieldSet data-invalid={invalid || undefined} aria-describedby={describedBy || undefined}>
         <FieldLegend variant="label">{labelOf(spec)}</FieldLegend>
+        {mention}
         <Help id={helpId}>{help}</Help>
         <div className="grid gap-2 sm:grid-cols-2">
           {spec.options.map((option, i) => {
@@ -159,6 +245,8 @@ function Leaf({ spec, path, control, disabled }: Props) {
                 <Checkbox
                   id={optionId}
                   ref={i === 0 ? ref : undefined}
+                  data-mentioned={(mentioned && i === 0) || undefined}
+                  aria-describedby={mentioned && i === 0 ? mentionId : undefined}
                   name={field.name}
                   aria-invalid={invalid || undefined}
                   checked={picked.has(option)}
@@ -257,8 +345,22 @@ function Leaf({ spec, path, control, disabled }: Props) {
   }
   return (
     <Field data-invalid={invalid || undefined}>
-      <FieldLabel htmlFor={id}>{labelOf(spec)}</FieldLabel>
+      <FieldLabel id={`${id}-label`} htmlFor={id}>
+        {labelOf(spec)}
+      </FieldLabel>
       {input}
+      {mention}
+      {spec.kind === "string-list" && spec.suggestions ? (
+        <Suggestions
+          id={`${id}-examples`}
+          labelId={`${id}-label`}
+          values={spec.suggestions}
+          text={value}
+          max={spec.maxItems}
+          disabled={disabled}
+          onChange={field.onChange}
+        />
+      ) : null}
       <Help id={helpId}>{help}</Help>
       {error}
     </Field>
@@ -509,8 +611,37 @@ function Union({ spec, path, control, disabled }: Props<Of<"union">>) {
   );
 }
 
-function OneField({ spec, path, control, disabled }: Props) {
-  const value = useWatch({ control, name: path }) as FormValue | undefined;
+function OneField({ mentioned, ...props }: Props) {
+  const id = useId();
+  const value = useWatch({ control: props.control, name: props.path }) as FormValue | undefined;
+  const { spec } = props;
+  // A single control says it itself; a group, a list or a typed value is wrapped.
+  const own =
+    rawOf(value) === null &&
+    !["group", "list", "map", "union", "json", "const"].includes(spec.kind);
+  if (!mentioned || own) return <Drawn {...props} value={value} mentioned={mentioned} />;
+  return (
+    <div
+      role="group"
+      tabIndex={-1}
+      data-mentioned
+      aria-labelledby={id}
+      className="flex min-w-0 flex-col gap-2"
+    >
+      <Mention id={id} />
+      <Drawn {...props} value={value} />
+    </div>
+  );
+}
+
+function Drawn({
+  spec,
+  path,
+  control,
+  disabled,
+  value,
+  mentioned,
+}: Props & { value: FormValue | undefined }) {
   const props = { path, control, disabled };
   if (spec.kind === "json") return <JsonInput spec={spec} reason={spec.reason} {...props} />;
   if (rawOf(value) !== null) {
@@ -538,7 +669,7 @@ function OneField({ spec, path, control, disabled }: Props) {
         </p>
       );
     default:
-      return <Leaf spec={spec} {...props} />;
+      return <Leaf spec={spec} mentioned={mentioned} {...props} />;
   }
 }
 
@@ -548,17 +679,28 @@ function Fields({
   prefix,
   control,
   disabled,
+  mentioned,
 }: {
   fields: FieldSpec[];
   prefix: string;
   control: AnyControl;
   disabled?: boolean;
+  mentioned?: ReadonlySet<string>;
 }) {
   const id = useId();
   const [opened, setOpened] = useState(false);
+  const [seen, setSeen] = useState<ReadonlySet<string>>();
   const { errors } = useFormState({ control });
   const required = fields.filter((f) => f.required);
-  const optional = fields.filter((f) => !f.required);
+  // Fields the server says one of which is needed are never folded away.
+  const groups = [
+    ...new Set(fields.map((f) => f.oneOf).filter((group) => group !== undefined)),
+  ].map((group) => fields.filter((f) => f.oneOf === group));
+  const optional = fields.filter((f) => !f.required && f.oneOf === undefined);
+  if (mentioned !== seen) {
+    setSeen(mentioned);
+    if (optional.some((f) => mentioned?.has(f.name))) setOpened(true);
+  }
   const folded = optional.length > OPTIONAL_SHOWN;
   const open = opened || optional.some((f) => get(errors, `${prefix}.${f.key}`) !== undefined);
   const draw = (spec: FieldSpec) => (
@@ -568,11 +710,23 @@ function Fields({
       path={`${prefix}.${spec.key}`}
       control={control}
       disabled={disabled}
+      mentioned={mentioned?.has(spec.name)}
     />
   );
   return (
     <>
       {required.map(draw)}
+      {groups.map((group) => (
+        <FieldSet key={group[0]!.key} className={BOX}>
+          <FieldLegend variant="label" className="px-1">
+            At least one of these is needed
+          </FieldLegend>
+          <FieldDescription>
+            Read from the server&apos;s description. The server decides.
+          </FieldDescription>
+          {group.map(draw)}
+        </FieldSet>
+      ))}
       {folded ? (
         <>
           <div>
@@ -609,11 +763,14 @@ export function SchemaFields<T extends FieldValues>({
   control,
   prefix,
   disabled,
+  mentioned,
 }: {
   fields: FieldSpec[];
   control: Control<T>;
   prefix: string;
   disabled?: boolean;
+  /** Names of the fields a server's error speaks of. */
+  mentioned?: ReadonlySet<string>;
 }) {
   return (
     <Fields
@@ -621,6 +778,7 @@ export function SchemaFields<T extends FieldValues>({
       prefix={prefix}
       control={control as unknown as AnyControl}
       disabled={disabled}
+      mentioned={mentioned}
     />
   );
 }

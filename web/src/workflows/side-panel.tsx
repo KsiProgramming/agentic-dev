@@ -278,7 +278,10 @@ export function NodePanel({
   );
   const argFields = useMemo(() => {
     const parsed = pinnedTool.data
-      ? parseSchema(pinnedTool.data.input_schema, { tool: true })
+      ? parseSchema(pinnedTool.data.input_schema, {
+          tool: true,
+          about: pinnedTool.data.description,
+        })
       : null;
     return parsed && "fields" in parsed ? parsed.fields : undefined;
   }, [pinnedTool.data]);

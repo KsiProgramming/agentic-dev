@@ -208,8 +208,13 @@ function TryTool({
 }) {
   const [pending, setPending] = useState<Record<string, unknown> | null>(null);
   const parsed = useMemo(
-    () => parseSchema(tool.input_schema, { tool: true, english: true }),
-    [tool.input_schema],
+    () =>
+      parseSchema(tool.input_schema, {
+        tool: true,
+        english: true,
+        about: tool.description ?? "",
+      }),
+    [tool.input_schema, tool.description],
   );
   const call = useMutation({
     mutationFn: ({ args, confirm }: { args: Record<string, unknown>; confirm: boolean }) =>
@@ -237,6 +242,7 @@ function TryTool({
           onRun={request}
           runLabel="Run"
           disabled={ended}
+          answer={call.data}
         />
       ) : (
         <JsonArguments

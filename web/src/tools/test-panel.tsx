@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CheckIcon, LoaderCircleIcon, PlayIcon, XIcon } from "lucide-react";
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
@@ -21,9 +21,15 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
-import { FieldMessage, focusFirstError, SchemaFields } from "@/forms/schema-form/schema-fields";
+import {
+  FieldMessage,
+  focusFirstError,
+  focusFirstMentioned,
+  SchemaFields,
+} from "@/forms/schema-form/schema-fields";
 import {
   defaultValues,
+  mentionedFields,
   parseSchema,
   toParameters,
   toZod,
@@ -54,8 +60,13 @@ export function TestPanel({
   const test = useTestToolVersion(workspaceId, version.tool_id, baseUrl);
   const [pending, setPending] = useState<Record<string, unknown> | null>(null);
   const parsed = useMemo(
-    () => parseSchema(version.input_schema, { tool: true, english: true }),
-    [version.input_schema],
+    () =>
+      parseSchema(version.input_schema, {
+        tool: true,
+        english: true,
+        about: version.description,
+      }),
+    [version.input_schema, version.description],
   );
 
   async function run(args: Record<string, unknown>, write: boolean) {
@@ -75,7 +86,12 @@ export function TestPanel({
   return (
     <div className="flex flex-col gap-4">
       {"fields" in parsed ? (
-        <ArgumentsForm fields={parsed.fields} busy={test.isPending} onRun={request} />
+        <ArgumentsForm
+          fields={parsed.fields}
+          busy={test.isPending}
+          onRun={request}
+          answer={test.data}
+        />
       ) : (
         <JsonArguments reason={parsed.error} busy={test.isPending} onRun={request} />
       )}
@@ -146,13 +162,26 @@ export function ArgumentsForm({
   onRun,
   runLabel = "Run test",
   disabled,
+  answer,
 }: {
   fields: FieldSpec[];
   busy: boolean;
   onRun: (args: Record<string, unknown>) => void;
   runLabel?: string;
   disabled?: boolean;
+  /** The last run's answer: the fields its error names are marked until the next run. */
+  answer?: TestResult;
 }) {
+  const box = useRef<HTMLFormElement>(null);
+  const [dismissed, setDismissed] = useState<TestResult>();
+  const mentioned = useMemo(() => {
+    // Arguments the schema refused were never sent: that message is ours, not the server's.
+    if (!answer || answer === dismissed || answer.ok || !answer.input_valid) return undefined;
+    return new Set(mentionedFields(fields, answer.text));
+  }, [answer, dismissed, fields]);
+  useEffect(() => {
+    if (mentioned?.size) focusFirstMentioned(box.current);
+  }, [mentioned]);
   // The form's values live under `args`.
   const schema = useMemo(() => z.object({ args: toZod(fields) }), [fields]);
   const form = useForm<{ args: FormValues }>({
@@ -162,17 +191,27 @@ export function ArgumentsForm({
   });
   return (
     <form
+      ref={box}
       noValidate
       className="flex flex-col gap-4"
       onSubmit={form.handleSubmit(
         (values) => onRun(toParameters(fields, values.args)),
-        (_, event) => focusFirstError(event?.target as HTMLElement),
+        (_, event) => {
+          setDismissed(answer);
+          focusFirstError(event?.target as HTMLElement);
+        },
       )}
     >
       {fields.length === 0 ? (
         <p className="text-meta text-foreground-secondary">This tool takes no arguments.</p>
       ) : (
-        <SchemaFields fields={fields} control={form.control} prefix="args" disabled={busy} />
+        <SchemaFields
+          fields={fields}
+          control={form.control}
+          prefix="args"
+          disabled={busy}
+          mentioned={mentioned}
+        />
       )}
       <RunButton busy={busy} label={runLabel} disabled={disabled} />
     </form>

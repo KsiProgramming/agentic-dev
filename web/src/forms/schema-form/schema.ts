@@ -29,6 +29,9 @@ interface Common {
   note?: string;
   /** A tool's argument, not a template's option. */
   tool?: boolean;
+  /** The server says at least one of the fields of this group is needed: the group's number. A
+   * hint read from its text, so nothing is checked. */
+  oneOf?: number;
 }
 
 export type FieldSpec = Common &
@@ -46,6 +49,8 @@ export type FieldSpec = Common &
     | {
         kind: "string-list";
         default?: string[];
+        /** Values the server gives as examples. Never the only ones allowed. */
+        suggestions?: string[];
         minItems?: number;
         maxItems?: number;
         itemMinLength?: number;
@@ -223,6 +228,134 @@ const TYPE_NAMES: Record<string, string> = {
   array: "List",
   object: "Group",
 };
+
+const MAX_SUGGESTIONS = 20;
+const MAX_SUGGESTION = 64;
+/** How much of a server's text is searched for examples or a rule: it can be any length. */
+const SEARCHED = 6000;
+const QUOTED = /^(?:"([^"\\]*)"|'([^'\\]*)')$/;
+
+const usable = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.trim() === value &&
+  value !== "" &&
+  value.length <= MAX_SUGGESTION &&
+  !value.includes("\n");
+
+/** The first `["a", "b"]` written in the text, of two quoted words or more. */
+function quotedList(text: string): string[] {
+  for (const [, inside = ""] of text.slice(0, SEARCHED).matchAll(/\[([^[\]]{1,1500})\]/g)) {
+    const parts = inside
+      .split(",")
+      .map((part) => part.trim())
+      .filter((part) => !["", "...", "\u2026", "etc."].includes(part));
+    const values = parts.map((part) => {
+      const found = QUOTED.exec(part);
+      return found?.[1] ?? found?.[2];
+    });
+    if (values.length >= 2 && values.every(usable)) return values;
+  }
+  return [];
+}
+
+/** What a list of texts can be filled with: the schema's `examples`, else a list its
+ * description writes out. */
+function suggestionsOf(property: Json, items: Json): string[] | undefined {
+  const given = [property.examples, items.examples]
+    .flatMap((examples) => (Array.isArray(examples) ? examples.slice(0, MAX_SUGGESTIONS) : []))
+    .flat()
+    .filter(usable);
+  const found = given.length
+    ? given
+    : [property.description, items.description]
+        .map((text) => quotedList(str(text) ?? ""))
+        .find((list) => list.length > 0);
+  return found ? [...new Set(found)].slice(0, MAX_SUGGESTIONS) : undefined;
+}
+
+/** Whether `text` holds `name` as a word of its own, not as a part of a longer name or path. */
+function namedIn(text: string, name: string): boolean {
+  for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + 1)) {
+    const before = text.slice(Math.max(0, at - 1), at);
+    const after = text.slice(at + name.length, at + name.length + 2);
+    if (!/[\w./-]/.test(before) && !/^(?:[\w/-]|\.\w)/.test(after)) return true;
+  }
+  return false;
+}
+
+/** One name of a written list, perhaps quoted or followed by a remark in brackets. */
+const LISTED = /\s*(?:the\s+)?[`'"]?([\w-]+)[`'"]?(?:\s*\([^()]*\))?/y;
+const SEPARATOR = /\s*(?:,\s*(?:(?:and\/or|or|and)\s)?|\/|(?:and\/or|or|and)\s)/y;
+
+/** The names at the start of `text`, written as a list: "a, b or c with a value" gives a, b, c. */
+function listedNames(text: string): string[] {
+  const names: string[] = [];
+  let at = 0;
+  for (;;) {
+    LISTED.lastIndex = at;
+    const name = LISTED.exec(text)?.[1];
+    if (name === undefined) return names;
+    names.push(name);
+    SEPARATOR.lastIndex = LISTED.lastIndex;
+    if (!SEPARATOR.test(text)) return names;
+    at = SEPARATOR.lastIndex;
+  }
+}
+
+/** The groups of fields of which the server says one at least is needed: `anyOf` of `required`
+ * in the schema, or "at least one of a, b or c" in its text. */
+function needed(fields: FieldSpec[], root: Json, texts: string[]): string[][] {
+  const groups: string[][] = [];
+  const several = root.anyOf ?? root.oneOf;
+  if (Array.isArray(several) && several.every((s) => isObject(s) && Array.isArray(s.required))) {
+    groups.push(several.flatMap((s) => (s as Json).required as string[]));
+  }
+  for (const text of texts) {
+    for (const [, list = ""] of text
+      .slice(0, SEARCHED)
+      .matchAll(/at least one of\s+([^.;\n]{1,300})/gi)) {
+      groups.push(listedNames(list));
+    }
+  }
+  return groups;
+}
+
+function markNeeded(fields: FieldSpec[], root: Json, about: string): FieldSpec[] {
+  const texts = [about, ...fields.map((f) => f.description ?? "")];
+  const group = new Map<string, number>();
+  for (const [i, names] of needed(fields, root, texts).entries()) {
+    const found = fields.filter((f) => names.includes(f.name));
+    if (found.length < 2 || found.some((f) => f.required || group.has(f.name))) continue;
+    for (const f of found) group.set(f.name, i);
+  }
+  return fields.map((f) => (group.has(f.name) ? { ...f, oneOf: group.get(f.name) } : f));
+}
+
+/** A name no sentence holds by chance: `daily_variables`, `maxResults`, `admin1`. */
+const DISTINCT = /[_\d-]|[a-z][A-Z]/;
+
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * The fields a server's error message speaks of. A distinct name counts as a word of its own.
+ * A plain word ("name", "query") counts only when written as a name: in quotes, beside
+ * "parameter", "field" or "argument", or alone at the start of a line.
+ */
+export function mentionedFields(fields: FieldSpec[], message: string): string[] {
+  const text = message.slice(0, SEARCHED);
+  return fields
+    .map((f) => f.name)
+    .filter((name) => {
+      if (name === "" || name.length > 100) return false;
+      if (DISTINCT.test(name)) return namedIn(text, name);
+      const word = escaped(name);
+      const role = "(?:parameter|field|argument|property)";
+      return new RegExp(
+        `["'\`]${word}["'\`]|\\b${role}s? ${word}\\b|\\b${word} ${role}\\b|^\\s*${word}\\s*(?::|$)`,
+        "im",
+      ).test(text);
+    });
+}
 
 /** An argument that chooses the language of the answer starts in English. */
 function englishDefault(
@@ -441,6 +574,7 @@ function parseField(
           default: Array.isArray(fallback)
             ? fallback.filter((v) => typeof v === "string")
             : undefined,
+          suggestions: suggestionsOf(property, item),
           minItems,
           maxItems,
           itemMinLength: num(item.minLength),
@@ -542,7 +676,11 @@ function parseProperties(
 /** The fields of an arguments schema, in its order, or why no form can be drawn at all. */
 export function parseSchema(
   schema: unknown,
-  { tool = false, english = false }: { tool?: boolean; english?: boolean } = {},
+  {
+    tool = false,
+    english = false,
+    about = "",
+  }: { tool?: boolean; english?: boolean; about?: string } = {},
 ): { fields: FieldSpec[] } | { error: string } {
   if (!isObject(schema)) return { error: "the schema is not an object" };
   const context: Context = { root: schema, tool, english, fields: 0, followed: 0 };
@@ -555,7 +693,7 @@ export function parseSchema(
   if (!root.properties && isObject(root.additionalProperties)) {
     return { error: "it takes any names and values" };
   }
-  return { fields: parseProperties(context, root, 1, resolved.seen) };
+  return { fields: markNeeded(parseProperties(context, root, 1, resolved.seen), root, about) };
 }
 
 // --------------------------------------------------------------------------------------- values
