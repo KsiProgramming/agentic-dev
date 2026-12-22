@@ -14,6 +14,10 @@ A team can give its agents its own tools: calls to a service it hosts (an HTTP e
 
 Pin it in the workflow's `custom_tools: [{"id": "lookup_owner", "version": 1}]`. An agent lists `custom.lookup_owner` in its `tools`. A tool that writes is used only as a `tool` node after a gate (`tool: custom.post_release_note`, with `args` or `args_from`, a JSON file an earlier step wrote). At the gate the person sees what will be sent; after approval it is sent once, with an `Idempotency-Key` header that stays the same if the step is retried (HTTP tools).
 
+## Explore an MCP server
+
+On the **Connections** tab, "Explore" on an MCP connection connects to the server and shows what it offers: its tools, resources and prompts, a History of every request with its response, and the notifications it sends. You can read a resource, render a prompt, try a tool (a call is real; the console asks first unless the server says the tool is read-only) and make a team tool from it. Secrets are redacted from what is shown and nothing is kept after the page is left. The platform does not answer the server's sampling, roots or elicitation requests. Only remote servers are explored.
+
 ## Reaching your service
 
 The platform calls only public https addresses. For a service inside your network, an operator lists its range in `USER_TOOLS_ALLOWED_NETWORKS` (CIDR, comma separated) on the API and the worker; plain http is then allowed for hosts inside that list. Cloud metadata addresses are never allowed. Redirects are not followed. Answers are capped at 1 MB.
