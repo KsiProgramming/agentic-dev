@@ -112,6 +112,7 @@ const isNested = (value: unknown) => typeof value === "object" && value !== null
 const ADDRESS = /^https?:\/\/\S+$/i;
 /** Markdown that starts with a heading, or holds a fenced block. */
 const DOCUMENT = /^#{1,6} [^\n]*\n|^```/m;
+const isDocument = (value: unknown) => typeof value === "string" && DOCUMENT.test(value);
 
 function Scalar({ value }: { value: unknown }) {
   if (value === null || value === undefined || value === "") {
@@ -127,7 +128,7 @@ function Scalar({ value }: { value: unknown }) {
     );
   }
   // A whole document in a field (a page's content) is drawn, not shown as source.
-  if (typeof value === "string" && DOCUMENT.test(text)) {
+  if (isDocument(value)) {
     return <UntrustedMarkdown text={text} htmlAsText />;
   }
   return <span className="break-words whitespace-pre-wrap">{text}</span>;
@@ -255,8 +256,11 @@ function Records({ rows, schema, context, level }: Omit<Props, "value"> & { rows
   const names = [...new Set(rows.flatMap((row) => Object.keys(row)))];
   if (names.length === 0) return <span className="text-muted-foreground">Empty</span>;
   const columns = names.map((name) => ({ name, ...property(context, items, name) }));
-  // Deeper than this, a value is drawn as JSON, which never goes in a table: cards then.
-  const flat = level + depthOf(rows, MAX_LEVELS + 3) - 2 <= MAX_LEVELS;
+  // Deeper than this, a value is drawn as JSON, which never goes in a table: cards then. A whole
+  // document makes a narrow column that is screens tall, so it gets a card too.
+  const flat =
+    level + depthOf(rows, MAX_LEVELS + 3) - 2 <= MAX_LEVELS &&
+    !rows.some((row) => Object.values(row).some(isDocument));
   return (
     <div className="flex min-w-0 flex-col gap-2">
       {flat ? (

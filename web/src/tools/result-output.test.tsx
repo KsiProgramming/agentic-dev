@@ -219,3 +219,9 @@ test("a first block that repeats the data is left out, and a server's note after
   expect(screen.getAllByRole("heading", { name: "Triggers" }).length).toBeGreaterThan(0);
   expect(rendered().textContent).not.toContain("**one**");
 });
+
+test("rows that hold a document are cards, never a table", () => {
+  show("", { results: [{ title: "Triggers", content: "# Triggers\n\nUse one." }] });
+  expect(screen.queryByRole("table")).toBeNull();
+  expect(screen.getByRole("heading", { name: "Triggers" })).toBeTruthy();
+});
