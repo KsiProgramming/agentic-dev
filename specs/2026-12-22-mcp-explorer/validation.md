@@ -84,7 +84,7 @@ Run 2026-12-22 in a browser at 1440 and 375 px (the list and what to look for ar
 - The servers other than the stub, the reference server and Microsoft Learn's tool result were last looked at before the final changes to how text is drawn; those are covered by tests.
 
 ## Merge criteria
-- [ ] #304 is merged and this branch is rebased on `main`.
+- [x] This branch is up to date with `main`. It holds the commits of #304, so #304 need not be merged first.
 - [ ] All checks above pass, in CI where CI runs them.
 - [x] `findings.md` answers every open question of `requirements.md`.
 - [x] tech-stack, roadmap, `CHANGELOG.md` and the three docs pages are updated in the same PR.
