@@ -3,7 +3,7 @@
 import { CheckIcon, CopyIcon } from "lucide-react";
 import { useState } from "react";
 
-import { DataView } from "@/components/data-view";
+import { DataView, holdsTable } from "@/components/data-view";
 import { JsonView, parseJson, TextView } from "@/components/json-view";
 import { UntrustedMarkdown } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
@@ -99,6 +99,9 @@ export function ResultOutput({
     return <p className="text-meta text-foreground-secondary">The server sent nothing back.</p>;
   }
   const json = data !== null && data !== undefined ? data : parseJson(text);
+  // A table says it better than the same rows written out, so the table comes first.
+  const tableFirst =
+    !failed && answer.text !== null && answer.data !== undefined && holdsTable(answer.data);
   return (
     <Tabs
       value={view}
@@ -124,17 +127,33 @@ export function ResultOutput({
             label="Copy the answer"
           />
         </div>
-        {answer.text !== null ? <Text text={answer.text} /> : null}
-        {answer.data !== undefined ? (
+        {tableFirst ? (
           <>
-            {answer.text !== null ? (
-              <p className="border-t border-divider pt-3 text-caption font-medium text-muted-foreground">
-                Data
-              </p>
-            ) : null}
             <DataView value={answer.data} schema={schema} />
+            <details className="min-w-0 rounded-md border border-border px-3 py-1.5">
+              <summary className="min-h-6 cursor-pointer rounded-sm text-meta font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                The server&apos;s text
+              </summary>
+              <div className="min-w-0 pt-2">
+                <Text text={answer.text!} />
+              </div>
+            </details>
           </>
-        ) : null}
+        ) : (
+          <>
+            {answer.text !== null ? <Text text={answer.text} /> : null}
+            {answer.data !== undefined ? (
+              <>
+                {answer.text !== null ? (
+                  <p className="border-t border-divider pt-3 text-caption font-medium text-muted-foreground">
+                    Data
+                  </p>
+                ) : null}
+                <DataView value={answer.data} schema={schema} />
+              </>
+            ) : null}
+          </>
+        )}
       </TabsContent>
       <TabsContent value="json" className="flex min-w-0 flex-col gap-2">
         {json !== undefined ? (

@@ -89,9 +89,15 @@ type Of<K extends FieldSpec["kind"]> = Extract<FieldSpec, { kind: K }>;
 const labelOf = (spec: FieldSpec) =>
   spec.required || spec.oneOf !== undefined ? spec.label : `${spec.label} (optional)`;
 
-function helpOf(spec: FieldSpec): string | undefined {
-  const parts = [
-    spec.description,
+/** A field's help: the server's description, and what the form itself says of the value, which
+ * is never cut off with it. */
+interface Helping {
+  text?: string;
+  after?: string;
+}
+
+function helpOf(spec: FieldSpec): Helping | undefined {
+  const after = [
     spec.kind === "string-list" || spec.kind === "number-list" ? "One per line." : undefined,
     spec.kind === "string" && spec.format && !INPUT_TYPES[spec.format]
       ? `Format: ${spec.format}.`
@@ -100,8 +106,12 @@ function helpOf(spec: FieldSpec): string | undefined {
       ? "Sent with your time zone's offset."
       : undefined,
     spec.note,
-  ];
-  return parts.filter(Boolean).join(" ") || undefined;
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return spec.description || after
+    ? { text: spec.description, after: after || undefined }
+    : undefined;
 }
 
 /** The native input of a string format. Any other format is plain text that names it. */
@@ -113,12 +123,50 @@ const INPUT_TYPES: Record<string, string> = {
   uri: "url",
 };
 
-function Help({ id, children }: { id?: string; children?: string }) {
-  return children ? (
-    <FieldDescription id={id} className="whitespace-pre-line">
-      <InlineMarkup text={children} />
-    </FieldDescription>
-  ) : null;
+/** Help longer than this shows its first two lines until asked for. */
+const LONG_HELP = 160;
+
+function Help({ id, children, after }: { id?: string; children?: string; after?: string }) {
+  const [open, setOpen] = useState(false);
+  if (!children && !after) return null;
+  const long = (children?.length ?? 0) > LONG_HELP;
+  const words = children ? <InlineMarkup text={children} /> : null;
+  return (
+    <div
+      className="flex min-w-0 flex-col items-start gap-0.5"
+      // A link reached by keyboard under the cut must be seen.
+      onFocus={(event) => {
+        if (long && event.target.tagName === "A") setOpen(true);
+      }}
+    >
+      <FieldDescription id={id} className="whitespace-pre-line">
+        {long ? (
+          // Cut for the eye only: a screen reader is given all of it.
+          <span className={open ? "block" : "line-clamp-2"}>{words}</span>
+        ) : (
+          words
+        )}
+        {after ? (
+          <span className={children ? (long ? "block" : undefined) : undefined}>
+            {children && !long ? " " : null}
+            {after}
+          </span>
+        ) : null}
+      </FieldDescription>
+      {long ? (
+        <Button
+          type="button"
+          variant="link"
+          size="sm"
+          className="h-6 p-0 text-caption"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          {open ? "Less" : "More"}
+        </Button>
+      ) : null}
+    </div>
+  );
 }
 
 /** The server's example values for a list, each added or taken out with a click. */
@@ -215,7 +263,9 @@ function Leaf({ spec, path, control, disabled, mentioned }: Props) {
         <FieldContent>
           <FieldLabel htmlFor={id}>{spec.label}</FieldLabel>
           {mention}
-          <Help id={helpId}>{help}</Help>
+          <Help id={helpId} after={help?.after}>
+            {help?.text}
+          </Help>
           {error}
         </FieldContent>
       </Field>
@@ -236,7 +286,9 @@ function Leaf({ spec, path, control, disabled, mentioned }: Props) {
       <FieldSet data-invalid={invalid || undefined} aria-describedby={describedBy || undefined}>
         <FieldLegend variant="label">{labelOf(spec)}</FieldLegend>
         {mention}
-        <Help id={helpId}>{help}</Help>
+        <Help id={helpId} after={help?.after}>
+          {help?.text}
+        </Help>
         <div className="grid gap-2 sm:grid-cols-2">
           {spec.options.map((option, i) => {
             const optionId = `${id}-${i}`;
@@ -361,7 +413,9 @@ function Leaf({ spec, path, control, disabled, mentioned }: Props) {
           onChange={field.onChange}
         />
       ) : null}
-      <Help id={helpId}>{help}</Help>
+      <Help id={helpId} after={help?.after}>
+        {help?.text}
+      </Help>
       {error}
     </Field>
   );
@@ -374,7 +428,7 @@ function JsonInput({ spec, path, control, disabled, reason }: Props & { reason: 
     field: { ref, ...field },
     fieldState,
   } = useController({ name: path, control });
-  const help = [spec.description, `Typed as JSON: ${reason}.`].filter(Boolean).join(" ");
+  const help = { text: spec.description, after: `Typed as JSON: ${reason}.` };
   const invalid = fieldState.error !== undefined;
   return (
     <Field data-invalid={invalid || undefined}>
@@ -393,7 +447,9 @@ function JsonInput({ spec, path, control, disabled, reason }: Props & { reason: 
         onBlur={field.onBlur}
         disabled={disabled}
       />
-      <Help id={`${id}-help`}>{help}</Help>
+      <Help id={`${id}-help`} after={help.after}>
+        {help.text}
+      </Help>
       {fieldState.error?.message ? (
         <FieldMessage id={`${id}-error`}>{fieldState.error.message}</FieldMessage>
       ) : null}

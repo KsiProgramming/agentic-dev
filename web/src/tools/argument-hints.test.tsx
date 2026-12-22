@@ -121,3 +121,25 @@ test("a folded field an error names is opened; arguments never sent mark nothing
   await waitFor(() => expect(folded.getAttribute("aria-expanded")).toBe("true"));
   await waitFor(() => expect(document.activeElement).toBe(box("Past days (optional)")));
 });
+
+test("long help shows two lines until More, and the whole text is what the field is described by", () => {
+  show({});
+  const field = box("Daily variables");
+  const help = field
+    .getAttribute("aria-describedby")!
+    .split(" ")
+    .map((id) => document.getElementById(id)!);
+  const text = help.map((e) => e.textContent).join(" ");
+  expect(text).toContain(
+    "At least one of current_variables, hourly_variables, or daily_variables is required.",
+  );
+  expect(text).toContain("One per line.");
+  expect(help.some((e) => e.querySelector(".line-clamp-2"))).toBe(true);
+  // What the form says is outside the cut.
+  expect(
+    help.some((e) => e.querySelector(".line-clamp-2")?.textContent?.includes("One per line.")),
+  ).toBe(false);
+  const more = screen.getAllByRole("button", { name: "More" })[0]!;
+  fireEvent.click(more);
+  expect(more.getAttribute("aria-expanded")).toBe("true");
+});

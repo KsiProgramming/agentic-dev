@@ -59,7 +59,7 @@ const UNITS = [
   ["kilobyte", 1024],
 ] as const;
 
-/** A size in bytes in the display locale: "512 byte", "1.4 kB", "2 MB". */
+/** A size in bytes in the display locale: "1 byte", "512 bytes", "1.4 kB", "2 MB". */
 export function formatSize(bytes: number): string {
   for (const [unit, size] of UNITS) {
     if (bytes >= size) {
@@ -71,7 +71,8 @@ export function formatSize(bytes: number): string {
       }).format(bytes / size);
     }
   }
-  return numberFormat({ style: "unit", unit: "byte", unitDisplay: "short" }).format(bytes);
+  // Written out: the short form says "512 byte".
+  return numberFormat({ style: "unit", unit: "byte", unitDisplay: "long" }).format(bytes);
 }
 
 /** Where the API serves an artifact's version as a file to save. */

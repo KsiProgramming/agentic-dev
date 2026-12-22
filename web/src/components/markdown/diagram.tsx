@@ -1,9 +1,17 @@
 "use client";
 
-import { CheckIcon, CopyIcon } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { CheckIcon, CopyIcon, Maximize2Icon, ZoomInIcon, ZoomOutIcon } from "lucide-react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 
+import { Percent } from "@/components/display";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 
 import { MAX_DIAGRAM, MAX_EDGES, refusal } from "./diagram-source";
 
@@ -153,6 +161,107 @@ const KINDS: Record<string, string> = {
   gitGraph: "Git graph",
 };
 
+/** Whether a box holds more than it shows. */
+function useCut(drawing: Drawing | undefined) {
+  const box = useRef<HTMLDivElement>(null);
+  const [cut, setCut] = useState(false);
+  const measure = useCallback(() => {
+    const at = box.current;
+    if (at) setCut(at.scrollWidth > at.clientWidth + 1 || at.scrollHeight > at.clientHeight + 1);
+  }, []);
+  useEffect(() => {
+    measure();
+    if (typeof ResizeObserver === "undefined" || !box.current) return;
+    const watch = new ResizeObserver(measure);
+    watch.observe(box.current);
+    return () => watch.disconnect();
+  }, [drawing, measure]);
+  return { box, cut, measure };
+}
+
+const [MIN_ZOOM, MAX_ZOOM, STEP] = [0.1, 8, 1.25];
+
+/** The drawing on the whole screen: fitted to it, or zoomed and moved by scrolling. The same image
+ * as in the page, so nothing in it runs, links or loads here either. */
+function Large({ drawing, kind }: { drawing: Drawing; kind: string }) {
+  /** Null fits the screen. */
+  const [zoom, setZoom] = useState<number | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const fitted = () => {
+    const { clientWidth: width = 0, clientHeight: height = 0 } = box.current ?? {};
+    return Math.min(width / drawing.width, height / drawing.height) || 1;
+  };
+  const by = (factor: number) =>
+    setZoom((now) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, (now ?? fitted()) * factor)));
+  return (
+    <Dialog onOpenChange={() => setZoom(null)}>
+      <DialogTrigger asChild>
+        <Button type="button" variant="ghost" size="sm">
+          <Maximize2Icon aria-hidden="true" data-icon="inline-start" />
+          Open large
+        </Button>
+      </DialogTrigger>
+      <DialogContent
+        className="flex h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-none flex-col gap-3 sm:max-w-none"
+        onKeyDown={(event) => {
+          if (event.ctrlKey || event.metaKey || event.altKey) return;
+          if (event.key === "+" || event.key === "=") by(STEP);
+          else if (event.key === "-") by(1 / STEP);
+          else if (event.key === "0") setZoom(null);
+          else return;
+          event.preventDefault();
+        }}
+      >
+        <DialogTitle className="pr-10 text-section font-semibold">{kind}</DialogTitle>
+        <DialogDescription className="sr-only">
+          Plus and minus zoom, 0 fits it to the screen. Scroll or use the arrow keys to move.
+        </DialogDescription>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="icon-sm"
+            aria-label="Zoom out"
+            onClick={() => by(1 / STEP)}
+          >
+            <ZoomOutIcon aria-hidden="true" />
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon-sm"
+            aria-label="Zoom in"
+            onClick={() => by(STEP)}
+          >
+            <ZoomInIcon aria-hidden="true" />
+          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => setZoom(null)}>
+            Fit to screen
+          </Button>
+          <span role="status" className="text-caption text-foreground-secondary">
+            {zoom === null ? "Fitted" : <Percent value={zoom} />}
+          </span>
+        </div>
+        <div
+          ref={box}
+          tabIndex={0}
+          role="group"
+          aria-label={`${kind}, large, scrollable`}
+          className="min-h-0 flex-1 overflow-auto rounded-md border border-border"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element -- a drawing made here */}
+          <img
+            src={drawing.url}
+            alt={`${kind}, large.`}
+            style={zoom === null ? undefined : { width: drawing.width * zoom }}
+            className={zoom === null ? "size-full object-contain" : "mx-auto h-auto max-w-none"}
+          />
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function Diagram({ source }: { source: string }) {
   const id = `diagram-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const [box, near] = useNear();
@@ -182,14 +291,16 @@ export function Diagram({ source }: { source: string }) {
   const kind = KINDS[source.trim().split(/\s/, 1)[0] ?? ""] ?? "Diagram";
   const why = refused ?? (result?.failed ? "it could not be read" : null);
   const drawing = why ? undefined : result?.drawing;
+  const { box: inline, cut, measure } = useCut(asSource ? undefined : drawing);
 
   return (
     <figure ref={box} className="flex min-w-0 flex-col gap-1">
       {drawing && !asSource ? (
         <div className="min-w-0 overflow-hidden rounded-md border border-border">
-          <div className="flex items-center justify-between gap-2 border-b border-divider bg-surface-subtle py-0.5 pr-1 pl-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 border-b border-divider bg-surface-subtle py-0.5 pr-1 pl-3">
             <span className="truncate text-caption text-muted-foreground">{kind}</span>
-            <div className="flex items-center gap-1">
+            <div className="ml-auto flex items-center gap-1">
+              <Large drawing={drawing} kind={kind} />
               <Button type="button" variant="ghost" size="sm" onClick={() => setAsSource(true)}>
                 Show source
               </Button>
@@ -197,6 +308,7 @@ export function Diagram({ source }: { source: string }) {
             </div>
           </div>
           <div
+            ref={inline}
             tabIndex={0}
             role="group"
             aria-label={`${kind}, scrollable`}
@@ -208,11 +320,17 @@ export function Diagram({ source }: { source: string }) {
               width={drawing.width}
               height={drawing.height}
               alt={`${kind}. Its source is one button away.`}
+              onLoad={measure}
               // Fitted to the box, and never so small that its text cannot be read.
               style={{ minWidth: drawing.width * MIN_SCALE, maxWidth: drawing.width }}
               className="mx-auto h-auto w-full"
             />
           </div>
+          {cut ? (
+            <p className="border-t border-divider bg-surface-subtle px-3 py-1 text-caption text-foreground-secondary">
+              Part of the diagram is out of view: scroll, or open it large.
+            </p>
+          ) : null}
         </div>
       ) : (
         <CodeBlock code={source} language="mermaid">

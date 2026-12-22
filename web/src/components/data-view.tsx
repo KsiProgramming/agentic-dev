@@ -77,6 +77,34 @@ function fromName(name: string): string {
 
 interface Context {
   root: unknown;
+  /** Inside a list of records, where a row must stay easy to scan. */
+  compact?: boolean;
+}
+
+/** In a record, a longer text shows its first lines until asked for. */
+const LONG_CELL = 140;
+
+function Clamped({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <span className="flex min-w-0 flex-col items-start">
+      <span id={id} className={cn("break-words whitespace-pre-wrap", !open && "line-clamp-3")}>
+        {text}
+      </span>
+      <Button
+        type="button"
+        variant="link"
+        size="sm"
+        className="h-6 p-0 text-caption"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen(!open)}
+      >
+        {open ? "Show less" : "Show more"}
+      </Button>
+    </span>
+  );
 }
 
 /** `price_max`, `nextPage`: a field's name. A path, a constant or a brand is data as it is. */
@@ -114,15 +142,11 @@ function unwrapped(value: unknown): unknown {
 const isNested = (value: unknown) => typeof value === "object" && value !== null;
 
 const ADDRESS = /^https?:\/\/\S+$/i;
-/** A column wide enough to read: a paragraph or an address in a narrow one is screens tall. */
+/** A column wide enough to read: a paragraph in a narrow one is screens tall. */
 const widthFor = (value: unknown) =>
-  typeof value !== "string" || value.length <= 30
-    ? undefined
-    : ADDRESS.test(value)
-      ? "min-w-56"
-      : value.length > 120
-        ? "min-w-72"
-        : undefined;
+  typeof value === "string" && value.length > LONG_CELL && !ADDRESS.test(value)
+    ? "min-w-72"
+    : undefined;
 /** A `#` line can be a comment in code or YAML, which must stay as written. A document opens with
  * one and also has a blank line under it, a deeper heading or a link. */
 const TITLED = /^#{1,6} [^\n]*\n/;
@@ -130,7 +154,7 @@ const MARKDOWN_SIGN = /^#{1,6} [^\n]*\n[ \t\r]*\n|\n#{2,6} |\]\(https?:\/\//;
 const isDocument = (value: unknown) =>
   typeof value === "string" && TITLED.test(value) && MARKDOWN_SIGN.test(value);
 
-function Scalar({ value }: { value: unknown }) {
+function Scalar({ value, compact }: { value: unknown; compact?: boolean }) {
   if (value === null || value === undefined || value === "") {
     return <span className="text-muted-foreground">{value === "" ? "Empty" : "None"}</span>;
   }
@@ -138,7 +162,14 @@ function Scalar({ value }: { value: unknown }) {
   const text = String(value);
   if (typeof value === "string" && ADDRESS.test(text)) {
     return (
-      <a href={text} target="_blank" rel="noreferrer" className={`${LINK_CLASS} break-all`}>
+      <a
+        href={text}
+        target="_blank"
+        rel="noreferrer"
+        // In a record an address keeps to one line: all of it is still the link's text.
+        title={compact ? text : undefined}
+        className={cn(LINK_CLASS, compact ? "block max-w-64 truncate" : "break-all")}
+      >
         {text}
       </a>
     );
@@ -147,6 +178,7 @@ function Scalar({ value }: { value: unknown }) {
   if (isDocument(value)) {
     return <UntrustedMarkdown text={text} htmlAsText document />;
   }
+  if (compact && text.length > LONG_CELL) return <Clamped text={text} />;
   return <span className="break-words whitespace-pre-wrap">{text}</span>;
 }
 
@@ -173,7 +205,7 @@ interface Props {
 
 function Value({ value: sent, schema, context, level }: Props): ReactNode {
   const value = unwrapped(sent);
-  if (!isNested(value)) return <Scalar value={value} />;
+  if (!isNested(value)) return <Scalar value={value} compact={context.compact} />;
   const entries = Array.isArray(value) ? value : Object.keys(value as Json);
   if (entries.length === 0) {
     return <span className="text-muted-foreground">{Array.isArray(value) ? "None" : "Empty"}</span>;
@@ -258,6 +290,36 @@ function depthOf(value: unknown, stop: number): number {
   return 1 + Math.max(0, ...Object.values(inner as Json).map((v) => depthOf(v, stop - 1)));
 }
 
+/** Whether the data has a list of records that is drawn as a table. */
+export function holdsTable(value: unknown, level = 1): boolean {
+  const inner = unwrapped(value);
+  if (!isNested(inner) || level > MAX_LEVELS) return false;
+  if (Array.isArray(inner)) {
+    const rows = inner.map(unwrapped);
+    if (rows.length > 0 && rows.every(isObject)) {
+      return (
+        rows.some((row) => Object.keys(row).length > 0) &&
+        !rows.some((row) => Object.values(row).some(isDocument))
+      );
+    }
+  }
+  return Object.values(inner as Json).some((child) => holdsTable(child, level + 1));
+}
+
+/** What a row is known by: its column comes first. */
+const IDENTITY = ["name", "title", "label", "key", "id"];
+
+/** Identifying columns, then the short ones, then long prose. */
+function ranked(rows: Json[], name: string): number {
+  const at = IDENTITY.indexOf(name.toLowerCase());
+  if (at >= 0) return at;
+  const prose = rows.some((row) => {
+    const value = own(row, name);
+    return typeof value === "string" && value.length > LONG_CELL && !ADDRESS.test(value);
+  });
+  return IDENTITY.length + (prose ? 1 : 0);
+}
+
 /** "3 items", "2 fields": what a cell says of a nested value. */
 function counted(value: unknown): string {
   const [n, what] = Array.isArray(value)
@@ -269,9 +331,12 @@ function counted(value: unknown): string {
 function Records({ rows, schema, context, level }: Omit<Props, "value"> & { rows: Json[] }) {
   const { shown, more } = useShown(rows);
   const items = itemsOf(context, schema);
-  const names = [...new Set(rows.flatMap((row) => Object.keys(row)))];
+  const names = [...new Set(rows.flatMap((row) => Object.keys(row)))].sort(
+    (a, b) => ranked(rows, a) - ranked(rows, b),
+  );
   if (names.length === 0) return <span className="text-muted-foreground">Empty</span>;
   const columns = names.map((name) => ({ name, ...property(context, items, name) }));
+  const inRecords = { ...context, compact: true };
   // Deeper than this, a value is drawn as JSON, which never goes in a table: cards then. A whole
   // document makes a narrow column that is screens tall, so it gets a card too.
   const flat =
@@ -293,7 +358,7 @@ function Records({ rows, schema, context, level }: Omit<Props, "value"> & { rows
             </TableHeader>
             <TableBody>
               {shown.map((row, i) => (
-                <Row key={i} row={row} columns={columns} context={context} level={level} />
+                <Row key={i} row={row} columns={columns} context={inRecords} level={level} />
               ))}
             </TableBody>
           </Table>
@@ -302,7 +367,13 @@ function Records({ rows, schema, context, level }: Omit<Props, "value"> & { rows
       <ul className={`flex min-w-0 flex-col gap-2 ${flat ? "md:hidden" : ""}`}>
         {shown.map((row, i) => (
           <li key={i} className="min-w-0 rounded-md border border-border p-3">
-            <Fields value={row} schema={items} context={context} level={level + 1} help={false} />
+            <Fields
+              value={Object.fromEntries(names.filter((n) => n in row).map((n) => [n, own(row, n)]))}
+              schema={items}
+              context={inRecords}
+              level={level + 1}
+              help={false}
+            />
           </li>
         ))}
       </ul>

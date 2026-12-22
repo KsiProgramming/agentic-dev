@@ -92,7 +92,7 @@ describe("artifacts", () => {
 
   test("sizes and the download link", () => {
     pinDisplayLocale({ locale: "en-US", timeZone: "UTC" });
-    expect(formatSize(512)).toBe("512 byte");
+    expect(formatSize(512)).toBe("512 bytes");
     expect(formatSize(1536)).toBe("1.5 kB");
     expect(formatSize(2 * 1024 * 1024)).toBe("2 MB");
     expect(downloadUrl(`${BASE}/`, RUN, "findings.json", 2)).toBe(

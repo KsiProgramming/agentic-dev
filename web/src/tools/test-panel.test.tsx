@@ -42,8 +42,8 @@ test("it draws the arguments from the input schema and shows a success", async (
   expect(onTested).toHaveBeenCalledWith(1);
   expect(screen.getByText("HTTP 200")).toBeTruthy();
   expect(screen.getByText("2m 05s")).toBeTruthy();
-  expect(screen.getByText("17 byte")).toBeTruthy();
-  expect(screen.getByText("21 byte")).toBeTruthy();
+  expect(screen.getByText("17 bytes")).toBeTruthy();
+  expect(screen.getByText("21 bytes")).toBeTruthy();
   expect(screen.getByText("team-docs")).toBeTruthy();
   fireEvent.mouseDown(screen.getByRole("tab", { name: "JSON" }), { button: 0 });
   expect(screen.getByText(/"team-docs"/)).toBeTruthy();

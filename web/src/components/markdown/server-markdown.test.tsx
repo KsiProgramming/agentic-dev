@@ -202,3 +202,22 @@ test("comments left open are few, and a leading comment hides no sequence proper
   expect(formattable(sections("a<?".repeat(999) + "a".repeat(96_000)))).toEqual([false]);
   expect(refusal('%% c\nsequenceDiagram\nproperties A: {"icon":"/api/probe"}')).not.toBeNull();
 });
+
+test("a drawn diagram opens large, zooms, fits again and closes with Escape", async () => {
+  show("```mermaid\nflowchart LR\n  A-->B\n```");
+  fireEvent.click(await screen.findByRole("button", { name: "Open large" }));
+  const dialog = screen.getByRole("dialog");
+  const image = dialog.querySelector("img")!;
+  expect(image.getAttribute("src")).toMatch(/^data:image\/svg\+xml/);
+  expect(dialog.querySelector("svg.mermaid, iframe")).toBeNull();
+  expect(image.style.width).toBe("");
+  fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+  const wide = () => Number.parseFloat(dialog.querySelector("img")!.style.width);
+  const first = wide();
+  fireEvent.keyDown(dialog, { key: "+" });
+  expect(wide()).toBeGreaterThan(first);
+  fireEvent.keyDown(dialog, { key: "0" });
+  expect(dialog.querySelector("img")!.style.width).toBe("");
+  fireEvent.keyDown(dialog, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
