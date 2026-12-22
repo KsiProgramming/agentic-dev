@@ -1,6 +1,7 @@
 "use client";
 
-import { GlobeIcon, PlugIcon, PlusIcon } from "lucide-react";
+import { CompassIcon, GlobeIcon, PlugIcon, PlusIcon } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 
 import { RelativeTime } from "@/components/display";
@@ -68,16 +69,29 @@ function Card({
         </span>
       }
       actions={
-        connection.auth !== "none" ? (
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onReplace(connection.connection_id)}
-            aria-label={`Replace secret of ${connection.name}`}
-          >
-            Replace secret
-          </Button>
-        ) : null
+        <>
+          {connection.kind === "mcp" ? (
+            <Button asChild variant="outline">
+              <Link
+                href={`/tools/connections/${encodeURIComponent(connection.connection_id)}`}
+                aria-label={`Explore ${connection.name}`}
+              >
+                <CompassIcon aria-hidden="true" data-icon="inline-start" />
+                Explore
+              </Link>
+            </Button>
+          ) : null}
+          {connection.auth !== "none" ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onReplace(connection.connection_id)}
+              aria-label={`Replace secret of ${connection.name}`}
+            >
+              Replace secret
+            </Button>
+          ) : null}
+        </>
       }
       testId={`connection-${connection.connection_id}`}
     />

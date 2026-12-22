@@ -1,0 +1,201 @@
+"use client";
+
+import { useMutation } from "@tanstack/react-query";
+import { LoaderCircleIcon, MessageSquareIcon, PlayIcon } from "lucide-react";
+import { useId, useState, type FormEvent } from "react";
+
+import { failure } from "@/api/errors";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { FieldMessage } from "@/forms/schema-form/schema-fields";
+import { numberFormat } from "@/lib/locale";
+
+import {
+  getPrompt,
+  listPrompts,
+  type ExplorerPrompt,
+  type PromptMessage,
+  type SessionRef,
+} from "./api";
+import { Ended, ListStates, MasterDetail, Panel, PlainText, Row, Rows, useList } from "./parts";
+import type { ExplorerSession } from "./use-explorer-session";
+
+/** The server's prompts, and rendering one with its arguments. */
+export function PromptsTab({ session, active }: { session: ExplorerSession; active: boolean }) {
+  const list = useList(session, "prompts", "prompts", listPrompts, active);
+  const [name, setName] = useState<string | null>(null);
+  if (session.state.phase !== "open" && !list.data) {
+    return <Ended onReconnect={session.reconnect} />;
+  }
+  return (
+    <ListStates list={list} what="prompts" icon={MessageSquareIcon}>
+      {(items) => {
+        const chosen = items.find((p) => p.name === name) ?? items[0]!;
+        return (
+          <MasterDetail
+            chosen={name}
+            list={
+              <Rows label="Prompts">
+                {items.map((prompt) => (
+                  <Row
+                    key={prompt.name}
+                    chosen={prompt.name === chosen.name}
+                    onChoose={() => setName(prompt.name)}
+                  >
+                    <span className="truncate font-mono font-medium text-foreground">
+                      {prompt.name}
+                    </span>
+                    {prompt.description ? (
+                      <span className="line-clamp-2 text-caption text-foreground-secondary">
+                        {prompt.description}
+                      </span>
+                    ) : null}
+                  </Row>
+                ))}
+              </Rows>
+            }
+            detail={<Detail key={chosen.name} prompt={chosen} session={session} />}
+          />
+        );
+      }}
+    </ListStates>
+  );
+}
+
+function Detail({ prompt, session }: { prompt: ExplorerPrompt; session: ExplorerSession }) {
+  const open = session.state.phase === "open" ? session.state : null;
+  return (
+    <Panel title={<span className="font-mono">{prompt.name}</span>}>
+      {prompt.description ? (
+        <p className="max-w-prose text-body whitespace-pre-wrap">{prompt.description}</p>
+      ) : null}
+      {open ? (
+        <Render prompt={prompt} session={session} sessionRef={open.ref} />
+      ) : (
+        <Ended onReconnect={session.reconnect} />
+      )}
+    </Panel>
+  );
+}
+
+function Render({
+  prompt,
+  session,
+  sessionRef,
+}: {
+  prompt: ExplorerPrompt;
+  session: ExplorerSession;
+  sessionRef: SessionRef;
+}) {
+  const uid = useId();
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [attempted, setAttempted] = useState(false);
+  const render = useMutation({
+    mutationFn: (args: Record<string, string>) => getPrompt(sessionRef, prompt.name, args),
+    onError: session.failed,
+  });
+  const args = prompt.arguments ?? [];
+  const missing = (name: string) => (values[name] ?? "") === "";
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (args.some((a) => a.required && missing(a.name))) {
+      setAttempted(true);
+      return;
+    }
+    // An optional argument left empty is not sent.
+    render.mutate(
+      Object.fromEntries(
+        args.filter((a) => !missing(a.name)).map((a) => [a.name, values[a.name]!]),
+      ),
+    );
+  }
+
+  return (
+    <>
+      <form onSubmit={submit} noValidate className="flex flex-col gap-3">
+        {args.map((arg) => {
+          const id = `${uid}-${arg.name}`;
+          const invalid = attempted && arg.required && missing(arg.name);
+          return (
+            <Field key={arg.name} data-invalid={invalid || undefined}>
+              <FieldLabel htmlFor={id}>
+                {arg.required ? arg.name : `${arg.name} (optional)`}
+              </FieldLabel>
+              <Input
+                id={id}
+                autoComplete="off"
+                value={values[arg.name] ?? ""}
+                aria-invalid={invalid || undefined}
+                aria-describedby={
+                  [arg.description ? `${id}-help` : "", invalid ? `${id}-error` : ""]
+                    .join(" ")
+                    .trim() || undefined
+                }
+                onChange={(e) => setValues((v) => ({ ...v, [arg.name]: e.target.value }))}
+              />
+              {arg.description ? (
+                <FieldDescription id={`${id}-help`}>{arg.description}</FieldDescription>
+              ) : null}
+              {invalid ? (
+                <FieldMessage id={`${id}-error`}>{arg.name} is required.</FieldMessage>
+              ) : null}
+            </Field>
+          );
+        })}
+        <div>
+          <Button type="submit" disabled={render.isPending}>
+            {render.isPending ? (
+              <LoaderCircleIcon
+                aria-hidden="true"
+                data-icon="inline-start"
+                className="animate-spin"
+              />
+            ) : (
+              <PlayIcon aria-hidden="true" data-icon="inline-start" />
+            )}
+            {render.isPending ? "Rendering…" : "Render"}
+          </Button>
+        </div>
+      </form>
+      {render.isError ? (
+        <Alert variant="destructive" role="alert">
+          <AlertDescription>{failure(render.error)}</AlertDescription>
+        </Alert>
+      ) : null}
+      {render.data ? (
+        <section aria-label="Rendered messages" className="flex flex-col gap-3">
+          {render.data.messages.length === 0 ? (
+            <p className="text-meta text-foreground-secondary">The server sent no messages.</p>
+          ) : (
+            render.data.messages.map((message, i) => <Message key={i} message={message} />)
+          )}
+        </section>
+      ) : null}
+    </>
+  );
+}
+
+function Message({ message }: { message: PromptMessage }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <div>
+        <Badge variant="outline">{message.role === "user" ? "User" : "Assistant"}</Badge>
+      </div>
+      {message.text != null ? (
+        <PlainText text={message.text} />
+      ) : (
+        <p className="text-meta break-all text-foreground-secondary">
+          {message.type}
+          {message.uri ? ` ${message.uri}` : null}
+          {message.mime_type ? ` (${message.mime_type})` : null}
+          {message.size != null ? `, ${numberFormat().format(message.size)} bytes` : null}. It is
+          not shown.
+        </p>
+      )}
+    </div>
+  );
+}

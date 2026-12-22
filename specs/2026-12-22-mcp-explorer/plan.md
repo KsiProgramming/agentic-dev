@@ -37,13 +37,13 @@ Before group 1, read `specs/lessons.md` (10, 14, 26 and 27 apply directly) and t
 - [x] `DefinitionForm`: the "new" mode accepts a prefilled connection, server tool, description and id.
 
 ## 6. Connection page
-- [ ] `web/src/app/tools/connections/[id]/page.tsx`, breadcrumbs in `components/shell/nav.ts`, and "Explore" on MCP cards in `connections-view.tsx`. An HTTP connection's page says only MCP servers can be explored.
-- [ ] `web/src/tools/explorer/`: `use-explorer-session.ts` (connect, `EventSource`, close when leaving, Reconnect), then one file per tab.
-- [ ] Overview, and Ping in the header.
-- [ ] Tools, with Try (confirmation dialog) and "Make a team tool" (a sheet, then `/tools/[id]`).
-- [ ] Resources and templates, and Prompts.
-- [ ] History and Notifications, with "Refresh" on a list that changed.
-- [ ] Every tab has its loading, empty, error, not offered and session ended states. Component tests cover each.
+- [x] `web/src/app/tools/connections/[id]/page.tsx`, breadcrumbs in `components/shell/nav.ts`, and "Explore" on MCP cards in `connections-view.tsx`. An HTTP connection's page says only MCP servers can be explored.
+- [x] `web/src/tools/explorer/`: `use-explorer-session.ts` (connect, `EventSource`, close when leaving, Reconnect), then one file per tab.
+- [x] Overview, and Ping in the header.
+- [x] Tools, with Try (confirmation dialog) and "Make a team tool" (a sheet, then `/tools/[id]`).
+- [x] Resources and templates, and Prompts.
+- [x] History and Notifications, with "Refresh" on a list that changed.
+- [x] Every tab has its loading, empty, error, not offered and session ended states. Component tests cover each.
 
 ## 7. End to end, specs and real runs
 - [ ] `web/e2e/explorer.spec.ts` follows the "Done when" path, started like `tools.spec.ts` (`E2E_TEAM_TOOL_URL`). Add the page to `a11y.spec.ts` and `layout.spec.ts`.

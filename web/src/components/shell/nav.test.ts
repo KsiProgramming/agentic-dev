@@ -66,3 +66,11 @@ describe("breadcrumbsFor", () => {
     expect(breadcrumbsFor("/")).toEqual([]);
   });
 });
+
+test("an explorer page sits under Tools, then Connections", () => {
+  expect(breadcrumbsFor("/tools/connections/team-mcp")).toEqual([
+    { label: "Tools", href: "/tools" },
+    { label: "Connections", href: "/tools?tab=connections" },
+    { label: "team-mcp", mono: true },
+  ]);
+});

@@ -113,7 +113,7 @@ export function TestPanel({
   );
 }
 
-function RunButton({ busy }: { busy: boolean }) {
+function RunButton({ busy, label }: { busy: boolean; label: string }) {
   return (
     <div>
       <Button type="submit" disabled={busy}>
@@ -122,20 +122,23 @@ function RunButton({ busy }: { busy: boolean }) {
         ) : (
           <PlayIcon aria-hidden="true" data-icon="inline-start" />
         )}
-        {busy ? "Running…" : "Run test"}
+        {busy ? "Running…" : label}
       </Button>
     </div>
   );
 }
 
-function ArgumentsForm({
+/** The arguments of a call, drawn from its input schema (also the explorer's "Try", 15.8). */
+export function ArgumentsForm({
   fields,
   busy,
   onRun,
+  runLabel = "Run test",
 }: {
   fields: FieldSpec[];
   busy: boolean;
   onRun: (args: Record<string, unknown>) => void;
+  runLabel?: string;
 }) {
   // The form's values live under `args`.
   const schema = useMemo(() => z.object({ args: toZod(fields) }), [fields]);
@@ -154,19 +157,21 @@ function ArgumentsForm({
       ) : (
         <SchemaFields fields={fields} control={form.control} prefix="args" disabled={busy} />
       )}
-      <RunButton busy={busy} />
+      <RunButton busy={busy} label={runLabel} />
     </form>
   );
 }
 
-function JsonArguments({
+export function JsonArguments({
   reason,
   busy,
   onRun,
+  runLabel = "Run test",
 }: {
   reason: string;
   busy: boolean;
   onRun: (args: Record<string, unknown>) => void;
+  runLabel?: string;
 }) {
   const id = useId();
   const [text, setText] = useState("{}");
@@ -209,7 +214,7 @@ function JsonArguments({
         />
         {error ? <FieldMessage id={`${id}-error`}>{error}</FieldMessage> : null}
       </Field>
-      <RunButton busy={busy} />
+      <RunButton busy={busy} label={runLabel} />
     </form>
   );
 }

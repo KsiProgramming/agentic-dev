@@ -55,6 +55,14 @@ const READABLE_IDS: readonly string[] = ["/workflows", "/tools"];
 export function breadcrumbsFor(pathname: string): Crumb[] {
   const section = NAV_ITEMS.find((item) => isActive(pathname, item.href));
   if (!section) return [];
+  const connection = /^\/tools\/connections\/([^/]+)/.exec(pathname)?.[1];
+  if (connection !== undefined) {
+    return [
+      { label: section.label, href: section.href },
+      { label: "Connections", href: "/tools?tab=connections" },
+      { label: decodeURIComponent(connection), mono: true },
+    ];
+  }
   const rest = pathname.slice(section.href.length + 1).split("/")[0];
   if (!rest) return [{ label: section.label }];
   const segment = decodeURIComponent(rest);

@@ -89,6 +89,11 @@ test("cards show the secret state: set with its hint, or needed", async () => {
   expect(docs.getByText("Needs attention")).toBeDefined();
   expect(docs.getByText(/Header X-Api-Key/)).toBeDefined();
   expect(docs.getByText("MCP")).toBeDefined();
+  // Only an MCP server can be explored (15.8).
+  expect(docs.getByRole("link", { name: /Explore/ }).getAttribute("href")).toBe(
+    "/tools/connections/docs",
+  );
+  expect(team.queryByRole("link", { name: /Explore/ })).toBeNull();
 
   const open = within(screen.getByTestId("connection-open"));
   expect(open.queryByTestId("secret-state")).toBeNull();
