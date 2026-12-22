@@ -1,10 +1,16 @@
-"""A local team service for trying user tools (15.4) by hand: two HTTP tools and the same two over
-MCP, behind a bearer token.
+"""A local team service for trying user tools (15.4) and the MCP explorer (15.8) by hand: two HTTP
+tools and the same two over MCP, plus a read-only tool, resources, a template and a prompt,
+behind a bearer token.
 
     TEAM_TOOL_TOKEN=secret uv run python scripts/dev/team_tool_stub.py --port 8765
 
 HTTP:  POST /owner {"path"}  and  POST /notes {"title", "body"}
-MCP:   http://127.0.0.1:8765/mcp  with the tools `lookup_owner` and `post_release_note`
+MCP:   http://127.0.0.1:8765/mcp  with the tools `lookup_owner`, `post_release_note` and the
+       read-only `review_time`; the resources `team://handbook` (Markdown), `team://owners` (JSON)
+       and `team://logo` (binary), the template `team://owner/{area}` and the prompt
+       `review_change`
+POST /announce (same token) makes the MCP server tell open sessions its tool list changed, between
+their requests (2026-07-28 sessions, which is what the explorer uses).
 GET /received lists every call the service saw (with the Idempotency-Key and the Agentic-* headers
 of the HTTP ones) and never the token: use it to check that a write happened once.
 
@@ -18,8 +24,12 @@ import os
 import sys
 from typing import Any
 
+import mcp_types as types
 import uvicorn
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.prompts.base import Message, UserMessage
+from mcp.server.mcpserver.resources import BinaryResource
+from mcp.server.subscriptions import InMemorySubscriptionBus, ToolsListChanged
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
@@ -35,7 +45,14 @@ def owner_of(path: str) -> dict[str, str]:
 
 
 def build(token: str) -> Starlette:
-    mcp = MCPServer("team")
+    bus = InMemorySubscriptionBus()
+    mcp = MCPServer(
+        "team",
+        title="Team service",
+        version="1.0.0",
+        instructions="Ask who owns a path before changing it.",
+        subscriptions=bus,
+    )
 
     @mcp.tool(description="Who owns a path of the repo.")
     def lookup_owner(path: str) -> dict[str, str]:
@@ -46,6 +63,41 @@ def build(token: str) -> Starlette:
     def post_release_note(title: str, body: str) -> dict[str, str]:
         RECEIVED.append({"via": "mcp", "tool": "post_release_note", "title": title})
         return {"posted": title}
+
+    @mcp.tool(
+        description="How long reviewing a change takes, in minutes.",
+        annotations=types.ToolAnnotations(read_only_hint=True),
+    )
+    def review_time(lines: int, minutes_per_line: float = 0.2) -> dict[str, float]:
+        RECEIVED.append({"via": "mcp", "tool": "review_time", "lines": lines})
+        return {"minutes": lines * minutes_per_line}
+
+    @mcp.resource("team://handbook", name="handbook", mime_type="text/markdown")
+    def handbook() -> str:
+        return "# Handbook\n\nAsk the **owner** before a change.\n\n- docs\n- api\n- web\n"
+
+    @mcp.resource("team://owners", name="owners", mime_type="application/json")
+    def owners() -> str:
+        return json.dumps(OWNERS)
+
+    mcp.add_resource(
+        BinaryResource(
+            uri="team://logo", name="logo", mime_type="image/png", data=b"\x89PNG" + bytes(2000)
+        )
+    )
+
+    @mcp.resource("team://owner/{area}", name="owner_of_area", mime_type="text/plain")
+    def owner_of_area(area: str) -> str:
+        return owner_of(area)["owner"]
+
+    @mcp.prompt(description="Review a change to one area.")
+    def review_change(area: str, focus: str = "correctness") -> list[Message]:
+        owner_team = owner_of(area)["owner"]
+        return [UserMessage(f"Review the change to {area} for {focus}. {owner_team} owns it.")]
+
+    async def announce(_request: Request) -> Response:
+        await bus.publish(ToolsListChanged())
+        return JSONResponse({"announced": "tools"})
 
     async def owner(request: Request) -> Response:
         payload = await request.json()
@@ -66,6 +118,7 @@ def build(token: str) -> Starlette:
             Route("/owner", owner, methods=["POST"]),
             Route("/notes", notes, methods=["POST"]),
             Route("/received", received),
+            Route("/announce", announce, methods=["POST"]),
             Mount("/", mcp_app),
         ],
         lifespan=mcp_app.router.lifespan_context,

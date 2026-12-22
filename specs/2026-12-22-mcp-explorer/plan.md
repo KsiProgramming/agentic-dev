@@ -28,7 +28,7 @@ Before group 1, read `specs/lessons.md` (10, 14, 26 and 27 apply directly) and t
 - [x] Regenerate `web/src/api/schema.d.ts`, once.
 
 ## 4. Dev stub
-- [ ] `scripts/dev/team_tool_stub.py`: resources, a template, a prompt and a read-only tool over MCP, plus `POST /announce`, which makes the MCP server send a list change between requests. Update its header.
+- [x] `scripts/dev/team_tool_stub.py`: resources, a template, a prompt and a read-only tool over MCP, plus `POST /announce`, which makes the MCP server send a list change between requests. Update its header.
 
 ## 5. Shared web pieces
 - [ ] `forms/schema-form`: a `number` kind, with tests. 15.7's Test panel then draws number arguments too.
