@@ -46,8 +46,8 @@ Before group 1, read `specs/lessons.md` (10, 14, 26 and 27 apply directly) and t
 - [x] Every tab has its loading, empty, error, not offered and session ended states. Component tests cover each.
 
 ## 7. End to end, specs and real runs
-- [ ] `web/e2e/explorer.spec.ts` follows the "Done when" path, started like `tools.spec.ts` (`E2E_TEAM_TOOL_URL`). Add the page to `a11y.spec.ts` and `layout.spec.ts`.
-- [ ] By hand: the reference server, DeepWiki and the Copilot run of `validation.md`. Record what they teach in `lessons.md`.
+- [x] `web/e2e/explorer.spec.ts` follows the "Done when" path, started like `tools.spec.ts` (`E2E_TEAM_TOOL_URL`). Add the page to `a11y.spec.ts` and `layout.spec.ts`.
+- [x] By hand: the reference server, DeepWiki and the Copilot run of `validation.md`. Record what they teach in `lessons.md`.
 - [x] Specs:
   - tech-stack: a "MCP explorer (15.8, API contract)" section, the audit table's new actions, and decisions-log rows for the live session, affinity and History capture;
   - roadmap: the 15.8 row links this plan and says what Ping does on 2026-07-28;
