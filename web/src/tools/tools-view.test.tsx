@@ -263,3 +263,34 @@ test("Add connection starts on HTTP: an MCP one opens its explorer, an HTTP one 
   await save("docs-mcp");
   await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/tools/connections/docs-mcp"));
 });
+
+test("a dialog dismissed while saving does not move the user when the save answers", async () => {
+  nav.search = new URLSearchParams("explore=1");
+  let answer: (response: Response) => void = () => {};
+  const fetch = stubApi({
+    [`GET ${TOOLS}`]: () => json(200, { items: [] }),
+    [`GET ${CONNECTIONS}`]: () => json(200, { items: [] }),
+    [`POST ${CONNECTIONS}`]: () => new Promise<Response>((resolve) => (answer = resolve)),
+  });
+  const view = show();
+
+  await save("docs-mcp");
+  await waitFor(() => expect(fetch.mock.calls.some(([r]) => r.method === "POST")).toBe(true));
+  view.unmount();
+  answer(json(201, {}));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(nav.push).not.toHaveBeenCalled();
+});
+
+test("asking to explore while Add connection is open preselects MCP", async () => {
+  nav.search = new URLSearchParams("tab=connections");
+  emptyApi();
+  const view = show();
+  fireEvent.click(screen.getAllByRole("button", { name: "Add connection" })[0]);
+  await screen.findByRole("dialog", { name: "Add connection" });
+  expect(value("Kind")).toBe("http");
+
+  nav.search = new URLSearchParams("tab=connections&explore=1");
+  view.rerender(<ToolsView baseUrl="http://api.test" />);
+  await waitFor(() => expect(value("Kind")).toBe("mcp"));
+});

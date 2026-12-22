@@ -156,7 +156,7 @@ Mistakes that reached a real run, and the rule each one left. Read this before y
 - Say which tests were not run, and count them as unproven until they are.
 - Style a `details` from its own `open` attribute, never with `group-open:` where the element can nest.
 - Look at a new screen with real data before calling it done; a passing layout or a11y check does not read what is on it.
-- What enforces it: `web/e2e/explorer.spec.ts` (run it locally, CI skips it) and `packages/api/tests/test_explorer.py`.
+- What enforces it: `web/e2e/explorer.spec.ts` (run it locally, CI skips it) and `packages/api/tests/test_explorer.py` and the `JsonView` test for the collapsed-node styles.
 
 ## Rules for writing workflows and templates
 

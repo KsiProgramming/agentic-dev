@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { LoaderCircleIcon } from "lucide-react";
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { useForm, useWatch, type UseFormRegisterReturn } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -189,6 +189,15 @@ function AddConnectionForm({
       secret: "",
     },
   });
+  // Escape or the close button can dismiss the dialog while the request is out: the connection is
+  // still saved, but a dialog the user left must not move them.
+  const shown = useRef(false);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
   const errors = form.formState.errors;
   const auth = useWatch({ control: form.control, name: "auth" });
   const pending = form.formState.isSubmitting;
@@ -207,7 +216,7 @@ function AddConnectionForm({
       await create.mutateAsync(body);
       form.reset();
       toast.success(`Connection ${values.connection_id} added.`);
-      onAdded(body);
+      if (shown.current) onAdded(body);
     } catch (err) {
       const field = err instanceof ApiError ? errorField(err) : null;
       if (field) form.setError(field, { message: (err as ApiError).message });
@@ -349,6 +358,8 @@ export function AddConnectionDialog({
           </DialogDescription>
         </DialogHeader>
         <AddConnectionForm
+          // The palette can ask for MCP while the dialog is already open on HTTP.
+          key={kind}
           workspaceId={workspaceId}
           baseUrl={baseUrl}
           kind={kind}
