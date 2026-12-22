@@ -64,17 +64,18 @@ function Node({
     );
   }
   return (
-    <details open={depth < openDepth} className="group pl-4">
+    // The variants above look at this node only: `group-open` would also follow an open ancestor.
+    <details open={depth < openDepth} className="pl-4">
       <summary className="-ml-4 min-h-6 cursor-pointer list-none rounded-sm pl-4 outline-none marker:hidden hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50">
         <span
           aria-hidden="true"
-          className="-ml-3.5 inline-block w-3 text-muted-foreground group-open:rotate-90 motion-safe:transition-transform"
+          className="-ml-3.5 inline-block w-3 text-muted-foreground motion-safe:transition-transform [details[open]>summary>&]:rotate-90"
         >
           ›
         </span>
         {label}
         {open}
-        <span className="text-muted-foreground group-open:hidden">
+        <span className="text-muted-foreground [details[open]>summary>&]:hidden">
           {" "}
           {entries.length} {entries.length === 1 ? "entry" : "entries"} {close}
         </span>

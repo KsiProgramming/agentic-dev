@@ -149,7 +149,8 @@ test("explore an MCP server and make a team tool from it: no JSON typed", async 
       .first()
       .click();
     await expect(pane().getByText("Response", { exact: true })).toBeVisible();
-    await expect(pane()).toContainText('"result"');
+    // JsonView shows keys unquoted.
+    await expect(pane()).toContainText(/result: \{/);
   }
   await expect(page.locator("body")).not.toContainText(TOKEN);
 
