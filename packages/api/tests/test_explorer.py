@@ -49,7 +49,8 @@ def app(postgres_url: str, redis_url: str, tmp_path: Path, sessions: Sessions) -
 
 
 @pytest.fixture
-async def client(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
+async def client(app: FastAPI, stub: tuple[str, list[str]]) -> AsyncIterator[httpx.AsyncClient]:
+    # `stub` is asked for here so it stops after the app, which holds a stream to it.
     server = uvicorn.Server(
         uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning", lifespan="on")
     )
