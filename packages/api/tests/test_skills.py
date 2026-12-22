@@ -5,6 +5,7 @@ the checks the engine makes of a spec that attaches a skill (`POST /workflows/{i
 
 import json
 from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -523,3 +524,25 @@ async def test_used_by_lists_the_nodes_of_each_workflows_latest_version(
     ]
     missing = await client.get("/skills/nope/used-by", params=params(workspace))
     assert missing.status_code == 404
+
+
+SKILL_MD_CASES = json.loads(
+    (
+        Path(__file__).resolve().parents[3] / "schemas" / "fixtures" / "skill-md-cases.json"
+    ).read_text(encoding="utf-8")
+)
+
+
+@pytest.mark.parametrize("case", SKILL_MD_CASES, ids=lambda c: c["name"])
+async def test_a_skill_md_the_edit_form_composes_reads_back_the_same(
+    client: AsyncClient, workspace: UUID, case: dict[str, str]
+) -> None:
+    response = await client.post(
+        "/skills", params=params(workspace), json={"skill_md": case["skill_md"]}
+    )
+
+    assert response.status_code == 201, response.text
+    stored = response.json()
+    assert stored["name"] == case["name"]
+    assert stored["description"] == " ".join(case["description"].split())
+    assert stored["body"] == case["body"]

@@ -20,12 +20,12 @@ One PR, one commit per group. Before group 2, read `web/AGENTS.md`, tech-stack â
 - [x] `import-sheet.tsx`: file or folder, the file list, the needed-tools checklist (the agent manifest's tools without `custom.*`), server codes mapped to their part, and `skill_exists` â†’ "Import as a new version". It opens the skill's page when done.
 
 ## 3. Skill page: versions, edit, compare, publish, used by
-- [ ] `web/src/app/skills/[id]/page.tsx` and `skill-view.tsx`: version list and tabs Contents, Compare and Used by. The selected version and tab live in the URL.
-- [ ] Reuse 15.7's `VersionList` and `PublishDialog` by moving the shared part to `web/src/components`; do not copy them.
-- [ ] Contents: description, needed tools, body and `.md` files through the sanitised Markdown component, other files as text, loaded when opened. A note that scripts are stored and never run.
-- [ ] `edit-sheet.tsx`: loads the version's files, then edits description, body (Write and Preview), tools and files. `compose-skill-md.ts` (pure) writes the frontmatter with a JSON-quoted description, which is valid YAML. A file that fails to load blocks Save, so no file is dropped by accident. Closing with changes asks first.
-- [ ] `compare-view.tsx`: skip files whose `sha256` is equal, fetch the text of the rest, and show them in a read-only `DiffView` (`next/dynamic`), inline below 1024 px. "No differences" when equal.
-- [ ] Used by: workflow, nodes, pinned version, and "vM available" when the pin is older.
+- [x] `web/src/app/skills/[id]/page.tsx` and `skill-view.tsx`: version list and tabs Contents, Compare and Used by. The selected version and tab live in the URL.
+- [x] Reuse 15.7's `VersionList` and `PublishDialog` by moving the shared part to `web/src/components`; do not copy them.
+- [x] Contents: description, needed tools, body and `.md` files through the sanitised Markdown component, other files as text, loaded when opened. A note that scripts are stored and never run.
+- [x] `edit-sheet.tsx`: loads the version's files, then edits description, body (Write and Preview), tools and files. `compose-skill-md.ts` (pure) writes the frontmatter with a JSON-quoted description, which is valid YAML. A file that fails to load blocks Save, so no file is dropped by accident. Closing with changes asks first.
+- [x] `compare-view.tsx`: skip files whose `sha256` is equal, fetch the text of the rest, and show them in a read-only `DiffView` (`next/dynamic`), inline below 1024 px. "No differences" when equal.
+- [x] Used by: workflow, nodes, pinned version, and "vM available" when the pin is older.
 
 ## 4. Picker in the side panel
 - [ ] `web/src/workflows/form/skills-field.tsx`, registered as `skills` in `form/theme.tsx`. It gets the published skills, the node's `tools` and a grant callback through `formContext`.

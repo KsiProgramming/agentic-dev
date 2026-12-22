@@ -1,0 +1,26 @@
+[
+  {
+    "name": "module-brief",
+    "description": "Write a \"module brief\": when asked # not a comment",
+    "body": "# Brief\n\nBody.",
+    "skill_md": "---\nname: \"module-brief\"\ndescription: \"Write a \\\"module brief\\\": when asked # not a comment\"\n---\n\n# Brief\n\nBody.\n"
+  },
+  {
+    "name": "123",
+    "description": "It's about {braces}, [lists] and a \\ backslash",
+    "body": "---\n\nA rule line stays in the body.",
+    "skill_md": "---\nname: \"123\"\ndescription: \"It's about {braces}, [lists] and a \\\\ backslash\"\n---\n\n---\n\nA rule line stays in the body.\n"
+  },
+  {
+    "name": "true",
+    "description": "D\u00e9crire un module: \u00e9\u00e0\u00e7, \u65e5\u672c\u8a9e and emoji \ud83d\ude00",
+    "body": "Body with: colon # hash",
+    "skill_md": "---\nname: \"true\"\ndescription: \"D\u00e9crire un module: \u00e9\u00e0\u00e7, \u65e5\u672c\u8a9e and emoji \ud83d\ude00\"\n---\n\nBody with: colon # hash\n"
+  },
+  {
+    "name": "ctrl",
+    "description": "A line\u0085break, a del\u007f and a separator\u2028here",
+    "body": "x",
+    "skill_md": "---\nname: \"ctrl\"\ndescription: \"A line\\u0085break, a del\\u007f and a separator\\u2028here\"\n---\n\nx\n"
+  }
+]
