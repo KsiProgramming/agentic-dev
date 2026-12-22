@@ -3,15 +3,15 @@
 Before group 1, read `specs/lessons.md` (10, 14, 26 and 27 apply directly) and tech-stack → "User tools (15.4)" and "Tools in the UI (15.7)". Before group 5, read `web/AGENTS.md`, tech-stack → "UI design system" and `design-language.md`.
 
 ## 1. Spike on real servers
-- [ ] A throwaway script, not committed, that connects through `guarded_client` to: the Python stub, the reference server (`npx @modelcontextprotocol/server-everything streamableHttp`) and DeepWiki (`https://mcp.deepwiki.com/mcp`).
-- [ ] For each server, write down:
+- [x] A throwaway script, not committed, that connects through `guarded_client` to: the Python stub, the reference server (`npx @modelcontextprotocol/server-everything streamableHttp`) and DeepWiki (`https://mcp.deepwiki.com/mcp`).
+- [x] For each server, write down:
   - the protocol version and capabilities;
   - what Ping can use;
   - the raw messages seen on wrapped transport streams;
   - the notifications received between requests (GET stream or `Client.listen`);
   - what happens after 60 s idle and after 1 MB on that stream;
   - what a sampling, roots or elicitation request turns into.
-- [ ] `findings.md` in this folder answers the open questions. If a finding breaks a decision in `requirements.md`, stop and ask the user.
+- [x] `findings.md` in this folder answers the open questions. If a finding breaks a decision in `requirements.md`, stop and ask the user.
 
 ## 2. Guard and session core (`packages/tools/src/agentic_tools/custom`)
 - [ ] `net.py`: limits for a long-lived stream (per event, no idle read timeout), chosen per request and off by default. Its errors are kept apart from `GuardedTransport.error`. A test proves the worker's and the Test route's limits did not change.
