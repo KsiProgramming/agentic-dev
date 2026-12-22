@@ -171,3 +171,10 @@ For each, check: no Markdown source, `\n`, `\"` or HTML entities showing where t
 
 ### Merge criteria
 - [ ] All of the above, plus those of [validation.md](validation.md)
+
+### Server hints and documents (checked 2026-12-22)
+
+- [x] Suggestions, groups and error marks on the real schemas and the real `openmeteo_get_forecast` error: unit and component tests, and the user's case in a browser (375 and 1440 px, light and dark)
+- [x] A 139,000-character document from a real server: formatted, 57 of 59 diagrams drawn (the other two are not valid Mermaid and show as source), no request outside the console
+- [x] Hostile Markdown and diagrams: unit tests and a real browser; the policy blocks outside pictures and styles
+- [x] Two reviews by a second agent, and what they found fixed with a test each
