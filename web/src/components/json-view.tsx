@@ -112,7 +112,7 @@ export function JsonView({
       )}
     >
       <CopyButton text={JSON.stringify(value, null, 2)} label={`Copy ${label}`} />
-      <div role="group" aria-label={label} className="-ml-2 max-h-96 overflow-auto py-2 pr-10">
+      <div role="group" aria-label={label} className="max-h-96 overflow-auto py-2 pr-10">
         <Node name={null} value={value} depth={0} openDepth={openDepth} />
       </div>
     </div>

@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { BanIcon, PlugZapIcon, RefreshCwIcon, RotateCwIcon, type LucideIcon } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -150,7 +150,9 @@ export function MasterDetail({
   }, [chosen, wide]);
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
-      <div className="min-w-0 overflow-hidden rounded-lg border bg-card">{list}</div>
+      <div className="min-w-0 overflow-hidden rounded-lg border bg-card lg:sticky lg:top-16">
+        {list}
+      </div>
       <div ref={ref} className="flex min-w-0 flex-col gap-4">
         {detail}
       </div>
@@ -163,7 +165,7 @@ export function Rows({ children, label }: { children: ReactNode; label: string }
   return (
     <ul
       aria-label={label}
-      className="max-h-96 divide-y divide-divider overflow-y-auto lg:max-h-128"
+      className="max-h-96 divide-y divide-divider overflow-y-auto lg:max-h-[calc(100vh-8rem)]"
     >
       {children}
     </ul>
@@ -221,17 +223,59 @@ export function Label({ children }: { children: ReactNode }) {
   return <h3 className="text-caption font-medium text-muted-foreground">{children}</h3>;
 }
 
+/** Past this many characters a server's text is cut off until asked for whole. */
+const LONG_TEXT = 5_000;
+
+/** A box that grows with its text: it never scrolls on its own, and a very long one is cut with
+ * "Show all". */
+function Grows({
+  length,
+  className,
+  children,
+}: {
+  length: number;
+  className?: string;
+  children: ReactNode;
+}) {
+  const id = useId();
+  const [all, setAll] = useState(false);
+  const cut = length > LONG_TEXT && !all;
+  return (
+    <div className="flex min-w-0 flex-col items-start gap-2">
+      <div
+        id={id}
+        className={cn(
+          "w-full rounded-md border bg-surface-subtle p-3 text-meta text-foreground",
+          cut && "max-h-128 overflow-hidden",
+          className,
+        )}
+      >
+        {children}
+      </div>
+      {length > LONG_TEXT ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-expanded={all}
+          aria-controls={id}
+          onClick={() => setAll(!all)}
+        >
+          {all ? "Show less" : "Show all"}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
 /** Text from the server, shown as text. */
 export function PlainText({ text, mono = false }: { text: string; mono?: boolean }) {
   return (
-    <pre
-      className={cn(
-        "max-h-96 overflow-auto rounded-md border bg-surface-subtle p-3 text-meta break-words whitespace-pre-wrap text-foreground",
-        mono ? "font-mono" : "font-sans",
-      )}
-    >
-      {text}
-    </pre>
+    <Grows length={text.length}>
+      <pre className={cn("break-words whitespace-pre-wrap", mono ? "font-mono" : "font-sans")}>
+        {text}
+      </pre>
+    </Grows>
   );
 }
 
@@ -239,8 +283,11 @@ export function PlainText({ text, mono = false }: { text: string; mono?: boolean
  * rendered as HTML, and a tag is shown as the text it is. */
 export function MarkdownBox({ text }: { text: string }) {
   return (
-    <div className="max-h-96 overflow-auto rounded-md border bg-surface-subtle p-3 text-meta text-foreground">
-      <UntrustedMarkdown text={text} htmlAsText />
+    // As wide as its reading text, so the box is not mostly empty.
+    <div className="max-w-3xl min-w-0">
+      <Grows length={text.length}>
+        <UntrustedMarkdown text={text} htmlAsText />
+      </Grows>
     </div>
   );
 }

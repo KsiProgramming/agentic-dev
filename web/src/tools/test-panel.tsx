@@ -36,6 +36,7 @@ import {
   type FieldSpec,
   type FormValues,
 } from "@/forms/schema-form/schema";
+import { formatSize } from "@/runs/artifacts/artifacts";
 
 import { useTestToolVersion, type TestResult, type ToolVersion } from "./api";
 import { ResultOutput } from "./result-output";
@@ -312,8 +313,8 @@ export function ResultView({
       <StatStrip columns={4}>
         <StatTile label="Status" value={status} />
         <StatTile label="Took" value={<Duration ms={result.ms} />} />
-        <StatTile label="Sent" value={`${result.bytes_out} B`} />
-        <StatTile label="Received" value={`${result.bytes_in} B`} />
+        <StatTile label="Sent" value={formatSize(result.bytes_out)} />
+        <StatTile label="Received" value={formatSize(result.bytes_in)} />
       </StatStrip>
       <div className="flex flex-col gap-2">
         <h4 className="text-caption font-medium text-muted-foreground">Output</h4>
