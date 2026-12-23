@@ -71,6 +71,7 @@ AuditAction = Literal[
     "run.rated",
     "run.rating_cleared",
     "run.question_asked",
+    "definition_draft.created",
     "template.promoted",
     "template.withdrawn",
     "template.hidden",

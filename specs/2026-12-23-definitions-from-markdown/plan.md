@@ -28,14 +28,14 @@ One PR, one commit per group. Read first: `specs/lessons.md` (1, 10, 17, 20, 26 
 - [x] Test what the agent receives: its input, its only tool, and no connection data.
 
 ## 3. Stored drafts and the job
-- [ ] Alembic `0064_definition_drafts`:
+- [x] Alembic `0064_definition_drafts`:
   - `definition_drafts`: workspace, kind, `file` JSONB (redacted text, `redactions` count), `note`, `workflow_id` and `workflow_version` (template only), provider, model, `copilot_connection_id`, status, `failure`, `result`, `saved` JSONB (item → what it became), `usage`, timestamps, lease columns, `cancel_requested`;
   - `definition_draft_events`, append-only.
-- [ ] `agentic_store/definition_drafts.py`: the workspace in every query; claim, renew, release, finish, cancel, mark saved.
-- [ ] `queue.py`: `definitions:queue`, job kind `definition`, and its sweep (requeue once, then `worker_lost`).
-- [ ] `agentic_worker/definition_jobs.py`, following `question_jobs.py`. Share the lease and cancel loops with it if that stays simple; otherwise copy and say so in the PR.
-- [ ] Failure codes: `provider_failed`, `timed_out`, `cancelled`, `not_valid`, `workflow_not_found`, `internal_error`, `worker_lost`.
-- [ ] A scripted answer per kind in `fake_scripts.py`, for the e2e stack.
+- [x] `agentic_store/definition_drafts.py`: the workspace in every query; claim, renew, release, finish, cancel, mark saved.
+- [x] `queue.py`: `definitions:queue`, job kind `definition`, and its sweep (requeue once, then `worker_lost`).
+- [x] `agentic_worker/definition_jobs.py`, following `question_jobs.py`. Share the lease and cancel loops with it if that stays simple; otherwise copy and say so in the PR.
+- [x] Failure codes: `provider_failed`, `timed_out`, `cancelled`, `not_valid`, `workflow_not_found`, `internal_error`, `worker_lost`.
+- [x] A scripted answer per kind in `fake_scripts.py`, for the e2e stack.
 
 ## 4. API
 - [ ] `packages/api/src/agentic_api/definitions/`:

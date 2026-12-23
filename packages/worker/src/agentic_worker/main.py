@@ -221,6 +221,7 @@ from agentic_store import (
     PostgresEventSink,
     ProviderSettings,
     RerunBranchesError,
+    StoredDefinitionDraft,
     StoredDraft,
     StoredQuestion,
     StoredRun,
@@ -228,6 +229,7 @@ from agentic_store import (
     active_seconds,
     cancel_reason,
     cancel_requested,
+    claim_definition_draft,
     claim_draft,
     claim_question,
     claim_run,
@@ -258,6 +260,7 @@ from agentic_store import (
     remove_expired_sandboxes,
     renew_lease,
     repo_created,
+    requeue_stale_definitions,
     requeue_stale_drafts,
     requeue_stale_questions,
     requeue_stale_runs,
@@ -288,6 +291,7 @@ from agentic_worker.artifacts import MirroredArtifactStore
 from agentic_worker.branches import SandboxBranchSaver
 from agentic_worker.copilot import copilot_runtimes, token_loader
 from agentic_worker.errors import RunSetupError
+from agentic_worker.fake_definitions import DefinitionFakeRuntime
 from agentic_worker.fake_scripts import ArchitectFakeRuntime, RepeatingFakeRuntime
 from agentic_worker.integrate import SandboxIntegrator
 from agentic_worker.providers import ProviderRouter, RoutedRuntimes, run_providers
@@ -437,20 +441,26 @@ def fake_runtime_factory(settings: WorkerSettings) -> RuntimeFactory:
     if settings.fake_step_delay_s > 0:
         delay = settings.fake_step_delay_s
         # Tool calls wait twice as long as a chunk: a live work block stays on screen a while.
-        return lambda tools: ArchitectFakeRuntime(
-            RepeatingFakeRuntime(
-                FakeRuntime(
-                    default=lambda text: slow_echo_script(text, delay),
-                    tools=tools,
-                    call_delay_s=2 * delay,
-                    fit_schemas=True,
+        return lambda tools: DefinitionFakeRuntime(
+            ArchitectFakeRuntime(
+                RepeatingFakeRuntime(
+                    FakeRuntime(
+                        default=lambda text: slow_echo_script(text, delay),
+                        tools=tools,
+                        call_delay_s=2 * delay,
+                        fit_schemas=True,
+                    ),
+                    tools,
                 ),
                 tools,
             ),
             tools,
         )
-    return lambda tools: ArchitectFakeRuntime(
-        RepeatingFakeRuntime(FakeRuntime(tools=tools, fit_schemas=True), tools), tools
+    return lambda tools: DefinitionFakeRuntime(
+        ArchitectFakeRuntime(
+            RepeatingFakeRuntime(FakeRuntime(tools=tools, fit_schemas=True), tools), tools
+        ),
+        tools,
     )
 
 
@@ -950,6 +960,18 @@ async def _sweep_queue(worker: Worker, redis: Redis) -> None:
                 log.warning("question %s lost its worker twice; failed", question_id)
         except Exception:
             log.warning("could not queue unclaimed questions again", exc_info=True)
+        try:
+            drafted = await requeue_stale_definitions(
+                worker.sessions, redis, worker.settings.queue_stale_s
+            )
+            for draft_id in drafted.announced:
+                log.warning(
+                    "definition draft %s was left unclaimed or abandoned; queued again", draft_id
+                )
+            for draft_id in drafted.lost:
+                log.warning("definition draft %s lost its worker twice; failed", draft_id)
+        except Exception:
+            log.warning("could not queue unclaimed definition drafts again", exc_info=True)
         await asyncio.sleep(worker.settings.queue_sweep_s)
 
 
@@ -1855,7 +1877,7 @@ async def _fail(run: StoredRun, sink: EventSink, last_seq: int, error: str) -> N
 
 async def _next_job(
     worker: Worker, redis: Redis
-) -> StoredRun | UnloadableRun | StoredDraft | StoredQuestion | None:
+) -> StoredRun | UnloadableRun | StoredDraft | StoredQuestion | StoredDefinitionDraft | None:
     """An abandoned run to resume if there is one, else the next job from the run queue or the
     Architect's draft queue (waiting up to `queue_poll_s` on both); `None` if there is none. A
     run may be one this worker cannot load. An abandoned draft is queued again by the sweep, not
@@ -1869,6 +1891,13 @@ async def _next_job(
     if job is None:
         return None
     kind, job_id = job
+    if kind == "definition":
+        definition = await claim_definition_draft(
+            worker.sessions, job_id, settings.worker_id, settings.lease_ttl_s
+        )
+        if definition is None:
+            log.warning("definition draft %s is not queued and free to claim; skipped", job_id)
+        return definition
     if kind == "question":
         question = await claim_question(
             worker.sessions, job_id, settings.worker_id, settings.lease_ttl_s
@@ -1986,6 +2015,10 @@ async def run(
                     from agentic_worker.question_jobs import process_question
 
                     await _until_stopped(process_question(worker, job, stop), stop)
+                elif isinstance(job, StoredDefinitionDraft):
+                    from agentic_worker.definition_jobs import process_definition
+
+                    await _until_stopped(process_definition(worker, job, stop), stop)
                 elif job is not None:
                     await _until_stopped(process_run(worker, job, stop), stop)
             log.info("worker stopping")
