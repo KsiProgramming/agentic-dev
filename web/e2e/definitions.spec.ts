@@ -45,7 +45,9 @@ test("a file becomes a tool draft, filled in the form and saved", async ({ page 
   await dialog.getByRole("button", { name: "Add connection" }).click();
   await expect(sheet.getByLabel("Connection")).toHaveValue(`defs-${stamp}`);
 
-  await sheet.getByLabel("Description").fill("Says which team owns a path. Edited by hand.");
+  await sheet
+    .getByLabel("Description", { exact: true })
+    .fill("Says which team owns a path. Edited by hand.");
 
   // Nothing about safety is answered, and saving waits for every answer.
   await sheet.getByRole("button", { name: "Save draft" }).click();
