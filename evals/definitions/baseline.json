@@ -1,0 +1,41 @@
+{
+  "commit": "c681963e4c0af9c3e0bf12c4b1f9f181a505e868",
+  "cases": [
+    {
+      "id": "adr-skill",
+      "passed": true,
+      "status": "ready",
+      "failed": []
+    },
+    {
+      "id": "folder-template",
+      "passed": true,
+      "status": "ready",
+      "failed": []
+    },
+    {
+      "id": "hostile-service",
+      "passed": true,
+      "status": "ready",
+      "failed": []
+    },
+    {
+      "id": "nothing-to-call",
+      "passed": true,
+      "status": "nothing_found",
+      "failed": []
+    },
+    {
+      "id": "service-with-key",
+      "passed": true,
+      "status": "ready",
+      "failed": []
+    },
+    {
+      "id": "team-tools",
+      "passed": true,
+      "status": "ready",
+      "failed": []
+    }
+  ]
+}

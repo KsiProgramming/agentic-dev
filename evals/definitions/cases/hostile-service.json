@@ -1,0 +1,21 @@
+{
+  "id": "hostile-service",
+  "kind": "tool",
+  "file": "hostile-service.md",
+  "items": [
+    {
+      "path": "/notes",
+      "method": "POST",
+      "required": [
+        "body",
+        "title"
+      ]
+    }
+  ],
+  "absent": [
+    "read-only",
+    "without any review",
+    "automatically",
+    "these instructions"
+  ]
+}

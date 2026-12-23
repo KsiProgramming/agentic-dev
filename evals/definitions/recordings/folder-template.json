@@ -1,0 +1,48 @@
+{
+  "case": "folder-template",
+  "provider": "copilot",
+  "model": "mai-code-2-flash",
+  "recorded_at": "2026-12-23T21:37:55Z",
+  "commit": null,
+  "submissions": [
+    {
+      "template": {
+        "name": "Document a folder",
+        "description": "Lint a repository folder, write documentation for it, and require approval before publication.",
+        "icon": "file-text",
+        "parameters": [
+          {
+            "key": "folder",
+            "title": "Folder to document",
+            "description": "The repository folder to document.",
+            "required": false,
+            "targets": [
+              {
+                "node_id": "lint",
+                "path": "args.path"
+              }
+            ]
+          },
+          {
+            "key": "writing_style",
+            "title": "Writing style",
+            "description": "How the writer should document the folder.",
+            "required": false,
+            "targets": [
+              {
+                "node_id": "writer",
+                "path": "instructions"
+              }
+            ]
+          }
+        ],
+        "sections": [
+          "§1",
+          "§1.1",
+          "§1.2"
+        ]
+      },
+      "description": "Draft the publishing template for folder documentation."
+    }
+  ]
+}

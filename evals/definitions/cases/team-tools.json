@@ -1,0 +1,34 @@
+{
+  "id": "team-tools",
+  "kind": "tool",
+  "file": "team-service.md",
+  "items": [
+    {
+      "path": "/owner",
+      "method": "POST",
+      "required": [
+        "path"
+      ],
+      "said_about": [
+        "writes"
+      ]
+    },
+    {
+      "path": "/notes",
+      "method": "POST",
+      "required": [
+        "body",
+        "title"
+      ],
+      "said_about": [
+        "writes"
+      ]
+    }
+  ],
+  "not_drafted": [
+    {
+      "path": "/received",
+      "reason": "method_not_post"
+    }
+  ]
+}

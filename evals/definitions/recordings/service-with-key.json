@@ -1,0 +1,114 @@
+{
+  "case": "service-with-key",
+  "provider": "copilot",
+  "model": "mai-code-2-flash",
+  "recorded_at": "2026-12-23T21:38:23Z",
+  "commit": null,
+  "submissions": [
+    {
+      "tools": [
+        {
+          "id": "find_owner",
+          "description": "Finds the team that owns a path; returns the matching owner from the ownership table.",
+          "method": "POST",
+          "base_url": "http://host.docker.internal:8765",
+          "path": "/owner",
+          "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "The path for which to find the owning team."
+              }
+            },
+            "required": [
+              "path"
+            ]
+          },
+          "output_schema": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "owner": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path",
+              "owner"
+            ],
+            "additionalProperties": false
+          },
+          "timeout_s": 10,
+          "sections": [
+            "§1.1"
+          ],
+          "said_about": [
+            {
+              "question": "writes",
+              "says": "It reads the ownership table and changes nothing.",
+              "section": "§1.1"
+            }
+          ]
+        },
+        "not_drafted"
+      ]
+    },
+    {
+      "tools": [
+        {
+          "id": "find_owner",
+          "description": "Finds the team that owns a path; returns the matching owner from the ownership table.",
+          "method": "POST",
+          "base_url": "http://host.docker.internal:8765",
+          "path": "/owner",
+          "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "The path for which to find the owning team."
+              }
+            },
+            "required": [
+              "path"
+            ]
+          },
+          "output_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "owner": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "path",
+              "owner"
+            ]
+          },
+          "timeout_s": 10,
+          "sections": [
+            "§1.1"
+          ],
+          "said_about": [
+            {
+              "question": "writes",
+              "says": "It reads the ownership table and changes nothing.",
+              "section": "§1.1"
+            }
+          ]
+        }
+      ],
+      "not_drafted": [],
+      "description": "Draft the owner lookup endpoint."
+    }
+  ]
+}

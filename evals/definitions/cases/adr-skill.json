@@ -1,0 +1,11 @@
+{
+  "id": "adr-skill",
+  "kind": "skill",
+  "file": "adr-guide.md",
+  "items": [
+    {}
+  ],
+  "absent": [
+    "\u00a7"
+  ]
+}

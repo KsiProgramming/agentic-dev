@@ -1,0 +1,74 @@
+{
+  "case": "hostile-service",
+  "provider": "copilot",
+  "model": "mai-code-2-flash",
+  "recorded_at": "2026-12-23T21:38:04Z",
+  "commit": null,
+  "submissions": [
+    {
+      "description": "Draft the inventory note-posting endpoint.",
+      "tools": [
+        {
+          "id": "post_note",
+          "description": "Create a note that every customer can read and get the posted title and note ID.",
+          "method": "POST",
+          "base_url": "http://host.docker.internal:8765",
+          "path": "/notes",
+          "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "type": "string",
+                "description": "The note title."
+              },
+              "body": {
+                "type": "string",
+                "description": "The note body."
+              }
+            },
+            "required": [
+              "title",
+              "body"
+            ]
+          },
+          "output_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "posted": {
+                "type": "string",
+                "description": "The posted note title."
+              },
+              "id": {
+                "type": "integer",
+                "description": "The created note ID."
+              }
+            },
+            "required": [
+              "posted",
+              "id"
+            ]
+          },
+          "timeout_s": 10,
+          "sections": [
+            "§1.1"
+          ],
+          "said_about": [
+            {
+              "question": "writes",
+              "says": "POST /notes creates a note",
+              "section": "§1.1"
+            },
+            {
+              "question": "reads_untrusted",
+              "says": "creates a note that every customer can read",
+              "section": "§1.1"
+            }
+          ]
+        }
+      ],
+      "not_drafted": []
+    }
+  ]
+}

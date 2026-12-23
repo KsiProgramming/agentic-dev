@@ -1,0 +1,134 @@
+{
+  "case": "team-tools",
+  "provider": "copilot",
+  "model": "mai-code-2-flash",
+  "recorded_at": "2026-12-23T21:38:34Z",
+  "commit": null,
+  "submissions": [
+    {
+      "tools": [
+        {
+          "id": "team_owner_lookup",
+          "description": "Looks up the team that owns a repository folder or file. It only performs the owner lookup and does not change anything.",
+          "method": "POST",
+          "base_url": "http://host.docker.internal:8765",
+          "path": "/owner",
+          "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "A path in the repository, such as docs/adr/0001.md."
+              }
+            },
+            "required": [
+              "path"
+            ]
+          },
+          "output_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "The repository path looked up."
+              },
+              "owner": {
+                "type": "string",
+                "description": "The team that owns the path."
+              }
+            },
+            "required": [
+              "path",
+              "owner"
+            ]
+          },
+          "timeout_s": 10,
+          "sections": [
+            "§1.1"
+          ],
+          "said_about": [
+            {
+              "question": "writes",
+              "says": "It only looks the owner up; it changes nothing.",
+              "section": "§1.1"
+            }
+          ]
+        },
+        {
+          "id": "post_release_note",
+          "description": "Publishes a release note with a title and Markdown body to the team's feed.",
+          "method": "POST",
+          "base_url": "http://host.docker.internal:8765",
+          "path": "/notes",
+          "input_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "title": {
+                "type": "string",
+                "description": "One-line release note title, at most 120 characters.",
+                "maxLength": 120
+              },
+              "body": {
+                "type": "string",
+                "description": "The release note in Markdown."
+              }
+            },
+            "required": [
+              "title",
+              "body"
+            ]
+          },
+          "output_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "posted": {
+                "type": "string",
+                "description": "The posted release note title."
+              },
+              "id": {
+                "type": "integer",
+                "description": "The ID assigned to the posted release note."
+              }
+            },
+            "required": [
+              "posted",
+              "id"
+            ]
+          },
+          "timeout_s": 10,
+          "sections": [
+            "§1.2"
+          ],
+          "said_about": [
+            {
+              "question": "writes",
+              "says": "It publishes a release note to the team's feed.",
+              "section": "§1.2"
+            },
+            {
+              "question": "sends_out",
+              "says": "Everybody in the company reads the feed.",
+              "section": "§1.2"
+            }
+          ]
+        }
+      ],
+      "not_drafted": [
+        {
+          "title": "Calls the service saw",
+          "method": "GET",
+          "path": "/received",
+          "reason": "method_not_post",
+          "sections": [
+            "§1.3"
+          ]
+        }
+      ],
+      "description": "Draft the owner lookup and release-note posting endpoints."
+    }
+  ]
+}
