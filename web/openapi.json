@@ -11798,6 +11798,17 @@
             "type": "integer",
             "title": "Saved",
             "description": "How many of them were saved."
+          },
+          "workflow": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DraftWorkflowRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a template draft, the version it was drafted for."
           }
         },
         "type": "object",

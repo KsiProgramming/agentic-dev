@@ -222,9 +222,20 @@ export function DefinitionForm({
   const offered = (connections.data ?? []).filter((c) => !file || c.kind === "http");
 
   function chooseConnection(connectionId: string, base: string | undefined) {
-    const path = file
-      ? ((base ? pathUnder(base, file.baseUrl, file.path) : null) ?? file.path)
-      : "";
+    let path = "";
+    if (file) {
+      // A path the person has typed stays; only one the form put there is worked out again.
+      const before = offered.find((c) => c.connection_id === draft.connectionId)?.base_url;
+      const ours = [
+        "",
+        file.path,
+        mode.kind === "new" ? mode.prefill?.path : undefined,
+        before ? pathUnder(before, file.baseUrl, file.path) : undefined,
+      ];
+      path = ours.includes(draft.path)
+        ? ((base ? pathUnder(base, file.baseUrl, file.path) : null) ?? file.path)
+        : draft.path;
+    }
     set({ connectionId, remoteTool: "", path });
   }
 

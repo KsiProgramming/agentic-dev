@@ -162,7 +162,7 @@ function ToolItems({
                       variant="outline"
                       size="sm"
                       className="self-start"
-                      aria-label={`Open custom.${tool.id} in the form`}
+                      aria-label={`Open in form: custom.${tool.id}`}
                       onClick={() => onOpen(tool)}
                     >
                       <PencilIcon aria-hidden="true" data-icon="inline-start" />
@@ -292,7 +292,8 @@ function FileDisclosure({ name, text }: { name: string; text: string }) {
           </CollapsibleTrigger>
         </h2>
         <CollapsibleContent className="border-t px-4 py-3">
-          <UntrustedMarkdown text={text} />
+          {/* Comments and raw HTML are shown as text: the agent read them too. */}
+          <UntrustedMarkdown text={text} htmlAsText />
         </CollapsibleContent>
       </Collapsible>
     </section>

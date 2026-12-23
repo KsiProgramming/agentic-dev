@@ -241,7 +241,7 @@ test("drafts from a file: the sheet, the draft pages and their forms", async ({
   await page.goto(`/tools/drafts/${tools}`);
   await expect(page.getByTestId("drafted-tool")).toBeVisible();
   await checkPage(page, "tool-draft");
-  await page.getByRole("button", { name: /in the form/ }).click();
+  await page.getByRole("button", { name: /^Open in form/ }).click();
   await expect(
     page.getByTestId("definition-sheet").getByRole("group", { name: "Does it write?" }),
   ).toBeVisible();

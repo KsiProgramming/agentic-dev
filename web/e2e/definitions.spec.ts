@@ -28,7 +28,7 @@ test("a file becomes a tool draft, filled in the form and saved", async ({ page 
     "Only a POST endpoint can be a team tool.",
   );
 
-  await page.getByRole("button", { name: `Open custom.${toolId} in the form` }).click();
+  await page.getByRole("button", { name: `Open in form: custom.${toolId}` }).click();
   const sheet = page.getByTestId("definition-sheet");
   await expect(sheet.getByLabel("Path")).toHaveValue(`/owner_${stamp}`);
   await expect(sheet.getByRole("list", { name: "Fields not found in the file" })).toContainText(
@@ -44,6 +44,8 @@ test("a file becomes a tool draft, filled in the form and saved", async ({ page 
   await dialog.getByLabel("Secret").fill("e2e-not-a-real-token");
   await dialog.getByRole("button", { name: "Add connection" }).click();
   await expect(sheet.getByLabel("Connection")).toHaveValue(`defs-${stamp}`);
+
+  await sheet.getByLabel("Description").fill("Says which team owns a path. Edited by hand.");
 
   // Nothing about safety is answered, and saving waits for every answer.
   await sheet.getByRole("button", { name: "Save draft" }).click();
@@ -61,6 +63,15 @@ test("a file becomes a tool draft, filled in the form and saved", async ({ page 
   await expect(page.getByTestId("drafted-tool")).toContainText("Saved as");
   await page.getByRole("link", { name: `custom.${toolId}` }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(`custom.${toolId}`);
+
+  // "Edited and published from the form" (roadmap 15.5).
+  await page.getByRole("button", { name: "Publish" }).first().click();
+  const confirm = page.getByRole("alertdialog").or(page.getByRole("dialog"));
+  await confirm.getByRole("button", { name: /^Publish/ }).click();
+  await expect(page.getByText("Published").first()).toBeVisible();
+  await expect(
+    page.getByText("Says which team owns a path. Edited by hand.").first(),
+  ).toBeVisible();
 });
 
 test("a file becomes a skill draft, edited and saved", async ({ page }) => {

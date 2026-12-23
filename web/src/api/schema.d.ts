@@ -3505,6 +3505,8 @@ export interface components {
              * @description How many of them were saved.
              */
             saved: number;
+            /** @description For a template draft, the version it was drafted for. */
+            workflow?: components["schemas"]["DraftWorkflowRef"] | null;
         };
         /** DefinitionUsage */
         DefinitionUsage: {

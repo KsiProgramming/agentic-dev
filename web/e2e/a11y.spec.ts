@@ -211,7 +211,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await open(page, `/tools/drafts/${tools}`);
       await expect(page.getByTestId("drafted-tool")).toBeVisible();
       await expectNoSeriousIssues(page);
-      await page.getByRole("button", { name: /in the form/ }).click();
+      await page.getByRole("button", { name: /^Open in form/ }).click();
       const form = page.getByTestId("definition-sheet");
       await expect(form.getByRole("group", { name: "Does it write?" })).toBeVisible();
       await form.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));

@@ -436,6 +436,8 @@ async def test_publishing_a_drafted_template_marks_the_item_of_that_workflow_onl
         f"/workflows/{spec['id']}/template", params=ws(workspace), json=publishing
     )
 
+    listed = await client.get("/definition-drafts", params={**ws(workspace), "kind": "template"})
+    assert listed.json()["items"][0]["workflow"] == {"id": spec["id"], "version": 1}
     assert wrong.status_code == 404, wrong.text
     assert right.status_code == 201, right.text
     read = await client.get(f"/definition-drafts/{draft_id}", params=ws(workspace))

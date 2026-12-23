@@ -1,7 +1,7 @@
 "use client";
 
 import { SparklesIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState, type RefObject } from "react";
 
 import { Duration, Money } from "@/components/display";
 import { ErrorState, LoadingState } from "@/components/states";
@@ -19,9 +19,16 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 
-import { isLive, useDefinition, type Definition, type DraftedTemplate } from "./api";
+import {
+  isLive,
+  useDefinition,
+  useDefinitionFile,
+  type Definition,
+  type DraftedTemplate,
+} from "./api";
 import { CancelDefinitionButton } from "./cancel-button";
 import { DraftRequestForm } from "./request-form";
+import { sectionName, sectionTitles } from "./sections";
 import { badgeOfDefinition, outcomeText, usageOfDraft } from "./status";
 
 /**
@@ -35,6 +42,8 @@ export function FillFromFile({
   workflowId,
   version,
   draftId,
+  autoFill,
+  handledRef,
   onDraftId,
   typed,
   onFill,
@@ -44,6 +53,10 @@ export function FillFromFile({
   workflowId: string;
   version: number;
   draftId: string | null;
+  /** Put a finished draft into the fields without being asked: only one asked for here. */
+  autoFill: boolean;
+  /** The draft already put into the fields (or asked about), so it happens once. */
+  handledRef: RefObject<string | null>;
   onDraftId: (id: string | null) => void;
   typed: boolean;
   onFill: (template: DraftedTemplate, draftId: string) => void;
@@ -52,17 +65,17 @@ export function FillFromFile({
   const query = useDefinition(workspaceId, draftId, baseUrl);
   const draft = draftId === null ? undefined : (query.data ?? undefined);
   const [asking, setAsking] = useState<Definition | null>(null);
-  // The draft already put into the fields (or asked about), so it happens once.
-  const handled = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!draft?.template || draft.status !== "ready" || handled.current === draft.id) return;
+    if (!autoFill || !draft?.template || draft.status !== "ready") return;
+    if (handledRef.current === draft.id) return;
     // A template saved from this draft already is what the fields hold.
     if (draft.saved.template) return;
-    handled.current = draft.id;
+    handledRef.current = draft.id;
     if (typed) queueMicrotask(() => setAsking(draft));
     else onFill(draft.template, draft.id);
-  }, [draft, typed, onFill]);
+  }, [draft, typed, onFill, autoFill, handledRef]);
+  const file = useDefinitionFile(workspaceId, draftId ?? "", !!draft?.template, baseUrl);
 
   const heading = (
     <h3 className="text-caption font-medium text-muted-foreground">Fill from a file</h3>
@@ -146,6 +159,16 @@ export function FillFromFile({
               <Duration ms={draft.usage.seconds * 1000} />
             </p>
           ) : null}
+          {draft.template?.sections?.length ? (
+            <p className="text-meta break-words text-foreground-secondary">
+              Drafted from{" "}
+              {draft.template.sections
+                .map((id) =>
+                  sectionName(id, file.data ? sectionTitles(file.data.text, file.data.name) : {}),
+                )
+                .join(", ")}
+            </p>
+          ) : null}
           {draft.file.redactions > 0 ? (
             <p className="text-meta text-foreground-secondary">
               {draft.file.redactions === 1
@@ -168,7 +191,7 @@ export function FillFromFile({
                   size="sm"
                   onClick={() => (typed ? setAsking(draft) : onFill(draft.template!, draft.id))}
                 >
-                  Fill the fields again
+                  {autoFill ? "Fill the fields again" : "Fill the fields"}
                 </Button>
               ) : null}
               {another}

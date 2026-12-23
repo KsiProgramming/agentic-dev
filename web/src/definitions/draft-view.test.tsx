@@ -53,7 +53,7 @@ test("it lists the drafted tools and, in words, what cannot be a tool", async ()
   const tools = await screen.findAllByTestId("drafted-tool");
   expect(tools).toHaveLength(2);
   expect(await within(tools[0]).findByText("From §1.1 Owner")).toBeDefined();
-  expect(within(tools[0]).getByRole("button", { name: /in the form/ })).toBeDefined();
+  expect(within(tools[0]).getByRole("button", { name: /^Open in form/ })).toBeDefined();
   // A saved one links to what it became instead.
   expect(within(tools[1]).queryByRole("button")).toBeNull();
   expect(within(tools[1]).getByRole("link").getAttribute("href")).toBe("/tools/notes_2");

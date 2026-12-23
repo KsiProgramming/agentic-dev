@@ -8,7 +8,15 @@ import {
   Trash2Icon,
   XIcon,
 } from "lucide-react";
-import { useCallback, useId, useMemo, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type RefObject,
+} from "react";
 import { toast } from "sonner";
 
 import { JsonView } from "@/components/json-view";
@@ -30,6 +38,7 @@ import {
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import type { DraftedTemplate } from "@/definitions/api";
+import { useDefinitions } from "@/definitions/api";
 import { FillFromFile } from "@/definitions/fill-template";
 import { FieldMessage } from "@/forms/schema-form/schema-fields";
 import { MD_UP, useMediaQuery } from "@/lib/use-media-query";
@@ -148,10 +157,23 @@ export interface PublishTemplateSheetProps {
 
 export function PublishTemplateSheet({ open, onOpenChange, ...props }: PublishTemplateSheetProps) {
   const wide = useMediaQuery(MD_UP);
-  // The draft made from a file (15.5), kept while the builder is open so that closing the sheet
-  // does not lose it. It belongs to one version.
-  const [filled, setFilled] = useState<{ version: number; id: string } | null>(null);
-  const draftId = filled?.version === props.version ? filled.id : null;
+  // The draft made from a file (15.5). The one asked for here is kept while the builder is open,
+  // so that closing the sheet does not lose it; after a reload it is found in the list. It
+  // belongs to one version. An id of null means it was dismissed or published.
+  const [filled, setFilled] = useState<{ version: number; id: string | null } | null>(null);
+  const asked = filled?.version === props.version ? filled : null;
+  const earlier = useDefinitions(props.workspaceId, "template", 50);
+  const found = earlier.data?.find(
+    (d) =>
+      d.workflow?.id === props.workflowId &&
+      d.workflow.version === props.version &&
+      d.saved === 0 &&
+      d.status !== "failed" &&
+      d.status !== "nothing_found",
+  );
+  const draftId = asked ? asked.id : (found?.id ?? null);
+  // The draft already put into the fields, so that opening the sheet again does not do it again.
+  const handledRef = useRef<string | null>(null);
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
@@ -165,7 +187,9 @@ export function PublishTemplateSheet({ open, onOpenChange, ...props }: PublishTe
         <SheetBody
           {...props}
           draftId={draftId}
-          onDraftId={(id) => setFilled(id === null ? null : { version: props.version, id })}
+          autoFill={asked !== null && asked.id !== null}
+          handledRef={handledRef}
+          onDraftId={(id) => setFilled({ version: props.version, id })}
           onOpenChange={onOpenChange}
         />
       </SheetContent>
@@ -179,6 +203,8 @@ function SheetBody({
 }: Omit<PublishTemplateSheetProps, "open"> & {
   onOpenChange: (open: boolean) => void;
   draftId: string | null;
+  autoFill: boolean;
+  handledRef: RefObject<string | null>;
   onDraftId: (id: string | null) => void;
 }) {
   const { workspaceId, workflowId, version } = props;
@@ -235,9 +261,13 @@ function PublishForm({
   live,
   evidence,
   draftId,
+  autoFill,
+  handledRef,
   onDraftId,
   onOpenChange,
 }: Omit<PublishTemplateSheetProps, "open"> & {
+  autoFill: boolean;
+  handledRef: RefObject<string | null>;
   draftId: string | null;
   onDraftId: (id: string | null) => void;
   live: PublishedTemplate | null;
@@ -376,7 +406,8 @@ function PublishForm({
         })),
         from_draft: fromDraft ? { draft_id: fromDraft, item: "template" } : undefined,
       });
-      if (fromDraft) onDraftId(null);
+      // Its details are published now, or were not wanted: a later opening starts clean.
+      if (draftId) onDraftId(null);
       toast.success(`Published ${out.name} as template version ${out.template_version}`);
       onOpenChange(false);
     } catch (err) {
@@ -404,6 +435,8 @@ function PublishForm({
           workflowId={workflowId}
           version={version}
           draftId={draftId}
+          autoFill={autoFill}
+          handledRef={handledRef}
           onDraftId={onDraftId}
           typed={typed}
           onFill={fill}

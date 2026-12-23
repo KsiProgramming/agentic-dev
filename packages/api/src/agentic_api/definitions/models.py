@@ -160,6 +160,9 @@ class DefinitionSummary(BaseModel):
     cost_complete: bool = True
     items: list[str] = Field(description="The names of what was drafted.")
     saved: int = Field(description="How many of them were saved.")
+    workflow: DraftWorkflowRef | None = Field(
+        default=None, description="For a template draft, the version it was drafted for."
+    )
 
 
 class DefinitionsResponse(BaseModel):

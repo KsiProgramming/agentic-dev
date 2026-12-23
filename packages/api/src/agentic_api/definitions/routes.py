@@ -292,6 +292,12 @@ def _tool_set(draft: StoredDefinitionDraft, connections: list[ToolConnectionOut]
     return ToolSetOut(tools=tools, not_drafted=result.not_drafted, rejected=result.rejected)
 
 
+def _drafted_for(draft: StoredDefinitionDraft) -> DraftWorkflowRef | None:
+    if draft.workflow_id is None or draft.workflow_version is None:
+        return None
+    return DraftWorkflowRef(id=draft.workflow_id, version=draft.workflow_version)
+
+
 async def _view(request: Request, draft: StoredDefinitionDraft) -> DefinitionView:
     kind = cast(DefinitionKind, draft.kind)
     tools = skill = template = None
@@ -302,11 +308,6 @@ async def _view(request: Request, draft: StoredDefinitionDraft) -> DefinitionVie
         skill = DraftedSkill.model_validate(draft.result["skill"])
     elif kind == "template" and draft.result and draft.result.get("template"):
         template = DraftedTemplate.model_validate(draft.result["template"])
-    workflow = (
-        DraftWorkflowRef(id=draft.workflow_id, version=draft.workflow_version)
-        if draft.workflow_id is not None and draft.workflow_version is not None
-        else None
-    )
     return DefinitionView(
         id=draft.id,
         kind=kind,
@@ -314,7 +315,7 @@ async def _view(request: Request, draft: StoredDefinitionDraft) -> DefinitionVie
         failure=draft.failure,
         file=DefinitionFile.model_validate({k: v for k, v in draft.file.items() if k != "text"}),
         note=draft.note,
-        workflow=workflow,
+        workflow=_drafted_for(draft),
         provider=cast(Provider, draft.provider),
         model=draft.model,
         usage=_usage(draft),
@@ -364,6 +365,7 @@ async def list_all(
                 cost_complete=usage.cost_complete if usage else True,
                 items=_item_names(draft),
                 saved=len(draft.saved),
+                workflow=_drafted_for(draft),
             )
         )
     return DefinitionsResponse(items=items)
