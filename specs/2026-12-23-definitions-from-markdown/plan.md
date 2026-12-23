@@ -48,23 +48,23 @@ One PR, one commit per group. Read first: `specs/lessons.md` (1, 10, 17, 20, 26 
 - [x] Regenerate `web/src/api/schema.d.ts`.
 
 ## 5. Web: tools
-- [ ] `web/src/definitions/`: `api.ts`, and `draft-sheet.tsx` with `SpecFileControl`, a repo picker for "From the repo", the optional line, the provider choice used by the Ask panel, and the note about secrets.
-- [ ] "Draft from a file" on the Tools page (secondary button) and in `⌘K`. A "Drafted from files" list under the tools, with the latest five and their status.
-- [ ] `/tools/drafts/[id]`: status with Cancel, the file name, cost and duration, the replaced-secrets note, the drafted tools (id, method and path, cited sections, "Open in form" or a link to what it became), "Cannot be a tool" with reasons in words, and the file as sanitised Markdown in a disclosure.
-- [ ] `definition-form.tsx`: `ToolPrefill` gains path, schemas, timeout and the file's remarks. From a draft, "writes" is a required yes/no with no default, like the legs. Remarks and "Not found in the file" are shown as text.
-- [ ] `AddConnectionDialog` accepts a prefilled URL. After saving, the form selects the new connection and shows the path left after its base URL.
+- [x] `web/src/definitions/`: `api.ts`, and `draft-sheet.tsx` with `SpecFileControl`, a repo picker for "From the repo", the optional line, the provider choice used by the Ask panel, and the note about secrets.
+- [x] "Draft from a file" on the Tools page (secondary button) and in `⌘K`. A "Drafted from files" list under the tools, with the latest five and their status.
+- [x] `/tools/drafts/[id]`: status with Cancel, the file name, cost and duration, the replaced-secrets note, the drafted tools (id, method and path, cited sections, "Open in form" or a link to what it became), "Cannot be a tool" with reasons in words, and the file as sanitised Markdown in a disclosure.
+- [x] `definition-form.tsx`: `ToolPrefill` gains path, schemas, timeout and the file's remarks. From a draft, "writes" is a required yes/no with no default, like the legs. Remarks and "Not found in the file" are shown as text.
+- [x] `AddConnectionDialog` accepts a prefilled URL. After saving, the form selects the new connection and shows the path left after its base URL.
 
 ## 6. Web: skills and templates
-- [ ] `edit-sheet.tsx`: a "new skill" mode with an editable name, sent to `POST /skills`; `skill_exists` offers saving it as a new version of that skill. `/skills/drafts/[id]` shows the draft and opens it.
-- [ ] Skills page: "Draft from a file", `⌘K`, and "This file is already a SKILL.md. Import it" on `already_a_skill`.
-- [ ] `publish-template.tsx`: "Fill from a file" at the top, with progress in the sheet. It confirms before replacing typed values, and leaves every field editable.
+- [x] `edit-sheet.tsx`: a "new skill" mode with an editable name, sent to `POST /skills`; `skill_exists` offers saving it as a new version of that skill. `/skills/drafts/[id]` shows the draft and opens it.
+- [x] Skills page: "Draft from a file", `⌘K`, and "This file is already a SKILL.md. Import it" on `already_a_skill`.
+- [x] `publish-template.tsx`: "Fill from a file" at the top, with progress in the sheet. It confirms before replacing typed values, and leaves every field editable.
 
 ## 7. Recorded cases, end to end and the real run
-- [ ] `evals/definitions/` (`cases/`, `recordings/`, `baseline.json`) and `agentic_worker/definition_eval` with `live` and `replay --check`. Share the runner's generic parts with `architect_eval`. A recording holds the submissions only. A case expects the kind's items, paths, required fields, reasons and `said_about` questions.
-- [ ] Add `replay --check` to the `python` job in `ci.yml`.
+- [x] `evals/definitions/` (`cases/`, `recordings/`, `baseline.json`) and `agentic_worker/definition_eval` with `live` and `replay --check`. Share the runner's generic parts with `architect_eval`. A recording holds the submissions only. A case expects the kind's items, paths, required fields, reasons and `said_about` questions.
+- [x] Add `replay --check` to the `python` job in `ci.yml`.
 - [ ] `web/e2e/definitions.spec.ts` on the fake stack: file → list → form → saved draft, for a tool and a skill, and the filled template sheet. Add the new screens to `a11y.spec.ts` and `layout.spec.ts`.
 - [ ] The real run in `validation.md`, read step by step. A lesson if it teaches one.
-- [ ] Specs and docs:
+- [x] Specs and docs:
   - roadmap row 15.5;
   - tech-stack "Definitions from Markdown (15.5, API contract)", its screens under UI design system, and decisions-log rows;
   - `docs/integrations/definitions-from-markdown.md`, linked from `team-tools.md` and `skills.md`;
