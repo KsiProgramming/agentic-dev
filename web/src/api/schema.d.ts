@@ -4124,7 +4124,7 @@ export interface components {
             /** Sections */
             sections?: string[];
             /** Said About */
-            said_about?: components["schemas"]["SaidAbout"][];
+            said_about?: components["schemas"]["SaidAboutOut"][];
             connection?: components["schemas"]["MatchedConnection"] | null;
             /**
              * Fields Not In File
@@ -8439,11 +8439,8 @@ export interface components {
              */
             budget_usd?: number | null;
         };
-        /**
-         * SaidAbout
-         * @description What the file says about one of the safety questions: shown, never selected.
-         */
-        SaidAbout: {
+        /** SaidAboutOut */
+        SaidAboutOut: {
             /**
              * Question
              * @enum {string}
@@ -8453,6 +8450,11 @@ export interface components {
             says: string;
             /** Section */
             section: string;
+            /**
+             * Verbatim
+             * @description Whether the file has these words; else a paraphrase.
+             */
+            verbatim: boolean;
         };
         /**
          * SavedBranchChanges

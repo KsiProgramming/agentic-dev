@@ -13491,7 +13491,7 @@
           },
           "said_about": {
             "items": {
-              "$ref": "#/components/schemas/SaidAbout"
+              "$ref": "#/components/schemas/SaidAboutOut"
             },
             "type": "array",
             "title": "Said About"
@@ -23071,7 +23071,7 @@
         "title": "RunUsage",
         "description": "Totals of the run's usage events, priced when each was logged."
       },
-      "SaidAbout": {
+      "SaidAboutOut": {
         "properties": {
           "question": {
             "type": "string",
@@ -23090,6 +23090,11 @@
           "section": {
             "type": "string",
             "title": "Section"
+          },
+          "verbatim": {
+            "type": "boolean",
+            "title": "Verbatim",
+            "description": "Whether the file has these words; else a paraphrase."
           }
         },
         "additionalProperties": false,
@@ -23097,10 +23102,10 @@
         "required": [
           "question",
           "says",
-          "section"
+          "section",
+          "verbatim"
         ],
-        "title": "SaidAbout",
-        "description": "What the file says about one of the safety questions: shown, never selected."
+        "title": "SaidAboutOut"
       },
       "SavedBranchChanges": {
         "properties": {

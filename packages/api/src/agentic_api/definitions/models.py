@@ -14,6 +14,7 @@ from agentic_engine.definition_drafts import (
     DraftedTool,
     NotDrafted,
     RejectedTool,
+    SaidAbout,
 )
 from agentic_runtime import Provider
 
@@ -97,7 +98,14 @@ class MatchedConnection(BaseModel):
     path: str
 
 
+class SaidAboutOut(SaidAbout):
+    verbatim: bool = Field(description="Whether the file has these words; else a paraphrase.")
+
+
 class DraftedToolOut(DraftedTool):
+    said_about: list[SaidAboutOut] = Field(  # pyright: ignore[reportIncompatibleVariableOverride]
+        default_factory=list[SaidAboutOut]
+    )
     connection: MatchedConnection | None = None
     fields_not_in_file: list[str] = Field(
         default_factory=list[str],

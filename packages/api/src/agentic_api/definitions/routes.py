@@ -28,6 +28,7 @@ from agentic_api.definitions.models import (
     DraftedToolOut,
     DraftWorkflowRef,
     MatchedConnection,
+    SaidAboutOut,
     SavedItem,
     ToolSetOut,
 )
@@ -40,6 +41,7 @@ from agentic_engine.definition_drafts import (
     ToolSetResult,
     fields_not_in_file,
     match_connection,
+    quoted_from,
 )
 from agentic_runtime import Provider
 from agentic_runtime.skills import SkillError, parse_skill_md
@@ -169,6 +171,8 @@ async def _file(
             raise HTTPException(e.status, e.message) from None
         code = "github_not_connected" if e.status == status.HTTP_409_CONFLICT else e.code
         _refuse(code, e.message, e.status)
+    if "\x00" in str(loaded["text"]) or "\x00" in str(loaded["name"]):
+        _refuse("spec_file_invalid", "the file holds a NUL byte, so it is not a text file")
     text, redactions = redact_patterns_counted(str(loaded["text"]))
     data = text.encode()
     return {
@@ -225,7 +229,7 @@ async def create(
         workspace_id,
         kind=body.kind,
         file=file,
-        note=redact_patterns((body.note or "").strip()),
+        note=redact_patterns((body.note or "").replace("\x00", "").strip()),
         workflow_id=workflow.id if workflow else None,
         workflow_version=workflow.version if workflow else None,
         provider=provider,
@@ -273,8 +277,17 @@ def _tool_set(draft: StoredDefinitionDraft, connections: list[ToolConnectionOut]
             )
         schemas = [tool.input_schema, *([tool.output_schema] if tool.output_schema else [])]
         missing = sorted({f for schema in schemas for f in fields_not_in_file(schema, text)})
+        remarks = [
+            SaidAboutOut(**r.model_dump(), verbatim=quoted_from(r.says, text))
+            for r in tool.said_about
+        ]
         tools.append(
-            DraftedToolOut(**tool.model_dump(), connection=match, fields_not_in_file=missing)
+            DraftedToolOut(
+                **tool.model_dump(exclude={"said_about"}),
+                said_about=remarks,
+                connection=match,
+                fields_not_in_file=missing,
+            )
         )
     return ToolSetOut(tools=tools, not_drafted=result.not_drafted, rejected=result.rejected)
 

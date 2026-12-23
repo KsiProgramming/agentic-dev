@@ -126,3 +126,45 @@ async def test_a_template_is_checked_against_the_workflow() -> None:
         _, answer = await submit(client, template={**bad, "parameters": []})
         assert isinstance(answer, dict) and answer["valid"]
     assert session.outcome() == "ready"
+
+
+async def test_one_tool_with_a_missing_field_does_not_lose_the_others() -> None:
+    session = DefinitionSession("tool", FILE)
+    broken = {k: v for k, v in GOOD.items() if k != "method"} | {"id": "no_method"}
+    answer: dict[str, Any] | str = ""
+    async with Client(build_definitions_server(session)) as client:
+        for _ in range(3):
+            _, answer = await submit(client, tools=[broken, GOOD], not_drafted=[])
+    assert isinstance(answer, dict)
+    assert [(p["item"], p["field"]) for p in answer["problems"]] == [("tools[0]", "method")]
+    assert "`method`" in answer["fields"]
+    assert session.outcome() == "ready" and session.result is not None
+    assert [t["id"] for t in session.result["tools"]] == ["find_owner"]  # type: ignore[index, union-attr]
+    assert [t["id"] for t in session.result["rejected"]] == ["no_method"]  # type: ignore[index, union-attr]
+
+
+async def test_a_problem_names_the_tool_as_the_agent_sent_it() -> None:
+    session = DefinitionSession("tool", FILE)
+    broken = {"id": "x"}
+    wrong = GOOD | {"path": "/nope"}
+    async with Client(build_definitions_server(session)) as client:
+        _, answer = await submit(client, tools=[broken, wrong], not_drafted=[])
+    assert isinstance(answer, dict)
+    assert ("tools[1]", "path_not_in_file") in [(p["item"], p["code"]) for p in answer["problems"]]
+
+
+async def test_what_the_database_cannot_hold_is_dropped() -> None:
+    session = DefinitionSession("tool", FILE)
+    odd = GOOD | {"description": "Finds\x00 the team\ud800."}
+    async with Client(build_definitions_server(session)) as client:
+        await submit(client, tools=[odd], not_drafted=[])
+    assert session.result is not None
+    assert session.result["tools"][0]["description"] == "Finds the team?."  # type: ignore[index, call-overload]
+
+
+async def test_a_submission_cannot_answer_a_safety_question() -> None:
+    session = DefinitionSession("tool", FILE)
+    async with Client(build_definitions_server(session)) as client:
+        _, answer = await submit(client, tools=[GOOD | {"writes": False}], not_drafted=[])
+    assert isinstance(answer, dict) and not answer["valid"]
+    assert session.result is not None and session.result["tools"] == []

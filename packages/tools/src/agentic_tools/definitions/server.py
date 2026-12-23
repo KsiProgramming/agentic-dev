@@ -12,7 +12,7 @@ import json
 import logging
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
-from typing import Annotated, Any, Final, Literal
+from typing import Annotated, Any, Final, Literal, cast
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
@@ -21,7 +21,10 @@ from pydantic import BaseModel, Field, JsonValue, ValidationError
 from agentic_engine.definition_drafts import (
     MAX_TOOL_DRAFTS,
     DefinitionKind,
+    DraftedTool,
     DraftIssue,
+    NotDrafted,
+    RejectedTool,
     SkillSubmission,
     TemplateSubmission,
     ToolSetResult,
@@ -114,10 +117,10 @@ class DefinitionSession:
         return "ready" if self.result.get(self.kind) is not None else "nothing_found"
 
 
-def _schema_problems(error: ValidationError) -> list[DraftIssue]:
+def _schema_problems(error: ValidationError, item: str = "submission") -> list[DraftIssue]:
     return [
         DraftIssue(
-            item="submission",
+            item=item,
             field=".".join(str(p) for p in e["loc"])[:120],
             code="schema",
             message=str(e["msg"])[:200],
@@ -153,6 +156,54 @@ def _keep(session: DefinitionSession, model: BaseModel) -> list[DraftIssue]:
     return issues
 
 
+def _storable(value: Any) -> Any:
+    """`value` without what the database cannot hold: NUL and lone surrogates."""
+    if isinstance(value, str):
+        return value.replace("\x00", "").encode("utf-8", "replace").decode("utf-8")
+    if isinstance(value, dict):
+        return {_storable(k): _storable(v) for k, v in cast(dict[str, Any], value).items()}
+    if isinstance(value, list):
+        return [_storable(v) for v in cast(list[Any], value)]
+    return value
+
+
+def _keep_tools(session: DefinitionSession, arguments: dict[str, Any]) -> list[DraftIssue]:
+    """Parse each tool and each `not_drafted` entry on its own, so one with a missing or mistyped
+    field is refused alone and the others are still checked and kept."""
+    parsed: list[DraftedTool] = []
+    positions: list[int] = []
+    entries: list[NotDrafted] = []
+    broken: list[RejectedTool] = []
+    issues: list[DraftIssue] = []
+    for index, raw in enumerate(arguments["tools"]):
+        try:
+            parsed.append(DraftedTool.model_validate(raw))
+            positions.append(index)
+        except ValidationError as e:
+            found = _schema_problems(e, f"tools[{index}]")
+            issues += found
+            broken.append(
+                RejectedTool(
+                    id=str(raw.get("id", "?"))[:64],
+                    method=str(raw.get("method", ""))[:16],
+                    path=str(raw.get("path", ""))[:200],
+                    problems=found,
+                )
+            )
+    for index, raw in enumerate(arguments["not_drafted"]):
+        try:
+            entries.append(NotDrafted.model_validate(raw))
+        except ValidationError as e:
+            issues += _schema_problems(e, f"not_drafted[{index}]")
+    checked = _keep(session, ToolSetSubmission(tools=parsed, not_drafted=entries))
+    # The checks number the tools that parsed; the agent numbers the ones it sent.
+    names = {f"tools[{n}]": f"tools[{index}]" for n, index in enumerate(positions)}
+    if session.result is not None:
+        rejected = cast(list[JsonValue], session.result["rejected"])
+        rejected += [r.model_dump(mode="json") for r in broken]
+    return issues + [i.model_copy(update={"item": names.get(i.item, i.item)}) for i in checked]
+
+
 class _Submitter:
     def __init__(self, session: DefinitionSession) -> None:
         self.session = session
@@ -161,12 +212,16 @@ class _Submitter:
         session = self.session
         if session.closed is not None:
             raise ToolError(CLOSED_VALID if session.closed == "valid" else CLOSED_SPENT)
-        try:
-            parsed = model.model_validate(arguments)
-        except ValidationError as e:
-            issues = _schema_problems(e)
+        arguments = _storable(arguments)
+        if model is ToolSetSubmission:
+            issues = _keep_tools(session, arguments)
         else:
-            issues = _keep(session, parsed)
+            try:
+                parsed = model.model_validate(arguments)
+            except ValidationError as e:
+                issues = _schema_problems(e)
+            else:
+                issues = _keep(session, parsed)
         number = len(session.rounds) + 1
         left = MAX_ROUNDS - number
         valid = not issues

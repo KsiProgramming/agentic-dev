@@ -225,7 +225,10 @@ async def process_definition(
             log.exception("definition draft %s crashed", draft.id)
             outcome = _failed("internal_error")
         if cancelled.is_set() and outcome.failure != "cancelled":
-            outcome = _failed("cancelled")
+            # What it had spent by then is still the draft's cost.
+            outcome = outcome.model_copy(
+                update={"status": "failed", "failure": "cancelled", "result": None}
+            )
         ended = await _finish(worker, draft, outcome)
         log.info("definition draft %s %s", draft.id, outcome.status)
     except asyncio.CancelledError:

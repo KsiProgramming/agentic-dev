@@ -74,7 +74,7 @@ _COMMON: Final = (
 
 _TOOL: Final = (
     "You draft team tools from the file: an agent will later call each as a function. A team tool "
-    "is one `POST` endpoint with a JSON body and a fixed path (no `{{}}`, `:name` or query "
+    "is one `POST` endpoint with a JSON body and a fixed path (no `{}`, `:name` or query "
     "parameters). Draft one tool per such endpoint, at most 8, keeping only what the note asks "
     "for when there is one. List every other endpoint the file documents in `not_drafted`, with "
     "the reason: `method_not_post` (any other method), `path_parameters`, `not_json` (a body that "
@@ -233,12 +233,13 @@ class DefinitionTask:
 def outcome_of(
     session: DefinitionSession, failure: DefinitionFailure | None
 ) -> tuple[DefinitionStatus, DefinitionFailure | None, dict[str, JsonValue] | None]:
-    """The status a session comes to. An accepted draft stays a draft even when the agent then
-    failed; otherwise a failure is a failure, and an agent that never submitted made nothing."""
+    """The status a session comes to. Once the draft is accepted or the rounds are spent, what
+    was kept stays even when the agent then failed; before that a failure is a failure, and an
+    agent that never submitted made nothing."""
     result = (
         None if session.result is None else redact_patterns_json(dict(session.result))  # pyright: ignore[reportArgumentType]
     )
-    if session.closed != "valid" and failure is not None:
+    if session.closed is None and failure is not None:
         return "failed", failure, None
     outcome = session.outcome()
     if outcome == "not_valid":

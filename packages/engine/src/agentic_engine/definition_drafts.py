@@ -199,20 +199,39 @@ class _Cited:
         ]
 
 
-def _written(value: str, text: str) -> bool:
-    """Whether `value` is written in `text`, and not only as the start of a longer path or URL."""
-    if not value:
+_BEFORE: Final = re.compile(r"[^\s`'\"()\[\]|=,*]*$")
+"""What stands right before a path in the file, back to the last space or delimiter."""
+_HOST_ONLY: Final = re.compile(
+    r"(?:https?://[^/]+|[\w\-]+(?:\.[\w\-]+)+(?::\d+)?|localhost(?::\d+)?"
+    r"|\$\{?\w+\}?|\{\{?[\w .\-]+\}?\}|<[\w .\-]+>|[A-Za-z]+:)"
+)
+"""What may stand before a path without being part of it: a host, a placeholder for one, or a
+label such as `POST:`."""
+
+
+def _written(path: str, base_url: str, text: str) -> bool:
+    """Whether `path` is written in `text` as a whole path: not only as the start of a longer
+    one, nor as the end of one (`/notes` in `/admin/notes`) unless what stands before it is the
+    base URL, its path or a host."""
+    if not path:
         return False
     after = r"(?![A-Za-z0-9_~%\-]|/[A-Za-z0-9_{:<]|\.[A-Za-z0-9])"
-    return re.search(re.escape(value) + after, text) is not None
+    base = base_url.rstrip("/")
+    for found in re.finditer(re.escape(path) + after, text):
+        before = _BEFORE.search(text, max(0, found.start() - 300), found.start())
+        lead = before.group(0) if before else ""
+        if not lead or _HOST_ONLY.fullmatch(lead):
+            return True
+        if base and (lead == base or (lead.startswith("/") and base.endswith(lead))):
+            return True
+    return False
 
 
 def _url_written(url: str, text: str) -> bool:
     """A base URL is written in the file: as it stands, or as the start of a longer URL."""
     stripped = url.rstrip("/")
-    return bool(stripped) and re.search(re.escape(stripped) + r"(?![A-Za-z0-9.\-:])", text) is not (
-        None
-    )
+    after = r"(?![A-Za-z0-9\-]|\.[A-Za-z0-9]|:[0-9])"
+    return bool(stripped) and re.search(re.escape(stripped) + after, text) is not None
 
 
 _KEYWORDS: Final = frozenset(
@@ -320,6 +339,40 @@ def unknown_keywords(schema: object) -> list[str]:
     return found
 
 
+_HIDDEN: Final = re.compile(
+    "<!--|[\u0000\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff"
+    "\U000e0000-\U000e007f]"
+)
+"""What a person reading a drafted text would not see and an agent would: HTML comments, and the
+invisible, direction and tag characters. (`U+200D` joins emoji and is left alone.)"""
+
+
+def _strings(value: object) -> Iterable[str]:
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for key, child in cast(dict[str, object], value).items():
+            yield key
+            yield from _strings(child)
+    elif isinstance(value, list):
+        for child in cast(list[object], value):
+            yield from _strings(child)
+
+
+def _hidden(item: str, field: str, *values: object) -> list[DraftIssue]:
+    if not any(_HIDDEN.search(s) for value in values for s in _strings(value)):
+        return []
+    return [
+        DraftIssue(
+            item=item,
+            field=field,
+            code="hidden_text",
+            message="remove the HTML comments and invisible characters: a person could not see "
+            "them",
+        )
+    ]
+
+
 def _has_parameters(path: str) -> bool:
     return any(c in path for c in "{}<>?#") or any(s.startswith(":") for s in path.split("/"))
 
@@ -352,7 +405,7 @@ def _tool_issues(item: str, tool: DraftedTool, text: str, cited: _Cited) -> list
         )
     elif not valid_path(tool.path):
         add("path", "path_invalid", "a path starts with `/`, without spaces, host or query")
-    elif not _written(tool.path, text):
+    elif not _written(tool.path, tool.base_url, text):
         add("path", "path_not_in_file", "write the path exactly as the file writes it")
     if tool.base_url:
         parts = urlsplit(tool.base_url)
@@ -382,6 +435,14 @@ def _tool_issues(item: str, tool: DraftedTool, text: str, cited: _Cited) -> list
         if not remark.says.strip() or len(remark.says) > MAX_REMARK:
             add(field, "remark_invalid", f"`says` is 1 to {MAX_REMARK} characters")
         issues += cited.check(item, field, [remark.section])
+    issues += _hidden(
+        item,
+        "description",
+        tool.description,
+        tool.input_schema,
+        tool.output_schema,
+        [r.says for r in tool.said_about],
+    )
     words = json.dumps(
         [tool.description, tool.input_schema, tool.output_schema], ensure_ascii=False
     )
@@ -474,11 +535,28 @@ def settle_tools(
     return result
 
 
+_MARKS: Final = "[`*_>#|\"'\u201c\u201d\u2018\u2019]"
+
+
+def _plain(text: str) -> str:
+    plain = re.sub(_MARKS, " ", text)
+    return " ".join(plain.split()).casefold().strip(" .:;")
+
+
+def quoted_from(says: str, text: str) -> bool:
+    """Whether `says` is in the file word for word, spacing and Markdown marks aside."""
+    words = _plain(says)
+    return bool(words) and words in _plain(text)
+
+
 def fields_not_in_file(schema: Mapping[str, JsonValue], text: str) -> list[str]:
     """The property names of `schema` (dotted for nested ones) the file never writes."""
     missing: list[str] = []
 
     def walk(node: object, prefix: str) -> None:
+        if isinstance(node, list):
+            for child in cast(list[object], node):
+                walk(child, prefix)
         if not isinstance(node, dict):
             return
         item = cast(dict[str, object], node)
@@ -490,7 +568,13 @@ def fields_not_in_file(schema: Mapping[str, JsonValue], text: str) -> list[str]:
                 if re.search(pattern, text) is None:
                     missing.append(dotted)
                 walk(child, f"{dotted}.")
-        walk(item.get("items"), prefix)
+        for key in _SUBSCHEMAS:
+            walk(item.get(key), prefix)
+        for key in _SUBSCHEMA_MAPS:
+            children = item.get(key)
+            if key != "properties" and isinstance(children, dict):
+                for child in cast(dict[str, object], children).values():
+                    walk(child, prefix)
 
     walk(schema, "")
     return missing
@@ -583,6 +667,7 @@ def check_skill(skill: DraftedSkill, text: str, name: str = "") -> list[DraftIss
     ]
     issues += cited.check("skill", "sections", skill.sections)
     issues += cited.marker("skill", "body", skill.description + skill.body)
+    issues += _hidden("skill", "body", skill.description, skill.body)
     return issues
 
 
@@ -615,4 +700,11 @@ def check_template(
         ensure_ascii=False,
     )
     issues += cited.marker("template", "description", words)
+    issues += _hidden(
+        "template",
+        "description",
+        template.name,
+        template.description,
+        [p.model_dump(mode="json") for p in template.parameters],
+    )
     return issues

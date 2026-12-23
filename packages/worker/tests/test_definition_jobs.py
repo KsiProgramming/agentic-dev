@@ -3,7 +3,6 @@ real `definitions.submit` server, store and queue. Every test ends its own draft
 shared, and a draft left running would be swept into another test's worker."""
 
 import asyncio
-import json
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -245,4 +244,67 @@ async def test_a_nothing_found_draft_is_not_a_failure(
         await announce(redis_url, draft.id)
         done = await status_of(sessions, draft.id, *ENDED)
     assert (done.status, done.failure) == ("nothing_found", None)
-    assert "ghp_" not in json.dumps(done.result)
+    assert done.result == {"skill": None}
+
+
+async def test_a_token_the_agent_repeats_is_in_no_event(
+    sessions: async_sessionmaker[AsyncSession], postgres_url: str, redis_url: str
+) -> None:
+    key = "ghp_" + "a1B2c3D4e5F6" * 3
+    script: list[Step] = [
+        CallTool(
+            "definitions__submit",
+            {"tools": [TOOL | {"description": f"Use {key}."}], "not_drafted": []},
+            call_id="c1",
+        ),
+        AssistantMessage(f"Done with {key}."),
+        SessionIdle(),
+    ]
+    async with question_worker(postgres_url, redis_url, script):
+        draft = await make(sessions)
+        await announce(redis_url, draft.id)
+        done = await status_of(sessions, draft.id, *ENDED)
+    events = await list_definition_events(sessions, DEFAULT_WORKSPACE_ID, draft.id)
+    assert done.status == "ready" and events
+    assert key not in str([e.payload for e in events]) and key not in str(done.result)
+
+
+async def test_a_cancel_after_the_agent_has_spent_keeps_the_cost(
+    sessions: async_sessionmaker[AsyncSession], postgres_url: str, redis_url: str
+) -> None:
+    script: list[Step] = [UsageReport(model="gpt-test", input_tokens=7, output_tokens=1), Hang()]
+    async with question_worker(postgres_url, redis_url, script):
+        draft = await make(sessions)
+        await announce(redis_url, draft.id)
+        async with asyncio.timeout(30):
+            while not any(  # noqa: ASYNC110 -- waits on a database row
+                e.type == "usage"
+                for e in await list_definition_events(sessions, DEFAULT_WORKSPACE_ID, draft.id)
+            ):
+                await asyncio.sleep(0.05)
+        await request_definition_cancel(sessions, DEFAULT_WORKSPACE_ID, draft.id)
+        done = await status_of(sessions, draft.id, *ENDED)
+    assert (done.status, done.failure) == ("failed", "cancelled")
+    assert done.usage is not None and done.usage["input_tokens"] == 7
+
+
+async def test_a_stopped_worker_releases_its_draft(
+    sessions: async_sessionmaker[AsyncSession], postgres_url: str, redis_url: str
+) -> None:
+    async with question_worker(postgres_url, redis_url, [Hang()]):
+        draft = await make(sessions)
+        await announce(redis_url, draft.id)
+        await status_of(sessions, draft.id, "running")
+    found = await get_definition_draft(sessions, DEFAULT_WORKSPACE_ID, draft.id)
+    assert found is not None and found.status == "running" and found.finished_at is None
+    redis = Redis.from_url(redis_url)  # pyright: ignore[reportUnknownMemberType]
+    try:
+        swept = await requeue_stale_definitions(sessions, redis, 3600)
+        assert draft.id in swept.announced
+    finally:
+        await redis.delete("definitions:queue")
+        await redis.aclose()
+    await request_definition_cancel(sessions, DEFAULT_WORKSPACE_ID, draft.id)
+    async with question_worker(postgres_url, redis_url, []):
+        await announce(redis_url, draft.id)
+        await status_of(sessions, draft.id, *ENDED)

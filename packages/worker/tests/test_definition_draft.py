@@ -12,11 +12,13 @@ from agentic_runtime import AgentRuntime, ToolExecutor
 from agentic_runtime.copilot import AssistantMessage, CopilotRuntime, SessionIdle, UsageReport
 from agentic_runtime.copilot_fake import CallTool, FakeCopilotConnector, Hang, Step
 from agentic_store import StoredRun
+from agentic_tools.definitions import DefinitionSession
 from agentic_worker.definition_draft import (
     DefinitionOutcome,
     DefinitionTask,
     draft_definition,
     instructions,
+    outcome_of,
 )
 
 FILE = (
@@ -149,3 +151,16 @@ async def test_an_accepted_draft_survives_a_timeout_after_it() -> None:
     outcome, _ = await draft([submit(tools=[TOOL], not_drafted=[]), Hang()], timeout_s=0.5)
 
     assert (outcome.status, outcome.failure) == ("ready", None)
+
+
+def test_what_the_rounds_kept_survives_a_later_failure() -> None:
+    session = DefinitionSession("tool", "")
+    session.closed = "invalid"
+    session.result = {"tools": [{"id": "find_owner"}], "not_drafted": [], "rejected": []}
+    assert outcome_of(session, "provider_failed") == ("ready", None, session.result)
+    session.closed = None
+    assert outcome_of(session, "provider_failed") == ("failed", "provider_failed", None)
+
+
+def test_the_tool_instructions_show_braces_once() -> None:
+    assert "no `{}`" in instructions("tool")
