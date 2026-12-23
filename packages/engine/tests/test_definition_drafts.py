@@ -86,6 +86,10 @@ def test_a_tool_of_the_file_passes() -> None:
         ({"base_url": "tools.internal"}, "base_url_invalid"),
         ({"input_schema": {"type": "array"}}, "input_schema_invalid"),
         ({"output_schema": {"type": "object", "properties": 1}}, "output_schema_invalid"),
+        (
+            {"input_schema": {"type": "object", "properties": {"a": {"type": "string", "},": 1}}}},
+            "unknown_keyword",
+        ),
         ({"id": "Owner-Of"}, "id_invalid"),
         ({"description": "x" * 1025}, "description_invalid"),
         ({"description": "Who owns a module (§1.1)."}, "citation_in_text"),

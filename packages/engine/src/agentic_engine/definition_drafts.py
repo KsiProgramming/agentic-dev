@@ -215,6 +215,111 @@ def _url_written(url: str, text: str) -> bool:
     )
 
 
+_KEYWORDS: Final = frozenset(
+    {
+        "$schema",
+        "$id",
+        "$ref",
+        "$defs",
+        "$comment",
+        "$anchor",
+        "definitions",
+        "title",
+        "description",
+        "type",
+        "properties",
+        "required",
+        "additionalProperties",
+        "patternProperties",
+        "propertyNames",
+        "items",
+        "prefixItems",
+        "contains",
+        "enum",
+        "const",
+        "default",
+        "examples",
+        "format",
+        "pattern",
+        "minimum",
+        "maximum",
+        "exclusiveMinimum",
+        "exclusiveMaximum",
+        "multipleOf",
+        "minLength",
+        "maxLength",
+        "minItems",
+        "maxItems",
+        "uniqueItems",
+        "minProperties",
+        "maxProperties",
+        "minContains",
+        "maxContains",
+        "allOf",
+        "anyOf",
+        "oneOf",
+        "not",
+        "if",
+        "then",
+        "else",
+        "dependentRequired",
+        "dependentSchemas",
+        "unevaluatedProperties",
+        "unevaluatedItems",
+        "deprecated",
+        "readOnly",
+        "writeOnly",
+        "contentEncoding",
+        "contentMediaType",
+        "nullable",
+    }
+)
+_SUBSCHEMA_MAPS: Final = (
+    "properties",
+    "patternProperties",
+    "$defs",
+    "definitions",
+    "dependentSchemas",
+)
+_SUBSCHEMAS: Final = (
+    "items",
+    "additionalProperties",
+    "propertyNames",
+    "contains",
+    "not",
+    "if",
+    "then",
+    "else",
+    "unevaluatedProperties",
+    "unevaluatedItems",
+    "prefixItems",
+    "allOf",
+    "anyOf",
+    "oneOf",
+)
+
+
+def unknown_keywords(schema: object) -> list[str]:
+    """Keys of the subschemas of `schema` that are no JSON Schema keyword (`x-` keys are): a
+    validator ignores them, but in a draft they are what a model garbled."""
+    found: list[str] = []
+    if isinstance(schema, list):
+        for item in cast(list[object], schema):
+            found += unknown_keywords(item)
+        return found
+    if not isinstance(schema, dict):
+        return found
+    for key, value in cast(dict[str, object], schema).items():
+        if key in _SUBSCHEMA_MAPS and isinstance(value, dict):
+            for child in cast(dict[str, object], value).values():
+                found += unknown_keywords(child)
+        elif key in _SUBSCHEMAS:
+            found += unknown_keywords(value)
+        elif key not in _KEYWORDS and not key.startswith("x-"):
+            found.append(key)
+    return found
+
+
 def _has_parameters(path: str) -> bool:
     return any(c in path for c in "{}<>?#") or any(s.startswith(":") for s in path.split("/"))
 
@@ -255,10 +360,20 @@ def _tool_issues(item: str, tool: DraftedTool, text: str, cited: _Cited) -> list
             add("base_url", "base_url_invalid", "a base URL starts with http:// or https://")
         elif not _url_written(tool.base_url, text):
             add("base_url", "base_url_not_in_file", "write the base URL as the file does")
-    if (why := schema_problem(tool.input_schema)) is not None:
-        add("input_schema", "input_schema_invalid", why)
-    if tool.output_schema is not None and (why := schema_problem(tool.output_schema)) is not None:
-        add("output_schema", "output_schema_invalid", why)
+    for field, schema in (
+        ("input_schema", tool.input_schema),
+        ("output_schema", tool.output_schema),
+    ):
+        if schema is None:
+            continue
+        if (why := schema_problem(schema)) is not None:
+            add(field, f"{field}_invalid", why)
+        elif unknown := unknown_keywords(schema):
+            add(
+                field,
+                "unknown_keyword",
+                f"{unknown[0][:40]!r} is not a JSON Schema keyword; remove it",
+            )
     if not 1 <= tool.timeout_s <= TIMEOUT_MAX_S:
         add("timeout_s", "timeout_invalid", f"1 to {TIMEOUT_MAX_S} seconds")
     issues += cited.check(item, "sections", tool.sections)

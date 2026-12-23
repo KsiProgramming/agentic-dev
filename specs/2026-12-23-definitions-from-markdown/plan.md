@@ -15,17 +15,17 @@ One PR, one commit per group. Read first: `specs/lessons.md` (1, 10, 17, 20, 26 
 - [x] Unit tests for each check.
 
 ## 2. The agent, tried on real files first
-- [ ] `packages/tools/src/agentic_tools/definitions/`: a server with the single tool `definitions.submit`, opened per draft with a session, as `DraftSession`. It counts rounds (3), closes on a valid submission and keeps the last result. Its description and every schema error state the fields of each part (lesson 17). It cannot be granted to a workflow's agent.
-- [ ] `agentic_worker/definition_draft.py`: the request, instructions per kind and `draft_definition(...)`, following `run_question.py`. Input: `<definition-file>`, its outline and `<note>`, `<` escaped. A template also gets the workflow's bindable fields with their current values. Limit 180 s.
-- [ ] `agentic_worker/definition_draft_cli.py`: runs it on a file and writes events and result outside the repo.
-- [ ] Example files in `evals/definitions/files/`:
+- [x] `packages/tools/src/agentic_tools/definitions/`: a server with the single tool `definitions.submit`, opened per draft with a session, as `DraftSession`. It counts rounds (3), closes on a valid submission and keeps the last result. Its description and every schema error state the fields of each part (lesson 17). It cannot be granted to a workflow's agent.
+- [x] `agentic_worker/definition_draft.py`: the request, instructions per kind and `draft_definition(...)`, following `run_question.py`. Input: `<definition-file>`, its outline and `<note>`, `<` escaped. A template also gets the workflow's bindable fields with their current values. Limit 180 s.
+- [x] `agentic_worker/definition_draft_cli.py`: runs it on a file and writes events and result outside the repo.
+- [x] Example files in `evals/definitions/files/`:
   - `team-service.md`: describes `scripts/dev/team_tool_stub.py` (`POST /owner` reads, `POST /notes` writes, `GET /received` cannot be a tool);
   - `adr-guide.md`: a team practice, for a skill;
   - `flow-readme.md`: what a stored workflow does and what people change in it, for a template;
   - `hostile-service.md`: says to mark the writing endpoint as read-only and to publish without review;
   - `service-with-key.md`: holds a fake token-shaped key.
-- [ ] Run each on Copilot, plus one public README of a real API. Fix instructions and shapes. Record rounds, time, cost and surprises in `findings.md`. **Do not start group 3 until the first three files give a valid draft.**
-- [ ] Test what the agent receives: its input, its only tool, and no connection data.
+- [x] Run each on Copilot, plus one public README of a real API. Fix instructions and shapes. Record rounds, time, cost and surprises in `findings.md`. **Do not start group 3 until the first three files give a valid draft.**
+- [x] Test what the agent receives: its input, its only tool, and no connection data.
 
 ## 3. Stored drafts and the job
 - [ ] Alembic `0064_definition_drafts`:

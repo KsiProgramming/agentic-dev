@@ -10,7 +10,12 @@ from agentic_secrets.keys import (
     WrappedKey,
     generate_key_file,
 )
-from agentic_secrets.patterns import SECRET_PATTERNS, redact_patterns, redact_patterns_json
+from agentic_secrets.patterns import (
+    SECRET_PATTERNS,
+    redact_patterns,
+    redact_patterns_counted,
+    redact_patterns_json,
+)
 from agentic_secrets.redact import (
     REDACTED,
     RedactingFilter,
@@ -41,6 +46,7 @@ __all__ = [
     "redact",
     "redact_json",
     "redact_patterns",
+    "redact_patterns_counted",
     "redact_patterns_json",
     "registered",
 ]
