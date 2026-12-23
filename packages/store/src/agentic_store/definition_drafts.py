@@ -213,21 +213,37 @@ async def request_definition_cancel(
             row.cancel_requested_at = func.now()
 
 
+@dataclass(frozen=True)
+class FromDraft:
+    """The drafted item a save comes from: a tool's drafted id, `skill` or `template`."""
+
+    draft_id: UUID
+    item: str
+
+
 async def mark_definition_saved(
     session: AsyncSession,
     workspace_id: UUID,
-    draft_id: UUID,
+    source: FromDraft,
     kind: str,
-    item: str,
     became: dict[str, JsonValue],
+    *,
+    workflow_id: str | None = None,
 ) -> None:
-    """Record in the caller's transaction what a drafted `item` (a tool's drafted id, `skill` or
-    `template`) became. Raises `DefinitionDraftNotFoundError` for a draft that is not the
-    workspace's or not of this `kind`, or an item it did not draft."""
-    row = await session.scalar(_one(workspace_id, draft_id).with_for_update())
-    if row is None or row.kind != kind or item not in _items(row):
-        raise DefinitionDraftNotFoundError(f"definition draft {draft_id} has no item {item!r}")
-    row.saved = {**(row.saved or {}), item: became}
+    """Record in the caller's transaction what a drafted item became. Raises
+    `DefinitionDraftNotFoundError` for a draft that is not the workspace's or not of this `kind`
+    (or, for a template, of another workflow), or an item it did not draft."""
+    row = await session.scalar(_one(workspace_id, source.draft_id).with_for_update())
+    if (
+        row is None
+        or row.kind != kind
+        or source.item not in _items(row)
+        or (workflow_id is not None and row.workflow_id != workflow_id)
+    ):
+        raise DefinitionDraftNotFoundError(
+            f"definition draft {source.draft_id} has no {kind} item {source.item!r}"
+        )
+    row.saved = {**(row.saved or {}), source.item: became}
 
 
 def _items(row: DefinitionDraftRow) -> set[str]:

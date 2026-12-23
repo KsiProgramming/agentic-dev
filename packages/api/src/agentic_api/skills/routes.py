@@ -24,6 +24,7 @@ from agentic_api.skills.models import (
 from agentic_engine.nodes import AGENT_TOOLS
 from agentic_runtime.skills import MAX_VERSION, ParsedSkill, SkillError, parse_skill_md
 from agentic_store import (
+    DefinitionDraftNotFoundError,
     SkillExistsError,
     SkillNameMismatchError,
     SkillNotFoundError,
@@ -99,7 +100,13 @@ async def create(
     never text."""
     parsed = _parse(body)
     try:
-        stored = await create_skill(_sessions(request), workspace_id, parsed, body.tools)
+        stored = await create_skill(
+            _sessions(request),
+            workspace_id,
+            parsed,
+            body.tools,
+            source=body.from_draft.stored() if body.from_draft else None,
+        )
     except SkillExistsError:
         _refuse(
             "skill_exists",
@@ -108,6 +115,8 @@ async def create(
             status.HTTP_409_CONFLICT,
             skill_id=parsed.name,
         )
+    except DefinitionDraftNotFoundError as e:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(e)) from e
     return _response(stored)
 
 
@@ -178,9 +187,18 @@ async def add(
     Audited as `skill.versioned`."""
     parsed = _parse(body)
     try:
-        stored = await add_version(_sessions(request), workspace_id, skill_id, parsed, body.tools)
+        stored = await add_version(
+            _sessions(request),
+            workspace_id,
+            skill_id,
+            parsed,
+            body.tools,
+            source=body.from_draft.stored() if body.from_draft else None,
+        )
     except SkillNotFoundError as e:
         raise HTTPException(status.HTTP_404_NOT_FOUND, _not_found(skill_id)) from e
+    except DefinitionDraftNotFoundError as e:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(e)) from e
     except SkillNameMismatchError:
         _refuse(
             "skill_name_mismatch",

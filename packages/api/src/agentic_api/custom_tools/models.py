@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, SecretStr, model_validator
 
+from agentic_api.definitions.from_draft import FromDraftIn
 from agentic_runtime.custom_tools import (
     CONNECTION_ID_PATTERN,
     DESCRIPTION_CAP,
@@ -127,6 +128,10 @@ class ToolVersionRequest(BaseModel):
 
 class CreateToolRequest(ToolVersionRequest):
     tool_id: str = Field(pattern=TOOL_ID_PATTERN, description="Nodes name it `custom.<tool_id>`.")
+    from_draft: FromDraftIn | None = Field(
+        default=None,
+        description="The drafted tool this saves (15.5): marked saved in the same transaction.",
+    )
 
 
 class PublishToolRequest(BaseModel):

@@ -30,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from agentic_engine.learning import Evidence, is_highly_rated
 from agentic_store.audit import audit
+from agentic_store.definition_drafts import FromDraft, mark_definition_saved
 from agentic_store.models import (
     RunLearning,
     RunRating,
@@ -345,6 +346,7 @@ async def publish(
     description: str,
     icon: str,
     parameters: list[dict[str, JsonValue]],
+    source: FromDraft | None = None,
 ) -> OfferedTemplate:
     """Offer the version as a template a person published, in the caller's transaction. The
     workflow's live row (promoted or published) is withdrawn as `replaced` and the new row takes
@@ -395,6 +397,16 @@ async def publish(
         details["replaces"] = live.version
         if live.template_version is not None:
             details["replaces_template_version"] = live.template_version
+    if source is not None:
+        details["draft_id"] = str(source.draft_id)
+        became: dict[str, JsonValue] = {
+            "kind": "template",
+            "id": workflow_id,
+            "version": template_version,
+        }
+        await mark_definition_saved(
+            session, workspace_id, source, "template", became, workflow_id=workflow_id
+        )
     audit(session, workspace_id, "template.published", details=details)
     await session.flush()
     await session.refresh(template)

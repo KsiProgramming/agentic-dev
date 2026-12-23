@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from agentic_api.definitions.from_draft import FromDraftIn
 from agentic_runtime.skills import (
     FRONTMATTER_CAP,
     MAX_VERSION,
@@ -49,6 +50,10 @@ class ImportSkillRequest(BaseModel):
         max_length=64,
         description="The platform tools the skill needs, such as `repo.read_file`. A node that "
         "attaches the skill must grant them itself; a skill never grants a tool.",
+    )
+    from_draft: FromDraftIn | None = Field(
+        default=None,
+        description="The drafted skill this saves (15.5): marked saved in the same transaction.",
     )
 
 

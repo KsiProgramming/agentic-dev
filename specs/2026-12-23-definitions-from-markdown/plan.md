@@ -38,14 +38,14 @@ One PR, one commit per group. Read first: `specs/lessons.md` (1, 10, 17, 20, 26 
 - [x] A scripted answer per kind in `fake_scripts.py`, for the e2e stack.
 
 ## 4. API
-- [ ] `packages/api/src/agentic_api/definitions/`:
+- [x] `packages/api/src/agentic_api/definitions/`:
   - `POST /definition-drafts` `{kind, file, repo?, note?, workflow?, provider?, model?, copilot_connection_id?}` → `202`;
   - `GET /definition-drafts?kind=`, `GET /definition-drafts/{id}`, `/file`, `/events?after_seq=`, and `POST /{id}/cancel`.
-- [ ] `POST` reuses `load_spec_file` (64 KB), then `redact_patterns`, then stores. The size and hash are those of the redacted text. Refusals: 9.11's file codes, `already_a_skill` (kind `skill`, the file parses as a `SKILL.md`), and the Copilot codes of 14.4.
-- [ ] The view resolves, at read time, the matching connection and `fields_not_in_file`, so a connection added later is picked up.
-- [ ] `from_draft: {draft_id, item}` (optional) on `POST /tools`, `POST /skills` and `POST /workflows/{id}/template`: marks the item saved in the same transaction. It changes no check.
-- [ ] Audit: `definition_draft.created` (kind, source, size, redactions; no text), and the draft id in the details of what it became.
-- [ ] Regenerate `web/src/api/schema.d.ts`.
+- [x] `POST` reuses `load_spec_file` (64 KB), then `redact_patterns`, then stores. The size and hash are those of the redacted text. Refusals: 9.11's file codes, `already_a_skill` (kind `skill`, the file parses as a `SKILL.md`), and the Copilot codes of 14.4.
+- [x] The view resolves, at read time, the matching connection and `fields_not_in_file`, so a connection added later is picked up.
+- [x] `from_draft: {draft_id, item}` (optional) on `POST /tools`, `POST /skills` and `POST /workflows/{id}/template`: marks the item saved in the same transaction. It changes no check.
+- [x] Audit: `definition_draft.created` (kind, source, size, redactions; no text), and the draft id in the details of what it became.
+- [x] Regenerate `web/src/api/schema.d.ts`.
 
 ## 5. Web: tools
 - [ ] `web/src/definitions/`: `api.ts`, and `draft-sheet.tsx` with `SpecFileControl`, a repo picker for "From the repo", the optional line, the provider choice used by the Ask panel, and the note about secrets.

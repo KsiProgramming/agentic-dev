@@ -369,6 +369,14 @@ describe("describe", () => {
       "Added the tool connection team · http · tools.example.com · auth: bearer",
     ],
     [
+      "a draft from a file",
+      {
+        action: "definition_draft.created",
+        details: { kind: "tool", source: "upload", size: 900, redactions: 1 },
+      },
+      "Drafted a tool from a file · 1 value replaced",
+    ],
+    [
       "a tool published",
       {
         action: "tool.published",
@@ -513,6 +521,7 @@ test("each category has its actions", () => {
     "template.hidden",
     "template.published",
     "template.unpublished",
+    "definition_draft.created",
     "skill.created",
     "skill.versioned",
     "skill.published",

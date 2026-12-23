@@ -54,6 +54,7 @@ from agentic_secrets import (
 )
 from agentic_store.audit import audit
 from agentic_store.connections import WorkspaceNotFoundError, dek_context, workspace_dek
+from agentic_store.definition_drafts import FromDraft, mark_definition_saved
 from agentic_store.models import (
     CustomTool,
     CustomToolPublication,
@@ -432,9 +433,12 @@ async def create_tool(
     *,
     tool_id: str,
     version: NewToolVersion,
+    source: FromDraft | None = None,
 ) -> CustomToolVersionOut:
-    """Store `version` as version 1 of `tool_id`. Raises `WorkspaceNotFoundError`,
-    `ToolExistsError`, `ConnectionNotFoundError` and `ToolVersionInvalidError`."""
+    """Store `version` as version 1 of `tool_id`, marking the drafted item it came from
+    (`source`, 15.5) saved in the same transaction. Raises `WorkspaceNotFoundError`,
+    `ToolExistsError`, `ConnectionNotFoundError`, `ToolVersionInvalidError` and
+    `DefinitionDraftNotFoundError`."""
     async with sessions.begin() as session:
         if await session.get(Workspace, workspace_id) is None:
             raise WorkspaceNotFoundError(workspace_id)
@@ -447,7 +451,12 @@ async def create_tool(
         session.add(CustomTool(workspace_id=workspace_id, tool_id=tool_id, latest_version=1))
         row = _new_version(workspace_id, tool_id, 1, version)
         session.add(row)
-        audit(session, workspace_id, "tool.created", details=_details(row, connection))
+        details = _details(row, connection)
+        if source is not None:
+            details["draft_id"] = str(source.draft_id)
+            became: dict[str, JsonValue] = {"kind": "tool", "id": tool_id, "version": 1}
+            await mark_definition_saved(session, workspace_id, source, "tool", became)
+        audit(session, workspace_id, "tool.created", details=details)
         try:
             await session.flush()
         except IntegrityError:  # a concurrent create of the same id won

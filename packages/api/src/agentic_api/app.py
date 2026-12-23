@@ -27,6 +27,7 @@ from agentic_api.custom_tools.models import (
 )
 from agentic_api.custom_tools.routes import connections_router as tool_connections_router
 from agentic_api.custom_tools.routes import router as tools_router
+from agentic_api.definitions.routes import router as definitions_router
 from agentic_api.edit_share import router as edit_share_router
 from agentic_api.github.routes import router as github_router
 from agentic_api.github.webhooks import router as github_webhooks_router
@@ -168,6 +169,7 @@ def create_app(
     app.include_router(tool_connections_router)
     app.include_router(tools_router)
     app.include_router(explorer_router)
+    app.include_router(definitions_router)
     app.add_exception_handler(RequestValidationError, _validation_error)
     _add_schema_components(
         app,
@@ -250,9 +252,10 @@ def _jira_app(settings: Settings) -> JiraPlatform | None:
 
 async def _validation_error(request: Request, exc: Exception) -> JSONResponse:
     """FastAPI's 422 echoes each invalid value back. Bodies under /workspaces carry
-    secrets, so their errors keep only where and why."""
+    secrets, and a definition draft's body a file nothing has redacted yet (15.5), so their errors
+    keep only where and why."""
     assert isinstance(exc, RequestValidationError)
-    if not request.url.path.startswith("/workspaces"):
+    if not request.url.path.startswith(("/workspaces", "/definition-drafts")):
         return await request_validation_exception_handler(request, exc)
     errors = [
         {k: v for k, v in error.items() if k not in ("input", "ctx")} for error in exc.errors()
