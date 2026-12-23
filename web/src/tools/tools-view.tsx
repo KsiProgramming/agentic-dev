@@ -1,6 +1,6 @@
 "use client";
 
-import { CompassIcon, PlusIcon, WrenchIcon } from "lucide-react";
+import { CompassIcon, PlusIcon, SparklesIcon, WrenchIcon } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
@@ -8,6 +8,9 @@ import { PageHeader } from "@/components/page-header";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { DefinitionDraftSheet } from "@/definitions/draft-sheet";
+import { DefinitionDraftsList } from "@/definitions/drafts-list";
+import { draftHref } from "@/definitions/status";
 import { useNow } from "@/runs/use-now";
 import { useWorkspaceId } from "@/workspace";
 
@@ -40,6 +43,7 @@ export function ToolsView({
   const tab: Tab = searchParams.get("tab") === "connections" ? "connections" : "tools";
   const newTool = searchParams.get("new") === "1";
   const explore = searchParams.get("explore") === "1";
+  const drafting = searchParams.get("draft") === "1";
   const [addingConnection, setAddingConnection] = useState(false);
   const tools = useTools(workspaceId, baseUrl);
   const items = tools.data ?? [];
@@ -91,7 +95,13 @@ export function ToolsView({
                 Add connection
               </Button>
             ) : (
-              newToolButton
+              <>
+                <Button type="button" variant="outline" onClick={() => go("draft=1")}>
+                  <SparklesIcon aria-hidden="true" data-icon="inline-start" />
+                  Draft from a file
+                </Button>
+                {newToolButton}
+              </>
             )}
           </>
         }
@@ -102,7 +112,7 @@ export function ToolsView({
           </TabsList>
         }
       />
-      <TabsContent value="tools">
+      <TabsContent value="tools" className="flex flex-col gap-6">
         {tools.isPending ? (
           <LoadingState rows={4} label="Loading tools…" />
         ) : tools.isError ? (
@@ -117,6 +127,9 @@ export function ToolsView({
         ) : (
           <ToolsList tools={items} now={now} />
         )}
+        {tools.isSuccess ? (
+          <DefinitionDraftsList workspaceId={workspaceId} baseUrl={baseUrl} kind="tool" />
+        ) : null}
       </TabsContent>
       <TabsContent value="connections">
         <ConnectionsView
@@ -132,6 +145,14 @@ export function ToolsView({
         baseUrl={baseUrl}
         kind={explore ? "mcp" : "http"}
         onAdded={added}
+      />
+      <DefinitionDraftSheet
+        open={drafting}
+        onOpenChange={(next) => (next ? undefined : closeNew())}
+        kind="tool"
+        workspaceId={workspaceId}
+        baseUrl={baseUrl}
+        onStarted={(draft) => router.push(draftHref(draft.kind, draft.id))}
       />
       <NewToolSheet
         open={newTool}

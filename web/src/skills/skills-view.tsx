@@ -1,11 +1,14 @@
 "use client";
 
-import { BookOpenIcon, UploadIcon } from "lucide-react";
+import { BookOpenIcon, SparklesIcon, UploadIcon } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { PageHeader } from "@/components/page-header";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
+import { DefinitionDraftSheet } from "@/definitions/draft-sheet";
+import { DefinitionDraftsList } from "@/definitions/drafts-list";
+import { draftHref } from "@/definitions/status";
 import { useNow } from "@/runs/use-now";
 import { useWorkspaceId } from "@/workspace";
 
@@ -27,12 +30,15 @@ export function SkillsView({
   const router = useRouter();
   const pathname = usePathname();
   const importing = searchParams.get("import") === "1";
+  const drafting = searchParams.get("draft") === "1";
   const skills = useSkills(workspaceId, baseUrl);
   const items = skills.data ?? [];
   const now = useNow(60_000, items.length > 0);
 
   const setImporting = (open: boolean) =>
     router.replace(open ? `${pathname}?import=1` : pathname, { scroll: false });
+  const setDrafting = (open: boolean) =>
+    router.replace(open ? `${pathname}?draft=1` : pathname, { scroll: false });
 
   const importButton = (
     <Button type="button" onClick={() => setImporting(true)}>
@@ -46,7 +52,15 @@ export function SkillsView({
       <PageHeader
         title="Skills"
         description="Know-how your agents load when a task matches, written by your team."
-        actions={importButton}
+        actions={
+          <>
+            <Button type="button" variant="outline" onClick={() => setDrafting(true)}>
+              <SparklesIcon aria-hidden="true" data-icon="inline-start" />
+              Draft from a file
+            </Button>
+            {importButton}
+          </>
+        }
       />
       {skills.isPending ? (
         <LoadingState rows={4} label="Loading skills…" />
@@ -62,6 +76,18 @@ export function SkillsView({
       ) : (
         <SkillsList skills={items} now={now} />
       )}
+      {skills.isSuccess ? (
+        <DefinitionDraftsList workspaceId={workspaceId} baseUrl={baseUrl} kind="skill" />
+      ) : null}
+      <DefinitionDraftSheet
+        open={drafting}
+        onOpenChange={setDrafting}
+        kind="skill"
+        workspaceId={workspaceId}
+        baseUrl={baseUrl}
+        onStarted={(draft) => router.push(draftHref(draft.kind, draft.id))}
+        onImport={() => setImporting(true)}
+      />
       <ImportSheet
         open={importing}
         onOpenChange={setImporting}

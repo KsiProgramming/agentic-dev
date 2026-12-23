@@ -28,6 +28,7 @@ import {
 } from "./runs";
 import { ensureShownMcp, mockExplorer } from "./explorer-mock";
 import { ensureShownSkill } from "./skills";
+import { readyDraft } from "./definitions";
 import { ensureShownTool } from "./tools";
 import { createWorkflow, publishedTemplate, workflowFromTemplate } from "./workflows";
 import { mockEditShare } from "./edit-share-mock";
@@ -227,6 +228,34 @@ test("tools: the list, the connections, the definition sheet and a tool", async 
   await checkSheetOpen(page, "definition-sheet");
 });
 
+test("drafts from a file: the sheet, the draft pages and their forms", async ({
+  page,
+  request,
+}) => {
+  test.slow(); // five screens, two drafts
+  const tools = await readyDraft(request, "tool");
+  const skill = await readyDraft(request, "skill");
+  await page.goto("/tools?draft=1");
+  await expect(page.getByTestId("definition-draft-sheet")).toBeVisible();
+  await checkSheetOpen(page, "definition-draft-sheet");
+  await page.goto(`/tools/drafts/${tools}`);
+  await expect(page.getByTestId("drafted-tool")).toBeVisible();
+  await checkPage(page, "tool-draft");
+  await page.getByRole("button", { name: /in the form/ }).click();
+  await expect(
+    page.getByTestId("definition-sheet").getByRole("group", { name: "Does it write?" }),
+  ).toBeVisible();
+  await checkSheetOpen(page, "drafted-tool-sheet");
+  await page.goto(`/skills/drafts/${skill}`);
+  await expect(page.getByTestId("drafted-skill")).toBeVisible();
+  await checkPage(page, "skill-draft");
+  await page.getByRole("button", { name: "Open in form" }).click();
+  await expect(
+    page.getByTestId("edit-sheet").getByRole("textbox", { name: "Instructions" }),
+  ).toBeVisible();
+  await checkSheetOpen(page, "drafted-skill-sheet");
+});
+
 test("skills: the list, the import sheet, a skill and the picker", async ({ page, request }) => {
   test.slow(); // six screens
   const skill = await ensureShownSkill(request);
@@ -299,6 +328,11 @@ test("published templates: the gallery card, the run sheet and the publish sheet
   await page.getByRole("button", { name: "Publish as template" }).click();
   await expect(page.getByTestId("publish-template-sheet")).toBeVisible();
   await checkSheetOpen(page, "publish-template-sheet");
+  await page
+    .getByTestId("publish-template-sheet")
+    .getByRole("button", { name: "Fill from a file" })
+    .click();
+  await checkSheetOpen(page, "publish-template-fill");
 });
 
 test("workflows", async ({ page, request }) => {

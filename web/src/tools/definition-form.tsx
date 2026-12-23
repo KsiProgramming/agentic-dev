@@ -1,11 +1,12 @@
 "use client";
 
-import { InfoIcon, LoaderCircleIcon, RotateCwIcon } from "lucide-react";
+import { InfoIcon, LoaderCircleIcon, PlusIcon, RotateCwIcon } from "lucide-react";
 import { useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { JsonView } from "@/components/json-view";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -19,10 +20,13 @@ import {
 } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import type { FromDraft, SaidAbout } from "@/definitions/api";
+import { sectionName } from "@/definitions/sections";
 import { FieldMessage } from "@/forms/schema-form/schema-fields";
 import { MD_UP, useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 
+import { AddConnectionDialog } from "./add-connection-dialog";
 import {
   useAddToolVersion,
   useCreateTool,
@@ -33,6 +37,7 @@ import {
 } from "./api";
 import { listingProblem, refusalOf, type FormField, type Refusal } from "./definition-errors";
 import { LEGS, type LegKey } from "./legs";
+import type { Schema } from "./schema-builder";
 import { editorFor, SchemaEditor, schemaOf, type EditorState } from "./schema-editor";
 
 /** Mirrors `TOOL_ID_PATTERN` in `agentic_runtime.custom_tools`. */
@@ -51,13 +56,46 @@ export function suggestToolId(name: string): string {
     .replace(/_+$/, "");
 }
 
-/** What a new tool starts with when it is made from the explorer (15.8). The three legs are not
- * here: they are always asked. */
+/** What a new tool starts with when it is made from the explorer (15.8) or drafted from a file
+ * (15.5). The three legs are not here: they are always asked, and for a drafted tool "writes" is
+ * asked too. */
 export interface ToolPrefill {
   id: string;
   connectionId: string;
   remoteTool: string;
   description: string;
+  path?: string;
+  timeoutS?: number;
+  inputSchema?: Schema;
+  outputSchema?: Schema | null;
+  /** Set for a tool drafted from a file. */
+  file?: FileOrigin;
+}
+
+/** What the form shows of the file a tool was drafted from. All of it is data: text only. */
+export interface FileOrigin {
+  from: FromDraft;
+  /** The base URL and path as the file writes them. */
+  baseUrl: string;
+  path: string;
+  saidAbout: SaidAbout[];
+  notFound: string[];
+  /** The file's section titles by id. */
+  titles: Record<string, string>;
+}
+
+/** The path left of the file's URL after `base`, or null when `base` does not start it at a path
+ * boundary (as `match_connection` decides on the server). */
+export function pathUnder(base: string, fileBase: string, path: string): string | null {
+  try {
+    const full = new URL(fileBase.replace(/\/+$/, "") + path);
+    const prefix = new URL(base);
+    if (full.origin !== prefix.origin) return null;
+    const under = prefix.pathname.replace(/\/+$/, "");
+    return full.pathname.startsWith(`${under}/`) ? full.pathname.slice(under.length) : null;
+  } catch {
+    return null;
+  }
 }
 
 export type DefinitionMode =
@@ -76,7 +114,8 @@ interface Draft {
   description: string;
   descriptionEdited: boolean;
   timeout: string;
-  writes: boolean;
+  /** `null`: not answered yet (a tool drafted from a file). */
+  writes: Answer;
   legs: Legs;
   input: EditorState;
   /** `null`: no output schema. */
@@ -89,24 +128,46 @@ function initialDraft(mode: DefinitionMode): Draft {
   return {
     id: prefill?.id ?? "",
     connectionId: from?.endpoint.connection_id ?? prefill?.connectionId ?? "",
-    path: from?.path ?? "",
+    path: from?.path ?? prefill?.path ?? "",
     remoteTool: from?.remote_tool ?? prefill?.remoteTool ?? "",
     description: from?.description ?? prefill?.description.slice(0, 1024) ?? "",
-    descriptionEdited: from !== undefined,
-    timeout: String(from?.timeout_s ?? TIMEOUT_DEFAULT_S),
-    writes: from?.writes ?? false,
+    descriptionEdited: from !== undefined || prefill?.file !== undefined,
+    timeout: String(from?.timeout_s ?? prefill?.timeoutS ?? TIMEOUT_DEFAULT_S),
+    writes: prefill?.file ? null : (from?.writes ?? false),
     // A new tool answers each leg itself; a new version starts from the answers it has.
     legs: {
       reads_private: from?.reads_private ?? null,
       reads_untrusted: from?.reads_untrusted ?? null,
       sends_out: from?.sends_out ?? null,
     },
-    input: editorFor(from?.endpoint.kind === "mcp" ? null : from?.input_schema),
-    output: from?.output_schema ? editorFor(from.output_schema) : null,
+    input: editorFor(
+      from?.endpoint.kind === "mcp" ? null : (from?.input_schema ?? prefill?.inputSchema),
+    ),
+    output: from?.output_schema
+      ? editorFor(from.output_schema)
+      : prefill?.outputSchema
+        ? editorFor(prefill.outputSchema)
+        : null,
   };
 }
 
 type Errors = Partial<Record<FormField, string>> & Partial<Record<LegKey, string>>;
+
+/** What the file says about one of the safety questions, beside it. It never answers it. */
+function Remarks({ file, question }: { file: FileOrigin; question: SaidAbout["question"] }) {
+  const said = file.saidAbout.filter((r) => r.question === question);
+  if (said.length === 0) return null;
+  return (
+    <ul className="flex flex-col gap-1" data-testid={`said-${question}`}>
+      {said.map((r, i) => (
+        <li key={i} className="text-meta break-words text-foreground-secondary">
+          {r.verbatim ? "The file says" : "The agent's paraphrase, not the file's words"} (
+          {sectionName(r.section, file.titles)}): {r.verbatim ? `“${r.says}”` : r.says}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export interface DefinitionFormProps {
   mode: DefinitionMode;
@@ -135,9 +196,12 @@ export function DefinitionForm({
   const [attempted, setAttempted] = useState(false);
   const [refused, setRefused] = useState<{ at: string; refusal: Refusal } | null>(null);
 
+  const file = mode.kind === "new" ? mode.prefill?.file : undefined;
+  const [adding, setAdding] = useState(false);
   const connections = useToolConnections(workspaceId, baseUrl);
   const connection = connections.data?.find((c) => c.connection_id === draft.connectionId);
-  const kind = connection?.kind ?? from?.endpoint.kind ?? null;
+  // A drafted tool is an HTTP tool: its fields show before a connection is chosen.
+  const kind = connection?.kind ?? from?.endpoint.kind ?? (file ? "http" : null);
   const remote = useRemoteTools(
     workspaceId,
     kind === "mcp" && draft.connectionId !== "" ? draft.connectionId : null,
@@ -155,6 +219,14 @@ export function DefinitionForm({
 
   const set = (change: Partial<Draft>) => setDraft((d) => ({ ...d, ...change }));
   const sendsOut = draft.writes ? true : draft.legs.sends_out;
+  const offered = (connections.data ?? []).filter((c) => !file || c.kind === "http");
+
+  function chooseConnection(connectionId: string, base: string | undefined) {
+    const path = file
+      ? ((base ? pathUnder(base, file.baseUrl, file.path) : null) ?? file.path)
+      : "";
+    set({ connectionId, remoteTool: "", path });
+  }
 
   const input = useMemo(() => schemaOf(draft.input), [draft.input]);
   const output = useMemo(
@@ -178,6 +250,7 @@ export function DefinitionForm({
       if ("error" in input) found.input_schema = input.error;
       if (output && "error" in output) found.output_schema = output.error;
     }
+    if (draft.writes === null) found.writes = "Answer yes or no.";
     const timeout = Number(draft.timeout);
     if (!/^\d+$/.test(draft.timeout.trim()) || timeout < 1 || timeout > TIMEOUT_MAX_S)
       found.timeout = `Use a whole number of seconds from 1 to ${TIMEOUT_MAX_S}.`;
@@ -207,7 +280,7 @@ export function DefinitionForm({
     };
     const common = {
       connection_id: draft.connectionId,
-      writes: draft.writes,
+      writes: draft.writes === true,
       timeout_s: Number(draft.timeout),
       ...legs,
     };
@@ -228,7 +301,7 @@ export function DefinitionForm({
     try {
       const saved =
         mode.kind === "new"
-          ? await create.mutateAsync({ toolId: draft.id, definition })
+          ? await create.mutateAsync({ toolId: draft.id, definition, fromDraft: file?.from })
           : await addVersion.mutateAsync(definition);
       toast.success(`Saved version ${saved.version} of custom.${saved.tool_id} as a draft`);
       onSaved(saved);
@@ -244,314 +317,395 @@ export function DefinitionForm({
   const shownOutput = remoteName ? remoteName.output_schema : from?.output_schema;
 
   return (
-    <form onSubmit={onSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4">
-        {mode.kind === "new" ? (
-          <Field data-invalid={shown("id") ? true : undefined}>
-            <FieldLabel htmlFor={`${uid}-id`}>Tool id</FieldLabel>
-            <Input
-              id={`${uid}-id`}
-              value={draft.id}
-              maxLength={48}
-              autoComplete="off"
-              spellCheck={false}
-              className="font-mono"
-              aria-invalid={shown("id") ? true : undefined}
-              aria-describedby={`${uid}-id-help${shown("id") ? ` ${uid}-id-error` : ""}`}
-              onChange={(e) => set({ id: e.target.value })}
-            />
-            <FieldDescription id={`${uid}-id-help`}>
-              Nodes name it custom.{draft.id || "<id>"}. It cannot change.
-            </FieldDescription>
-            {shown("id") ? <FieldMessage id={`${uid}-id-error`}>{shown("id")}</FieldMessage> : null}
-          </Field>
-        ) : null}
-
-        <Field data-invalid={shown("connection") ? true : undefined}>
-          <FieldLabel htmlFor={`${uid}-connection`}>Connection</FieldLabel>
-          <NativeSelect
-            id={`${uid}-connection`}
-            className="w-full"
-            value={draft.connectionId}
-            disabled={fixedConnection}
-            aria-invalid={shown("connection") ? true : undefined}
-            aria-describedby={shown("connection") ? `${uid}-connection-error` : undefined}
-            onChange={(e) => set({ connectionId: e.target.value, remoteTool: "", path: "" })}
-          >
-            <NativeSelectOption value="">Choose a connection</NativeSelectOption>
-            {fixedConnection && !connection && from ? (
-              <NativeSelectOption value={from.endpoint.connection_id}>
-                {from.endpoint.connection_id}
-              </NativeSelectOption>
-            ) : null}
-            {(connections.data ?? []).map((c) => (
-              <NativeSelectOption key={c.connection_id} value={c.connection_id}>
-                {c.name} ({c.connection_id}, {c.kind === "mcp" ? "MCP" : "HTTP"})
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-          {fixedConnection ? (
-            <FieldDescription>A tool keeps the connection it was created on.</FieldDescription>
-          ) : null}
-          {connections.isError ? (
-            <FieldMessage id={`${uid}-connections-error`}>{connections.error.message}</FieldMessage>
-          ) : connections.data?.length === 0 ? (
-            <FieldDescription>Add a connection on the Tools page first.</FieldDescription>
-          ) : null}
-          {shown("connection") ? (
-            <FieldMessage id={`${uid}-connection-error`}>{shown("connection")}</FieldMessage>
-          ) : null}
-        </Field>
-
-        {kind === "http" ? (
-          <Field data-invalid={shown("path") ? true : undefined}>
-            <FieldLabel htmlFor={`${uid}-path`}>Path</FieldLabel>
-            <Input
-              id={`${uid}-path`}
-              value={draft.path}
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="/owner"
-              className="font-mono"
-              aria-invalid={shown("path") ? true : undefined}
-              aria-describedby={shown("path") ? `${uid}-path-error` : undefined}
-              onChange={(e) => set({ path: e.target.value })}
-            />
-            <FieldDescription>
-              Under the connection&apos;s base URL
-              {connection ? (
-                <>
-                  {" "}
-                  <span className="font-mono break-all">{connection.base_url}</span>
-                </>
+    <>
+      <form onSubmit={onSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
+        <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4">
+          {mode.kind === "new" ? (
+            <Field data-invalid={shown("id") ? true : undefined}>
+              <FieldLabel htmlFor={`${uid}-id`}>Tool id</FieldLabel>
+              <Input
+                id={`${uid}-id`}
+                value={draft.id}
+                maxLength={48}
+                autoComplete="off"
+                spellCheck={false}
+                className="font-mono"
+                aria-invalid={shown("id") ? true : undefined}
+                aria-describedby={`${uid}-id-help${shown("id") ? ` ${uid}-id-error` : ""}`}
+                onChange={(e) => set({ id: e.target.value })}
+              />
+              <FieldDescription id={`${uid}-id-help`}>
+                Nodes name it custom.{draft.id || "<id>"}. It cannot change.
+              </FieldDescription>
+              {shown("id") ? (
+                <FieldMessage id={`${uid}-id-error`}>{shown("id")}</FieldMessage>
               ) : null}
-              .
-            </FieldDescription>
-            {shown("path") ? (
-              <FieldMessage id={`${uid}-path-error`}>{shown("path")}</FieldMessage>
-            ) : null}
-          </Field>
-        ) : null}
+            </Field>
+          ) : null}
 
-        {kind === "mcp" ? (
-          <Field data-invalid={shown("remote_tool") || listing ? true : undefined}>
-            <FieldLabel htmlFor={`${uid}-remote`}>Server tool</FieldLabel>
-            <div className="flex items-center gap-2">
-              <NativeSelect
-                id={`${uid}-remote`}
-                className="w-full"
-                value={draft.remoteTool}
-                disabled={remote.isPending && remote.fetchStatus !== "idle"}
-                aria-invalid={shown("remote_tool") || listing ? true : undefined}
-                aria-describedby={
-                  shown("remote_tool") || listing ? `${uid}-remote-error` : undefined
-                }
-                onChange={(e) => {
-                  const picked = remote.data?.find((t) => t.name === e.target.value);
-                  set({
-                    remoteTool: e.target.value,
-                    ...(draft.descriptionEdited || !picked
-                      ? {}
-                      : { description: (picked.description ?? "").slice(0, 1024) }),
-                  });
-                }}
-              >
-                <NativeSelectOption value="">
-                  {remote.isPending && remote.fetchStatus !== "idle"
-                    ? "Loading the server's tools…"
-                    : "Choose a tool"}
+          <Field data-invalid={shown("connection") ? true : undefined}>
+            <FieldLabel htmlFor={`${uid}-connection`}>Connection</FieldLabel>
+            <NativeSelect
+              id={`${uid}-connection`}
+              className="w-full"
+              value={draft.connectionId}
+              disabled={fixedConnection}
+              aria-invalid={shown("connection") ? true : undefined}
+              aria-describedby={shown("connection") ? `${uid}-connection-error` : undefined}
+              onChange={(e) =>
+                chooseConnection(
+                  e.target.value,
+                  offered.find((c) => c.connection_id === e.target.value)?.base_url,
+                )
+              }
+            >
+              <NativeSelectOption value="">Choose a connection</NativeSelectOption>
+              {fixedConnection && !connection && from ? (
+                <NativeSelectOption value={from.endpoint.connection_id}>
+                  {from.endpoint.connection_id}
                 </NativeSelectOption>
-                {draft.remoteTool !== "" && !remoteTool ? (
-                  <NativeSelectOption value={draft.remoteTool}>
-                    {draft.remoteTool}
-                  </NativeSelectOption>
-                ) : null}
-                {(remote.data ?? []).map((t) => (
-                  <NativeSelectOption key={t.name} value={t.name}>
-                    {t.name}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-              {remote.isError ? (
-                <Button type="button" variant="outline" onClick={() => void remote.refetch()}>
-                  <RotateCwIcon aria-hidden="true" data-icon="inline-start" />
-                  Retry
-                </Button>
               ) : null}
-            </div>
-            {listing || shown("remote_tool") ? (
-              <FieldMessage id={`${uid}-remote-error`}>
-                {shown("remote_tool") ?? listing}
+              {offered.map((c) => (
+                <NativeSelectOption key={c.connection_id} value={c.connection_id}>
+                  {c.name} ({c.connection_id}, {c.kind === "mcp" ? "MCP" : "HTTP"})
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+            {fixedConnection ? (
+              <FieldDescription>A tool keeps the connection it was created on.</FieldDescription>
+            ) : null}
+            {connections.isError ? (
+              <FieldMessage id={`${uid}-connections-error`}>
+                {connections.error.message}
               </FieldMessage>
+            ) : connections.data?.length === 0 && !file ? (
+              <FieldDescription>Add a connection on the Tools page first.</FieldDescription>
             ) : null}
-          </Field>
-        ) : null}
-
-        {kind !== null ? (
-          <Field data-invalid={shown("description") ? true : undefined}>
-            <FieldLabel htmlFor={`${uid}-description`}>
-              {kind === "mcp" ? "Description (optional)" : "Description"}
-            </FieldLabel>
-            <Textarea
-              id={`${uid}-description`}
-              rows={3}
-              maxLength={1024}
-              value={draft.description}
-              aria-invalid={shown("description") ? true : undefined}
-              aria-describedby={`${uid}-description-help${
-                shown("description") ? ` ${uid}-description-error` : ""
-              }`}
-              onChange={(e) => set({ description: e.target.value, descriptionEdited: true })}
-            />
-            <FieldDescription id={`${uid}-description-help`}>
-              {kind === "mcp"
-                ? "What an agent reads to decide when to call it. Empty keeps the server's own."
-                : "What an agent reads to decide when to call it."}
-            </FieldDescription>
-            {shown("description") ? (
-              <FieldMessage id={`${uid}-description-error`}>{shown("description")}</FieldMessage>
-            ) : null}
-          </Field>
-        ) : null}
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field data-invalid={shown("timeout") ? true : undefined}>
-            <FieldLabel htmlFor={`${uid}-timeout`}>Timeout (seconds)</FieldLabel>
-            <Input
-              id={`${uid}-timeout`}
-              inputMode="numeric"
-              value={draft.timeout}
-              autoComplete="off"
-              className="w-24"
-              aria-invalid={shown("timeout") ? true : undefined}
-              aria-describedby={shown("timeout") ? `${uid}-timeout-error` : undefined}
-              onChange={(e) => set({ timeout: e.target.value })}
-            />
-            {shown("timeout") ? (
-              <FieldMessage id={`${uid}-timeout-error`}>{shown("timeout")}</FieldMessage>
-            ) : null}
-          </Field>
-          <Field data-invalid={shown("writes") ? true : undefined}>
-            <div className="flex items-center gap-2">
-              <Switch
-                id={`${uid}-writes`}
-                checked={draft.writes}
-                aria-describedby={`${uid}-writes-help`}
-                onCheckedChange={(checked) => set({ writes: checked })}
-              />
-              <FieldLabel htmlFor={`${uid}-writes`}>Writes</FieldLabel>
-            </div>
-            <FieldDescription id={`${uid}-writes-help`}>
-              It changes something outside the run.
-              {draft.writes
-                ? " A writing tool sends data out and runs only as a tool node after a gate."
-                : ""}
-            </FieldDescription>
-            {shown("writes") ? (
-              <FieldMessage id={`${uid}-writes-error`}>{shown("writes")}</FieldMessage>
-            ) : null}
-          </Field>
-        </div>
-
-        <section aria-labelledby={`${uid}-legs`} className="flex flex-col gap-3">
-          <div className="flex flex-col gap-1">
-            <h3 id={`${uid}-legs`} className="text-caption font-medium text-muted-foreground">
-              What the tool does
-            </h3>
-            <p className="text-meta text-foreground-secondary">
-              Answer each one. An agent that holds all three can leak private data.
-            </p>
-          </div>
-          {LEGS.map((leg) => {
-            const forced = leg.key === "sends_out" && draft.writes;
-            return (
-              <LegChoice
-                key={leg.key}
-                question={leg.question}
-                help={forced ? "A writing tool always sends data out." : leg.help}
-                value={forced ? true : draft.legs[leg.key]}
-                disabled={forced}
-                error={attempted ? (errors[leg.key] ?? null) : null}
-                onChange={(answer) => set({ legs: { ...draft.legs, [leg.key]: answer } })}
-              />
-            );
-          })}
-        </section>
-
-        {kind === "http" ? (
-          <>
-            <SchemaEditor
-              label="Input schema"
-              state={draft.input}
-              onChange={(state) => set({ input: state })}
-              error={shown("input_schema")}
-              showProblems={attempted}
-            />
-            {draft.output === null ? (
-              <div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => set({ output: { mode: "builder", fields: [] } })}
-                >
-                  Add an output schema
+            {file && draft.connectionId === "" && connections.data ? (
+              <div className="flex flex-col items-start gap-1.5">
+                <FieldDescription>
+                  No connection chosen for{" "}
+                  <span className="font-mono break-all">{file.baseUrl || "the file's URL"}</span>.
+                </FieldDescription>
+                <Button type="button" variant="outline" size="sm" onClick={() => setAdding(true)}>
+                  <PlusIcon aria-hidden="true" data-icon="inline-start" />
+                  Add connection
                 </Button>
               </div>
-            ) : (
-              <>
-                <SchemaEditor
-                  label="Output schema"
-                  state={draft.output}
-                  onChange={(state) => set({ output: state })}
-                  error={shown("output_schema")}
-                  showProblems={attempted}
-                />
+            ) : null}
+            {shown("connection") ? (
+              <FieldMessage id={`${uid}-connection-error`}>{shown("connection")}</FieldMessage>
+            ) : null}
+          </Field>
+
+          {kind === "http" ? (
+            <Field data-invalid={shown("path") ? true : undefined}>
+              <FieldLabel htmlFor={`${uid}-path`}>Path</FieldLabel>
+              <Input
+                id={`${uid}-path`}
+                value={draft.path}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="/owner"
+                className="font-mono"
+                aria-invalid={shown("path") ? true : undefined}
+                aria-describedby={shown("path") ? `${uid}-path-error` : undefined}
+                onChange={(e) => set({ path: e.target.value })}
+              />
+              <FieldDescription>
+                {file ? (
+                  <>
+                    The file writes{" "}
+                    <span className="font-mono break-all">
+                      {file.baseUrl}
+                      {file.path}
+                    </span>
+                    .{" "}
+                  </>
+                ) : null}
+                Under the connection&apos;s base URL
+                {connection ? (
+                  <>
+                    {" "}
+                    <span className="font-mono break-all">{connection.base_url}</span>
+                  </>
+                ) : null}
+                .
+              </FieldDescription>
+              {shown("path") ? (
+                <FieldMessage id={`${uid}-path-error`}>{shown("path")}</FieldMessage>
+              ) : null}
+            </Field>
+          ) : null}
+
+          {kind === "mcp" ? (
+            <Field data-invalid={shown("remote_tool") || listing ? true : undefined}>
+              <FieldLabel htmlFor={`${uid}-remote`}>Server tool</FieldLabel>
+              <div className="flex items-center gap-2">
+                <NativeSelect
+                  id={`${uid}-remote`}
+                  className="w-full"
+                  value={draft.remoteTool}
+                  disabled={remote.isPending && remote.fetchStatus !== "idle"}
+                  aria-invalid={shown("remote_tool") || listing ? true : undefined}
+                  aria-describedby={
+                    shown("remote_tool") || listing ? `${uid}-remote-error` : undefined
+                  }
+                  onChange={(e) => {
+                    const picked = remote.data?.find((t) => t.name === e.target.value);
+                    set({
+                      remoteTool: e.target.value,
+                      ...(draft.descriptionEdited || !picked
+                        ? {}
+                        : { description: (picked.description ?? "").slice(0, 1024) }),
+                    });
+                  }}
+                >
+                  <NativeSelectOption value="">
+                    {remote.isPending && remote.fetchStatus !== "idle"
+                      ? "Loading the server's tools…"
+                      : "Choose a tool"}
+                  </NativeSelectOption>
+                  {draft.remoteTool !== "" && !remoteTool ? (
+                    <NativeSelectOption value={draft.remoteTool}>
+                      {draft.remoteTool}
+                    </NativeSelectOption>
+                  ) : null}
+                  {(remote.data ?? []).map((t) => (
+                    <NativeSelectOption key={t.name} value={t.name}>
+                      {t.name}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+                {remote.isError ? (
+                  <Button type="button" variant="outline" onClick={() => void remote.refetch()}>
+                    <RotateCwIcon aria-hidden="true" data-icon="inline-start" />
+                    Retry
+                  </Button>
+                ) : null}
+              </div>
+              {listing || shown("remote_tool") ? (
+                <FieldMessage id={`${uid}-remote-error`}>
+                  {shown("remote_tool") ?? listing}
+                </FieldMessage>
+              ) : null}
+            </Field>
+          ) : null}
+
+          {kind !== null ? (
+            <Field data-invalid={shown("description") ? true : undefined}>
+              <FieldLabel htmlFor={`${uid}-description`}>
+                {kind === "mcp" ? "Description (optional)" : "Description"}
+              </FieldLabel>
+              <Textarea
+                id={`${uid}-description`}
+                rows={3}
+                maxLength={1024}
+                value={draft.description}
+                aria-invalid={shown("description") ? true : undefined}
+                aria-describedby={`${uid}-description-help${
+                  shown("description") ? ` ${uid}-description-error` : ""
+                }`}
+                onChange={(e) => set({ description: e.target.value, descriptionEdited: true })}
+              />
+              <FieldDescription id={`${uid}-description-help`}>
+                {kind === "mcp"
+                  ? "What an agent reads to decide when to call it. Empty keeps the server's own."
+                  : "What an agent reads to decide when to call it."}
+              </FieldDescription>
+              {shown("description") ? (
+                <FieldMessage id={`${uid}-description-error`}>{shown("description")}</FieldMessage>
+              ) : null}
+            </Field>
+          ) : null}
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field data-invalid={shown("timeout") ? true : undefined}>
+              <FieldLabel htmlFor={`${uid}-timeout`}>Timeout (seconds)</FieldLabel>
+              <Input
+                id={`${uid}-timeout`}
+                inputMode="numeric"
+                value={draft.timeout}
+                autoComplete="off"
+                className="w-24"
+                aria-invalid={shown("timeout") ? true : undefined}
+                aria-describedby={shown("timeout") ? `${uid}-timeout-error` : undefined}
+                onChange={(e) => set({ timeout: e.target.value })}
+              />
+              {shown("timeout") ? (
+                <FieldMessage id={`${uid}-timeout-error`}>{shown("timeout")}</FieldMessage>
+              ) : null}
+            </Field>
+            {file ? null : (
+              <Field data-invalid={shown("writes") ? true : undefined}>
+                <div className="flex items-center gap-2">
+                  <Switch
+                    id={`${uid}-writes`}
+                    checked={draft.writes === true}
+                    aria-describedby={`${uid}-writes-help`}
+                    onCheckedChange={(checked) => set({ writes: checked })}
+                  />
+                  <FieldLabel htmlFor={`${uid}-writes`}>Writes</FieldLabel>
+                </div>
+                <FieldDescription id={`${uid}-writes-help`}>
+                  It changes something outside the run.
+                  {draft.writes
+                    ? " A writing tool sends data out and runs only as a tool node after a gate."
+                    : ""}
+                </FieldDescription>
+                {shown("writes") ? (
+                  <FieldMessage id={`${uid}-writes-error`}>{shown("writes")}</FieldMessage>
+                ) : null}
+              </Field>
+            )}
+          </div>
+
+          {file ? (
+            <div className="flex flex-col gap-2" data-testid="writes-question">
+              <LegChoice
+                question="Does it write?"
+                help={
+                  draft.writes
+                    ? "A writing tool sends data out and runs only as a tool node after a gate."
+                    : "Whether it changes something outside the run."
+                }
+                value={draft.writes}
+                error={shown("writes")}
+                onChange={(writes) => set({ writes })}
+              />
+              <Remarks file={file} question="writes" />
+            </div>
+          ) : null}
+
+          <section aria-labelledby={`${uid}-legs`} className="flex flex-col gap-3">
+            <div className="flex flex-col gap-1">
+              <h3 id={`${uid}-legs`} className="text-caption font-medium text-muted-foreground">
+                What the tool does
+              </h3>
+              <p className="text-meta text-foreground-secondary">
+                Answer each one. An agent that holds all three can leak private data.
+              </p>
+            </div>
+            {LEGS.map((leg) => {
+              const forced = leg.key === "sends_out" && draft.writes;
+              return (
+                <div key={leg.key} className="flex flex-col gap-1.5">
+                  <LegChoice
+                    question={leg.question}
+                    help={forced ? "A writing tool always sends data out." : leg.help}
+                    value={forced ? true : draft.legs[leg.key]}
+                    disabled={forced === true}
+                    error={attempted ? (errors[leg.key] ?? null) : null}
+                    onChange={(answer) => set({ legs: { ...draft.legs, [leg.key]: answer } })}
+                  />
+                  {file ? <Remarks file={file} question={leg.key} /> : null}
+                </div>
+              );
+            })}
+          </section>
+
+          {file && file.notFound.length > 0 ? (
+            <ul aria-label="Fields not found in the file" className="flex flex-col gap-1">
+              {file.notFound.map((name) => (
+                <li key={name} className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-meta break-all">{name}</span>
+                  <Badge variant="outline" className="text-foreground-secondary">
+                    Not found in the file
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+
+          {kind === "http" ? (
+            <>
+              <SchemaEditor
+                label="Input schema"
+                state={draft.input}
+                onChange={(state) => set({ input: state })}
+                error={shown("input_schema")}
+                showProblems={attempted}
+              />
+              {draft.output === null ? (
                 <div>
-                  <Button type="button" variant="ghost" onClick={() => set({ output: null })}>
-                    Remove the output schema
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => set({ output: { mode: "builder", fields: [] } })}
+                  >
+                    Add an output schema
                   </Button>
                 </div>
-              </>
-            )}
-          </>
-        ) : null}
-
-        {kind === "mcp" ? (
-          <section className="flex flex-col gap-3" aria-label="Schemas from the server">
-            <p className="text-meta text-foreground-secondary">
-              The schemas come from the server and cannot be edited here.
-            </p>
-            <ReadOnlySchema label="Input schema" schema={shownInput} />
-            {shownOutput ? <ReadOnlySchema label="Output schema" schema={shownOutput} /> : null}
-          </section>
-        ) : null}
-
-        {server?.field === "form" ? (
-          <Alert variant="destructive" role="alert">
-            <AlertDescription>{server.message}</AlertDescription>
-          </Alert>
-        ) : null}
-      </div>
-      <div className="flex flex-col gap-3 border-t p-4 sm:flex-row sm:items-center sm:justify-end">
-        <p className="flex items-start gap-1.5 text-meta text-foreground-secondary sm:mr-auto">
-          <InfoIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-          <span>Versions never change: every save is a new draft version.</span>
-        </p>
-        <Button type="button" variant="ghost" onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={pending}>
-          {pending ? (
-            <LoaderCircleIcon
-              aria-hidden="true"
-              data-icon="inline-start"
-              className="animate-spin"
-            />
+              ) : (
+                <>
+                  <SchemaEditor
+                    label="Output schema"
+                    state={draft.output}
+                    onChange={(state) => set({ output: state })}
+                    error={shown("output_schema")}
+                    showProblems={attempted}
+                  />
+                  <div>
+                    <Button type="button" variant="ghost" onClick={() => set({ output: null })}>
+                      Remove the output schema
+                    </Button>
+                  </div>
+                </>
+              )}
+            </>
           ) : null}
-          {pending ? "Saving…" : "Save draft"}
-        </Button>
-      </div>
-    </form>
+
+          {kind === "mcp" ? (
+            <section className="flex flex-col gap-3" aria-label="Schemas from the server">
+              <p className="text-meta text-foreground-secondary">
+                The schemas come from the server and cannot be edited here.
+              </p>
+              <ReadOnlySchema label="Input schema" schema={shownInput} />
+              {shownOutput ? <ReadOnlySchema label="Output schema" schema={shownOutput} /> : null}
+            </section>
+          ) : null}
+
+          {server?.field === "form" ? (
+            <Alert variant="destructive" role="alert">
+              <AlertDescription>{server.message}</AlertDescription>
+            </Alert>
+          ) : null}
+        </div>
+        <div className="flex flex-col gap-3 border-t p-4 sm:flex-row sm:items-center sm:justify-end">
+          <p className="flex items-start gap-1.5 text-meta text-foreground-secondary sm:mr-auto">
+            <InfoIcon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+            <span>Versions never change: every save is a new draft version.</span>
+          </p>
+          <Button type="button" variant="ghost" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={pending}>
+            {pending ? (
+              <LoaderCircleIcon
+                aria-hidden="true"
+                data-icon="inline-start"
+                className="animate-spin"
+              />
+            ) : null}
+            {pending ? "Saving…" : "Save draft"}
+          </Button>
+        </div>
+      </form>
+      {/* Outside the form: the dialog's own submit must not reach it. */}
+      {file ? (
+        <AddConnectionDialog
+          open={adding}
+          onOpenChange={setAdding}
+          workspaceId={workspaceId}
+          baseUrl={baseUrl}
+          url={file.baseUrl}
+          onAdded={(added) => {
+            setAdding(false);
+            if (added.kind === "http") chooseConnection(added.connection_id, added.base_url);
+          }}
+        />
+      ) : null}
+    </>
   );
 }
 

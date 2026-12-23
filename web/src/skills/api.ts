@@ -5,6 +5,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/rea
 import { apiBaseUrl, createApiClient } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import type { components } from "@/api/schema";
+import { definitionsKey } from "@/definitions/api";
 
 /** The workspace's skills (15.3, shown in 15.6): versions, files, publishing and use. */
 export type SkillSummary = components["schemas"]["SkillSummaryOut"];
@@ -206,6 +207,7 @@ function useRefresh(workspaceId: string) {
 /** `POST /skills`, or `POST /skills/{id}/versions` when `skillId` names the skill to add to. */
 export function useImportSkill(workspaceId: string, baseUrl = apiBaseUrl()) {
   const refresh = useRefresh(workspaceId);
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ skillId, body }: { skillId: string | null; body: SkillImport }) => {
       const client = createApiClient(baseUrl);
@@ -220,7 +222,12 @@ export function useImportSkill(workspaceId: string, baseUrl = apiBaseUrl()) {
       );
       return answer(result, "Could not import the skill");
     },
-    onSuccess: (version) => refresh(version.skill_id),
+    onSuccess: async (version, { body }) => {
+      if (body.from_draft) {
+        await queryClient.invalidateQueries({ queryKey: definitionsKey(workspaceId) });
+      }
+      await refresh(version.skill_id);
+    },
   });
 }
 
