@@ -9,6 +9,7 @@
 | Deploy and operate it | [Deployment guide](operations/deployment.md), [Configuration reference](operations/configuration.md) |
 | Connect my GitHub and model provider, or add a new integration | [Connecting your platforms](integrations/connecting-platforms.md) |
 | Read a run's record from the repo, with no platform access | [Run records](integrations/run-records.md) |
+| Draft a tool, a skill or a template's details from a Markdown file | [Definitions from Markdown](integrations/definitions-from-markdown.md) |
 | Contribute code | [Getting started](development/getting-started.md), [Developer reference](development/developer-reference.md), [CONTRIBUTING.md](../CONTRIBUTING.md) |
 | See what is built and what is next | [Roadmap](../specs/roadmap.md), [Changelog](../CHANGELOG.md) |
 
