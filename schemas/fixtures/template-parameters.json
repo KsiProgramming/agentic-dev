@@ -94,6 +94,73 @@
       "agent.model"
     ]
   },
+  "bindable_fields": [
+    {
+      "node_id": null,
+      "path": "name",
+      "kind": "text"
+    },
+    {
+      "node_id": null,
+      "path": "description",
+      "kind": "long_text"
+    },
+    {
+      "node_id": "lint",
+      "path": "args.path",
+      "kind": "text"
+    },
+    {
+      "node_id": "lint",
+      "path": "args.ecosystems",
+      "kind": "text_list"
+    },
+    {
+      "node_id": "lint",
+      "path": "args.limit",
+      "kind": "integer"
+    },
+    {
+      "node_id": "lint",
+      "path": "args.strict",
+      "kind": "boolean"
+    },
+    {
+      "node_id": "writer",
+      "path": "role",
+      "kind": "text"
+    },
+    {
+      "node_id": "writer",
+      "path": "instructions",
+      "kind": "long_text"
+    },
+    {
+      "node_id": "writer",
+      "path": "model",
+      "kind": "text"
+    },
+    {
+      "node_id": "fix",
+      "path": "max_iterations",
+      "kind": "integer"
+    },
+    {
+      "node_id": "fixer",
+      "path": "role",
+      "kind": "text"
+    },
+    {
+      "node_id": "fixer",
+      "path": "instructions",
+      "kind": "long_text"
+    },
+    {
+      "node_id": "fixer",
+      "path": "model",
+      "kind": "text"
+    }
+  ],
   "kinds": [
     {
       "node_id": "writer",

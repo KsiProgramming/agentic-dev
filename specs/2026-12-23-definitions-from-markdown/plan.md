@@ -3,16 +3,16 @@
 One PR, one commit per group. Read first: `specs/lessons.md` (1, 10, 17, 20, 26 to 29), and tech-stack → "Goal file (9.11)", "Run questions (14.4)", "Published templates (15.2)", "Skills (15.3)", "User tools (15.4)", "Skills in the UI (15.6)" and "Tools in the UI (15.7)". Read `web/AGENTS.md` before group 5.
 
 ## 1. Draft shapes and checks (pure)
-- [ ] `agentic_engine/definition_drafts.py`: the submission models (`extra="forbid"`).
+- [x] `agentic_engine/definition_drafts.py`: the submission models (`extra="forbid"`).
   - Tool set: `tools` (at most 8) and `not_drafted: [{title, method, path, reason, sections}]`. A tool has `id`, `description`, `method`, `base_url` and `path` as the file writes them, `input_schema`, `output_schema`, `timeout_s`, `sections`, and `said_about: [{question: writes | reads_private | reads_untrusted | sends_out, says, section}]`.
   - Skill: `name`, `description`, `body`, `tools`, `sections`.
   - Template: `name`, `description`, `icon`, `parameters`, `sections`.
-- [ ] Checks returning `[{item, field, code, message}]`: section ids against `architect_goal_file.outline`, `path_not_in_file`, `method_not_post`, `path_parameters`, duplicate ids, id patterns, and `schema_problem`. For a template, `check_parameters` on the version's spec.
-- [ ] Checks that live in other packages are reused, not copied. Move the tool path rule out of `agentic_store.custom_tools._check_version` into `agentic_runtime.custom_tools`, and call `parse_skill_md` on the composed skill.
-- [ ] `fields_not_in_file(schema, text)`: property names the file never mentions.
-- [ ] `match_connection(base_url, path, connections)`: the HTTP connection whose `base_url` starts the full URL at a path boundary (longest wins), and the path that remains.
-- [ ] `bindable_fields(spec)` in `templates/parameters.py`, matching the web's `bindableFields`. Pin both with the shared fixture `template-parameters.json`.
-- [ ] Unit tests for each check.
+- [x] Checks returning `[{item, field, code, message}]`: section ids against `architect_goal_file.outline`, `path_not_in_file`, `method_not_post`, `path_parameters`, duplicate ids, id patterns, and `schema_problem`. For a template, `check_parameters` on the version's spec.
+- [x] Checks that live in other packages are reused, not copied. Move the tool path rule out of `agentic_store.custom_tools._check_version` into `agentic_runtime.custom_tools`, and call `parse_skill_md` on the composed skill.
+- [x] `fields_not_in_file(schema, text)`: property names the file never mentions.
+- [x] `match_connection(base_url, path, connections)`: the HTTP connection whose `base_url` starts the full URL at a path boundary (longest wins), and the path that remains.
+- [x] `bindable_fields(spec)` in `templates/parameters.py`, matching the web's `bindableFields`. Pin both with the shared fixture `template-parameters.json`.
+- [x] Unit tests for each check.
 
 ## 2. The agent, tried on real files first
 - [ ] `packages/tools/src/agentic_tools/definitions/`: a server with the single tool `definitions.submit`, opened per draft with a session, as `DraftSession`. It counts rounds (3), closes on a valid submission and keeps the last result. Its description and every schema error state the fields of each part (lesson 17). It cannot be granted to a workflow's agent.

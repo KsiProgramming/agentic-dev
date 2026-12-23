@@ -17,6 +17,7 @@ from agentic_engine.templates.parameters import (
     ParameterValueError,
     Refusal,
     TemplateParameter,
+    bindable_fields,
     bindable_kind,
     check_parameters,
     ops_json,
@@ -254,6 +255,10 @@ def template_parameter_cases() -> dict[str, Any]:
     return {
         "spec": spec,
         "bindable": {kind: list(paths) for kind, paths in BINDABLE.items()},
+        "bindable_fields": [
+            {"node_id": f.node_id, "path": f.path, "kind": f.kind.kind}
+            for f in bindable_fields(spec)
+        ],
         "kinds": kinds,
         "issues": issues,
         "binds": binds,

@@ -41,6 +41,7 @@ from agentic_runtime.custom_tools import (
     ToolEndpoint,
     custom_tools_column,
     schema_digest,
+    valid_path,
     writes_need_sends_out,
 )
 from agentic_secrets import (
@@ -64,7 +65,6 @@ from agentic_store.workflows import AlreadyPublishedError
 
 URL_CAP: Final = 2_048
 HEADER_NAME_PATTERN: Final = r"^[A-Za-z0-9-]{1,64}$"
-PATH_PATTERN: Final = r"^/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*$"
 
 
 class ConnectionExistsError(Exception):
@@ -883,13 +883,7 @@ def _check_version(version: NewToolVersion, connection: ToolConnection) -> None:
     """Refuse a version that does not fit its connection or the rules of a tool."""
     if connection.kind == "http":
         path = version.path
-        if (
-            path is None
-            or version.remote_tool is not None
-            or not re.fullmatch(PATH_PATTERN, path)
-            or "//" in path
-            or ".." in path.split("/")
-        ):
+        if path is None or version.remote_tool is not None or not valid_path(path):
             raise ToolVersionInvalidError(
                 "path_invalid", "an HTTP tool needs a `path` that starts with `/`"
             )

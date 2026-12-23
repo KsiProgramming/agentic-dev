@@ -25,6 +25,8 @@ TOOL_ID_PATTERN: Final = r"^[a-z][a-z0-9_]{0,47}$"
 """A tool's id: lowercase letters, digits and underscores, at most 48, starting with a letter."""
 CONNECTION_ID_PATTERN: Final = r"^[a-z][a-z0-9-]{0,47}$"
 """A connection's id (a slug): lowercase letters, digits and hyphens, at most 48."""
+PATH_PATTERN: Final = r"^/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*$"
+"""An HTTP tool's path: it starts with `/` and holds no placeholder, query or fragment."""
 REMOTE_TOOL_PATTERN: Final = r"^[A-Za-z0-9_.:\-]{1,128}$"
 DESCRIPTION_CAP: Final = 1_024
 """The most characters of a version's description."""
@@ -89,6 +91,16 @@ type AuthKind = Literal["none", "bearer", "header"]
 
 ToolId = Annotated[str, Field(pattern=TOOL_ID_PATTERN)]
 ConnectionId = Annotated[str, Field(pattern=CONNECTION_ID_PATTERN)]
+
+
+def valid_path(path: str) -> bool:
+    """Whether `path` can be an HTTP tool's path: the characters of `PATH_PATTERN`, no `//` and no
+    `..` segment. The store and the drafts (15.5) apply this one rule."""
+    return (
+        re.fullmatch(PATH_PATTERN, path) is not None
+        and "//" not in path
+        and ".." not in path.split("/")
+    )
 
 
 def tool_name(tool_id: str) -> str:
