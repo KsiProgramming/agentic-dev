@@ -2375,6 +2375,10 @@
                       "skill.created",
                       "skill.versioned",
                       "skill.published",
+                      "prompt.captured",
+                      "prompt.created",
+                      "prompt.versioned",
+                      "prompt.published",
                       "tool_connection.created",
                       "tool_connection.secret_set",
                       "tool_connection.listed",
@@ -5817,6 +5821,574 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/prompts": {
+      "post": {
+        "tags": [
+          "prompts"
+        ],
+        "summary": "Create",
+        "description": "Save a text as version 1 of a new team prompt. The version is a draft until it is\npublished. Audited as `prompt.created`: ids, counts and sizes, never text.",
+        "operationId": "createPrompt",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePromptRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptVersionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No workspace with this id"
+          },
+          "409": {
+            "description": "`prompt_exists`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptErrorDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A fixed refusal code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptErrorDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "prompts"
+        ],
+        "summary": "List All",
+        "description": "The workspace's team prompts by id.",
+        "operationId": "listPrompts",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptsResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/prompts/{prompt_id}": {
+      "get": {
+        "tags": [
+          "prompts"
+        ],
+        "summary": "Get",
+        "description": "One team prompt: its summary, its latest version and its highest published one.",
+        "operationId": "getPrompt",
+        "parameters": [
+          {
+            "name": "prompt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Prompt Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace, prompt or version"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/prompts/{prompt_id}/used-by": {
+      "get": {
+        "tags": [
+          "prompts"
+        ],
+        "summary": "Used By",
+        "description": "The workflows whose latest version takes instructions from the prompt, each with the\nnodes and the versions they pin. Older workflow versions are not counted.",
+        "operationId": "listPromptUses",
+        "parameters": [
+          {
+            "name": "prompt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Prompt Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptUsesResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace, prompt or version"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/prompts/{prompt_id}/versions": {
+      "get": {
+        "tags": [
+          "prompts"
+        ],
+        "summary": "Versions",
+        "description": "Every version of a team prompt, newest first.",
+        "operationId": "listPromptVersions",
+        "parameters": [
+          {
+            "name": "prompt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Prompt Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptVersionsResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace, prompt or version"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "prompts"
+        ],
+        "summary": "Add",
+        "description": "Save a text as the next version of a team prompt, a draft. Audited as\n`prompt.versioned`.",
+        "operationId": "addPromptVersion",
+        "parameters": [
+          {
+            "name": "prompt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Prompt Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromptContentIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptVersionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace, prompt or version"
+          },
+          "422": {
+            "description": "A fixed refusal code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptErrorDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/prompts/{prompt_id}/publish": {
+      "post": {
+        "tags": [
+          "prompts"
+        ],
+        "summary": "Publish",
+        "description": "Publish a version: only a published one may be used by a node. There is no unpublish.\nAudited as `prompt.published`.",
+        "operationId": "publishPrompt",
+        "parameters": [
+          {
+            "name": "prompt_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Prompt Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishPromptRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptVersionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace, prompt or version"
+          },
+          "409": {
+            "description": "`already_published`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptErrorDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/tool-connections/{connection_id}/prompt-captures": {
+      "post": {
+        "tags": [
+          "prompts"
+        ],
+        "summary": "Capture",
+        "description": "Render a prompt of the connection's server once and give its text with a `{{argument}}`\nslot where each argument's marker came back. A server that refuses the rendering is a `200`\nwith `refusal` and no text. Audited as `prompt.captured`: counts and codes only.",
+        "operationId": "capturePrompt",
+        "parameters": [
+          {
+            "name": "connection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Connection Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CapturePromptRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptCaptureResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace or connection"
+          },
+          "409": {
+            "description": "`tool_connection_not_usable`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptErrorDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A fixed refusal code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptErrorDetail"
                 }
               }
             }
@@ -9682,9 +10254,37 @@
             "title": "Role"
           },
           "instructions": {
-            "type": "string",
-            "minLength": 1,
-            "title": "Instructions"
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instructions",
+            "description": "What the agent is told to do. Exactly one of this and `instructions_from`."
+          },
+          "instructions_from": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PromptRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Take the instructions from a published version of a team prompt (15.9), with a value for each of its arguments. Exactly one of this and `instructions`.",
+            "examples": [
+              {
+                "arguments": {
+                  "area": "docs"
+                },
+                "prompt": "review-change",
+                "version": 1
+              }
+            ]
           },
           "provider": {
             "anyOf": [
@@ -9843,6 +10443,30 @@
               ]
             ]
           },
+          "resources": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ResourceGrant"
+                },
+                "type": "array",
+                "maxItems": 8
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resources",
+            "description": "MCP resources this agent may read while it works (15.9), each by URI or URI template on an MCP tool connection. The agent gets `resources.read`, which reads only what these allow. What it reads is untrusted data.",
+            "examples": [
+              [
+                {
+                  "connection": "team-docs",
+                  "uri": "docs://guide"
+                }
+              ]
+            ]
+          },
           "review": {
             "anyOf": [
               {
@@ -9882,8 +10506,7 @@
         "required": [
           "type",
           "id",
-          "role",
-          "instructions"
+          "role"
         ],
         "title": "AgentNode",
         "description": "One agent turn: a role and instructions run on a provider."
@@ -10217,6 +10840,10 @@
               "skill.created",
               "skill.versioned",
               "skill.published",
+              "prompt.captured",
+              "prompt.created",
+              "prompt.versioned",
+              "prompt.published",
               "tool_connection.created",
               "tool_connection.secret_set",
               "tool_connection.listed",
@@ -10707,6 +11334,92 @@
         ],
         "title": "CancelResponse"
       },
+      "CapturePromptRequest": {
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Prompt",
+            "description": "The prompt's name on the server."
+          },
+          "samples": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "maxProperties": 64,
+            "title": "Samples",
+            "description": "Values to send for arguments that refuse a marker, at most 4000 characters each. An empty one counts as not sent."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "prompt"
+        ],
+        "title": "CapturePromptRequest"
+      },
+      "CaptureRefusalOut": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "CaptureRefusalOut",
+        "description": "Why the server would not render the prompt, in its own words (redacted and capped): for\nthe person only."
+      },
+      "CapturedArgumentOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "required": {
+            "type": "boolean",
+            "title": "Required"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "placed",
+              "not_found",
+              "sample",
+              "refused"
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "required",
+          "status"
+        ],
+        "title": "CapturedArgumentOut"
+      },
       "ChangeStatus": {
         "type": "string",
         "enum": [
@@ -10998,6 +11711,47 @@
           "base_url"
         ],
         "title": "CreateConnectionRequest"
+      },
+      "CreatePromptRequest": {
+        "properties": {
+          "description": {
+            "type": "string",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Description"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Text",
+            "description": "The instructions, with a `{{name}}` slot wherever an argument's value goes. At most 32,000 characters."
+          },
+          "arguments": {
+            "items": {
+              "$ref": "#/components/schemas/PromptArgumentIn"
+            },
+            "type": "array",
+            "title": "Arguments",
+            "description": "At most 20."
+          },
+          "source": {
+            "$ref": "#/components/schemas/PromptSource"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+            "title": "Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "description",
+          "text",
+          "source",
+          "id"
+        ],
+        "title": "CreatePromptRequest"
       },
       "CreateRunRequest": {
         "properties": {
@@ -15957,6 +16711,14 @@
           "skill_unpublished",
           "duplicate_skill",
           "skill_tool_not_granted",
+          "unknown_tool_connection",
+          "connection_not_mcp",
+          "resource_uri_invalid",
+          "duplicate_resource",
+          "unknown_prompt",
+          "prompt_unpublished",
+          "prompt_argument_missing",
+          "prompt_argument_unknown",
           "custom_tool_unpinned",
           "unknown_custom_tool",
           "custom_tool_unpublished",
@@ -17375,7 +18137,7 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Ui",
-            "description": "How the side panel lays out `parameters`: an rjsf `uiSchema` keyed by field, with `ui:order`, `ui:widget` (`textarea`, `checkboxes`), `ui:field` (`json`, `workflow_ref`, `skills`), `ui:placeholder`, `ui:readonly` and `ui:options` (`advanced`, `addable`, `removable`, `orderable`)."
+            "description": "How the side panel lays out `parameters`: an rjsf `uiSchema` keyed by field, with `ui:order`, `ui:widget` (`textarea`, `checkboxes`), `ui:field` (`json`, `workflow_ref`, `skills`, `resources`, `instructions_from`), `ui:placeholder`, `ui:readonly` and `ui:options` (`advanced`, `addable`, `removable`, `orderable`)."
           },
           "composite": {
             "anyOf": [
@@ -17455,6 +18217,47 @@
           "renamed",
           "over_limit"
         ]
+      },
+      "OmittedContent": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "uri": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uri"
+          },
+          "mime_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mime Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "role"
+        ],
+        "title": "OmittedContent",
+        "description": "A part of a rendered prompt that is not text and so is not in the captured copy."
       },
       "OnReview": {
         "properties": {
@@ -18248,6 +19051,199 @@
         ],
         "title": "PriceOverride"
       },
+      "PromptArgument": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_.-]{0,63}$",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1024
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "required": {
+            "type": "boolean",
+            "title": "Required",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "PromptArgument"
+      },
+      "PromptArgumentIn": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1024
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "required": {
+            "type": "boolean",
+            "title": "Required",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "PromptArgumentIn",
+        "description": "An argument as a saved version declares it. Its name is checked by the route, so that a\nbad one is refused with a code."
+      },
+      "PromptCaptureResponse": {
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "title": "Prompt"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "arguments": {
+            "items": {
+              "$ref": "#/components/schemas/CapturedArgumentOut"
+            },
+            "type": "array",
+            "title": "Arguments"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "omitted": {
+            "items": {
+              "$ref": "#/components/schemas/OmittedContent"
+            },
+            "type": "array",
+            "title": "Omitted"
+          },
+          "refusal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CaptureRefusalOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "captured_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Captured At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "prompt",
+          "description",
+          "arguments",
+          "text",
+          "omitted",
+          "refusal",
+          "captured_at"
+        ],
+        "title": "PromptCaptureResponse"
+      },
+      "PromptContentIn": {
+        "properties": {
+          "description": {
+            "type": "string",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Description"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Text",
+            "description": "The instructions, with a `{{name}}` slot wherever an argument's value goes. At most 32,000 characters."
+          },
+          "arguments": {
+            "items": {
+              "$ref": "#/components/schemas/PromptArgumentIn"
+            },
+            "type": "array",
+            "title": "Arguments",
+            "description": "At most 20."
+          },
+          "source": {
+            "$ref": "#/components/schemas/PromptSource"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "description",
+          "text",
+          "source"
+        ],
+        "title": "PromptContentIn",
+        "description": "What a version holds, as `POST /prompts/{id}/versions` takes it."
+      },
+      "PromptErrorDetail": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "prompt_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "PromptErrorDetail",
+        "description": "The `detail` of a refused request. `code` is one of `prompt_exists`, `already_published`,\n`hidden_text`, `prompt_too_large`, `prompt_too_many_arguments`, `prompt_argument_name_invalid`,\n`prompt_argument_duplicate`, `unknown_tool_connection`, `connection_not_mcp`,\n`tool_connection_not_usable` or, for a capture, a call's fixed code."
+      },
       "PromptMessageOut": {
         "properties": {
           "role": {
@@ -18316,6 +19312,41 @@
         ],
         "title": "PromptMessageOut"
       },
+      "PromptRef": {
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+            "title": "Prompt",
+            "description": "The team prompt's id."
+          },
+          "version": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Version",
+            "description": "The version the node is pinned to."
+          },
+          "arguments": {
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 4000
+            },
+            "type": "object",
+            "maxProperties": 20,
+            "title": "Arguments",
+            "description": "A value for each argument the version declares, written by the workflow's author or bound by a template's parameters; never an earlier step's output."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "prompt",
+          "version"
+        ],
+        "title": "PromptRef",
+        "description": "The version a node takes its instructions from, and the values of its arguments."
+      },
       "PromptRendered": {
         "properties": {
           "description": {
@@ -18342,6 +19373,315 @@
           "messages"
         ],
         "title": "PromptRendered"
+      },
+      "PromptResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "latest_version": {
+            "type": "integer",
+            "title": "Latest Version"
+          },
+          "published_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published Version",
+            "description": "The highest published version; null while none is."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At",
+            "description": "When the latest version was saved."
+          },
+          "source": {
+            "$ref": "#/components/schemas/PromptSource"
+          },
+          "latest": {
+            "$ref": "#/components/schemas/PromptVersionResponse"
+          },
+          "published": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PromptVersionResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The highest published version; null while none is."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "description",
+          "latest_version",
+          "published_version",
+          "updated_at",
+          "source",
+          "latest",
+          "published"
+        ],
+        "title": "PromptResponse"
+      },
+      "PromptSource": {
+        "properties": {
+          "connection": {
+            "type": "string",
+            "maxLength": 48,
+            "minLength": 1,
+            "title": "Connection"
+          },
+          "prompt": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Prompt"
+          },
+          "captured_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Captured At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "connection",
+          "prompt",
+          "captured_at"
+        ],
+        "title": "PromptSource",
+        "description": "Where a version was captured: the connection, the prompt's name on the server and when."
+      },
+      "PromptSummaryOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "latest_version": {
+            "type": "integer",
+            "title": "Latest Version"
+          },
+          "published_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published Version",
+            "description": "The highest published version; null while none is."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At",
+            "description": "When the latest version was saved."
+          },
+          "source": {
+            "$ref": "#/components/schemas/PromptSource"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "description",
+          "latest_version",
+          "published_version",
+          "updated_at",
+          "source"
+        ],
+        "title": "PromptSummaryOut",
+        "description": "A team prompt in the workspace's list: the latest version's description and source."
+      },
+      "PromptUseNodeOut": {
+        "properties": {
+          "node_id": {
+            "type": "string",
+            "title": "Node Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version",
+            "description": "The version the node pins."
+          }
+        },
+        "type": "object",
+        "required": [
+          "node_id",
+          "version"
+        ],
+        "title": "PromptUseNodeOut"
+      },
+      "PromptUseOut": {
+        "properties": {
+          "workflow_id": {
+            "type": "string",
+            "title": "Workflow Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "latest_version": {
+            "type": "integer",
+            "title": "Latest Version"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/PromptUseNodeOut"
+            },
+            "type": "array",
+            "title": "Nodes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "workflow_id",
+          "name",
+          "latest_version",
+          "nodes"
+        ],
+        "title": "PromptUseOut",
+        "description": "A workflow whose latest version uses the prompt."
+      },
+      "PromptUsesResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PromptUseOut"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "By name. Only each workflow's latest version is counted."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "PromptUsesResponse"
+      },
+      "PromptVersionResponse": {
+        "properties": {
+          "prompt_id": {
+            "type": "string",
+            "title": "Prompt Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "arguments": {
+            "items": {
+              "$ref": "#/components/schemas/PromptArgument"
+            },
+            "type": "array",
+            "title": "Arguments"
+          },
+          "source": {
+            "$ref": "#/components/schemas/PromptSource"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "published": {
+            "type": "boolean",
+            "title": "Published"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At",
+            "description": "When this version was published; null for a draft."
+          }
+        },
+        "type": "object",
+        "required": [
+          "prompt_id",
+          "version",
+          "description",
+          "text",
+          "arguments",
+          "source",
+          "created_at",
+          "published",
+          "published_at"
+        ],
+        "title": "PromptVersionResponse",
+        "description": "One version of a team prompt."
+      },
+      "PromptVersionsResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PromptVersionResponse"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "Newest first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "PromptVersionsResponse"
+      },
+      "PromptsResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PromptSummaryOut"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "By id."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "PromptsResponse"
       },
       "ProtectPolicy": {
         "properties": {
@@ -18424,6 +19764,23 @@
         ],
         "title": "ProviderSettings",
         "description": "The workspace's provider settings (8.3): where a run's agents run when nothing narrower\nsays, and what Copilot usage costs."
+      },
+      "PublishPromptRequest": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Version",
+            "description": "The version to publish."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "title": "PublishPromptRequest"
       },
       "PublishSkillRequest": {
         "properties": {
@@ -20025,6 +21382,64 @@
         ],
         "title": "ResourceContent",
         "description": "One content of a read resource. A binary one has only its type and size."
+      },
+      "ResourceGrant": {
+        "properties": {
+          "connection": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,47}$",
+            "title": "Connection",
+            "description": "An MCP tool connection."
+          },
+          "uri": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uri",
+            "description": "One resource, matched exactly."
+          },
+          "uri_template": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uri Template",
+            "description": "A URI template (RFC 6570): any URI that fits it."
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description",
+            "description": "What the agent is told it holds, written by the workflow's author."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "connection"
+        ],
+        "title": "ResourceGrant",
+        "description": "One resource a node may read: a connection and a URI, or a URI template."
       },
       "ResourceRead": {
         "properties": {

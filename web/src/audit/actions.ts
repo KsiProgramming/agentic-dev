@@ -172,6 +172,18 @@ const ACTIONS: Record<AuditAction, ActionInfo> = {
     icon: BadgeCheckIcon,
     category: "workflows",
   },
+  "prompt.captured": { label: "Prompt captured", icon: SparklesIcon, category: "workflows" },
+  "prompt.created": { label: "Team prompt created", icon: SparklesIcon, category: "workflows" },
+  "prompt.versioned": {
+    label: "Team prompt version added",
+    icon: FilePlusIcon,
+    category: "workflows",
+  },
+  "prompt.published": {
+    label: "Team prompt published",
+    icon: CircleCheckIcon,
+    category: "workflows",
+  },
   "tool_connection.created": {
     label: "Tool connection added",
     icon: PlugIcon,
@@ -664,6 +676,24 @@ export function describe(event: AuditEvent): string {
         files > 0 ? `${files} file${files === 1 ? "" : "s"}` : null,
         tools > 0 ? `${tools} tool${tools === 1 ? "" : "s"}` : null,
       );
+    }
+    case "prompt.captured": {
+      const from = text(d, "connection_id") ?? "a connection";
+      return join(`Captured a prompt from ${from}`, text(d, "code"));
+    }
+    case "prompt.created":
+    case "prompt.versioned":
+    case "prompt.published": {
+      const id = text(d, "prompt_id") ?? "A prompt";
+      const version = count(d, "version");
+      const at = version > 0 ? ` v${version}` : "";
+      const verb =
+        event.action === "prompt.created"
+          ? "Created"
+          : event.action === "prompt.versioned"
+            ? "Added a version of"
+            : "Published";
+      return `${verb} the team prompt ${id}${at}`;
     }
     case "tool_connection.created": {
       const id = text(d, "connection_id") ?? "A connection";

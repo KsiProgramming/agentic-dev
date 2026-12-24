@@ -1636,6 +1636,140 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/prompts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List All
+         * @description The workspace's team prompts by id.
+         */
+        get: operations["listPrompts"];
+        put?: never;
+        /**
+         * Create
+         * @description Save a text as version 1 of a new team prompt. The version is a draft until it is
+         *     published. Audited as `prompt.created`: ids, counts and sizes, never text.
+         */
+        post: operations["createPrompt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/prompts/{prompt_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get
+         * @description One team prompt: its summary, its latest version and its highest published one.
+         */
+        get: operations["getPrompt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/prompts/{prompt_id}/used-by": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Used By
+         * @description The workflows whose latest version takes instructions from the prompt, each with the
+         *     nodes and the versions they pin. Older workflow versions are not counted.
+         */
+        get: operations["listPromptUses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/prompts/{prompt_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Versions
+         * @description Every version of a team prompt, newest first.
+         */
+        get: operations["listPromptVersions"];
+        put?: never;
+        /**
+         * Add
+         * @description Save a text as the next version of a team prompt, a draft. Audited as
+         *     `prompt.versioned`.
+         */
+        post: operations["addPromptVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/prompts/{prompt_id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish
+         * @description Publish a version: only a published one may be used by a node. There is no unpublish.
+         *     Audited as `prompt.published`.
+         */
+        post: operations["publishPrompt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tool-connections/{connection_id}/prompt-captures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Capture
+         * @description Render a prompt of the connection's server once and give its text with a `{{argument}}`
+         *     slot where each argument's marker came back. A server that refuses the rendering is a `200`
+         *     with `refusal` and no text. Audited as `prompt.captured`: counts and codes only.
+         */
+        post: operations["capturePrompt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/architect/drafts": {
         parameters: {
             query?: never;
@@ -2623,8 +2757,22 @@ export interface components {
             id: string;
             /** Role */
             role: string;
-            /** Instructions */
-            instructions: string;
+            /**
+             * Instructions
+             * @description What the agent is told to do. Exactly one of this and `instructions_from`.
+             */
+            instructions?: string | null;
+            /**
+             * @description Take the instructions from a published version of a team prompt (15.9), with a value for each of its arguments. Exactly one of this and `instructions`.
+             * @example {
+             *       "arguments": {
+             *         "area": "docs"
+             *       },
+             *       "prompt": "review-change",
+             *       "version": 1
+             *     }
+             */
+            instructions_from?: components["schemas"]["PromptRef"] | null;
             /**
              * Provider
              * @description Unset means the workspace default.
@@ -2674,6 +2822,17 @@ export interface components {
              *     ]
              */
             skills?: components["schemas"]["SkillRef"][] | null;
+            /**
+             * Resources
+             * @description MCP resources this agent may read while it works (15.9), each by URI or URI template on an MCP tool connection. The agent gets `resources.read`, which reads only what these allow. What it reads is untrusted data.
+             * @example [
+             *       {
+             *         "connection": "team-docs",
+             *         "uri": "docs://guide"
+             *       }
+             *     ]
+             */
+            resources?: components["schemas"]["ResourceGrant"][] | null;
             /** @description Make this an independent reviewer (13.6): the engine builds its input from the spec and the reviewed writer's change, it has only read tools, and its answer is findings. Not with `reads`, `input_schema` or `output_schema`. */
             review?: components["schemas"]["ReviewOf"] | null;
             /**
@@ -2823,7 +2982,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "workspace.agent_rules_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "definition_draft.created" | "template.promoted" | "template.withdrawn" | "template.hidden" | "template.published" | "template.unpublished" | "skill.created" | "skill.versioned" | "skill.published" | "tool_connection.created" | "tool_connection.secret_set" | "tool_connection.listed" | "tool_connection.session_opened" | "tool_connection.resource_read" | "tool_connection.prompt_rendered" | "tool_connection.tool_tried" | "tool.created" | "tool.versioned" | "tool.published" | "tool.tested";
+            action: "run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "workspace.agent_rules_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "definition_draft.created" | "template.promoted" | "template.withdrawn" | "template.hidden" | "template.published" | "template.unpublished" | "skill.created" | "skill.versioned" | "skill.published" | "prompt.captured" | "prompt.created" | "prompt.versioned" | "prompt.published" | "tool_connection.created" | "tool_connection.secret_set" | "tool_connection.listed" | "tool_connection.session_opened" | "tool_connection.resource_read" | "tool_connection.prompt_rendered" | "tool_connection.tool_tried" | "tool.created" | "tool.versioned" | "tool.published" | "tool.tested";
             actor: components["schemas"]["AuditActor"];
             /** Run Id */
             run_id?: string | null;
@@ -3036,6 +3195,46 @@ export interface components {
              */
             status: "cancelling";
         };
+        /** CapturePromptRequest */
+        CapturePromptRequest: {
+            /**
+             * Prompt
+             * @description The prompt's name on the server.
+             */
+            prompt: string;
+            /**
+             * Samples
+             * @description Values to send for arguments that refuse a marker, at most 4000 characters each. An empty one counts as not sent.
+             */
+            samples?: {
+                [key: string]: string;
+            };
+        };
+        /**
+         * CaptureRefusalOut
+         * @description Why the server would not render the prompt, in its own words (redacted and capped): for
+         *     the person only.
+         */
+        CaptureRefusalOut: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+        };
+        /** CapturedArgumentOut */
+        CapturedArgumentOut: {
+            /** Name */
+            name: string;
+            /** Description */
+            description: string | null;
+            /** Required */
+            required: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "placed" | "not_found" | "sample" | "refused";
+        };
         /** @enum {string} */
         ChangeStatus: "added" | "modified" | "deleted" | "renamed";
         /** @enum {string} */
@@ -3176,6 +3375,24 @@ export interface components {
              * @description The credential; required unless `auth` is `none`.
              */
             secret?: string | null;
+        };
+        /** CreatePromptRequest */
+        CreatePromptRequest: {
+            /** Description */
+            description: string;
+            /**
+             * Text
+             * @description The instructions, with a `{{name}}` slot wherever an argument's value goes. At most 32,000 characters.
+             */
+            text: string;
+            /**
+             * Arguments
+             * @description At most 20.
+             */
+            arguments?: components["schemas"]["PromptArgumentIn"][];
+            source: components["schemas"]["PromptSource"];
+            /** Id */
+            id: string;
         };
         /** CreateRunRequest */
         CreateRunRequest: {
@@ -5306,7 +5523,7 @@ export interface components {
             description: string;
         };
         /** @enum {string} */
-        IssueCode: "schema" | "id_mismatch" | "duplicate_node_id" | "invalid_expression" | "not_allowed_in_loop" | "not_allowed_in_map" | "not_allowed_in_parallel" | "reference" | "publish_not_tool_node" | "publish_without_gate" | "create_not_tool_node" | "create_without_gate" | "create_not_first" | "unknown_tool" | "policy_limit" | "budget_unpriced_model" | "invalid_schema" | "port_mismatch" | "artifact_unknown" | "artifact_conflict" | "invalid_vote" | "invalid_router" | "not_allowed_in_orchestrator" | "subflow_unknown" | "subflow_cycle" | "subflow_unpublished" | "invalid_gate" | "jira_write_not_tool_node" | "jira_write_without_gate" | "jira_write_not_shown" | "on_review_invalid" | "copilot_connection_required" | "no_writer_before" | "tool_node_only" | "evidence_not_in_loop" | "evidence_unknown_writer" | "invalid_evidence" | "invalid_protect" | "allow_unknown_writer" | "protected_change_without_gate" | "start_from_unknown_writer" | "start_from_without_gate" | "start_from_not_allowed" | "invalid_review" | "review_unknown_writer" | "review_not_in_loop" | "invalid_gate_review" | "breakers_out_of_range" | "paths_without_writes" | "invalid_paths" | "lethal_trifecta" | "features_invalid" | "features_without_frozen_tests" | "features_cap_exceeded" | "missing_rationale" | "missing_citation" | "unknown_section" | "adapt_frozen" | "not_in_place" | "invalid_run_record" | "unknown_skill" | "skill_unpublished" | "duplicate_skill" | "skill_tool_not_granted" | "custom_tool_unpinned" | "unknown_custom_tool" | "custom_tool_unpublished" | "custom_tool_conflict" | "custom_write_not_tool_node" | "custom_write_without_gate" | "invalid_args";
+        IssueCode: "schema" | "id_mismatch" | "duplicate_node_id" | "invalid_expression" | "not_allowed_in_loop" | "not_allowed_in_map" | "not_allowed_in_parallel" | "reference" | "publish_not_tool_node" | "publish_without_gate" | "create_not_tool_node" | "create_without_gate" | "create_not_first" | "unknown_tool" | "policy_limit" | "budget_unpriced_model" | "invalid_schema" | "port_mismatch" | "artifact_unknown" | "artifact_conflict" | "invalid_vote" | "invalid_router" | "not_allowed_in_orchestrator" | "subflow_unknown" | "subflow_cycle" | "subflow_unpublished" | "invalid_gate" | "jira_write_not_tool_node" | "jira_write_without_gate" | "jira_write_not_shown" | "on_review_invalid" | "copilot_connection_required" | "no_writer_before" | "tool_node_only" | "evidence_not_in_loop" | "evidence_unknown_writer" | "invalid_evidence" | "invalid_protect" | "allow_unknown_writer" | "protected_change_without_gate" | "start_from_unknown_writer" | "start_from_without_gate" | "start_from_not_allowed" | "invalid_review" | "review_unknown_writer" | "review_not_in_loop" | "invalid_gate_review" | "breakers_out_of_range" | "paths_without_writes" | "invalid_paths" | "lethal_trifecta" | "features_invalid" | "features_without_frozen_tests" | "features_cap_exceeded" | "missing_rationale" | "missing_citation" | "unknown_section" | "adapt_frozen" | "not_in_place" | "invalid_run_record" | "unknown_skill" | "skill_unpublished" | "duplicate_skill" | "skill_tool_not_granted" | "unknown_tool_connection" | "connection_not_mcp" | "resource_uri_invalid" | "duplicate_resource" | "unknown_prompt" | "prompt_unpublished" | "prompt_argument_missing" | "prompt_argument_unknown" | "custom_tool_unpinned" | "unknown_custom_tool" | "custom_tool_unpublished" | "custom_tool_conflict" | "custom_write_not_tool_node" | "custom_write_without_gate" | "invalid_args";
         /**
          * JiraConnectionOut
          * @description The workspace's Jira connection. Its tokens are never returned.
@@ -5863,7 +6080,7 @@ export interface components {
             tools?: components["schemas"]["ToolManifest"][];
             /**
              * Ui
-             * @description How the side panel lays out `parameters`: an rjsf `uiSchema` keyed by field, with `ui:order`, `ui:widget` (`textarea`, `checkboxes`), `ui:field` (`json`, `workflow_ref`, `skills`), `ui:placeholder`, `ui:readonly` and `ui:options` (`advanced`, `addable`, `removable`, `orderable`).
+             * @description How the side panel lays out `parameters`: an rjsf `uiSchema` keyed by field, with `ui:order`, `ui:widget` (`textarea`, `checkboxes`), `ui:field` (`json`, `workflow_ref`, `skills`, `resources`, `instructions_from`), `ui:placeholder`, `ui:readonly` and `ui:options` (`advanced`, `addable`, `removable`, `orderable`).
              */
             ui?: {
                 [key: string]: unknown;
@@ -5895,6 +6112,20 @@ export interface components {
         };
         /** @enum {string} */
         NotEditable: "binary" | "too_large" | "deleted" | "renamed" | "over_limit";
+        /**
+         * OmittedContent
+         * @description A part of a rendered prompt that is not text and so is not in the captured copy.
+         */
+        OmittedContent: {
+            /** Type */
+            type: string;
+            /** Role */
+            role: string;
+            /** Uri */
+            uri?: string | null;
+            /** Mime Type */
+            mime_type?: string | null;
+        };
         /**
          * OnReview
          * @description What a review comment on the workflow's pull request does (7.6): `@<app> fix this` from
@@ -6227,6 +6458,87 @@ export interface components {
             model: string;
             price: components["schemas"]["Price"];
         };
+        /** PromptArgument */
+        PromptArgument: {
+            /** Name */
+            name: string;
+            /** Description */
+            description?: string | null;
+            /**
+             * Required
+             * @default false
+             */
+            required: boolean;
+        };
+        /**
+         * PromptArgumentIn
+         * @description An argument as a saved version declares it. Its name is checked by the route, so that a
+         *     bad one is refused with a code.
+         */
+        PromptArgumentIn: {
+            /** Name */
+            name: string;
+            /** Description */
+            description?: string | null;
+            /**
+             * Required
+             * @default false
+             */
+            required: boolean;
+        };
+        /** PromptCaptureResponse */
+        PromptCaptureResponse: {
+            /** Prompt */
+            prompt: string;
+            /** Description */
+            description: string | null;
+            /** Arguments */
+            arguments: components["schemas"]["CapturedArgumentOut"][];
+            /** Text */
+            text: string;
+            /** Omitted */
+            omitted: components["schemas"]["OmittedContent"][];
+            refusal: components["schemas"]["CaptureRefusalOut"] | null;
+            /**
+             * Captured At
+             * Format: date-time
+             */
+            captured_at: string;
+        };
+        /**
+         * PromptContentIn
+         * @description What a version holds, as `POST /prompts/{id}/versions` takes it.
+         */
+        PromptContentIn: {
+            /** Description */
+            description: string;
+            /**
+             * Text
+             * @description The instructions, with a `{{name}}` slot wherever an argument's value goes. At most 32,000 characters.
+             */
+            text: string;
+            /**
+             * Arguments
+             * @description At most 20.
+             */
+            arguments?: components["schemas"]["PromptArgumentIn"][];
+            source: components["schemas"]["PromptSource"];
+        };
+        /**
+         * PromptErrorDetail
+         * @description The `detail` of a refused request. `code` is one of `prompt_exists`, `already_published`,
+         *     `hidden_text`, `prompt_too_large`, `prompt_too_many_arguments`, `prompt_argument_name_invalid`,
+         *     `prompt_argument_duplicate`, `unknown_tool_connection`, `connection_not_mcp`,
+         *     `tool_connection_not_usable` or, for a capture, a call's fixed code.
+         */
+        PromptErrorDetail: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+            /** Prompt Id */
+            prompt_id?: string | null;
+        };
         /** PromptMessageOut */
         PromptMessageOut: {
             /**
@@ -6251,12 +6563,175 @@ export interface components {
              */
             size?: number | null;
         };
+        /**
+         * PromptRef
+         * @description The version a node takes its instructions from, and the values of its arguments.
+         */
+        PromptRef: {
+            /**
+             * Prompt
+             * @description The team prompt's id.
+             */
+            prompt: string;
+            /**
+             * Version
+             * @description The version the node is pinned to.
+             */
+            version: number;
+            /**
+             * Arguments
+             * @description A value for each argument the version declares, written by the workflow's author or bound by a template's parameters; never an earlier step's output.
+             */
+            arguments?: {
+                [key: string]: string;
+            };
+        };
         /** PromptRendered */
         PromptRendered: {
             /** Description */
             description?: string | null;
             /** Messages */
             messages: components["schemas"]["PromptMessageOut"][];
+        };
+        /** PromptResponse */
+        PromptResponse: {
+            /** Id */
+            id: string;
+            /** Description */
+            description: string;
+            /** Latest Version */
+            latest_version: number;
+            /**
+             * Published Version
+             * @description The highest published version; null while none is.
+             */
+            published_version: number | null;
+            /**
+             * Updated At
+             * Format: date-time
+             * @description When the latest version was saved.
+             */
+            updated_at: string;
+            source: components["schemas"]["PromptSource"];
+            latest: components["schemas"]["PromptVersionResponse"];
+            /** @description The highest published version; null while none is. */
+            published: components["schemas"]["PromptVersionResponse"] | null;
+        };
+        /**
+         * PromptSource
+         * @description Where a version was captured: the connection, the prompt's name on the server and when.
+         */
+        PromptSource: {
+            /** Connection */
+            connection: string;
+            /** Prompt */
+            prompt: string;
+            /**
+             * Captured At
+             * Format: date-time
+             */
+            captured_at: string;
+        };
+        /**
+         * PromptSummaryOut
+         * @description A team prompt in the workspace's list: the latest version's description and source.
+         */
+        PromptSummaryOut: {
+            /** Id */
+            id: string;
+            /** Description */
+            description: string;
+            /** Latest Version */
+            latest_version: number;
+            /**
+             * Published Version
+             * @description The highest published version; null while none is.
+             */
+            published_version: number | null;
+            /**
+             * Updated At
+             * Format: date-time
+             * @description When the latest version was saved.
+             */
+            updated_at: string;
+            source: components["schemas"]["PromptSource"];
+        };
+        /** PromptUseNodeOut */
+        PromptUseNodeOut: {
+            /** Node Id */
+            node_id: string;
+            /**
+             * Version
+             * @description The version the node pins.
+             */
+            version: number;
+        };
+        /**
+         * PromptUseOut
+         * @description A workflow whose latest version uses the prompt.
+         */
+        PromptUseOut: {
+            /** Workflow Id */
+            workflow_id: string;
+            /** Name */
+            name: string;
+            /** Latest Version */
+            latest_version: number;
+            /** Nodes */
+            nodes: components["schemas"]["PromptUseNodeOut"][];
+        };
+        /** PromptUsesResponse */
+        PromptUsesResponse: {
+            /**
+             * Items
+             * @description By name. Only each workflow's latest version is counted.
+             */
+            items: components["schemas"]["PromptUseOut"][];
+        };
+        /**
+         * PromptVersionResponse
+         * @description One version of a team prompt.
+         */
+        PromptVersionResponse: {
+            /** Prompt Id */
+            prompt_id: string;
+            /** Version */
+            version: number;
+            /** Description */
+            description: string;
+            /** Text */
+            text: string;
+            /** Arguments */
+            arguments: components["schemas"]["PromptArgument"][];
+            source: components["schemas"]["PromptSource"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Published */
+            published: boolean;
+            /**
+             * Published At
+             * @description When this version was published; null for a draft.
+             */
+            published_at: string | null;
+        };
+        /** PromptVersionsResponse */
+        PromptVersionsResponse: {
+            /**
+             * Items
+             * @description Newest first.
+             */
+            items: components["schemas"]["PromptVersionResponse"][];
+        };
+        /** PromptsResponse */
+        PromptsResponse: {
+            /**
+             * Items
+             * @description By id.
+             */
+            items: components["schemas"]["PromptSummaryOut"][];
         };
         /**
          * ProtectPolicy
@@ -6310,6 +6785,14 @@ export interface components {
              * @description GitHub's price of an AI credit ($0.01): what `copilot_credit_usd` is unless the workspace changed it.
              */
             default_copilot_credit_usd: number;
+        };
+        /** PublishPromptRequest */
+        PublishPromptRequest: {
+            /**
+             * Version
+             * @description The version to publish.
+             */
+            version: number;
         };
         /** PublishSkillRequest */
         PublishSkillRequest: {
@@ -7025,6 +7508,32 @@ export interface components {
             binary: boolean;
             /** Size */
             size: number;
+        };
+        /**
+         * ResourceGrant
+         * @description One resource a node may read: a connection and a URI, or a URI template.
+         */
+        ResourceGrant: {
+            /**
+             * Connection
+             * @description An MCP tool connection.
+             */
+            connection: string;
+            /**
+             * Uri
+             * @description One resource, matched exactly.
+             */
+            uri?: string | null;
+            /**
+             * Uri Template
+             * @description A URI template (RFC 6570): any URI that fits it.
+             */
+            uri_template?: string | null;
+            /**
+             * Description
+             * @description What the agent is told it holds, written by the workflow's author.
+             */
+            description?: string | null;
         };
         /** ResourceRead */
         ResourceRead: {
@@ -12218,7 +12727,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Only these actions; may be given several times. */
-                action?: ("run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "workspace.agent_rules_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "definition_draft.created" | "template.promoted" | "template.withdrawn" | "template.hidden" | "template.published" | "template.unpublished" | "skill.created" | "skill.versioned" | "skill.published" | "tool_connection.created" | "tool_connection.secret_set" | "tool_connection.listed" | "tool_connection.session_opened" | "tool_connection.resource_read" | "tool_connection.prompt_rendered" | "tool_connection.tool_tried" | "tool.created" | "tool.versioned" | "tool.published" | "tool.tested")[] | null;
+                action?: ("run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "workspace.agent_rules_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "definition_draft.created" | "template.promoted" | "template.withdrawn" | "template.hidden" | "template.published" | "template.unpublished" | "skill.created" | "skill.versioned" | "skill.published" | "prompt.captured" | "prompt.created" | "prompt.versioned" | "prompt.published" | "tool_connection.created" | "tool_connection.secret_set" | "tool_connection.listed" | "tool_connection.session_opened" | "tool_connection.resource_read" | "tool_connection.prompt_rendered" | "tool_connection.tool_tried" | "tool.created" | "tool.versioned" | "tool.published" | "tool.tested")[] | null;
                 /** @description Only entries about this run. */
                 run_id?: string | null;
                 /** @description Entries at or after this time. */
@@ -14484,6 +14993,373 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listPrompts: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptsResponse"];
+                };
+            };
+            /** @description No such workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    createPrompt: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePromptRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptVersionResponse"];
+                };
+            };
+            /** @description No workspace with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `prompt_exists` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptErrorDetail"];
+                };
+            };
+            /** @description A fixed refusal code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptErrorDetail"];
+                };
+            };
+        };
+    };
+    getPrompt: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                prompt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptResponse"];
+                };
+            };
+            /** @description No such workspace, prompt or version */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listPromptUses: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                prompt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptUsesResponse"];
+                };
+            };
+            /** @description No such workspace, prompt or version */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listPromptVersions: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                prompt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptVersionsResponse"];
+                };
+            };
+            /** @description No such workspace, prompt or version */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    addPromptVersion: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                prompt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromptContentIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptVersionResponse"];
+                };
+            };
+            /** @description No such workspace, prompt or version */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A fixed refusal code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptErrorDetail"];
+                };
+            };
+        };
+    };
+    publishPrompt: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                prompt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishPromptRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptVersionResponse"];
+                };
+            };
+            /** @description No such workspace, prompt or version */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `already_published` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptErrorDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    capturePrompt: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CapturePromptRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptCaptureResponse"];
+                };
+            };
+            /** @description No such workspace or connection */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `tool_connection_not_usable` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptErrorDetail"];
+                };
+            };
+            /** @description A fixed refusal code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromptErrorDetail"];
                 };
             };
         };
