@@ -28,6 +28,7 @@ import {
   WRITER,
 } from "./runs";
 import { ensureShownMcp, mockExplorer } from "./explorer-mock";
+import { mockCapture, shownWorkflow, ensureShownPrompt } from "./prompts";
 import { ensureShownSkill } from "./skills";
 import { readyDraft } from "./definitions";
 import { ensureShownTool } from "./tools";
@@ -157,6 +158,33 @@ for (const colorScheme of ["light", "dark"] as const) {
       await page.getByRole("button", { name: "Edit parameters of writer" }).click();
       const panel = page.getByTestId("node-panel").filter({ visible: true });
       await expect(panel.getByRole("button", { name: "Grant 1 tool" })).toBeVisible();
+      await expectNoSeriousIssues(page);
+    });
+
+    test("team prompts and MCP grants: the screens have no serious a11y issues", async ({
+      page,
+      request,
+    }) => {
+      test.slow();
+      const { prompt, connection } = await ensureShownPrompt(request);
+      await mockCapture(page, connection);
+      await open(page, "/tools?tab=prompts");
+      await expect(page.getByText(prompt).filter({ visible: true }).first()).toBeVisible();
+      await expectNoSeriousIssues(page);
+      await open(page, `/tools/prompts/${prompt}`);
+      await expect(page.getByRole("region", { name: "Instructions" })).toBeVisible();
+      await expectNoSeriousIssues(page);
+      await page.getByRole("button", { name: "Capture again" }).first().click();
+      const sheet = page.getByTestId("capture-sheet");
+      await expect(sheet.getByRole("textbox", { name: "Instructions" })).toBeVisible();
+      await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+      await expectNoSeriousIssues(page);
+      await open(page, `/workflows/${await shownWorkflow(request, `a11y-${colorScheme}`)}`);
+      await page.getByRole("button", { name: "Edit parameters of writer" }).click();
+      const panel = page.getByTestId("node-panel").filter({ visible: true });
+      await expect(panel.getByRole("region", { name: "Preview" })).toBeVisible();
+      await panel.getByRole("button", { name: "Add resource" }).click();
+      await expect(panel.getByLabel("Connection")).toBeVisible();
       await expectNoSeriousIssues(page);
     });
 

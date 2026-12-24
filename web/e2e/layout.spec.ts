@@ -27,6 +27,7 @@ import {
   WRITER,
 } from "./runs";
 import { ensureShownMcp, mockExplorer } from "./explorer-mock";
+import { mockCapture, shownWorkflow, ensureShownPrompt } from "./prompts";
 import { ensureShownSkill } from "./skills";
 import { readyDraft } from "./definitions";
 import { ensureShownTool } from "./tools";
@@ -254,6 +255,36 @@ test("drafts from a file: the sheet, the draft pages and their forms", async ({
     page.getByTestId("edit-sheet").getByRole("textbox", { name: "Instructions" }),
   ).toBeVisible();
   await checkSheetOpen(page, "drafted-skill-sheet");
+});
+
+test("team prompts and MCP grants: the list, a prompt, capture and the panel", async ({
+  page,
+  request,
+}) => {
+  test.slow(); // five screens
+  const { prompt, connection } = await ensureShownPrompt(request);
+  await mockCapture(page, connection);
+  await page.goto("/tools?tab=prompts");
+  await expect(page.getByText(prompt).filter({ visible: true }).first()).toBeVisible();
+  await checkPage(page, "prompts");
+  await page.goto(`/tools/prompts/${prompt}`);
+  await expect(page.getByRole("region", { name: "Instructions" })).toBeVisible();
+  await checkPage(page, "prompt");
+  await page.getByRole("button", { name: "Capture again" }).first().click();
+  await expect(
+    page.getByTestId("capture-sheet").getByRole("textbox", { name: "Instructions" }),
+  ).toBeVisible();
+  await checkSheetOpen(page, "capture-sheet");
+  await page.goto(`/workflows/${await shownWorkflow(request, "layout")}`);
+  await page.getByRole("button", { name: "Edit parameters of writer" }).click();
+  const panel = page.getByTestId("node-panel").filter({ visible: true });
+  await expect(panel.getByRole("region", { name: "Preview" })).toBeVisible();
+  if (page.viewportSize()!.width < 768) await checkSheetOpen(page, "mcp-panel");
+  else {
+    const overflow = await panel.evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(overflow, "the panel scrolls sideways").toBeLessThanOrEqual(0);
+    await screenshot(page, "mcp-panel");
+  }
 });
 
 test("skills: the list, the import sheet, a skill and the picker", async ({ page, request }) => {
