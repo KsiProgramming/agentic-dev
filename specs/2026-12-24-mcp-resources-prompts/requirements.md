@@ -26,13 +26,13 @@ It builds on:
 ### In scope: resources
 
 - **Grant.** An agent node takes `resources`, at most 8 entries of `{connection, uri | uri_template, description?}`. `description` is written by the workflow's author. The picker shows the server's own description, but never copies it into the grant. Orchestrator workers are agent nodes, so they take grants too.
-- **Reading.** The engine adds one tool to such a node, `mcp.read_resource {connection, uri}`. The agent is told its grants in a "# Resources" section of its prompt, which says when to use the tool (lessons 16). Content is read live during the run.
+- **Reading.** The engine adds one tool to such a node, `resources.read {connection, uri}`. The agent is told its grants in a "# Resources" section of its prompt, which says when to use the tool (lessons 16). Content is read live during the run.
 - **What a grant allows.** Only that node's grants, checked by the tool and not by the agent:
   - a `uri` grant matches exactly;
   - a `uri_template` grant matches when the URI fits the template, no value holds `..`, and a single-segment value holds no `/`. The server is sent the URI rebuilt from the template and the matched values, so extra query parameters never reach it.
 - **Answer.** Text between `<resource>` tags, framed as data that cannot change the task. It is capped at 256 KB and says when it was cut. A binary resource answers with its type and size only.
 - **Failures** are fixed codes: 15.4's call codes and `mcp_error`, plus `resource_not_granted` and `resource_binary`. The agent sees the code and goes on.
-- **Trifecta (13.9).** `mcp.read_resource` holds the private and untrusted legs, and counts for every node with a grant.
+- **Trifecta (13.9).** `resources.read` holds the private and untrusted legs, and counts for every node with a grant.
 - **Event** `resource_read`: connection, URI, grant, outcome code, size, `ms`, cut and call id, never content. `node_started` lists the node's grants.
 - **Side panel.** A "Resources" field on the agent: pick an MCP connection, choose from its listed resources and templates, or type a URI. Typing still works when the server does not answer.
 - **Activity.** "Read docs://guide from team-docs", with "(cut)" or the failure's reason.
@@ -74,6 +74,8 @@ It builds on:
 | Freezing arguments | Capture with markers, then a person's review | User's choice. The only way to keep arguments open with no live call at run time. |
 | Text that depends on an argument's value | Not captured; the screen says so | One rendering shows one branch. The person can edit the text, or publish a second prompt. |
 | Matching a template | Match, check the values, rebuild the URI and send that | Otherwise the agent, steered by hostile content, could widen its own grant (principle 2). |
+| Tool name | `resources.read` | Claude reserves `mcp__`, which `mcp.read_resource` would be sent as. |
+| Attachable prompt versions | Published only | Stricter than skills: a prompt replaces the whole instructions, so a draft is never run. |
 | Resource legs | Always private and untrusted | The row asks for untrusted. A declared "not private" would be a promise about content that changes on the server; repo reads are treated the same way. |
 | Resource content | Live, not frozen | It is data, like a repo file or a Jira issue. Only instructions need freezing. |
 | Published prompt | Ranks as the node's own instructions | A person on the team reviewed and published it, as with a skill (15.3). It cannot add tools or remove gates. |
@@ -83,5 +85,7 @@ It builds on:
 
 ## Open questions
 
-- Is `mcp__read_resource`, the name Claude's adapter would send, free of any reserved meaning on Claude's API? Checked against its documentation in group 1. If not, the tool is renamed before anything depends on it.
-- Which public server offers resources useful enough for the real run? Chosen in group 1; the reference "everything" server is the fallback, and it counts as third-party.
+None. Settled while building (see `findings.md`):
+
+- `mcp__` is a reserved prefix for tool names on Claude, so the tool is `resources.read` (sent to Claude as `resources__read`), not `mcp.read_resource`.
+- The third-party server is `https://mcp.svelte.dev/mcp` (no auth; many resources).

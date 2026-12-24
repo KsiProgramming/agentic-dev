@@ -13,7 +13,7 @@ One PR, one commit per group. Groups 2 to 4 finish resources before groups 5 to 
 - [ ] `agentic_runtime.mcp_resources` (pure): the grant model, caps, framing and quoting (a closing tag in the text is broken, as `rules.quote`), and `PinnedResources` with `enter` and `leave`, as `PinnedSkills`.
 - [ ] Grant matching in `agentic_tools`: exact, or template match, value checks and rebuilt URI. Table tests cover `..`, `%2e%2e`, `%2F`, extra query parameters, a multi-segment `{+path}`, another connection and another node's grant.
 - [ ] `spec/mcp_resources.py`: the issues, read from a connection catalogue loaded before the check, as skills are. Wire every caller of `validate_workflow` and `check_ops`; a caller that forgets fails closed.
-- [ ] Trifecta: `MCP_MANIFESTS`, counted for nodes with grants. The registry test covers them, and a spec naming `mcp.read_resource` in `tools` gets `unknown_tool`.
+- [ ] Trifecta: `RESOURCE_MANIFESTS`, counted for nodes with grants. The registry test covers them, and a spec naming `resources.read` in `tools` gets `unknown_tool`.
 
 ## 3. Resources: runtime
 - [ ] Move `read_resource` from `ExplorerSession` to `McpSession`, so the worker and the explorer share one implementation and one redaction. Explorer tests stay green unchanged.

@@ -185,3 +185,36 @@ async def test_a_rerun_from_a_step_checks_an_edited_grant_and_prompt(
     assert bad.status_code == 422 and "unknown_tool_connection" in bad.text, bad.text
     bad = await rerun("instructions_from", TOLD | {"version": 3})
     assert bad.status_code == 422 and "unknown_prompt" in bad.text, bad.text
+
+    # Switching a step from written instructions to a team prompt, as the rerun sheet sends it.
+    written = await run(client, workspace)
+    async with sessions.begin() as session:
+        other = UUID(written.json()["run_id"])
+        await session.execute(update(Run).where(Run.id == other).values(status="completed"))
+        session.add(
+            RunEventRow(
+                run_id=other,
+                seq=1,
+                type="node_started",
+                node_id="writer",
+                payload={},
+                created_at=datetime.now(UTC),
+            )
+        )
+    switched = await client.post(
+        f"/runs/{other}/rerun",
+        params=params(workspace),
+        json={
+            "from": {
+                "node_id": "writer",
+                "set_params": [
+                    {"path": "instructions", "value": None},
+                    {"path": "instructions_from", "value": TOLD},
+                ],
+            }
+        },
+    )
+    assert switched.status_code == 202, switched.text
+    async with sessions() as session:
+        row = await session.get(Run, UUID(switched.json()["run_id"]))
+        assert row is not None and row.prompts == {"writer": TOLD}

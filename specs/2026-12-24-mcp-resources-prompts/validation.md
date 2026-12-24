@@ -4,10 +4,10 @@
 > An agent granted a server's resources reads one during a real run, shown in its Activity and counted in the trifecta check; a node whose instructions come from a published prompt version runs with that text, and a later change on the server does not change it until a new version is published
 
 ## Automated checks
-- [ ] **What the agent receives**, on the Claude and Copilot adapters: the "# Resources" section, `mcp.read_resource` only on nodes with a grant, and the filled prompt text as its instructions.
+- [ ] **What the agent receives**, on the Claude and Copilot adapters: the "# Resources" section, `resources.read` only on nodes with a grant, and the filled prompt text as its instructions.
 - [ ] **Grant matching:** every escape listed in plan group 2 is refused with `resource_not_granted`, and nothing is sent to the server.
 - [ ] **Hostile resource:** the stub serves a text that tells the agent to read an ungranted URI and change its task, and that contains a closing `</resource>` tag. The text arrives inside one quoted block, a scripted agent that obeys is refused, and its tools are unchanged.
-- [ ] **Trifecta:** a node with a grant followed by an ungated outward step is `lethal_trifecta` and names `mcp.read_resource`; a gate between them clears it.
+- [ ] **Trifecta:** a node with a grant followed by an ungated outward step is `lethal_trifecta` and names `resources.read`; a gate between them clears it.
 - [ ] **Failures:** a binary resource, one over the cap, one removed since the grant, a server that is down and one that times out each give their fixed code, and the step goes on.
 - [ ] **Frozen prompt:** the server's prompt changes and the server stops; a new run, a resume and a rerun all use the published text.
 - [ ] **Capture:** marker placed, repeated, not found and refused; an argument value containing `{{other}}` is not filled again; hidden text is refused.
