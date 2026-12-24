@@ -502,6 +502,11 @@ class Run(Base):
     # The skill versions each agent node is pinned to (15.3), `{node_id: [{id, version}]}`, frozen
     # when the run was created: a resume or a rerun tells the same ones. Null: no node has skills.
     skills: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
+    # The MCP resources each agent node is granted (15.9), `{node_id: [grant]}`, and the team
+    # prompt each takes its instructions from, `{node_id: {prompt, version, arguments}}`, frozen
+    # when the run was created. Null: no node has any.
+    mcp_resources: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
+    prompts: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
     # The user tools the run is pinned to (15.4), `{pins, versions}` as `custom_tools_column` builds
     # it, frozen when the run was created. Null: the workflow pins none.
     custom_tools: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
@@ -1098,6 +1103,68 @@ class SkillPublication(Base):
 
     workspace_id: Mapped[UUID] = mapped_column(primary_key=True)
     skill_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    published_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class Prompt(Base):
+    """A team prompt of a workspace (15.9), keyed by its id. Its versions are in
+    `prompt_versions`; `latest_version` is the one a new version follows."""
+
+    __tablename__ = "prompts"
+
+    workspace_id: Mapped[UUID] = mapped_column(ForeignKey("workspaces.id"), primary_key=True)
+    prompt_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    latest_version: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PromptVersion(Base):
+    """One version of a team prompt, append only: its text with `{{argument}}` slots, its
+    `arguments` as `[{name, description, required}]` and its `source`
+    `{connection, prompt, captured_at}`."""
+
+    __tablename__ = "prompt_versions"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["workspace_id", "prompt_id"],
+            ["prompts.workspace_id", "prompts.prompt_id"],
+            name="fk_prompt_versions_prompt",
+        ),
+        CheckConstraint("version >= 1", name="ck_prompt_versions_version"),
+    )
+
+    workspace_id: Mapped[UUID] = mapped_column(primary_key=True)
+    prompt_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    description: Mapped[str] = mapped_column(Text)
+    text: Mapped[str] = mapped_column(Text)
+    arguments: Mapped[list[dict[str, JsonValue]]] = mapped_column(JSONB, server_default="[]")
+    source: Mapped[dict[str, JsonValue]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PromptPublication(Base):
+    """A published version of a team prompt (15.9), append only. Only published versions can be
+    used."""
+
+    __tablename__ = "prompt_publications"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["workspace_id", "prompt_id", "version"],
+            [
+                "prompt_versions.workspace_id",
+                "prompt_versions.prompt_id",
+                "prompt_versions.version",
+            ],
+            name="fk_prompt_publications_version",
+        ),
+    )
+
+    workspace_id: Mapped[UUID] = mapped_column(primary_key=True)
+    prompt_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     version: Mapped[int] = mapped_column(Integer, primary_key=True)
     published_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
