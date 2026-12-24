@@ -1,7 +1,7 @@
 """MCP resource grants and team prompts on agent nodes (15.9): the spec fields, the validation
 issues, the trifecta legs, the pins a run keeps and template parameters."""
 
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -15,7 +15,14 @@ from agentic_engine.spec import (
 )
 from agentic_engine.spec.mcp_resources import resource_grants
 from agentic_engine.spec.prompts import PromptEntry, prompt_pins, prompt_refs
-from agentic_engine.templates.parameters import ParameterTarget, Refusal, bindable_kind
+from agentic_engine.templates.parameters import (
+    ParameterTarget,
+    Refusal,
+    TemplateParameter,
+    bind,
+    bindable_kind,
+    check_parameters,
+)
 
 type Doc = dict[str, Any]
 
@@ -187,3 +194,23 @@ def test_a_template_binds_a_prompts_arguments_and_not_its_instructions() -> None
     plain = workflow(agent("w"))
     target = ParameterTarget(node_id="w", path="instructions_from.arguments.area")
     assert isinstance(bindable_kind(plain, target), Refusal)
+
+
+def test_an_argument_with_a_dot_or_hyphen_in_its_name_can_be_a_parameter() -> None:
+    spec = workflow(
+        agent(instructions_from={"prompt": "review", "version": 1, "arguments": {"area": "a"}})
+    )
+    node_id = spec["root"]["steps"][0]["id"]
+    parameters = [
+        TemplateParameter(
+            key=key,
+            title=key,
+            targets=[ParameterTarget(node_id=node_id, path=f"instructions_from.arguments.{name}")],
+        )
+        for key, name in (("path", "file-path"), ("repo", "repo.name"))
+    ]
+
+    assert check_parameters(spec, parameters) == []
+    bound = bind(spec, parameters, {"path": "a.py", "repo": "x"})
+    ref = cast(dict[str, Any], bound)["root"]["steps"][0]["instructions_from"]
+    assert ref["arguments"] == {"area": "a", "file-path": "a.py", "repo.name": "x"}

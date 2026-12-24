@@ -165,3 +165,17 @@ test("a failed capture offers a retry, and closing an edited text asks first", a
   fireEvent.click(await screen.findByRole("button", { name: "Discard" }));
   expect(onOpenChange).toHaveBeenCalledWith(false);
 });
+
+test("capturing again over an edited text asks first", async () => {
+  const sampled = captured({
+    arguments: [{ name: "area", description: null, required: true, status: "sample" }],
+  });
+  const { fetch } = show({ [CAPTURE]: () => json(200, sampled) });
+  await screen.findByRole("textbox", { name: "Instructions" });
+  fireEvent.change(textBox(), { target: { value: "My own words." } });
+  fireEvent.click(screen.getByRole("button", { name: "Capture again with samples" }));
+  const dialog = await screen.findByRole("alertdialog", { name: "Capture again?" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Keep editing" }));
+  expect(textBox().value).toBe("My own words.");
+  expect(await bodies(fetch, "prompt-captures")).toHaveLength(1);
+});

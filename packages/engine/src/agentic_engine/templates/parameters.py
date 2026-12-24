@@ -31,7 +31,7 @@ from agentic_engine.spec import (
     apply_ops,
 )
 from agentic_engine.spec.models import NodeId
-from agentic_runtime.prompts import ARGUMENT_VALUE_MAX
+from agentic_runtime.prompts import ARGUMENT_NAME_PATTERN, ARGUMENT_VALUE_MAX
 
 TEMPLATE_ICONS: Final = (
     "file-text",
@@ -189,6 +189,13 @@ _INDEX = re.compile(r"\[\d+\]")
 
 
 def _parts(path: str) -> list[str | int] | None:
+    if path.startswith(_PROMPT_ARGUMENTS):
+        # A prompt's argument is one name, which may hold `.` and `-` (MCP names such as
+        # `file-path`), so it is the rest of the path, not a path of its own.
+        name = path.removeprefix(_PROMPT_ARGUMENTS)
+        if not re.fullmatch(ARGUMENT_NAME_PATTERN, name):
+            return None
+        return ["instructions_from", "arguments", name]
     if not _SHAPE.fullmatch(path):
         return None
     return [int(p[1:-1]) if p.startswith("[") else p for p in _PART.findall(path)]
@@ -741,6 +748,7 @@ def values_to_ops(
             raise ParameterValueError(key, "is not a parameter of this template")
     kinds = parameter_kinds(spec, parameters)
     ops: list[SetParam] = []
+    arguments: dict[str, dict[str, JsonValue]] = {}
     for parameter in parameters:
         if parameter.key not in values or values[parameter.key] is None:
             if parameter.required:
@@ -752,11 +760,23 @@ def values_to_ops(
         value = values[parameter.key]
         _check_value(parameter, kind, value)
         # A target that already holds the value needs no op (the default makes none).
-        ops.extend(
-            SetParam(op="setParam", node_id=t.node_id, path=t.path, value=value)
-            for t in parameter.targets
-            if _default_of(spec, t) != value
-        )
+        for t in parameter.targets:
+            if _default_of(spec, t) == value:
+                continue
+            if t.node_id is None or not t.path.startswith(_PROMPT_ARGUMENTS):
+                ops.append(SetParam(op="setParam", node_id=t.node_id, path=t.path, value=value))
+                continue
+            # `setParam` cannot name an argument such as `file-path`, so a node's arguments are
+            # set as one value.
+            node = find_node(spec, t.node_id) or {}
+            current = _member(_member(node, "instructions_from"), "arguments")
+            held = cast(dict[str, JsonValue], current) if isinstance(current, dict) else {}
+            merged = arguments.setdefault(t.node_id, dict(held))
+            merged[t.path.removeprefix(_PROMPT_ARGUMENTS)] = value
+    ops.extend(
+        SetParam(op="setParam", node_id=node_id, path=_PROMPT_ARGUMENTS[:-1], value=values_)
+        for node_id, values_ in arguments.items()
+    )
     return ops
 
 
@@ -781,7 +801,11 @@ def bind(
                 p.key
                 for p in parameters
                 for t in p.targets
-                if (op is not None and (t.node_id, t.path) == (op.node_id, op.path))
+                if (
+                    op is not None
+                    and t.node_id == op.node_id
+                    and (t.path == op.path or t.path.startswith(f"{op.path}."))
+                )
                 or (op is None and e.node_id is not None and t.node_id == e.node_id)
             ),
             parameters[0].key if parameters else "",

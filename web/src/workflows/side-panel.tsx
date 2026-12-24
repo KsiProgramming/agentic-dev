@@ -98,17 +98,20 @@ export function ParamForm({
 
   // Two values changed at once (15.9's instructions switch) are one change, outside rjsf. The
   // callback never changes, as rjsf does not draw a field again for a new function.
-  const latest = useRef({ draft, onChange });
+  const latest = useRef({ draft, values, onChange });
   useLayoutEffect(() => {
-    latest.current = { draft, onChange };
+    latest.current = { draft, values, onChange };
   });
   const setValues = useCallback((patch: Json) => {
-    const next = Object.fromEntries(
-      Object.entries({ ...latest.current.draft, ...patch }).filter(([, v]) => v !== undefined),
-    );
+    const patched = (base: Json) =>
+      Object.fromEntries(Object.entries({ ...base, ...patch }).filter(([, v]) => v !== undefined));
+    const next = patched(latest.current.draft);
     latest.current.draft = next;
     setDraft(next);
-    latest.current.onChange(next);
+    // Over the accepted values, so a field the form holds as invalid is not sent with them.
+    const accepted = patched(latest.current.values);
+    latest.current.values = accepted;
+    latest.current.onChange(accepted);
   }, []);
   const instructions: InstructionsContext = {
     instructions: draft.instructions as string | undefined,

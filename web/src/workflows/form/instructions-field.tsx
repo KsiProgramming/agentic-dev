@@ -105,16 +105,20 @@ export function InstructionsField(props: FieldProps) {
   }
 
   function toWritten() {
-    setPicking(false);
-    if (!ref) return;
+    setCleared(false);
+    if (!ref) return setPicking(false);
     const text = written || (pinned ? filled(pinned, ref.arguments ?? {}) : "");
-    set({ instructions: text || undefined, instructions_from: undefined });
+    // With nothing to write (the version is not loaded) the prompt stays: a step needs one.
+    if (!text) return;
+    setPicking(false);
+    set({ instructions: text, instructions_from: undefined });
   }
 
   function choose(promptId: string) {
     const prompt = offered.find((p) => p.id === promptId);
     if (!prompt) return;
     if (instructions) setWritten(instructions);
+    setCleared(false);
     setPicking(false);
     set({
       instructions: undefined,

@@ -1381,7 +1381,8 @@ class Builder {
     const steps = stepsOf(this.timeline.steps, nodeId);
     const running = steps.filter((s) => s.status === "running");
     for (const step of [...running, ...steps.filter((s) => s.status !== "running")]) {
-      const call = step.turns.find(
+      // The newest, as an older call of the same URI may have had no read (a bad argument).
+      const call = step.turns.findLast(
         (t): t is ToolTurn =>
           t.kind === "tool" && t.resource?.code === null && asksForResource(t.arguments, read),
       );

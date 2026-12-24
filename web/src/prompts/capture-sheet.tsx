@@ -206,6 +206,9 @@ function Capture({ onDirty, onCancel, onClose, onSaved, ...target }: Target & Ha
     attempt: 0,
   });
   const [typed, setTyped] = useState<Record<string, string>>({});
+  // A new rendering replaces what was edited, so it is asked first.
+  const [edited, setEdited] = useState(false);
+  const [replacing, setReplacing] = useState(false);
   const capture = usePromptCapture(
     target.workspaceId,
     {
@@ -239,6 +242,7 @@ function Capture({ onDirty, onCancel, onClose, onSaved, ...target }: Target & Ha
   }
   const again = () => {
     const sent = Object.fromEntries(Object.entries(typed).filter(([, value]) => value !== ""));
+    setEdited(false);
     onDirty(false);
     setSamples((s) => ({ sent, attempt: s.attempt + 1 }));
   };
@@ -247,7 +251,7 @@ function Capture({ onDirty, onCancel, onClose, onSaved, ...target }: Target & Ha
       capture={capture.data}
       typed={typed}
       onType={(name, value) => setTyped((t) => ({ ...t, [name]: value }))}
-      onCapture={again}
+      onCapture={() => (edited ? setReplacing(true) : again())}
     />
   );
   if (capture.data.refusal) {
@@ -269,17 +273,36 @@ function Capture({ onDirty, onCancel, onClose, onSaved, ...target }: Target & Ha
     );
   }
   return (
-    <Review
-      key={capture.dataUpdatedAt}
-      {...target}
-      capture={capture.data}
-      samples={samples.sent}
-      sampling={sampling}
-      onDirty={onDirty}
-      onCancel={onCancel}
-      onClose={onClose}
-      onSaved={onSaved}
-    />
+    <>
+      <Review
+        key={capture.dataUpdatedAt}
+        {...target}
+        capture={capture.data}
+        samples={samples.sent}
+        sampling={sampling}
+        onDirty={(dirty) => {
+          setEdited(dirty);
+          onDirty(dirty);
+        }}
+        onCancel={onCancel}
+        onClose={onClose}
+        onSaved={onSaved}
+      />
+      <AlertDialog open={replacing} onOpenChange={setReplacing}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Capture again?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The new rendering replaces the id, description and text you edited.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep editing</AlertDialogCancel>
+            <AlertDialogAction onClick={again}>Capture again</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }
 

@@ -131,6 +131,15 @@ describe("instructions from a team prompt", () => {
     expect(screen.getByRole("textbox", { name: "Instructions" })).toHaveProperty("value", "Write.");
   });
 
+  test("typing instructions never removes a field the form holds as invalid", () => {
+    const view = panel(AGENT, routes([V1]));
+    fireEvent.change(screen.getByRole("textbox", { name: /^Role/ }), { target: { value: "" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Instructions" }), {
+      target: { value: "Write well." },
+    });
+    expect(view.node()).toMatchObject({ role: "W", instructions: "Write well." });
+  });
+
   test("arguments are written, previewed in one pass, and going back restores the text", async () => {
     const view = panel(AGENT, routes([V1]));
     fireEvent.click(screen.getByRole("radio", { name: "Team prompt" }));

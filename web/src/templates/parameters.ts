@@ -74,7 +74,14 @@ const PART = /[A-Za-z_][A-Za-z0-9_]*|\[\d+\]/g;
 const isObject = (value: unknown): value is Json =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+/** A prompt argument's name, which may hold `.` and `-`: the rest of the path (15.9). */
+const ARGUMENT_NAME = /^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/;
+
 function parts(path: string): (string | number)[] | null {
+  if (path.startsWith(PROMPT_ARGUMENTS)) {
+    const name = path.slice(PROMPT_ARGUMENTS.length);
+    return ARGUMENT_NAME.test(name) ? ["instructions_from", "arguments", name] : null;
+  }
   if (!SHAPE.test(path)) return null;
   return (path.match(PART) ?? []).map((p) => (p.startsWith("[") ? Number(p.slice(1, -1)) : p));
 }
