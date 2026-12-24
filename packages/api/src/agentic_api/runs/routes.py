@@ -1099,6 +1099,8 @@ async def rerun(
         raise _over_policy(e) from e
     except ProviderGapError as e:
         raise _no_copilot(e) from e
+    except ToolConnectionNotUsableError as e:
+        raise _tool_connection_not_usable(e) from e
     await enqueue_run(request.app.state.redis, new_id)
     return CreateRunResponse(
         run_id=new_id, events_url=str(request.url_for("stream_run_events", run_id=new_id))

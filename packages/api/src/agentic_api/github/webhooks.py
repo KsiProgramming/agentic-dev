@@ -46,6 +46,7 @@ from agentic_store import (
     ReviewLimitError,
     RunNotEndedError,
     StepNotRerunnableError,
+    ToolConnectionNotUsableError,
     audit_review_ignored,
     create_rerun,
     enqueue_run,
@@ -217,7 +218,13 @@ async def _follow_up(request: Request, github: GithubPlatform, event: ReviewEven
         return await ignored("busy", here, latest.id)
     except ReviewLimitError:
         return await ignored("limit", here, latest.id)
-    except (StepNotRerunnableError, StepNotFoundError, OpError, PolicyViolationError) as e:
+    except (
+        StepNotRerunnableError,
+        StepNotFoundError,
+        OpError,
+        PolicyViolationError,
+        ToolConnectionNotUsableError,
+    ) as e:
         log.warning("github delivery %s: no follow-up of %s (%s)", event.delivery_id, latest.id, e)
         details["error"] = str(e)[:500]
         return await ignored("start_failed", here, latest.id)

@@ -189,6 +189,8 @@ from agentic_runtime import (
 from agentic_runtime.claude import DEFAULT_MAX_TOKENS, DEFAULT_MAX_TURNS, DEFAULT_MODEL
 from agentic_runtime.custom_tools import PinnedCustomTools
 from agentic_runtime.fake import FakeRuntime, slow_echo_script
+from agentic_runtime.mcp_resources import PinnedResources
+from agentic_runtime.prompts import PinnedPrompts
 from agentic_runtime.rules import RuleFolders
 from agentic_runtime.skills import PinnedSkills
 from agentic_sandbox import (
@@ -272,10 +274,11 @@ from agentic_store import (
     waiting_runs,
     workspace_price_table,
 )
+from agentic_store.prompt_pins import connection_endpoints
 from agentic_store.sink import SANDBOX_KEPT_UNTIL
 from agentic_tools.artifacts import open_artifact_tools
 from agentic_tools.build import open_build_tools
-from agentic_tools.custom import CustomToolExecutor, GuardPolicy
+from agentic_tools.custom import CustomToolExecutor, GuardPolicy, McpSessions
 from agentic_tools.github import (
     GithubPublisher,
     GithubTarget,
@@ -284,6 +287,7 @@ from agentic_tools.github import (
 )
 from agentic_tools.jira import IssueOut, IssueReadError, open_jira_tools, read_issue
 from agentic_tools.repo import WRITE_TOOL_NAMES, open_repo_tools
+from agentic_tools.resources import McpResourceTools
 from agentic_tools.routing import RunTools
 from agentic_tools.scan import open_scan_tools
 from agentic_tools.skills import open_skill_tools
@@ -294,6 +298,7 @@ from agentic_worker.errors import RunSetupError
 from agentic_worker.fake_definitions import DefinitionFakeRuntime
 from agentic_worker.fake_scripts import ArchitectFakeRuntime, RepeatingFakeRuntime
 from agentic_worker.integrate import SandboxIntegrator
+from agentic_worker.mcp import load_prompts, load_resources
 from agentic_worker.providers import ProviderRouter, RoutedRuntimes, run_providers
 from agentic_worker.repo_profile import ensure_profile, profile_reader
 from agentic_worker.review import SandboxGateReview
@@ -1132,6 +1137,8 @@ async def _attempt(
         target = await _github_target(worker, run)
         jira = await _jira_access(worker, run)
         pins = await load_pins(worker.sessions, run)  # the skills its agents are pinned to (15.3)
+        prompts = await load_prompts(worker.sessions, run)  # their team prompts (15.9)
+        resources = load_resources(run)  # and the MCP resources they are granted
         if first:
             run = await _with_issue_brief(worker, run)
             run = await _with_review_brief(worker, run, target)
@@ -1274,8 +1281,14 @@ async def _attempt(
                 await copy_skills(sandbox, pins)
             tools = RunTools([tools, open_skill_tools(pins)])
         custom = PinnedCustomTools.from_column(run.custom_tools)
-        if custom:
-            tools = RunTools([tools, await _custom_tools(worker, run, custom, stack)])
+        if custom or resources:
+            # One MCP session per connection, shared by the user tools and `resources.read`.
+            sessions = McpSessions(GuardPolicy.from_env(), run_id=str(run.id))
+            stack.push_async_callback(sessions.aclose)
+            if custom:
+                tools = RunTools([tools, _custom_tools(worker, run, custom, sessions)])
+            if resources:
+                tools = RunTools([tools, await _resource_tools(worker, run, resources, sessions)])
         if jira is not None:
             web = worker.settings.web_base_url
             tracker = await stack.enter_async_context(
@@ -1322,6 +1335,8 @@ async def _attempt(
             protected=protected,
             rules=rules,
             skills=pins,
+            prompts=prompts,
+            resources=resources,
             custom=custom or None,
             breaker=breaker,
             adapted=adapted,
@@ -1684,6 +1699,8 @@ async def _workflow(
     protected: ProtectedPaths | None = None,
     rules: RuleFolders | None = None,
     skills: PinnedSkills | None = None,
+    prompts: PinnedPrompts | None = None,
+    resources: PinnedResources | None = None,
     custom: PinnedCustomTools | None = None,
     breaker: BreakerPause | None = None,
     adapted: AdaptationDecision | None = None,
@@ -1699,7 +1716,7 @@ async def _workflow(
     result = await _graph(
         worker, run, sink, last_seq, runtime, tools, decision, review, artifacts, integrator,
         saver, first=first, readable=readable, protected=protected, rules=rules, skills=skills,
-        custom=custom, breaker=breaker,
+        prompts=prompts, resources=resources, custom=custom, breaker=breaker,
         adaptation=adaptation, adapted=adapted,
     )  # fmt: skip
     while adaptation is not None and result.status == "waiting" and result.checkpoint is not None:
@@ -1717,7 +1734,7 @@ async def _workflow(
             worker, run, sink, await max_event_seq(worker.sessions, run.id), runtime, tools,
             None, review, artifacts, integrator, saver, first=False, readable=readable,
             protected=protected, rules=rules, skills=skills, custom=custom,
-            adaptation=adaptation, adapted=outcome.decision,
+            prompts=prompts, resources=resources, adaptation=adaptation, adapted=outcome.decision,
         )  # fmt: skip
     return result
 
@@ -1740,6 +1757,8 @@ async def _graph(
     protected: ProtectedPaths | None = None,
     rules: RuleFolders | None = None,
     skills: PinnedSkills | None = None,
+    prompts: PinnedPrompts | None = None,
+    resources: PinnedResources | None = None,
     custom: PinnedCustomTools | None = None,
     breaker: BreakerPause | None = None,
     adaptation: Adaptation | None = None,
@@ -1789,6 +1808,8 @@ async def _graph(
                 protected=protected,
                 rules=rules,
                 skills=skills,
+                prompts=prompts,
+                resources=resources,
                 custom=custom,
                 cost_baselines=run.cost_baselines,
                 run_record=run.run_record.enabled,
@@ -1822,6 +1843,8 @@ async def _graph(
             protected=protected,
             rules=rules,
             skills=skills,
+            prompts=prompts,
+            resources=resources,
             custom=custom,
             cost_baselines=run.cost_baselines,
             next_seq=last_seq + 1,
@@ -1853,6 +1876,8 @@ async def _graph(
         protected=protected,
         rules=rules,
         skills=skills,
+        prompts=prompts,
+        resources=resources,
         custom=custom,
         cost_baselines=run.cost_baselines,
         breaker=breaker,
@@ -2072,14 +2097,10 @@ def main() -> None:
     asyncio.run(_main(), loop_factory=loop_factory)
 
 
-async def _custom_tools(
-    worker: Worker,
-    run: StoredRun,
-    pins: PinnedCustomTools,
-    stack: contextlib.AsyncExitStack,
-) -> CustomToolExecutor:
-    """The executor of the run's user tools (15.4): the pinned versions, called through the
-    guarded client. Each connection's secret is read when a call needs it, never kept."""
+def _connection_secrets(
+    worker: Worker, run: StoredRun
+) -> Callable[[str], Awaitable[SecretStr | None]]:
+    """Reads a connection's secret when a call needs it, never kept."""
 
     async def secret(connection_id: str) -> SecretStr | None:
         if worker.keys is None:
@@ -2091,11 +2112,30 @@ async def _custom_tools(
         except (ConnectionNotFoundError, SecretDecryptError):
             return None
 
-    executor = CustomToolExecutor(
-        pins, str(run.id), secret, GuardPolicy.from_env(), on_request=pins.requested
+    return secret
+
+
+def _custom_tools(
+    worker: Worker, run: StoredRun, pins: PinnedCustomTools, sessions: McpSessions
+) -> CustomToolExecutor:
+    """The executor of the run's user tools (15.4): the pinned versions, called through the
+    guarded client."""
+    return CustomToolExecutor(
+        pins,
+        str(run.id),
+        _connection_secrets(worker, run),
+        GuardPolicy.from_env(),
+        on_request=pins.requested,
+        sessions=sessions,
     )
-    stack.push_async_callback(executor.aclose)
-    return executor
+
+
+async def _resource_tools(
+    worker: Worker, run: StoredRun, pins: PinnedResources, sessions: McpSessions
+) -> McpResourceTools:
+    """`resources.read` over the run's grants (15.9)."""
+    endpoints = await connection_endpoints(worker.sessions, run.workspace_id, pins.connections())
+    return McpResourceTools(pins, endpoints, _connection_secrets(worker, run), sessions)
 
 
 if __name__ == "__main__":

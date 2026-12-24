@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from agentic_engine.policy import PLATFORM_POLICY, Policy
 from agentic_engine.providers import ResolvedProviders
 from agentic_engine.spec import OrchestratorNode, WorkflowSpec, iter_nodes, skill_pins
+from agentic_engine.spec.prompts import prompt_pins
 from agentic_runtime import Provider
 from agentic_sandbox import RepoSource, workflow_ref
 from agentic_store.audit import audit, usd
@@ -19,6 +20,7 @@ from agentic_store.custom_tools import pin_custom_tools
 from agentic_store.jira_triggers import JiraOrigin, add_trigger_run, lock_trigger_issue
 from agentic_store.models import DEFAULT_WORKSPACE_ID, Run
 from agentic_store.policy import run_policy
+from agentic_store.prompt_pins import pin_resources
 from agentic_store.providers import (
     TRIGGERED,
     resolve_for_run,
@@ -78,6 +80,9 @@ class StoredRun:
     # The skill versions each agent node is pinned to (15.3), `{node_id: [{id, version}]}`, as they
     # were when the run was created; None when no node attaches a skill.
     skills: dict[str, list[dict[str, JsonValue]]] | None = None
+    # The MCP resource grants and team prompt pins of its agent nodes (15.9), by node id.
+    mcp_resources: dict[str, JsonValue] | None = None
+    prompts: dict[str, JsonValue] | None = None
     # The user tools the run is pinned to (15.4), as `custom_tools_column` built them when it was
     # created; None when the workflow pins none. Never resolved again.
     custom_tools: dict[str, JsonValue] | None = None
@@ -158,6 +163,7 @@ async def create_run_in(
     if custom_tools is None:
         # `spec` is the expanded one: the pins of called workflows are merged in (15.4).
         custom_tools = await pin_custom_tools(session, workspace_id, spec)
+    mcp_resources = await pin_resources(session, workspace_id, spec)
     if jira_origin is not None:
         await lock_trigger_issue(session, jira_origin)
     resolved = await resolve_for_run(
@@ -201,6 +207,9 @@ async def create_run_in(
         # `spec` is the expanded one: the pins of called workflows are here under their run ids.
         skills=pins_column(skill_pins(spec.root)),
         custom_tools=custom_tools,
+        # The grants and prompt pins of the expanded spec, frozen with the run (15.9).
+        mcp_resources=mcp_resources,
+        prompts=prompt_pins(spec.root) or None,
         cost_baselines=baselines,
         plan_baselines=plans,
         trigger=trigger,
@@ -309,6 +318,8 @@ def stored_run(run: Run) -> StoredRun:
         rule_files=run.rule_files,
         skills=_pins(run.skills),
         custom_tools=run.custom_tools or None,
+        mcp_resources=run.mcp_resources or None,
+        prompts=run.prompts or None,
         copilot_connection_id=run.copilot_connection_id,
         copilot_login=run.copilot_login,
         provider=_provider(run.provider),

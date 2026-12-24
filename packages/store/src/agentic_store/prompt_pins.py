@@ -8,9 +8,17 @@ from pydantic import JsonValue
 from sqlalchemy import select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from agentic_engine.spec.prompts import PromptCatalogue, PromptEntry, prompt_refs
+from agentic_engine.spec import Node, WorkflowSpec
+from agentic_engine.spec.mcp_resources import resource_grants
+from agentic_engine.spec.prompts import PromptCatalogue, PromptEntry, prompt_pins, prompt_refs
 from agentic_runtime.custom_tools import ToolEndpoint
-from agentic_runtime.prompts import PromptArgument, PromptVersionData
+from agentic_runtime.prompts import (
+    PinnedPrompts,
+    PromptArgument,
+    PromptRef,
+    PromptVersionData,
+)
+from agentic_store.custom_tools import ToolConnectionNotUsableError, connections_usable
 from agentic_store.models import PromptPublication, PromptVersion, ToolConnection
 
 
@@ -93,6 +101,23 @@ async def load_prompt_versions(
     return out
 
 
+async def pinned_prompts(
+    sessions: async_sessionmaker[AsyncSession],
+    workspace_id: UUID,
+    root: Node,
+    stored: Mapping[str, JsonValue] | None,
+) -> PinnedPrompts:
+    """The prompts a run's agents take their instructions from: the run's `stored` pins, and the
+    spec's (`root`) for a node they do not name (one an adaptation added). Raises
+    `PromptPinNotFoundError`, or `ValueError` for a pin that cannot be read."""
+    merged: dict[str, JsonValue] = {**prompt_pins(root), **(stored or {})}
+    by_node = {node_id: PromptRef.model_validate(ref) for node_id, ref in merged.items()}
+    versions = await load_prompt_versions(
+        sessions, workspace_id, [(r.prompt, r.version) for r in by_node.values()]
+    )
+    return PinnedPrompts(by_node, versions)
+
+
 async def connection_kinds(session: AsyncSession, workspace_id: UUID) -> dict[str, str]:
     """The workspace's tool connections, each id with its kind (`ConnectionCatalogue`)."""
     rows = await session.execute(
@@ -101,6 +126,24 @@ async def connection_kinds(session: AsyncSession, workspace_id: UUID) -> dict[st
         )
     )
     return {connection_id: kind for connection_id, kind in rows}
+
+
+async def pin_resources(
+    session: AsyncSession, workspace_id: UUID, spec: WorkflowSpec
+) -> dict[str, JsonValue] | None:
+    """What `runs.mcp_resources` holds for `spec` (the expanded one): each node's grants. Raises
+    `ToolConnectionNotUsableError` when a granted connection needs a secret it does not have."""
+    grants = resource_grants(spec.root)
+    if not grants:
+        return None
+    blocked = await connections_usable(
+        session,
+        workspace_id,
+        {str(g["connection"]) for node in grants.values() for g in node},
+    )
+    if blocked:
+        raise ToolConnectionNotUsableError(blocked)
+    return {node_id: list(node) for node_id, node in grants.items()}
 
 
 async def connection_endpoints(

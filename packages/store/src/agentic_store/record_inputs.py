@@ -51,10 +51,12 @@ from agentic_engine.run_record import (
     UsageRecord,
 )
 from agentic_engine.spec import AgentNode, GateNode, WorkflowSpec, iter_nodes
+from agentic_runtime.prompts import PinnedPrompts
 from agentic_sandbox import workflow_ref
 from agentic_store.approvals import RunNotFoundError
 from agentic_store.branches import saved_changes
 from agentic_store.models import Approval, Run, RunEventRow
+from agentic_store.prompt_pins import pinned_prompts
 from agentic_store.subflows import run_spec
 from agentic_store.summaries import RunTimesRow
 
@@ -246,15 +248,17 @@ def _name(node: Any) -> str | None:
     return None
 
 
-def _instructions(step: Any) -> str | None:
+def _instructions(step: Any, prompts: PinnedPrompts) -> str | None:
     """The instructions of the agents in a top-level step: one agent's as they are, several as
     `<node_id>: <instructions>` paragraphs."""
     agents = [node for _, node in iter_nodes(step) if isinstance(node, AgentNode)]
     if not agents:
         return None
+    # A node that takes a team prompt (15.9) is recorded with the text it was given.
+    told = {a.id: a.instructions or prompts.instructions(a.id) or "" for a in agents}
     if len(agents) == 1:
-        return agents[0].instructions
-    return "\n\n".join(f"{a.id}: {a.instructions}" for a in agents)
+        return told[agents[0].id]
+    return "\n\n".join(f"{a.id}: {told[a.id]}" for a in agents)
 
 
 def _steps(
@@ -263,6 +267,7 @@ def _steps(
     lights: Sequence[_Light],
     waits: Sequence[tuple[datetime, datetime]],
     now: datetime,
+    prompts: PinnedPrompts,
 ) -> list[StepInput]:
     owners = top_step_of(spec)
     own: dict[str, list[_Light]] = {}
@@ -284,7 +289,7 @@ def _steps(
                 status=_step_status(events),
                 active_ms=0 if isinstance(step, GateNode) else _active(events, waits, now),
                 usage=_usage(usage.get(step.id, [])),
-                instructions=_instructions(step),
+                instructions=_instructions(step, prompts),
                 input=(run_input or None) if i == 0 else None,
             )
         )
@@ -399,6 +404,7 @@ async def record_inputs(
             )
         ).all()
     spec = run_spec(run.current_spec or run.spec, run.subflows)
+    prompts = await pinned_prompts(sessions, run.workspace_id, spec.root, run.prompts)
     waits = _waits(lights, now)
     active, waiting = RunTimesRow(
         active_ms=run.active_ms,
@@ -436,7 +442,7 @@ async def record_inputs(
                 cost_complete=run.cost_complete,
             ),
         ),
-        steps=_steps(spec, run.input, lights, waits, now),
+        steps=_steps(spec, run.input, lights, waits, now, prompts),
         approvals=_approvals(approvals, lights),
         branches=await _branches(sessions, run_id),
         events=[{"type": t, "node_id": n, "payload": p} for t, n, p in events],
