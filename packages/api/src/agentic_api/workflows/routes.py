@@ -44,6 +44,7 @@ from agentic_store import (
     DEFAULT_WORKSPACE_ID,
     AlreadyLatestError,
     AlreadyPublishedError,
+    DefinitionDraftNotFoundError,
     OfferedTemplate,
     StoredWorkflowVersion,
     TemplateNotOfferedError,
@@ -308,7 +309,10 @@ async def publish_as_template(
                 description=body.description.strip(),
                 icon=body.icon,
                 parameters=[p.model_dump(mode="json") for p in body.parameters],
+                source=body.from_draft.stored() if body.from_draft else None,
             )
+    except DefinitionDraftNotFoundError as e:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(e)) from e
     except TemplateVersionNotFoundError as e:
         raise HTTPException(status.HTTP_404_NOT_FOUND, _not_found(workflow_id, body.version)) from e
     replaces = (

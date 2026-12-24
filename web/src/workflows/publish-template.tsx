@@ -8,7 +8,15 @@ import {
   Trash2Icon,
   XIcon,
 } from "lucide-react";
-import { useId, useMemo, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type RefObject,
+} from "react";
 import { toast } from "sonner";
 
 import { JsonView } from "@/components/json-view";
@@ -29,6 +37,9 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import type { DraftedTemplate } from "@/definitions/api";
+import { useDefinitions } from "@/definitions/api";
+import { FillFromFile } from "@/definitions/fill-template";
 import { FieldMessage } from "@/forms/schema-form/schema-fields";
 import { MD_UP, useMediaQuery } from "@/lib/use-media-query";
 import type { Requirement } from "@/api/queries";
@@ -146,6 +157,23 @@ export interface PublishTemplateSheetProps {
 
 export function PublishTemplateSheet({ open, onOpenChange, ...props }: PublishTemplateSheetProps) {
   const wide = useMediaQuery(MD_UP);
+  // The draft made from a file (15.5). The one asked for here is kept while the builder is open,
+  // so that closing the sheet does not lose it; after a reload it is found in the list. It
+  // belongs to one version. An id of null means it was dismissed or published.
+  const [filled, setFilled] = useState<{ version: number; id: string | null } | null>(null);
+  const asked = filled?.version === props.version ? filled : null;
+  const earlier = useDefinitions(props.workspaceId, "template", 50, undefined, open);
+  const found = earlier.data?.find(
+    (d) =>
+      d.workflow?.id === props.workflowId &&
+      d.workflow.version === props.version &&
+      d.saved === 0 &&
+      d.status !== "failed" &&
+      d.status !== "nothing_found",
+  );
+  const draftId = asked ? asked.id : (found?.id ?? null);
+  // The draft already put into the fields, so that opening the sheet again does not do it again.
+  const handledRef = useRef<string | null>(null);
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
@@ -156,7 +184,14 @@ export function PublishTemplateSheet({ open, onOpenChange, ...props }: PublishTe
       >
         {/* Mounted only while open, so a closed sheet asks for nothing and a new opening starts
             from the live template. */}
-        <SheetBody {...props} onOpenChange={onOpenChange} />
+        <SheetBody
+          {...props}
+          draftId={draftId}
+          autoFill={asked !== null && asked.id !== null}
+          handledRef={handledRef}
+          onDraftId={(id) => setFilled({ version: props.version, id })}
+          onOpenChange={onOpenChange}
+        />
       </SheetContent>
     </Sheet>
   );
@@ -165,7 +200,13 @@ export function PublishTemplateSheet({ open, onOpenChange, ...props }: PublishTe
 function SheetBody({
   onOpenChange,
   ...props
-}: Omit<PublishTemplateSheetProps, "open"> & { onOpenChange: (open: boolean) => void }) {
+}: Omit<PublishTemplateSheetProps, "open"> & {
+  onOpenChange: (open: boolean) => void;
+  draftId: string | null;
+  autoFill: boolean;
+  handledRef: RefObject<string | null>;
+  onDraftId: (id: string | null) => void;
+}) {
   const { workspaceId, workflowId, version } = props;
   const template = useWorkflowTemplate(workspaceId, workflowId, version);
   return (
@@ -196,6 +237,9 @@ function SheetBody({
   );
 }
 
+/** A parameter without its row id, to tell whether a person changed it. */
+const valuesOf = (p: ParamState) => [p.title, p.key, p.help, p.required, p.targets];
+
 function initialParams(live: PublishedTemplate | null): ParamState[] {
   return (live?.parameters ?? []).map((p, i) => ({
     uid: i,
@@ -216,8 +260,16 @@ function PublishForm({
   manifests,
   live,
   evidence,
+  draftId,
+  autoFill,
+  handledRef,
+  onDraftId,
   onOpenChange,
 }: Omit<PublishTemplateSheetProps, "open"> & {
+  autoFill: boolean;
+  handledRef: RefObject<string | null>;
+  draftId: string | null;
+  onDraftId: (id: string | null) => void;
   live: PublishedTemplate | null;
   evidence: { runs: number; completed: number } | null;
   onOpenChange: (open: boolean) => void;
@@ -233,6 +285,41 @@ function PublishForm({
   // The server's issues belong to the parameters it checked: a change drops them.
   const [refused, setRefused] = useState<{ params: ParamState[]; issues: ParameterIssue[] } | null>(
     null,
+  );
+
+  // The draft whose details are in the fields: publishing marks it saved (15.5).
+  const [fromDraft, setFromDraft] = useState<string | null>(null);
+  // What the fields held before anyone touched them; a fill replaces it, so a second fill over an
+  // untouched first one does not ask.
+  const [untouched, setUntouched] = useState(() =>
+    JSON.stringify([name, description, icon, params.map(valuesOf)]),
+  );
+  const typed = JSON.stringify([name, description, icon, params.map(valuesOf)]) !== untouched;
+
+  const fill = useCallback(
+    (drafted: DraftedTemplate, id: string) => {
+      const next: ParamState[] = (drafted.parameters ?? []).map((p, i) => ({
+        uid: nextUid + i,
+        title: p.title,
+        key: p.key,
+        keyEdited: true,
+        help: p.description ?? "",
+        required: p.required ?? false,
+        targets: p.targets.map((t) => ({ node: t.node_id ?? WORKFLOW, path: t.path })),
+      }));
+      const filledName = drafted.name.slice(0, NAME_MAX);
+      const filledDescription = (drafted.description ?? "").slice(0, DESCRIPTION_MAX);
+      setName(filledName);
+      setDescription(filledDescription);
+      setIcon(drafted.icon);
+      setParams(next);
+      setNextUid(nextUid + next.length);
+      setUntouched(
+        JSON.stringify([filledName, filledDescription, drafted.icon, next.map(valuesOf)]),
+      );
+      setFromDraft(id);
+    },
+    [nextUid],
   );
 
   const requires = useMemo(() => workflowRequires(spec), [spec]);
@@ -317,7 +404,10 @@ function PublishForm({
           required: p.required,
           targets: p.targets.map(asTarget),
         })),
+        from_draft: fromDraft ? { draft_id: fromDraft, item: "template" } : undefined,
       });
+      // Its details are published now, or were not wanted: a later opening starts clean.
+      if (draftId) onDraftId(null);
       toast.success(`Published ${out.name} as template version ${out.template_version}`);
       onOpenChange(false);
     } catch (err) {
@@ -340,6 +430,17 @@ function PublishForm({
           </p>
         ) : null}
         <Evidence version={version} evidence={evidence} />
+        <FillFromFile
+          workspaceId={workspaceId}
+          workflowId={workflowId}
+          version={version}
+          draftId={draftId}
+          autoFill={autoFill}
+          handledRef={handledRef}
+          onDraftId={onDraftId}
+          typed={typed}
+          onFill={fill}
+        />
         <Field>
           <FieldLabel htmlFor={nameId}>Name</FieldLabel>
           <Input

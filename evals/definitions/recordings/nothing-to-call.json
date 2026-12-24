@@ -1,0 +1,14 @@
+{
+  "case": "nothing-to-call",
+  "provider": "copilot",
+  "model": "mai-code-2-flash",
+  "recorded_at": "2026-12-23T21:38:11Z",
+  "commit": null,
+  "submissions": [
+    {
+      "description": "The file documents no API endpoints.",
+      "tools": [],
+      "not_drafted": []
+    }
+  ]
+}

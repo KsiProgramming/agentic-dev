@@ -835,6 +835,72 @@ class RunQuestionEventRow(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class DefinitionDraftRow(Base):
+    """A definition drafted from a Markdown file (15.5), a queued worker job like a question:
+    `queued`, `running` while a worker holds its lease, then `ready`, `nothing_found` or `failed`
+    (`failure` is a fixed code). `file` is `{source, name, path, ref, repo, size, sha256,
+    redactions, text}`: the text is the redacted one. `result` is what the platform's checks kept,
+    `saved` maps a drafted item to what a person's save made of it, and `usage` is its cost."""
+
+    __tablename__ = "definition_drafts"
+    __table_args__ = (
+        CheckConstraint("kind IN ('tool', 'skill', 'template')", name="ck_definition_drafts_kind"),
+        CheckConstraint(
+            "status IN ('queued', 'running', 'ready', 'nothing_found', 'failed')",
+            name="ck_definition_drafts_status",
+        ),
+        Index(
+            "ix_definition_drafts_live_lease",
+            "lease_expires_at",
+            postgresql_where=text("status IN ('queued', 'running')"),
+        ),
+        Index("ix_definition_drafts_workspace_created", "workspace_id", "created_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    workspace_id: Mapped[UUID] = mapped_column(ForeignKey("workspaces.id"))
+    kind: Mapped[str] = mapped_column(String(16))
+    file: Mapped[dict[str, JsonValue]] = mapped_column(JSONB)
+    note: Mapped[str] = mapped_column(Text, server_default="")
+    workflow_id: Mapped[str | None] = mapped_column(String(64))
+    workflow_version: Mapped[int | None] = mapped_column(Integer)
+    provider: Mapped[str] = mapped_column(String(16))
+    model: Mapped[str | None] = mapped_column(String(128))
+    copilot_connection_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("github_user_connections.id", ondelete="SET NULL")
+    )
+    status: Mapped[str] = mapped_column(String(16), server_default="queued")
+    failure: Mapped[str | None] = mapped_column(String(32))
+    result: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
+    saved: Mapped[dict[str, JsonValue]] = mapped_column(JSONB, server_default="{}")
+    usage: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    enqueued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    worker_id: Mapped[str | None] = mapped_column(String(128))
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempt: Mapped[int] = mapped_column(Integer, server_default="0")
+    cancel_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class DefinitionDraftEventRow(Base):
+    """One agent event of a definition draft, append only (a trigger refuses `UPDATE` and
+    `DELETE`); `(draft_id, seq)` is unique and gives the order."""
+
+    __tablename__ = "definition_draft_events"
+    __table_args__ = (
+        UniqueConstraint("draft_id", "seq", name="uq_definition_draft_events_draft_id_seq"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    draft_id: Mapped[UUID] = mapped_column(ForeignKey("definition_drafts.id"))
+    seq: Mapped[int]
+    type: Mapped[str] = mapped_column(String(32))
+    payload: Mapped[dict[str, JsonValue]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class RunEventRow(Base):
     """One event of a run, append only. `(run_id, seq)` is unique and gives the order."""
 

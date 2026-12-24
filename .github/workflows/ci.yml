@@ -53,6 +53,9 @@ jobs:
         # passed in evals/architect/baseline.json and now fails, or on a lower first-time-valid
         # count (9.10).
         run: uv run python -m agentic_worker.architect_eval replay --check --testcontainers
+      - name: Drafted-definitions eval gate (replay of the recorded submissions, no model)
+        # Exits 1 on a case of evals/definitions that passed in its baseline and now fails (15.5).
+        run: uv run python -m agentic_worker.definition_eval replay --check
 
   sandbox-arm64:
     # The sandbox image pins the .NET SDK and every scanner per architecture (4.8); the Python job

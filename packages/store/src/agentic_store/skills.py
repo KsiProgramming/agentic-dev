@@ -26,6 +26,7 @@ from agentic_engine.spec import SkillCatalogue, SkillEntry, skill_refs
 from agentic_runtime.skills import ParsedSkill, SkillFile, SkillVersionData
 from agentic_store.audit import audit
 from agentic_store.connections import WorkspaceNotFoundError
+from agentic_store.definition_drafts import FromDraft, mark_definition_saved
 from agentic_store.models import Skill, SkillPublication, SkillVersion, Workspace
 from agentic_store.workflows import AlreadyPublishedError
 
@@ -104,11 +105,26 @@ def pins_column(pins: Mapping[str, list[dict[str, JsonValue]]]) -> dict[str, Jso
     return {node_id: list(refs) for node_id, refs in pins.items()} or None
 
 
+async def _mark(
+    session: AsyncSession,
+    workspace_id: UUID,
+    source: FromDraft,
+    skill_id: str,
+    version: int,
+    details: dict[str, JsonValue],
+) -> None:
+    """Mark the drafted skill (15.5) saved and name the draft in the audit details."""
+    details["draft_id"] = str(source.draft_id)
+    became: dict[str, JsonValue] = {"kind": "skill", "id": skill_id, "version": version}
+    await mark_definition_saved(session, workspace_id, source, "skill", became)
+
+
 async def create_skill(
     sessions: async_sessionmaker[AsyncSession],
     workspace_id: UUID,
     parsed: ParsedSkill,
     tools: Iterable[str] = (),
+    source: FromDraft | None = None,
 ) -> SkillVersionOut:
     """Store `parsed` as version 1 of the skill its `name` names, which needs `tools` (platform
     tool names; the caller checked them). Raises `WorkspaceNotFoundError` and
@@ -122,7 +138,10 @@ async def create_skill(
         session.add(Skill(workspace_id=workspace_id, skill_id=skill_id, latest_version=1))
         row = _new_version(workspace_id, skill_id, 1, parsed, tools)
         session.add(row)
-        audit(session, workspace_id, "skill.created", details=_details(row))
+        details = _details(row)
+        if source is not None:
+            await _mark(session, workspace_id, source, skill_id, 1, details)
+        audit(session, workspace_id, "skill.created", details=details)
         try:
             await session.flush()
         except IntegrityError:  # a concurrent import of the same name won
@@ -137,6 +156,7 @@ async def add_version(
     skill_id: str,
     parsed: ParsedSkill,
     tools: Iterable[str] = (),
+    source: FromDraft | None = None,
 ) -> SkillVersionOut:
     """Store `parsed` as the next version of `skill_id`. Raises `SkillNotFoundError` and
     `SkillNameMismatchError` when `parsed.name` is not `skill_id`."""
@@ -150,7 +170,10 @@ async def add_version(
         row = _new_version(workspace_id, skill_id, version, parsed, tools)
         session.add(row)
         skill.latest_version = version
-        audit(session, workspace_id, "skill.versioned", details=_details(row))
+        details = _details(row)
+        if source is not None:
+            await _mark(session, workspace_id, source, skill_id, version, details)
+        audit(session, workspace_id, "skill.versioned", details=details)
         await session.flush()
         await session.refresh(row)
         return _out(row, None)

@@ -1,0 +1,21 @@
+{
+  "spec_version": "0",
+  "id": "document-folder",
+  "name": "Document a folder",
+  "description": "Documents one folder of a repository.",
+  "root": {
+    "type": "sequence",
+    "id": "main",
+    "steps": [
+      {"type": "tool", "id": "lint", "tool": "scan.lint", "args": {"path": "src"}},
+      {
+        "type": "agent",
+        "id": "writer",
+        "role": "Writer",
+        "instructions": "Document the folder for a new joiner.",
+        "tools": ["repo.list_files", "repo.read_file", "repo.search"]
+      },
+      {"type": "gate", "id": "approve", "title": "Approve the documentation"}
+    ]
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "case": "adr-skill",
+  "provider": "copilot",
+  "model": "mai-code-2-flash",
+  "recorded_at": "2026-12-23T21:37:46Z",
+  "commit": null,
+  "submissions": [
+    {
+      "description": "Draft an ADR-writing skill from the team architecture guide.",
+      "skill": {
+        "name": "architecture-decision-record",
+        "description": "Use when recording a difficult-to-reverse architectural decision in this team's ADR format.",
+        "body": "# Architecture Decision Record\n\nUse this practice when the team must record a hard-to-reverse choice, such as a new database, service boundary, public API, or widely shared library. Do not write one for a module-local bug fix or refactoring.\n\n## Record location and numbering\n\n- Create a Markdown file under `docs/adr/`.\n- Name it `NNNN-short-title.md`.\n- Use a number that has never been used; do not reuse numbers.\n- Keep superseded ADRs in place and update their status to `Superseded by NNNN`.\n\n## Required structure\n\nWrite the ADR with these sections:\n\n1. **Status**: use `Proposed`, `Accepted`, or `Superseded`.\n2. **Context**: describe the problem and the forces affecting the decision in a few paragraphs.\n3. **Decision**: state the choice in one paragraph starting with `We will`.\n4. **Consequences**: explain what becomes easier, what becomes harder, and what may need to be revisited.\n\n## Review\n\n- Submit the ADR in a pull request.\n- Have someone outside the team that wrote it perform the review.\n- Ensure the review checks that alternatives were considered and that the consequences are honest.",
+        "tools": [
+          "repo.read_file",
+          "repo.search",
+          "repo.write_file"
+        ],
+        "sections": [
+          "§1",
+          "§1.1",
+          "§1.2",
+          "§1.3",
+          "§1.4"
+        ]
+      }
+    }
+  ]
+}

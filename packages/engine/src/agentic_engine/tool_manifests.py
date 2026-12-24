@@ -168,6 +168,22 @@ workflow agent may read a run's record, so they are in neither `TOOL_MANIFESTS` 
 RUN_RECORD_TOOLS = frozenset(RUN_RECORD_MANIFESTS)
 """The names of the `run` server's tools (checked in tests)."""
 
+_DEFINITION_MANIFESTS: tuple[ToolManifest, ...] = (
+    _inert(
+        "definitions.submit",
+        "Hands in a tool, skill or template drafted from a Markdown file, checked by the "
+        "platform (15.5).",
+    ),
+)
+
+DEFINITION_MANIFESTS: Mapping[str, ToolManifest] = {m.name: m for m in _DEFINITION_MANIFESTS}
+"""The one tool of the agent that drafts a definition from a file (15.5). Not a workflow tool: it
+is in neither `TOOL_MANIFESTS` nor `PLATFORM_TOOLS`, and a spec that grants it has an
+`unknown_tool` issue."""
+
+DEFINITION_TOOLS = frozenset(DEFINITION_MANIFESTS)
+"""The names of the `definitions` server's tools (checked in tests)."""
+
 _SKILL_MANIFESTS: tuple[ToolManifest, ...] = (
     _read(
         "skills.load",

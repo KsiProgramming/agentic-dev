@@ -2422,6 +2422,103 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/definition-drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List All
+         * @description The workspace's drafts, newest first.
+         */
+        get: operations["listDefinitionDrafts"];
+        put?: never;
+        /**
+         * Create
+         * @description Store the file, redacted, and queue the draft. Audited as `definition_draft.created`: the
+         *     kind, source, size and redactions, never the text.
+         */
+        post: operations["createDefinitionDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/definition-drafts/{draft_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get
+         * @description One draft: its status, what the checks kept and what was saved of it. Everything from the
+         *     file or the agent is data: render it as text.
+         */
+        get: operations["getDefinitionDraft"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/definition-drafts/{draft_id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** File Text */
+        get: operations["getDefinitionDraftFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/definition-drafts/{draft_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Events */
+        get: operations["listDefinitionDraftEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/definition-drafts/{draft_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel */
+        post: operations["cancelDefinitionDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2726,7 +2823,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "workspace.agent_rules_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "template.promoted" | "template.withdrawn" | "template.hidden" | "template.published" | "template.unpublished" | "skill.created" | "skill.versioned" | "skill.published" | "tool_connection.created" | "tool_connection.secret_set" | "tool_connection.listed" | "tool_connection.session_opened" | "tool_connection.resource_read" | "tool_connection.prompt_rendered" | "tool_connection.tool_tried" | "tool.created" | "tool.versioned" | "tool.published" | "tool.tested";
+            action: "run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "workspace.agent_rules_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "definition_draft.created" | "template.promoted" | "template.withdrawn" | "template.hidden" | "template.published" | "template.unpublished" | "skill.created" | "skill.versioned" | "skill.published" | "tool_connection.created" | "tool_connection.secret_set" | "tool_connection.listed" | "tool_connection.session_opened" | "tool_connection.resource_read" | "tool_connection.prompt_rendered" | "tool_connection.tool_tried" | "tool.created" | "tool.versioned" | "tool.published" | "tool.tested";
             actor: components["schemas"]["AuditActor"];
             /** Run Id */
             run_id?: string | null;
@@ -3188,6 +3285,8 @@ export interface components {
              * @description Nodes name it `custom.<tool_id>`.
              */
             tool_id: string;
+            /** @description The drafted tool this saves (15.5): marked saved in the same transaction. */
+            from_draft?: components["schemas"]["FromDraftIn"] | null;
         };
         /** CreateWorkflowRequest */
         CreateWorkflowRequest: {
@@ -3253,6 +3352,237 @@ export interface components {
             changes: components["schemas"]["DecisionChange"][];
             /** Decided At */
             decided_at?: string | null;
+        };
+        /**
+         * DefinitionCreate
+         * @description A file to draft a definition from. Nothing is created from it: a person edits the draft and
+         *     saves it through the usual forms.
+         */
+        DefinitionCreate: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "tool" | "skill" | "template";
+            /** @description A `.md` file of at most 64 KB as UTF-8. */
+            file: components["schemas"]["SpecFileSource"];
+            /**
+             * Repo
+             * @description `owner/name`, for a file from the repo.
+             */
+            repo?: string | null;
+            /**
+             * Note
+             * @description What to draft, such as `only the refund endpoints`.
+             */
+            note?: string | null;
+            /** @description Required for a template: the version being published. */
+            workflow?: components["schemas"]["DraftWorkflowRef"] | null;
+            /**
+             * Provider
+             * @description Default: the workspace's.
+             */
+            provider?: ("claude" | "copilot") | null;
+            /** Model */
+            model?: string | null;
+            /** Copilot Connection Id */
+            copilot_connection_id?: string | null;
+        };
+        /** DefinitionErrorDetail */
+        DefinitionErrorDetail: {
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+        };
+        /** DefinitionEvent */
+        DefinitionEvent: {
+            /** Seq */
+            seq: number;
+            /** Type */
+            type: string;
+            /** Payload */
+            payload: {
+                [key: string]: unknown;
+            };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** DefinitionEventsResponse */
+        DefinitionEventsResponse: {
+            /** Items */
+            items: components["schemas"]["DefinitionEvent"][];
+        };
+        /**
+         * DefinitionFile
+         * @description The file a draft read, without its text.
+         */
+        DefinitionFile: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "upload" | "repo";
+            /** Name */
+            name: string;
+            /** Path */
+            path?: string | null;
+            /** Ref */
+            ref?: string | null;
+            /** Repo */
+            repo?: string | null;
+            /**
+             * Size
+             * @description Bytes of the redacted text, as UTF-8.
+             */
+            size: number;
+            /** Sha256 */
+            sha256: string;
+            /**
+             * Redactions
+             * @description Token-shaped strings replaced before it was stored.
+             */
+            redactions: number;
+        };
+        /** DefinitionFileText */
+        DefinitionFileText: {
+            /** Name */
+            name: string;
+            /**
+             * Text
+             * @description The redacted text. Data written by people: render it as such.
+             */
+            text: string;
+        };
+        /** DefinitionSummary */
+        DefinitionSummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "tool" | "skill" | "template";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "ready" | "nothing_found" | "failed";
+            /** Failure */
+            failure?: string | null;
+            /**
+             * Name
+             * @description The file's name.
+             */
+            name: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at?: string | null;
+            /** Cost Usd */
+            cost_usd?: number | null;
+            /**
+             * Cost Complete
+             * @default true
+             */
+            cost_complete: boolean;
+            /**
+             * Items
+             * @description The names of what was drafted.
+             */
+            items: string[];
+            /**
+             * Saved
+             * @description How many of them were saved.
+             */
+            saved: number;
+            /** @description For a template draft, the version it was drafted for. */
+            workflow?: components["schemas"]["DraftWorkflowRef"] | null;
+        };
+        /** DefinitionUsage */
+        DefinitionUsage: {
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Cost Usd */
+            cost_usd: number;
+            /** Cost Complete */
+            cost_complete: boolean;
+            /** Models */
+            models: string[];
+            /** Seconds */
+            seconds: number;
+            /** Rounds */
+            rounds: number;
+        };
+        /** DefinitionView */
+        DefinitionView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "tool" | "skill" | "template";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "ready" | "nothing_found" | "failed";
+            /** Failure */
+            failure?: string | null;
+            file: components["schemas"]["DefinitionFile"];
+            /** Note */
+            note: string;
+            workflow?: components["schemas"]["DraftWorkflowRef"] | null;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "claude" | "copilot";
+            /** Model */
+            model?: string | null;
+            usage?: components["schemas"]["DefinitionUsage"] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at?: string | null;
+            /** Finished At */
+            finished_at?: string | null;
+            /** Cancel Requested */
+            cancel_requested: boolean;
+            /** @description For a `tool` draft. */
+            tools?: components["schemas"]["ToolSetOut"] | null;
+            skill?: components["schemas"]["DraftedSkill"] | null;
+            template?: components["schemas"]["DraftedTemplate"] | null;
+            /**
+             * Saved
+             * @description Drafted item (tool id, `skill`, `template`).
+             */
+            saved: {
+                [key: string]: components["schemas"]["SavedItem"];
+            };
+        };
+        /** DefinitionsResponse */
+        DefinitionsResponse: {
+            /** Items */
+            items: components["schemas"]["DefinitionSummary"][];
         };
         /**
          * Disconnect
@@ -3462,6 +3792,21 @@ export interface components {
         DraftEvents: {
             /** Items */
             items: components["schemas"]["DraftEventOut"][];
+        };
+        /**
+         * DraftIssue
+         * @description One thing wrong with a submission: `item` names the part (`tools[2]`, `skill`), `field`
+         *     the field of it.
+         */
+        DraftIssue: {
+            /** Item */
+            item: string;
+            /** Field */
+            field: string;
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
         };
         /**
          * DraftLaunch
@@ -3710,6 +4055,84 @@ export interface components {
              * @description The numbered sections of `goal_file`; a node's rationale cites them as `§n`.
              */
             outline?: components["schemas"]["GoalSection"][];
+        };
+        /**
+         * DraftWorkflowRef
+         * @description The stored workflow version a template draft fills the publishing details of.
+         */
+        DraftWorkflowRef: {
+            /** Id */
+            id: string;
+            /** Version */
+            version: number;
+        };
+        /** DraftedSkill */
+        DraftedSkill: {
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Body */
+            body: string;
+            /** Tools */
+            tools?: string[];
+            /** Sections */
+            sections?: string[];
+        };
+        /** DraftedTemplate */
+        DraftedTemplate: {
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Icon */
+            icon: string;
+            /** Parameters */
+            parameters?: components["schemas"]["TemplateParameter"][];
+            /** Sections */
+            sections?: string[];
+        };
+        /** DraftedToolOut */
+        DraftedToolOut: {
+            /** Id */
+            id: string;
+            /** Description */
+            description: string;
+            /** Method */
+            method: string;
+            /**
+             * Base Url
+             * @default
+             */
+            base_url: string;
+            /** Path */
+            path: string;
+            /** Input Schema */
+            input_schema: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Output Schema */
+            output_schema?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
+            /**
+             * Timeout S
+             * @default 10
+             */
+            timeout_s: number;
+            /** Sections */
+            sections?: string[];
+            /** Said About */
+            said_about?: components["schemas"]["SaidAboutOut"][];
+            connection?: components["schemas"]["MatchedConnection"] | null;
+            /**
+             * Fields Not In File
+             * @description Property names of the schemas the file never writes, dotted when nested.
+             */
+            fields_not_in_file?: string[];
         };
         /**
          * EditCountsOut
@@ -4288,6 +4711,19 @@ export interface components {
         };
         /** @constant */
         Fill: "previous_step";
+        /** FromDraftIn */
+        FromDraftIn: {
+            /**
+             * Draft Id
+             * Format: uuid
+             */
+            draft_id: string;
+            /**
+             * Item
+             * @description A drafted tool's id, or `skill` or `template`.
+             */
+            item: string;
+        };
         /**
          * GateAdaptation
          * @description The Architect's proposal at a checkpoint (9.8), as a run waits for it to be decided.
@@ -4761,6 +5197,8 @@ export interface components {
              * @description The platform tools the skill needs, such as `repo.read_file`. A node that attaches the skill must grant them itself; a skill never grants a tool.
              */
             tools?: string[];
+            /** @description The drafted skill this saves (15.5): marked saved in the same transaction. */
+            from_draft?: components["schemas"]["FromDraftIn"] | null;
         };
         /**
          * InstallUrlOut
@@ -5262,6 +5700,20 @@ export interface components {
             max_concurrency: number;
         };
         /**
+         * MatchedConnection
+         * @description The HTTP connection whose base URL the tool's URL starts with, and the path left.
+         */
+        MatchedConnection: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Base Url */
+            base_url: string;
+            /** Path */
+            path: string;
+        };
+        /**
          * MessageIn
          * @description A message to the Architect on a thread.
          */
@@ -5418,6 +5870,28 @@ export interface components {
             };
             /** @description Set on a workspace composite's entry (category `workspace`): the workflow its `default` subflow calls, at its latest published version. */
             composite?: components["schemas"]["CompositeRef"] | null;
+        };
+        /** NotDrafted */
+        NotDrafted: {
+            /** Title */
+            title: string;
+            /**
+             * Method
+             * @default
+             */
+            method: string;
+            /**
+             * Path
+             * @default
+             */
+            path: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "method_not_post" | "path_parameters" | "not_json" | "unclear" | "over_limit";
+            /** Sections */
+            sections?: string[];
         };
         /** @enum {string} */
         NotEditable: "binary" | "too_large" | "deleted" | "renamed" | "over_limit";
@@ -5872,6 +6346,8 @@ export interface components {
              * @description What a person fills in when they start it, each bound by path to the version's spec (`setParam`'s addressing). Refused with `invalid_parameters`.
              */
             parameters?: components["schemas"]["TemplateParameter"][];
+            /** @description The draft whose publishing details this saves (15.5): marked saved. */
+            from_draft?: components["schemas"]["FromDraftIn"] | null;
         };
         /** PublishToolRequest */
         PublishToolRequest: {
@@ -6311,6 +6787,26 @@ export interface components {
         };
         /** @enum {string} */
         RefKind: "call" | "gate_edit" | "merge" | "unrecorded";
+        /**
+         * RejectedTool
+         * @description A tool that did not pass the checks after the last round: listed, never offered.
+         */
+        RejectedTool: {
+            /** Id */
+            id: string;
+            /**
+             * Method
+             * @default
+             */
+            method: string;
+            /**
+             * Path
+             * @default
+             */
+            path: string;
+            /** Problems */
+            problems: components["schemas"]["DraftIssue"][];
+        };
         /**
          * RemoteToolOut
          * @description A tool an MCP server lists: its name, description, schemas and annotations as the server
@@ -7945,6 +8441,23 @@ export interface components {
              */
             budget_usd?: number | null;
         };
+        /** SaidAboutOut */
+        SaidAboutOut: {
+            /**
+             * Question
+             * @enum {string}
+             */
+            question: "writes" | "reads_private" | "reads_untrusted" | "sends_out";
+            /** Says */
+            says: string;
+            /** Section */
+            section: string;
+            /**
+             * Verbatim
+             * @description Whether the file has these words; else a paraphrase.
+             */
+            verbatim: boolean;
+        };
         /**
          * SavedBranchChanges
          * @description The latest saved version of one of the run's branches (12.2), with the files it changed
@@ -8032,6 +8545,21 @@ export interface components {
              * @description `Agentic-Run`, `Agentic-Workflow`, `Agentic-Node` and `Edited-by`, as the commit holds them.
              */
             trailers: components["schemas"]["CommitTrailerOut"][];
+        };
+        /**
+         * SavedItem
+         * @description What a person's save made of a drafted item.
+         */
+        SavedItem: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "tool" | "skill" | "template";
+            /** Id */
+            id: string;
+            /** Version */
+            version: number;
         };
         /** @enum {string} */
         SelectionErrorCode: "selection_required" | "selection_not_allowed" | "unknown_selection" | "duplicate_selection" | "selection_too_small";
@@ -8973,6 +9501,15 @@ export interface components {
              * @description A user tool's (`custom.<id>`) arguments from a JSON run artifact written before this node (15.4): the artifact's object is the call's arguments, so a gate before a write shows the exact payload. Not with `args`.
              */
             args_from?: string | null;
+        };
+        /** ToolSetOut */
+        ToolSetOut: {
+            /** Tools */
+            tools: components["schemas"]["DraftedToolOut"][];
+            /** Not Drafted */
+            not_drafted: components["schemas"]["NotDrafted"][];
+            /** Rejected */
+            rejected: components["schemas"]["RejectedTool"][];
         };
         /** ToolSummaryOut */
         ToolSummaryOut: {
@@ -11681,7 +12218,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Only these actions; may be given several times. */
-                action?: ("run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "workspace.agent_rules_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "template.promoted" | "template.withdrawn" | "template.hidden" | "template.published" | "template.unpublished" | "skill.created" | "skill.versioned" | "skill.published" | "tool_connection.created" | "tool_connection.secret_set" | "tool_connection.listed" | "tool_connection.session_opened" | "tool_connection.resource_read" | "tool_connection.prompt_rendered" | "tool_connection.tool_tried" | "tool.created" | "tool.versioned" | "tool.published" | "tool.tested")[] | null;
+                action?: ("run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "workspace.agent_rules_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "definition_draft.created" | "template.promoted" | "template.withdrawn" | "template.hidden" | "template.published" | "template.unpublished" | "skill.created" | "skill.versioned" | "skill.published" | "tool_connection.created" | "tool_connection.secret_set" | "tool_connection.listed" | "tool_connection.session_opened" | "tool_connection.resource_read" | "tool_connection.prompt_rendered" | "tool_connection.tool_tried" | "tool.created" | "tool.versioned" | "tool.published" | "tool.tested")[] | null;
                 /** @description Only entries about this run. */
                 run_id?: string | null;
                 /** @description Entries at or after this time. */
@@ -15849,6 +16386,280 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ToolErrorDetail"];
+                };
+            };
+        };
+    };
+    listDefinitionDrafts: {
+        parameters: {
+            query?: {
+                kind?: ("tool" | "skill" | "template") | null;
+                limit?: number;
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefinitionsResponse"];
+                };
+            };
+            /** @description No such workspace or draft */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    createDefinitionDraft: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DefinitionCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefinitionView"];
+                };
+            };
+            /** @description No workspace with this id */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `copilot_needs_attention`, `github_not_connected` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefinitionErrorDetail"];
+                };
+            };
+            /** @description `spec_file_invalid`, `goal_file_too_large`, `path_invalid`, `path_not_found`, `not_a_file`, `repo_invalid`, `already_a_skill`, `workflow_required`, `workflow_not_found`, `workflow_not_allowed`, `copilot_connection_required` or `copilot_connection_not_found` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefinitionErrorDetail"];
+                };
+            };
+            /** @description GitHub could not be asked for the file */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getDefinitionDraft: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefinitionView"];
+                };
+            };
+            /** @description No such workspace or draft */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getDefinitionDraftFile: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefinitionFileText"];
+                };
+            };
+            /** @description No such workspace or draft */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listDefinitionDraftEvents: {
+        parameters: {
+            query?: {
+                after_seq?: number;
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefinitionEventsResponse"];
+                };
+            };
+            /** @description No such workspace or draft */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancelDefinitionDraft: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefinitionView"];
+                };
+            };
+            /** @description No such workspace or draft */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `draft_finished` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefinitionErrorDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

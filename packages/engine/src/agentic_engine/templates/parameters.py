@@ -462,6 +462,65 @@ def _default_of(spec: Mapping[str, object], target: ParameterTarget) -> JsonValu
     return None if value is _MISSING else cast(JsonValue, value)
 
 
+class BindableField(BaseModel):
+    """A field of a stored spec that a parameter may set, with its current value."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    node_id: str | None
+    path: str
+    kind: Kind
+    value: JsonValue = None
+
+
+def _candidate_paths(node: Mapping[str, object]) -> list[str]:
+    paths: list[str] = []
+    for allowed in BINDABLE.get(str(node.get("type")), ()):
+        if allowed == "args.":
+            args = node.get("args")
+            if isinstance(args, dict):
+                paths.extend(f"args.{key}" for key in cast(dict[str, object], args))
+        elif "[]" in allowed:
+            head, tail = allowed.split("[].")
+            items = node.get(head)
+            if isinstance(items, list):
+                count = len(cast(list[object], items))
+                paths.extend(f"{head}[{i}].{tail}" for i in range(count))
+        else:
+            paths.append(allowed)
+    return paths
+
+
+def bindable_fields(spec: Mapping[str, object]) -> list[BindableField]:
+    """Every place of `spec` a parameter may set, the document's own params first and then the
+    nodes in document order: what the publish sheet's field list offers (15.5 gives it to the
+    agent that drafts a template's publishing details)."""
+    places: list[tuple[str | None, str]] = [(None, path) for path in DOCUMENT_BINDABLE]
+    root = spec.get("root")
+    stack: list[Mapping[str, object]] = (
+        [cast(Mapping[str, object], root)] if isinstance(root, dict) else []
+    )
+    while stack:
+        node = stack.pop(0)
+        node_id = node.get("id")
+        if isinstance(node_id, str):
+            places.extend((node_id, path) for path in _candidate_paths(node))
+        stack[0:0] = _children(node)
+    found: list[BindableField] = []
+    for node_id, path in places:
+        if _parts(path) is None:
+            continue
+        target = ParameterTarget(node_id=node_id, path=path)
+        kind = bindable_kind(spec, target)
+        if isinstance(kind, Kind):
+            found.append(
+                BindableField(
+                    node_id=node_id, path=path, kind=kind, value=_default_of(spec, target)
+                )
+            )
+    return found
+
+
 def check_parameters(
     spec: Mapping[str, object], parameters: Sequence[TemplateParameter]
 ) -> list[ParameterIssue]:
@@ -732,6 +791,7 @@ __all__ = [
     "MAX_PARAMETERS",
     "TEMPLATE_ICONS",
     "UNBINDABLE_TOOLS",
+    "BindableField",
     "Kind",
     "ParameterIssue",
     "ParameterTarget",
@@ -740,6 +800,7 @@ __all__ = [
     "TemplateIcon",
     "TemplateParameter",
     "bind",
+    "bindable_fields",
     "bindable_kind",
     "check_parameters",
     "find_node",

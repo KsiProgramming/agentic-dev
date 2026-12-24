@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import type { DraftedSkill, FromDraft } from "@/definitions/api";
 import { MD_UP, useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 
@@ -44,7 +45,14 @@ interface EditedFile {
   content: string;
 }
 
+/** A skill drafted from a file (15.5), opened as a new skill. */
+export interface DraftedSkillInput {
+  skill: DraftedSkill;
+  from: FromDraft;
+}
+
 interface Fields {
+  name: string;
   description: string;
   body: string;
   tools: string[];
@@ -55,6 +63,7 @@ function EditForm({
   workspaceId,
   baseUrl,
   from,
+  fromDraft,
   initial,
   onDirty,
   onSaved,
@@ -62,7 +71,9 @@ function EditForm({
 }: {
   workspaceId: string;
   baseUrl?: string;
-  from: SkillVersion;
+  /** The version being edited; without it, a new skill is made. */
+  from?: SkillVersion;
+  fromDraft?: FromDraft;
   initial: Fields;
   onDirty: (dirty: boolean) => void;
   onSaved: (version: SkillVersion) => void;
@@ -83,19 +94,21 @@ function EditForm({
   const changeFile = (key: number, patch: Partial<EditedFile>) =>
     change({ files: fields.files.map((f) => (f.key === key ? { ...f, ...patch } : f)) });
 
-  async function send() {
+  /** `into`: the skill to add a version to; null makes a new skill. */
+  async function send(into: string | null = from?.skill_id ?? null) {
     setRefusal(null);
     try {
       const saved = await save.mutateAsync({
-        skillId: from.skill_id,
+        skillId: into,
         body: {
           skill_md: composeSkillMd({
-            name: from.name,
+            name: from?.name ?? into ?? fields.name,
             description: fields.description,
             body: fields.body,
           }),
           files: fields.files.map(({ path, content }) => ({ path, content })),
           tools: fields.tools,
+          from_draft: fromDraft,
         },
       });
       toast.success(`Saved version ${saved.version} of ${saved.skill_id}`);
@@ -110,7 +123,18 @@ function EditForm({
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`${id}-name`}>Name</Label>
-          <Input id={`${id}-name`} value={from.name} readOnly disabled className="font-mono" />
+          {from ? (
+            <Input id={`${id}-name`} value={from.name} readOnly disabled className="font-mono" />
+          ) : (
+            <Input
+              id={`${id}-name`}
+              value={fields.name}
+              autoComplete="off"
+              spellCheck={false}
+              className="font-mono"
+              onChange={(e) => change({ name: e.target.value })}
+            />
+          )}
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`${id}-description`}>Description</Label>
@@ -148,6 +172,23 @@ function EditForm({
           </Tabs>
         </div>
         <PartError refusal={refusal} part="skill_md" />
+        {!from && refusal?.existing ? (
+          <div className="flex flex-col items-start gap-1.5">
+            <p className="text-meta text-foreground-secondary">
+              The new version holds only what is in this form: files of the current version are not
+              carried over.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={save.isPending}
+              onClick={() => void send(refusal.existing)}
+            >
+              Save as a new version of {refusal.existing}
+            </Button>
+          </div>
+        ) : null}
         <ToolsChecklist
           workspaceId={workspaceId}
           baseUrl={baseUrl}
@@ -247,7 +288,7 @@ function EditForm({
               className="motion-safe:animate-spin"
             />
           ) : null}
-          Save as new version
+          {from ? "Save as new version" : "Save draft"}
         </Button>
       </SheetFooter>
     </>
@@ -305,6 +346,7 @@ function Loaded({
       baseUrl={baseUrl}
       from={from}
       initial={{
+        name: from.name,
         description: from.description,
         body: from.body,
         tools: from.tools,
@@ -316,20 +358,23 @@ function Loaded({
 }
 
 /** "Edit as new version": the selected version's fields and files, saved as the next version.
- * Nothing is changed in place; closing with changes asks first. */
+ * With `drafted` (15.5) it is the form of a new skill instead, with an editable name. Nothing is
+ * changed in place; closing with changes asks first. */
 export function EditSheet({
   open,
   onOpenChange,
   workspaceId,
   baseUrl,
   from,
+  drafted,
   onSaved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   workspaceId: string;
   baseUrl?: string;
-  from: SkillVersion;
+  from?: SkillVersion;
+  drafted?: DraftedSkillInput;
   onSaved: (version: SkillVersion) => void;
 }) {
   const wide = useMediaQuery(MD_UP);
@@ -346,6 +391,10 @@ export function EditSheet({
     if (dirty) return setAsking(true);
     close();
   };
+  const saved = (version: SkillVersion) => {
+    close();
+    onSaved(version);
+  };
 
   return (
     <>
@@ -357,23 +406,39 @@ export function EditSheet({
           data-testid="edit-sheet"
         >
           <SheetHeader className="border-b">
-            <SheetTitle>Edit {from.skill_id} as a new version</SheetTitle>
+            <SheetTitle>
+              {from ? `Edit ${from.skill_id} as a new version` : "New skill from a file"}
+            </SheetTitle>
             <SheetDescription>
-              Starts from version {from.version}. Saving stores a new draft; version {from.version}{" "}
-              stays as it is.
+              {from
+                ? `Starts from version ${from.version}. Saving stores a new draft; version ${from.version} stays as it is.`
+                : "Check what was drafted. Saving stores a draft version that you publish."}
             </SheetDescription>
           </SheetHeader>
-          {open ? (
+          {open && from ? (
             <Loaded
               key={from.version}
               workspaceId={workspaceId}
               baseUrl={baseUrl}
               from={from}
               onDirty={setDirty}
-              onSaved={(saved) => {
-                close();
-                onSaved(saved);
+              onSaved={saved}
+              onCancel={() => request(false)}
+            />
+          ) : open && drafted ? (
+            <EditForm
+              workspaceId={workspaceId}
+              baseUrl={baseUrl}
+              fromDraft={drafted.from}
+              initial={{
+                name: drafted.skill.name,
+                description: drafted.skill.description,
+                body: drafted.skill.body,
+                tools: drafted.skill.tools ?? [],
+                files: [],
               }}
+              onDirty={setDirty}
+              onSaved={saved}
               onCancel={() => request(false)}
             />
           ) : null}

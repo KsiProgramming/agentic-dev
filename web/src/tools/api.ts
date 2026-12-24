@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiBaseUrl, createApiClient } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import type { components } from "@/api/schema";
+import { definitionsKey } from "@/definitions/api";
 import { nodeTypesKey } from "@/workflows/node-types";
 
 /** The workspace's own tools (15.4, shown in 15.7): connections, tools, versions, the test call. */
@@ -195,18 +196,33 @@ function useRefresh(workspaceId: string) {
 /** `POST /tools`: a new tool as a draft, version 1. */
 export function useCreateTool(workspaceId: string, baseUrl = apiBaseUrl()) {
   const refresh = useRefresh(workspaceId);
+  const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ toolId, definition }: { toolId: string; definition: ToolDefinition }) =>
+    mutationFn: async ({
+      toolId,
+      definition,
+      fromDraft,
+    }: {
+      toolId: string;
+      definition: ToolDefinition;
+      /** The draft this tool was drafted in (15.5): marked saved by the same request. */
+      fromDraft?: components["schemas"]["FromDraftIn"];
+    }) =>
       answer(
         await call(() =>
           createApiClient(baseUrl).POST("/tools", {
             params: { query: { workspace_id: workspaceId } },
-            body: { ...definition, tool_id: toolId },
+            body: { ...definition, tool_id: toolId, from_draft: fromDraft },
           }),
         ),
         "Could not create the tool",
       ),
-    onSuccess: (version) => refresh(version.tool_id),
+    onSuccess: async (version, { fromDraft }) => {
+      if (fromDraft) {
+        await queryClient.invalidateQueries({ queryKey: definitionsKey(workspaceId) });
+      }
+      await refresh(version.tool_id);
+    },
   });
 }
 

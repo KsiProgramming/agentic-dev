@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
+import { definition } from "@/definitions/fixtures";
 import { json, renderWithQueries, stubApi, type Routes } from "@/testing/api";
 import type { WorkflowSpec } from "@/runs/graph/spec-graph";
 import { DEFAULT_WORKSPACE_ID } from "@/workspace";
@@ -368,4 +369,83 @@ test("publishing again starts from the live template and says what it replaces",
   ).toBe("true");
   expect(within(group).getByLabelText("Target 1 step")).toHaveProperty("value", "a");
   expect(within(group).getByLabelText("Target 1 field")).toHaveProperty("value", "instructions");
+});
+
+const DRAFT_ID = "9a9a9a9a-1111-4222-8333-444444444444";
+const Q = `workspace_id=${DEFAULT_WORKSPACE_ID}`;
+const DRAFTED = definition({
+  kind: "template",
+  tools: null,
+  template: {
+    name: "Drafted name",
+    description: "Drafted description.",
+    icon: "rocket",
+    parameters: [
+      {
+        key: "notes",
+        title: "Notes",
+        required: true,
+        targets: [{ node_id: "a", path: "instructions" }],
+      },
+    ],
+  },
+});
+
+/** Asks for a draft from an uploaded file in the sheet. */
+async function fillFromFile() {
+  fireEvent.click(await screen.findByRole("button", { name: "Fill from a file" }));
+  const file = new File(["# Flow"], "flow.md", { type: "text/markdown" });
+  Object.defineProperty(file, "text", { value: async () => "# Flow" });
+  fireEvent.change(screen.getByLabelText("Markdown file: Markdown file"), {
+    target: { files: [file] },
+  });
+  await screen.findByText(/flow\.md/);
+  fireEvent.click(screen.getByRole("button", { name: "Draft from this file" }));
+}
+
+function showDrafting() {
+  const none = () => json(404, { detail: "none" });
+  const routes: Routes = {
+    [WITH_VERSION]: () => json(200, { live: null, history: [], evidence: null }),
+    [`POST /definition-drafts?${Q}`]: () => json(202, DRAFTED),
+    [`GET /definition-drafts/${DRAFT_ID}?${Q}`]: () => json(200, DRAFTED),
+    [PUBLISH]: () => json(201, { ...LIVE, name: "Drafted name" }),
+  };
+  return show(new Proxy<Routes>(routes, { get: (found, key: string) => found[key] ?? none }));
+}
+
+test("a draft from a file fills an untouched sheet, and publishing marks it saved", async () => {
+  const { fetch } = showDrafting();
+  await fillFromFile();
+
+  await waitFor(() =>
+    expect(screen.getByLabelText("Name")).toHaveProperty("value", "Drafted name"),
+  );
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(screen.getByRole("group", { name: "Parameter 1" })).toBeDefined();
+  expect(screen.getByRole("radio", { name: "Rocket" })).toHaveProperty("checked", true);
+
+  fireEvent.click(screen.getByRole("button", { name: "Publish template" }));
+  await waitFor(() => expect(toast.success).toHaveBeenCalled());
+  const call = fetch.mock.calls.find(([r]) => r.method === "POST" && r.url.includes("/template"))!;
+  const body = (await call[0].clone().json()) as Record<string, unknown>;
+  expect(body.from_draft).toEqual({ draft_id: DRAFT_ID, item: "template" });
+  expect(body.name).toBe("Drafted name");
+});
+
+test("a draft asks before it replaces what the person typed", async () => {
+  showDrafting();
+  fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "My name" } });
+  await fillFromFile();
+
+  const dialog = await screen.findByRole("alertdialog");
+  expect(screen.getByLabelText("Name", { selector: "input" })).toHaveProperty("value", "My name");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Keep mine" }));
+  expect(screen.getByLabelText("Name")).toHaveProperty("value", "My name");
+
+  fireEvent.click(screen.getByRole("button", { name: "Fill the fields again" }));
+  fireEvent.click(
+    within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Replace" }),
+  );
+  expect(screen.getByLabelText("Name")).toHaveProperty("value", "Drafted name");
 });

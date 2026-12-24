@@ -40,7 +40,7 @@ async def test_upgrade_head_creates_run_tables(postgres_url: str) -> None:
         table_names = list(tables)
     await engine.dispose()
 
-    assert version == "0063_user_tools"
+    assert version == "0064_definition_drafts"
     assert {
         "runs",
         "run_events",
@@ -70,6 +70,8 @@ async def test_upgrade_head_creates_run_tables(postgres_url: str) -> None:
         "custom_tools",
         "custom_tool_versions",
         "custom_tool_publications",
+        "definition_drafts",
+        "definition_draft_events",
     } | CHECKPOINT_TABLES <= set(table_names)
     # The migrations match the `agentic_store` models.
     await asyncio.to_thread(command.check, config)
@@ -166,6 +168,8 @@ async def test_the_user_tools_revision_downgrades_and_upgrades(postgres_url: str
         "custom_tools",
         "custom_tool_versions",
         "custom_tool_publications",
+        "definition_drafts",
+        "definition_draft_events",
     }
 
     await asyncio.to_thread(command.downgrade, config, "0062_skills")

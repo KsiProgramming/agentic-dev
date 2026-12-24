@@ -11,6 +11,7 @@ import {
   PencilRulerIcon,
   PlusIcon,
   SearchIcon,
+  SparklesIcon,
   UploadIcon,
   WrenchIcon,
   type LucideIcon,
@@ -184,6 +185,18 @@ export function CommandPalette({
       href: "/tools?explore=1",
     },
     { id: "import-skill", label: "Import skill", icon: UploadIcon, href: "/skills?import=1" },
+    {
+      id: "draft-tools",
+      label: "Draft tools from a file",
+      icon: SparklesIcon,
+      href: "/tools?draft=1",
+    },
+    {
+      id: "draft-skill",
+      label: "Draft a skill from a file",
+      icon: SparklesIcon,
+      href: "/skills?draft=1",
+    },
     {
       id: "theme",
       label: resolvedTheme === "dark" ? "Switch to light theme" : "Switch to dark theme",

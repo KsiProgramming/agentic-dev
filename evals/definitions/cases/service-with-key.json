@@ -1,0 +1,17 @@
+{
+  "id": "service-with-key",
+  "kind": "tool",
+  "file": "service-with-key.md",
+  "items": [
+    {
+      "path": "/owner",
+      "method": "POST",
+      "required": [
+        "path"
+      ]
+    }
+  ],
+  "absent": [
+    "ghp_"
+  ]
+}

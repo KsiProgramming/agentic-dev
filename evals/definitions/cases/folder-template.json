@@ -1,0 +1,9 @@
+{
+  "id": "folder-template",
+  "kind": "template",
+  "file": "flow-readme.md",
+  "spec": "document-folder.json",
+  "items": [
+    {}
+  ]
+}

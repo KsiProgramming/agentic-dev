@@ -166,12 +166,14 @@ function AddConnectionForm({
   workspaceId,
   baseUrl,
   kind,
+  url,
   onClose,
   onAdded,
 }: {
   workspaceId: string;
   baseUrl?: string;
   kind: NewConnection["kind"];
+  url: string;
   onClose: () => void;
   onAdded: (added: NewConnection) => void;
 }) {
@@ -182,7 +184,7 @@ function AddConnectionForm({
       connection_id: "",
       name: "",
       kind,
-      base_url: "",
+      base_url: url,
       // Opened to explore a server: the public ones ask for nothing.
       auth: kind === "mcp" ? "none" : "bearer",
       header_name: "",
@@ -339,6 +341,7 @@ export function AddConnectionDialog({
   workspaceId,
   baseUrl,
   kind = "http",
+  url = "",
   onAdded,
 }: {
   open: boolean;
@@ -346,6 +349,8 @@ export function AddConnectionDialog({
   workspaceId: string;
   baseUrl?: string;
   kind?: NewConnection["kind"];
+  /** A base URL to start with (15.5: the one a drafted tool's file writes). */
+  url?: string;
   onAdded?: (added: NewConnection) => void;
 }) {
   return (
@@ -363,6 +368,7 @@ export function AddConnectionDialog({
           workspaceId={workspaceId}
           baseUrl={baseUrl}
           kind={kind}
+          url={url}
           onClose={() => onOpenChange(false)}
           onAdded={onAdded ?? (() => onOpenChange(false))}
         />

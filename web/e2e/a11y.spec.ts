@@ -29,6 +29,7 @@ import {
 } from "./runs";
 import { ensureShownMcp, mockExplorer } from "./explorer-mock";
 import { ensureShownSkill } from "./skills";
+import { readyDraft } from "./definitions";
 import { ensureShownTool } from "./tools";
 import { createWorkflow, publishedTemplate, workflowFromTemplate } from "./workflows";
 import { mockEditShare } from "./edit-share-mock";
@@ -195,6 +196,36 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expectNoSeriousIssues(page);
     });
 
+    test("drafts from a file: the sheet, the draft pages and their forms have no serious a11y issues", async ({
+      page,
+      request,
+    }) => {
+      test.slow(); // five screens, two drafts
+      const tools = await readyDraft(request, "tool");
+      const skill = await readyDraft(request, "skill");
+      await open(page, "/tools?draft=1");
+      const asking = page.getByTestId("definition-draft-sheet");
+      await expect(asking.getByLabel("Markdown file: Markdown file")).toBeVisible();
+      await asking.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+      await expectNoSeriousIssues(page);
+      await open(page, `/tools/drafts/${tools}`);
+      await expect(page.getByTestId("drafted-tool")).toBeVisible();
+      await expectNoSeriousIssues(page);
+      await page.getByRole("button", { name: /^Open in form/ }).click();
+      const form = page.getByTestId("definition-sheet");
+      await expect(form.getByRole("group", { name: "Does it write?" })).toBeVisible();
+      await form.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+      await expectNoSeriousIssues(page);
+      await open(page, `/skills/drafts/${skill}`);
+      await expect(page.getByTestId("drafted-skill")).toBeVisible();
+      await expectNoSeriousIssues(page);
+      await page.getByRole("button", { name: "Open in form" }).click();
+      const edit = page.getByTestId("edit-sheet");
+      await expect(edit.getByRole("textbox", { name: "Instructions" })).toBeVisible();
+      await edit.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+      await expectNoSeriousIssues(page);
+    });
+
     test("published templates: the gallery card, the run sheet and the publish sheet have no serious a11y issues", async ({
       page,
       request,
@@ -217,6 +248,9 @@ for (const colorScheme of ["light", "dark"] as const) {
       const sheet = page.getByTestId("publish-template-sheet");
       await expect(sheet).toBeVisible();
       await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+      await expectNoSeriousIssues(page);
+      await sheet.getByRole("button", { name: "Fill from a file" }).click();
+      await expect(sheet.getByLabel("Markdown file: Markdown file")).toBeVisible();
       await expectNoSeriousIssues(page);
     });
 

@@ -80,7 +80,7 @@ function Row({
 
 /** One event of the agent, in one line, with what it carried one click away. Every value here is
  * repo content or a model's words: it is shown as text. */
-function Event({ event }: { event: DraftEvent }) {
+function Event({ event, agent }: { event: Pick<DraftEvent, "type" | "payload">; agent: string }) {
   const p = event.payload;
   switch (event.type) {
     case "tool_call":
@@ -110,7 +110,7 @@ function Event({ event }: { event: DraftEvent }) {
       );
     case "message":
       return (
-        <Row icon={MessageSquareIcon} summary="The Architect said">
+        <Row icon={MessageSquareIcon} summary={`${agent} said`}>
           <AgentMessage text={text(p.text)} />
         </Row>
       );
@@ -148,7 +148,7 @@ function Event({ event }: { event: DraftEvent }) {
     case "cancelled":
       return <Row icon={CircleAlertIcon} summary="Cancelled" />;
     case "completed":
-      return <Row icon={CircleCheckIcon} summary="The Architect finished" />;
+      return <Row icon={CircleCheckIcon} summary={`${agent} finished`} />;
     default:
       return <Row icon={MessageSquareIcon} summary={event.type} />;
   }
@@ -156,12 +156,19 @@ function Event({ event }: { event: DraftEvent }) {
 
 /** The draft's Activity: what the Architect did, in order (tool calls and their answers, its
  * messages, its usage), so a person can read how the draft came about. */
-export function DraftActivity({ events }: { events: DraftEvent[] }) {
+export function DraftActivity({
+  events,
+  agent = "The Architect",
+}: {
+  /** The events of a draft of the Architect, or of one made from a file (15.5): same shape. */
+  events: Pick<DraftEvent, "seq" | "type" | "payload">[];
+  agent?: string;
+}) {
   return (
     <ol aria-label="Activity" className="flex flex-col divide-y divide-divider">
       {events.map((event) => (
         <li key={event.seq} data-testid="draft-event" data-type={event.type}>
-          <Event event={event} />
+          <Event event={event} agent={agent} />
         </li>
       ))}
     </ol>

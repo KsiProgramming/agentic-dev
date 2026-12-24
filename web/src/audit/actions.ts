@@ -13,6 +13,7 @@ import {
   FileDiffIcon,
   FlagIcon,
   FileSearchIcon,
+  FileTextIcon,
   FlaskConicalIcon,
   FilePenIcon,
   FilePlusIcon,
@@ -157,6 +158,11 @@ const ACTIONS: Record<AuditAction, ActionInfo> = {
   "template.unpublished": {
     label: "Template unpublished",
     icon: BookmarkMinusIcon,
+    category: "workflows",
+  },
+  "definition_draft.created": {
+    label: "Draft from a file started",
+    icon: FileTextIcon,
     category: "workflows",
   },
   "skill.created": { label: "Skill created", icon: SparklesIcon, category: "workflows" },
@@ -630,6 +636,13 @@ export function describe(event: AuditEvent): string {
         `Published ${which} as a template${templateVersion > 0 ? ` (version ${templateVersion})` : ""}`,
         parameters > 0 ? `${parameters} parameter${parameters === 1 ? "" : "s"}` : "no parameters",
         replaces > 0 ? `replaces v${replaces}` : null,
+      );
+    }
+    case "definition_draft.created": {
+      const redactions = count(d, "redactions");
+      return join(
+        `Drafted a ${text(d, "kind") ?? "definition"} from a file`,
+        redactions > 0 ? `${redactions} value${redactions === 1 ? "" : "s"} replaced` : null,
       );
     }
     case "skill.created":

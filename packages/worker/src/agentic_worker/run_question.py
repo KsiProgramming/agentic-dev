@@ -266,7 +266,7 @@ async def citations_of(
     )
 
 
-def _add_usage(usage: AnswerUsage, event: Usage) -> None:
+def add_usage(usage: AnswerUsage, event: Usage) -> None:
     usage.input_tokens += event.input_tokens
     usage.output_tokens += event.output_tokens
     usage.cache_read_tokens += event.cache_read_tokens
@@ -354,7 +354,7 @@ async def answer_question(
                             await handled
                     match event:
                         case Usage():
-                            _add_usage(usage, event)
+                            add_usage(usage, event)
                         case Message(text=final):
                             text = final
                         case ToolCall():

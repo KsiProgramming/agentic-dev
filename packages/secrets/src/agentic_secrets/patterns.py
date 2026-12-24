@@ -34,11 +34,18 @@ SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 
+def redact_patterns_counted(text: str) -> tuple[str, int]:
+    """`redact_patterns`, and how many strings were replaced."""
+    total = 0
+    for kind, pattern in SECRET_PATTERNS:
+        text, count = pattern.subn(f"[REDACTED:{kind}]", text)
+        total += count
+    return text, total
+
+
 def redact_patterns(text: str) -> str:
     """`text` with every token-shaped string replaced by `[REDACTED:<kind>]`."""
-    for kind, pattern in SECRET_PATTERNS:
-        text = pattern.sub(f"[REDACTED:{kind}]", text)
-    return text
+    return redact_patterns_counted(text)[0]
 
 
 def redact_patterns_json(value: JsonValue) -> JsonValue:

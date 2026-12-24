@@ -23,6 +23,7 @@ const fixtures = resolve(__dirname, "../../../schemas/fixtures");
 const CASES = JSON.parse(readFileSync(resolve(fixtures, "template-parameters.json"), "utf8")) as {
   spec: Record<string, unknown>;
   bindable: Record<string, string[]>;
+  bindable_fields: Array<{ node_id: string | null; path: string; kind: string }>;
   kinds: Array<{ node_id: string | null; path: string; refused?: string } & Partial<Kind>>;
   issues: Array<{ name: string; parameters: ParameterDraft[]; issues: [number, string, string][] }>;
 };
@@ -85,6 +86,16 @@ describe("mergeKinds", () => {
 });
 
 describe("bindableFields", () => {
+  it("offers the same places as the engine", () => {
+    const nodes = [...new Set([null, ...CASES.bindable_fields.map((f) => f.node_id)])];
+    const found = nodes.flatMap((nodeId) =>
+      bindableFields(CASES.spec, nodeId, MANIFESTS)
+        .filter((f) => f.kind !== null)
+        .map((f) => ({ node_id: nodeId, path: f.path, kind: f.kind!.kind })),
+    );
+    expect(found).toEqual(CASES.bindable_fields);
+  });
+
   it("lists a tool node's arguments and shows what is refused with its reason", () => {
     const fields = bindableFields(CASES.spec, "lint", MANIFESTS);
     const byPath = Object.fromEntries(fields.map((f) => [f.path, f]));

@@ -7,6 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator, model_validator
 
+from agentic_api.definitions.from_draft import FromDraftIn
 from agentic_api.runs.models import TemplateRun
 from agentic_api.workspaces.models import RunLimits, budget_field
 from agentic_engine.nodes import blank_spec
@@ -286,6 +287,11 @@ class PublishTemplateRequest(BaseModel):
         max_length=MAX_PARAMETERS,
         description="What a person fills in when they start it, each bound by path to the "
         "version's spec (`setParam`'s addressing). Refused with `invalid_parameters`.",
+    )
+
+    from_draft: FromDraftIn | None = Field(
+        default=None,
+        description="The draft whose publishing details this saves (15.5): marked saved.",
     )
 
     @field_validator("name", mode="before")

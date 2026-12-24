@@ -23,6 +23,8 @@ Read `references/template.md` and fill every section.
 
 `name` is the skill's id (lowercase letters, digits and hyphens, at most 64). `description` is what the agent reads to decide whether to load it, so say when to use it. Files are UTF-8 text: at most 50, 256 KB each and 2 MB together. Scripts are stored and copied for agents to read; they are never run.
 
+You can also start from a Markdown file: see [Definitions from Markdown](definitions-from-markdown.md).
+
 ## Import, publish, edit
 
 1. Open **Skills** and choose **Import skill**: one `SKILL.md`, or the folder that holds it. Tick the tools the skill needs (a `SKILL.md` does not say them).

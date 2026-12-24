@@ -20,7 +20,8 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_store.architect_drafts import MAX_DRAFT_ATTEMPTS
-from agentic_store.models import ArchitectDraftRow, Run, RunQuestionRow
+from agentic_store.definition_drafts import MAX_DEFINITION_ATTEMPTS
+from agentic_store.models import ArchitectDraftRow, DefinitionDraftRow, Run, RunQuestionRow
 from agentic_store.run_questions import MAX_QUESTION_ATTEMPTS
 
 RUN_QUEUE = "runs:queue"
@@ -30,7 +31,10 @@ ARCHITECT_QUEUE = "architect:queue"
 QUESTION_QUEUE = "questions:queue"
 """Questions asked of a run (14.4): question ids, announced and swept like drafts."""
 
-type JobKind = Literal["run", "draft", "question"]
+DEFINITION_QUEUE = "definitions:queue"
+"""Definitions drafted from a file (15.5): draft ids, announced and swept like questions."""
+
+type JobKind = Literal["run", "draft", "question", "definition"]
 
 
 async def enqueue_run(redis: Redis, run_id: UUID) -> None:
@@ -83,14 +87,20 @@ async def enqueue_draft(redis: Redis, draft_id: UUID) -> None:
 
 
 async def dequeue_job(redis: Redis, timeout_s: float) -> tuple[JobKind, UUID] | None:
-    """The oldest id on the run, draft or question queue, waiting up to `timeout_s`, and which
-    queue it came from; `None` if all stayed empty. Redis serves the first non-empty key, so a
-    run id is taken before a draft id, and a draft id before a question id, while all wait."""
-    item: Any = await redis.brpop([RUN_QUEUE, ARCHITECT_QUEUE, QUESTION_QUEUE], timeout=timeout_s)  # pyright: ignore[reportUnknownMemberType]
+    """The oldest id on the run, draft, question or definition queue, waiting up to `timeout_s`,
+    and which queue it came from; `None` if all stayed empty. Redis serves the first non-empty
+    key, so while all wait a run id is taken first, then a draft, a question and a definition."""
+    queues = [RUN_QUEUE, ARCHITECT_QUEUE, QUESTION_QUEUE, DEFINITION_QUEUE]
+    item: Any = await redis.brpop(queues, timeout=timeout_s)  # pyright: ignore[reportUnknownMemberType]
     if item is None:
         return None
     key = bytes(item[0]).decode()
-    kind: JobKind = {ARCHITECT_QUEUE: "draft", QUESTION_QUEUE: "question"}.get(key, "run")  # pyright: ignore[reportAssignmentType]
+    kinds: dict[str, JobKind] = {
+        ARCHITECT_QUEUE: "draft",
+        QUESTION_QUEUE: "question",
+        DEFINITION_QUEUE: "definition",
+    }
+    kind: JobKind = kinds.get(key, "run")
     return kind, UUID(bytes(item[1]).decode())
 
 
@@ -254,3 +264,75 @@ async def requeue_stale_questions(
     for question_id in [*announced, *again]:
         await enqueue_question(redis, question_id)
     return QuestionSweep(announced=[*announced, *again], lost=lost)
+
+
+async def enqueue_definition(redis: Redis, draft_id: UUID) -> None:
+    await redis.lpush(DEFINITION_QUEUE, str(draft_id))  # pyright: ignore[reportUnknownMemberType]
+
+
+@dataclass(frozen=True)
+class DefinitionSweep:
+    """What one sweep did: drafts announced again, and drafts ended `worker_lost`."""
+
+    announced: list[UUID]
+    lost: list[UUID]
+
+
+async def requeue_stale_definitions(
+    sessions: async_sessionmaker[AsyncSession], redis: Redis, stale_s: float
+) -> DefinitionSweep:
+    """Recover definition drafts a worker left behind, as `requeue_stale_questions` does: a
+    `queued` draft with no lease past `stale_s` is announced again; a `running` one whose lease
+    lapsed goes back to `queued` once, and after `MAX_DEFINITION_ATTEMPTS` ends `worker_lost`."""
+    cutoff = func.now() - timedelta(seconds=stale_s)
+    row = DefinitionDraftRow
+    async with sessions.begin() as session:
+        stale = (
+            select(row.id)
+            .where(
+                row.status == "queued",
+                row.lease_expires_at.is_(None),
+                func.greatest(row.created_at, row.enqueued_at) < cutoff,
+            )
+            .with_for_update(skip_locked=True)
+        )
+        announced = list(
+            await session.scalars(
+                update(row)
+                .where(row.id.in_(stale))
+                .values(enqueued_at=func.now())
+                .returning(row.id)
+            )
+        )
+        lapsed = (
+            select(row.id)
+            .where(row.status == "running", row.lease_expires_at < func.now())
+            .with_for_update(skip_locked=True)
+        )
+        again = list(
+            await session.scalars(
+                update(row)
+                .where(row.id.in_(lapsed), row.attempt < MAX_DEFINITION_ATTEMPTS)
+                .values(
+                    status="queued", worker_id=None, lease_expires_at=None, enqueued_at=func.now()
+                )
+                .returning(row.id)
+            )
+        )
+        lost = list(
+            await session.scalars(
+                update(row)
+                .where(row.id.in_(lapsed), row.attempt >= MAX_DEFINITION_ATTEMPTS)
+                .values(
+                    status="failed",
+                    failure="worker_lost",
+                    finished_at=func.now(),
+                    worker_id=None,
+                    lease_expires_at=None,
+                )
+                .returning(row.id)
+            )
+        )
+    for draft_id in [*announced, *again]:
+        await enqueue_definition(redis, draft_id)
+    return DefinitionSweep(announced=[*announced, *again], lost=lost)

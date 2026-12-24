@@ -41,6 +41,7 @@ from agentic_store import (
     ConnectionInvalidError,
     ConnectionNotFoundError,
     CustomToolVersionOut,
+    DefinitionDraftNotFoundError,
     NewToolVersion,
     ToolConnectionOut,
     ToolExistsError,
@@ -263,7 +264,7 @@ async def _definition(
             status.HTTP_404_NOT_FOUND, f"connection {body.connection_id} not found"
         ) from e
     warnings: list[str] = []
-    fields = body.model_dump(exclude={"description", "input_schema", "tool_id"})
+    fields = body.model_dump(exclude={"description", "input_schema", "tool_id", "from_draft"})
     if connection.kind == "http":
         if body.description is None or body.input_schema is None:
             _refuse(
@@ -304,7 +305,9 @@ async def _definition(
             "the server does not say this tool is read-only (`readOnlyHint`), but `writes` is "
             "false; check that it never changes anything"
         )
-    fields = body.model_dump(exclude={"description", "input_schema", "output_schema", "tool_id"})
+    fields = body.model_dump(
+        exclude={"description", "input_schema", "output_schema", "tool_id", "from_draft"}
+    )
     return NewToolVersion(
         **fields,
         description=description,
@@ -336,7 +339,11 @@ async def create(
     version, warnings = await _definition(request, workspace_id, body)
     try:
         stored = await create_tool(
-            _sessions(request), workspace_id, tool_id=body.tool_id, version=version
+            _sessions(request),
+            workspace_id,
+            tool_id=body.tool_id,
+            version=version,
+            source=body.from_draft.stored() if body.from_draft else None,
         )
     except ToolExistsError:
         _refuse(
@@ -348,6 +355,8 @@ async def create(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "connection not found") from e
     except ToolVersionInvalidError as e:
         _refused_version(e)
+    except DefinitionDraftNotFoundError as e:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(e)) from e
     return _version(stored, warnings)
 
 
