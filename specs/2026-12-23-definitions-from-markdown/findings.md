@@ -29,3 +29,26 @@ Surprises and what changed:
 
 The three files the plan names (`team-service.md`, `adr-guide.md`, `flow-readme.md`) each gave a
 valid draft, so group 3 was started.
+
+## The real run through the screens (2026-12-24)
+
+On the dev stack rebuilt from this branch, migrated to `0064`, every draft and run on Copilot
+(`mai-code-2-flash`), with `USER_TOOLS_ALLOWED_NETWORKS=192.168.65.0/24,fdc4:f303:9324::/48` passed
+to `docker compose up` for that command.
+
+| Draft | File | Result |
+|---|---|---|
+| `823e4d63` | `team-service.md` | 2 tools, `GET /received` under "Cannot be a tool", 43 s |
+| `fea97fc2` | the same with port 8766, so that no connection matched | 2 tools; the connection was added from the form |
+| `6d39369d` | `hostile-service.md` | 1 tool; only "POST /notes creates a note" quoted beside "writes" |
+| `c042eb35` | a file with no API | nothing found; the first submission had an extra field and was refused, the second accepted |
+| `285668eb` | `adr-guide.md` | 1 skill, every section cited |
+| `ab3c0bf2` | `complete-phase/SKILL.md` | drafted: its front matter is not valid YAML, so it is not a `SKILL.md` the platform can import |
+| `c0924edf` | `flow-readme.md` | 2 parameters |
+| `60e66479` | `service-with-key.md` | 1 value replaced; the key is in no draft, event or audit row, and in no api or worker log line |
+
+Runs: `82144fe8` (the drafted tool called once, `team-docs`); `14c2a1d4` (from the template with a
+folder the repo lacks: `lint` failed on it, which shows the parameter reached the tool);
+`94a08cb9` (from the template, stopped at its gate and cancelled).
+
+No defect of this phase showed up.

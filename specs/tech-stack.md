@@ -239,7 +239,7 @@ Each kind of value has one component (`@/components/display`), used everywhere a
 
 ### Drafted from files (15.5)
 
-- **Entry.** "Draft from a file" (secondary) on Tools and Skills, and in `⌘K`; "Fill from a file" in the "Publish as template" sheet. The sheet takes an upload or a repo path, one optional line, the provider, and says token-shaped values are replaced. A `SKILL.md` is offered for import instead.
+- **Entry.** "Draft from a file" (secondary) on Tools and Skills, and in `⌘K`; "Fill from a file" in the "Publish as template" sheet. The sheet takes an upload or a repo path, one optional line, the provider, and says token-shaped values are replaced. A `SKILL.md` is offered for import instead. A template draft has no page of its own: the publish sheet finds the workflow's latest one again when reopened, and fills nothing until asked.
 - **Draft pages** (`/tools/drafts/[id]`, `/skills/drafts/[id]`): status with Cancel, cost and duration, how many values were replaced, the drafted items with "Open in form" (or what each became), "Cannot be a tool" with the reason in words, the rejected ones, activity, and the file as sanitised Markdown. Tools and Skills show the latest five under "Drafted from files", and nothing when there are none.
 - **Forms.** From a draft, "Does it write?" and the three legs start unanswered and saving needs each; what the file says is shown beside the question, marked as its words or the agent's paraphrase, and selects nothing. Schema fields the file never names are listed as "Not found in the file". A tool whose URL has no connection offers to add one, with the URL filled in. A skill opens as a new skill with an editable name; an existing name offers a new version, which does not carry that skill's files over.
 

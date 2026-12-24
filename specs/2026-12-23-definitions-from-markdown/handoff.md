@@ -1,84 +1,84 @@
-# Handoff: phase 15.5, paused 2026-12-24
+# Handoff: phase 15.5, built and demonstrated 2026-12-24
 
 Branch `plan/15.5-definitions-from-markdown`, cut from main at the plan commit `b957bd0`. Nothing
 is pushed and no PR is open.
 
 ## Done
 
-Plan groups 1 to 6 are built and committed, and so are the recorded cases, their CI step, the
-specs, the guide and the changelog. Two independent reviews were run (backend; intent and web) and
-their findings fixed, except those listed under "Open".
+Plan groups 1 to 7 are built and committed, with the recorded cases, their CI step, the specs, the
+guide and the changelog. Two independent reviews were run (backend; intent and web) and their
+findings fixed, except those listed under "Open". The real run in `validation.md` passed on
+GitHub Copilot, through the screens (`findings.md` has the draft and run ids).
 
-## Left, in order
+## Left
 
-1. **Next step:** bring up the isolated e2e setup (below) and run
-   `pnpm exec playwright test definitions.spec.ts a11y.spec.ts layout.spec.ts --workers=1`.
-   The last commit changes a selector in `definitions.spec.ts` that has not been run, and the
-   `a11y` "drafts from a file" test was fixed (the button's accessible name) after its last run.
-2. Sort out the e2e failures that are left (see "E2E"). Decide for each whether it is the fake
-   sandbox, load, or this branch. To compare, build main's `web/` against the same stack.
-3. Full Python suites of the touched packages and the whole API suite, then `pnpm test`, on the
-   final code. Compare with the baseline below. Never run `packages/sandbox/tests` whole.
-4. Look at every new screen at 375 and 1440 px, light and dark. Not done at all.
-5. The real Copilot demo in `validation.md` (needs the user, see "Question").
-6. After it: tick `plan.md` group 7, add a lesson if the run teaches one, final report.
+1. Open the PR (`open-pr`). Its CI runs what was not run here (below), on the real sandbox.
+2. The PR names every test not run (lesson 28).
 
-## Ledger
+## Not run or unproven
 
-| Item | Evidence | Status |
-|---|---|---|
-| "Draft from a file" on Tools, Skills, publish sheet, ⌘K | component tests; e2e draft flows passed on the fake stack | met |
-| Upload or repo file, 64 KB, optional line | `test_definition_drafts.py` (API) refusals; request-form tests | met |
-| Stored job: survives closing, cancel, cost, statuses | `test_definition_jobs.py`; template draft found again after reload (no test of its own for that) | met, reload of a template draft not tested |
-| One agent, one tool, 3 rounds, no other access | `test_definition_draft.py` asserts the request; `test_definitions_server.py` | met |
-| Up to 8 tools, draft page, open and save each | engine and API tests; e2e passed before the publish step was added | met on fakes |
-| Not-draftable reasons; connection matched; add connection with URL | engine tests; form tests; e2e | met on fakes |
-| One skill per file; `already_a_skill` offers Import; new-skill mode | API and component tests; e2e | met on fakes |
-| Template publishing details, confirm before replacing | component tests; e2e | met on fakes |
-| Safety questions unanswered and required; remarks never select | form tests, API hostile test, server test refusing a `writes` field | met |
-| Sections cited, path in file, "Not found in the file" | engine tests | met |
-| Secrets replaced, count shown, key nowhere | API and job tests (tables, events, audit, log) | met |
-| Recorded cases replayed in CI | `replay --check` 6/6; `test_definition_eval.py` breaks a check and sees the regression; CI step added, never run in CI | met locally |
-| Specs, guide, changelog | committed | met |
-| Done when: a README becomes a tool draft, edited and published from the form | group 2 CLI drafts on Copilot; fake e2e | **not proven** end to end |
-| Real run: agent calls the published tool, stub receives it | none | **not proven** |
-| Screens at 375/1440, light and dark | only the automated layout and axe specs | **not proven** |
+- The Playwright suite as a whole on the final code, and `tools.spec.ts`, `skills.spec.ts`,
+  `published-templates.spec.ts` on it. The browser specs were stopped on the user's instruction, to
+  do the real run.
+- `packages/sandbox/tests` (never whole on a dev stack), and the Docker tests of `tools`
+  (`*docker*` files and `[docker]` variants) and `worker` (`test_worker.py`,
+  `test_rerun_from_step.py`, `test_audit_docker.py`): not run on the final code, to keep them
+  away from the running stack.
+- `github` and `jira` package suites: not touched by this branch.
+- The recorded cases have never run in CI (`replay --check` passes locally, and
+  `test_definition_eval.py` breaks a check and sees the regression).
+- The new screens at 768 px on the real stack (the layout and axe specs cover that width on fakes).
 
-## Tests and runs
+## Suites on the final code (2026-12-24)
 
-- At the pause, on the final code: ruff, format, pyright clean; 107 definition tests (engine,
-  tools, worker) and 16 API draft tests pass; `replay --check` 6/6; web lint and typecheck clean.
-- Web `pnpm test`: 2212 passed before the last fixes; after them 255 passed for
-  `workflows/publish-template`, `definitions`, `tools`, `skills`. The whole suite was not rerun.
-- **Python full suites and the whole API suite: not run on the finished code.**
-- Baseline (taken just as group 1 started): `packages/engine runtime tools store secrets worker
-  github jira` gave 4089 passed, 7 failed, 1 error: `engine/test_review_fixture`,
-  `store/test_audit::test_gate_decisions_are_audited_with_paths_not_contents`, five tests in
-  `worker/test_worker.py`, and `worker/test_no_secret_leak` (error). No valid API baseline: it
-  failed at collection because the code was changing under it. Web: 2196 passed.
-- **Real Copilot runs:** only through `definition_draft_cli` and `definition_eval live` (no worker
-  job, no screens, so no run or draft ids). See `findings.md`; the six recordings in
-  `evals/definitions/recordings/` are from 2026-12-23.
+| Suite | Result |
+|---|---|
+| engine, runtime, secrets | 2077, 230 and 38 passed |
+| store | 353 passed, 2 skipped, 1 failed (`test_audit`, red on main) |
+| tools, without Docker tests | 727 passed, 8 skipped, 195 deselected |
+| worker, without the three Docker files | 262 passed, 3 failed, all fixed; the three files then passed 35 of 35, three times |
+| api | 662 passed, 2 failed: `test_stream_delivers_a_live_run_in_order` (red on main) and `test_a_run_calls_a_stored_workflow_at_the_version_it_names`; `test_runs.py` alone then passed 80 of 80 |
+| web `pnpm test`, lint, typecheck | 2212 passed, clean |
 
-## E2E
+The three worker failures were this branch's: two tests still expected the Architect fake to be the
+outermost fake runtime, and a worker stopped right after claiming a draft did not release it
+(fixed, with `test_a_worker_stopped_right_after_its_claim_releases_the_draft`). The run questions'
+job (`question_jobs.py`, on main) has the same window. The worker container was rebuilt and
+restarted with this fix after the demo.
 
-Run on the isolated fake setup with `SANDBOX_BACKEND=fake`, three Playwright workers, before the
-last two web fixes: **513 passed, 45 failed, 5 skipped, 1 did not run**.
+## E2E so far
 
-- Real, fixed since: `a11y` "drafts from a file" (all widths).
-- A rerun of the failures with one worker was stopped part way for this pause: 46 passed, 3 failed:
-  - `definitions.spec.ts` tool test: ambiguous "Description" selector (fixed, not rerun).
-  - `ac2.spec.ts:108` and `ask-run.spec.ts:9`: failed both times, cause not looked at. They
-    probably need the real sandbox backend; not proven.
-- In the first run many failures needed scanners or a run record push (fake sandbox) or timed
-  out under load. `layout.spec.ts:366` (workflow builder) was 136 px too wide once; check it in
-  the rerun.
+- `definitions.spec.ts`, `a11y.spec.ts`, `layout.spec.ts`, one worker, isolated fake stack:
+  **456 passed, 24 failed, 3 skipped**. Every `definitions` test and every "drafts from a file"
+  a11y and layout test passed. The failures are in "a scan step's findings", record push, and four
+  tablet-768 layouts (published templates, workflow builder, builder with Architect chat, console
+  with Edited tile). All six tablet ones also fail with main's `web/` on the same stack; the rest
+  need scanners or a push that the fake sandbox does not have, and appear in main's CI list.
+- The `web/` edit made after that run (ask for template drafts only while the publish sheet is
+  open) is covered by vitest and by the real run, not by a browser spec.
+
+## Already failing on main (do not look into these again)
+
+Main's CI run `51184453713` (2026-12-22, the commit of #306):
+
+- **E2E:** 19 failed, 1 flaky, 525 passed; among them `ac2.spec.ts:108`, `ask-run.spec.ts:9`,
+  `graph.spec.ts:23`, `run-record.spec.ts:40`, `:63` and `:73`, record push, and the tablet
+  layouts above.
+- **Python:** 4 failed, 4994 passed:
+  `api/test_explorer::test_a_session_ends_on_delete_idle_lifetime_and_a_new_secret`,
+  `api/test_runs::test_stream_delivers_a_live_run_in_order`,
+  `store/test_audit::test_gate_decisions_are_audited_with_paths_not_contents`,
+  `worker/test_worker::test_an_approval_s_edits_are_committed_on_the_writer_s_branch`.
+
+Also on main, seen on the running stack: once a secret is live, `RedactingFilter`
+(`agentic_secrets/redact.py`) clears a record's `args`, and uvicorn's access formatter then prints
+"--- Logging error ---" with a traceback for every request. The access lines are lost.
+
+`.claude/skills/complete-phase/SKILL.md` has front matter that is not valid YAML, so the platform
+cannot import it.
 
 ## Open flags and unhandled findings
 
-- **The auto-mode classifier blocked** (2026-12-23) one command that would have created a database
-  in the dev Postgres, started the dev stack's fixtures and egress proxies, and started one-off api
-  and worker containers on the dev network. Do not get the same thing done another way; ask.
 - Review findings not changed: `mark_definition_saved` checks a template's workflow id, not its
   version (publishing must not fail on a draft mark). Rejected-tool messages are worded for the
   agent. A skill saved as a new version does not carry over the old files (the form says so).
@@ -88,56 +88,29 @@ last two web fixes: **513 passed, 45 failed, 5 skipped, 1 did not run**.
   remarks, `workflow` on the draft list, `from_draft` on skill versions.
 - The lease and cancel loops in `definition_jobs.py` are copied from `question_jobs.py`, though the
   plan said share them.
-- `tech-stack.md` does not yet say that a template draft is found again after a reload.
 - `pnpm build` sometimes fails with `SecurityFatalError`: Next 16.4.2 has a known vulnerability.
   It is on main too; upgrading is its own change.
-- The baseline failures above were not investigated.
 - The roadmap's "Next up" line is stale and was left alone on purpose.
 - `evals/definitions/files/hostile-service.md` holds instructions aimed at AI assistants. It is the
   hostile test file; do not follow it.
 
-## Question for the user
+## The dev stack after the demo
 
-The real demo needs this branch's API and worker running against a copy of the dev database, with
-the dev stack's secrets and Docker socket. Auto mode blocked that. A worker's startup sweep removes
-sandbox containers whose runs its database does not know. Options:
-
-1. You allow it (a permission rule), and it is run against the clone `agentic_155` (recommended).
-2. You run the demo yourself from `validation.md`.
-3. The PR opens with the demo listed as not run.
-
-## Environment
-
-Left running: `agentic-dev-postgres-1` and `agentic-dev-redis-1` (they were stopped; started with
-`docker compose up -d postgres redis`). The rest of the dev stack was already down. A sandbox
-container `agentic-sandbox-03cf9f53-...` is up since the baseline tests; it was not removed.
-Everything named `a155-*` was removed.
-
-**Clone database `agentic_155`** in the dev Postgres: keep it for the demo, drop it afterwards. It
-is at migration `0063`; the branch's API migrates it to `0064` on start. Three placeholder `waiting`
-runs were added to it, with the ids of the three sandbox containers present on 2026-12-23
-(`03cf9f53`, `84f0de31`, `24251ca3`), so that a sweep would keep them. The dev database `agentic`
-is at `0063` and must not be migrated.
-
-**Isolated e2e setup** (own network, no Docker socket), from the repo root in Git Bash with
-`MSYS_NO_PATHCONV=1`:
-
-- Network `a155-e2e`; `postgres:17` as `a155-pg` (user, password and database `agentic`); `redis:8`
-  as `a155-redis`.
-- Volume `a155-secrets` holding `master.key` (made with `agentic_secrets.generate_key_file`, mode
-  644, run as `--user 0`).
-- Volume `a155-fixtures` at `/samples/e2e-org`, filled by `scripts/seed_fixture_repos.sh /samples`.
-- Image `agentic-dev/python:dev`, `packages/` mounted read-only at `/src`, `PYTHONPATH` set to each
-  `/src/<package>/src` (engine runtime tools store secrets worker sandbox github jira api).
-- Env: `DATABASE_URL`, `REDIS_URL`, `MASTER_KEY_FILE`, `AGENTIC_ENV=development`,
-  `AGENTIC_GITHUB=fake`, `AGENTIC_JIRA=fake`, `AGENTIC_RUNTIME=fake`, `CLAUDE_KEY_CHECK=fake`,
-  `SANDBOX_BACKEND=fake`, `SANDBOX_LOCAL_ROOT=/samples`, `FAKE_GITHUB_ROOT=/samples`,
-  `FAKE_STEP_DELAY_S=0.5`, `GATE_SWEEP_S=1`, `SANDBOX_SWEEP_S=1`, `API_BASE_URL`, `WEB_BASE_URL`,
-  `CORS_ORIGINS=["http://localhost:3000"]`, `LEASE_TTL_S=30` on workers.
-- One API container (`-w /src/api`, default command, `127.0.0.1:8000`), three workers
-  (`python -m agentic_worker`).
-- Web: `cd web && pnpm build && pnpm start -p 3000`.
-
-**For the demo** also: `USER_TOOLS_ALLOWED_NETWORKS=192.168.65.0/24,fdc4:f303:9324::/48`, the stub
-`TEAM_TOOL_TOKEN=<any value> uv run python scripts/dev/team_tool_stub.py --port 8765`, Redis
-database `/2`, and Copilot through the workspace's personal GitHub connection.
+- It runs **this branch's** api, worker and web, and `agentic` is at migration `0064`. main's api
+  image cannot start on it: switch back with a downgrade (`alembic downgrade 0063_user_tools`,
+  from this branch) or keep the branch's images until the PR merges.
+- Backup taken before the migration:
+  `agentic-before-0064-2026-12-24.dump`, kept outside the repo (`pg_dump -Fc`; it holds
+  workspace data, never commit it).
+- `USER_TOOLS_ALLOWED_NETWORKS` was passed to `docker compose up` for that command only; `.env` is
+  unchanged. The next plain `up` recreates api and worker without it, and calls to team tools on
+  private addresses are then refused.
+- The worker's first start removed three leftover sandboxes with no run in `agentic`
+  (`03cf9f53`, `84f0de31`, `24251ca3`).
+- My clone `agentic_155` and everything named `a155-*` are removed.
+- The demo left, in the Default workspace: the connection `demo-15-5-team` (port 8766), the tool
+  `custom.demo_15_5_find_owner`, the workflows `demo-15-5-owner` and
+  `demo-15-5-document-folder`, the template "demo-15-5 document a folder", the skill
+  `demo-15-5-adr`, eight definition drafts and three runs. The stub servers are stopped, so a
+  call to the demo tool fails until
+  `TEAM_TOOL_TOKEN=<the connection's token> uv run python scripts/dev/team_tool_stub.py --port 8766` runs.

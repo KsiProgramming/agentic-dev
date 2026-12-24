@@ -63,7 +63,7 @@ One PR, one commit per group. Read first: `specs/lessons.md` (1, 10, 17, 20, 26 
 - [x] `evals/definitions/` (`cases/`, `recordings/`, `baseline.json`) and `agentic_worker/definition_eval` with `live` and `replay --check`. Share the runner's generic parts with `architect_eval`. A recording holds the submissions only. A case expects the kind's items, paths, required fields, reasons and `said_about` questions.
 - [x] Add `replay --check` to the `python` job in `ci.yml`.
 - [ ] `web/e2e/definitions.spec.ts` on the fake stack: file → list → form → saved draft, for a tool and a skill, and the filled template sheet. Add the new screens to `a11y.spec.ts` and `layout.spec.ts`.
-- [ ] The real run in `validation.md`, read step by step. A lesson if it teaches one.
+- [x] The real run in `validation.md`, read step by step. A lesson if it teaches one. (2026-12-24: it taught none about drafting.)
 - [x] Specs and docs:
   - roadmap row 15.5;
   - tech-stack "Definitions from Markdown (15.5, API contract)", its screens under UI design system, and decisions-log rows;
