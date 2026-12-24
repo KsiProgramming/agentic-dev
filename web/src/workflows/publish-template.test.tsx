@@ -449,3 +449,52 @@ test("a draft asks before it replaces what the person typed", async () => {
   );
   expect(screen.getByLabelText("Name")).toHaveProperty("value", "Drafted name");
 });
+
+test("a team prompt's arguments are offered, set or not, and its instructions are not", async () => {
+  const spec = {
+    ...SPEC,
+    root: {
+      type: "sequence",
+      id: "main",
+      steps: [
+        {
+          type: "agent",
+          id: "a",
+          role: "a",
+          instructions_from: { prompt: "review-change", version: 1, arguments: { area: "x" } },
+        },
+      ],
+    },
+  } as unknown as WorkflowSpec;
+  stubApi({
+    [WITH_VERSION]: () => json(200, { live: null, history: [], evidence: null }),
+    [`GET /prompts/review-change/versions?workspace_id=${DEFAULT_WORKSPACE_ID}`]: () =>
+      json(200, { items: [{ version: 1, arguments: [{ name: "area" }, { name: "tone" }] }] }),
+  });
+  renderWithQueries(
+    <PublishTemplateSheet
+      open
+      onOpenChange={vi.fn()}
+      workspaceId={DEFAULT_WORKSPACE_ID}
+      workflowId="flow"
+      version={3}
+      spec={spec}
+      manifests={MANIFESTS}
+    />,
+  );
+  await addParameter("Area");
+  fireEvent.change(screen.getByLabelText("Target 1 step"), { target: { value: "a" } });
+
+  await waitFor(() =>
+    expect(options(screen.getByLabelText("Target 1 field"))).toContainEqual({
+      text: "instructions_from.arguments.tone · Long text",
+      disabled: false,
+    }),
+  );
+  const fields = options(screen.getByLabelText("Target 1 field"));
+  expect(fields).toContainEqual({
+    text: "instructions_from.arguments.area · Long text",
+    disabled: false,
+  });
+  expect(fields.find((f) => f.text.startsWith("instructions · "))?.disabled).toBe(true);
+});

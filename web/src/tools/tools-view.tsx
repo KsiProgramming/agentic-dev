@@ -11,6 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DefinitionDraftSheet } from "@/definitions/draft-sheet";
 import { DefinitionDraftsList } from "@/definitions/drafts-list";
 import { draftHref } from "@/definitions/status";
+import { PromptsSection } from "@/prompts/prompts-section";
 import { useNow } from "@/runs/use-now";
 import { useWorkspaceId } from "@/workspace";
 
@@ -20,11 +21,12 @@ import { ConnectionsView } from "./connections-view";
 import { NewToolSheet } from "./new-tool-sheet";
 import { ToolsList } from "./tools-list";
 
-type Tab = "tools" | "connections";
+const TABS = ["tools", "connections", "prompts"] as const;
+type Tab = (typeof TABS)[number];
 
 /**
- * The Tools section (15.7): the workspace's own tools and the connections they call, as two
- * page tabs (`?tab=connections`). "New tool" (also `?new=1`) opens the definition sheet and
+ * The Tools section (15.7): the workspace's own tools, the connections they call and the team
+ * prompts captured from them (15.9), as page tabs (`?tab=connections`, `?tab=prompts`). "New tool" (also `?new=1`) opens the definition sheet and
  * lands on the new tool's page; "Add connection" belongs to the Connections tab. "Explore MCP
  * server" (15.8, also `?explore=1`) is on both tabs: it opens the same dialog with MCP
  * preselected. A saved MCP connection opens its explorer.
@@ -40,7 +42,7 @@ export function ToolsView({
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const tab: Tab = searchParams.get("tab") === "connections" ? "connections" : "tools";
+  const tab: Tab = TABS.find((t) => t === searchParams.get("tab")) ?? "tools";
   const newTool = searchParams.get("new") === "1";
   const explore = searchParams.get("explore") === "1";
   const drafting = searchParams.get("draft") === "1";
@@ -51,7 +53,7 @@ export function ToolsView({
 
   const go = (query: string) =>
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
-  const tabQuery = tab === "connections" ? "tab=connections" : "";
+  const tabQuery = tab === "tools" ? "" : `tab=${tab}`;
   const openNew = () => go("new=1");
   const closeNew = () => go(tabQuery);
   const openExplore = () => go(tabQuery ? `${tabQuery}&explore=1` : "explore=1");
@@ -77,7 +79,7 @@ export function ToolsView({
   return (
     <Tabs
       value={tab}
-      onValueChange={(next) => go(next === "connections" ? "tab=connections" : "")}
+      onValueChange={(next) => go(next === "tools" ? "" : `tab=${next}`)}
       className="w-full gap-6"
     >
       <PageHeader
@@ -94,7 +96,7 @@ export function ToolsView({
                 <PlusIcon aria-hidden="true" data-icon="inline-start" />
                 Add connection
               </Button>
-            ) : (
+            ) : tab === "tools" ? (
               <>
                 <Button type="button" variant="outline" onClick={() => go("draft=1")}>
                   <SparklesIcon aria-hidden="true" data-icon="inline-start" />
@@ -102,13 +104,14 @@ export function ToolsView({
                 </Button>
                 {newToolButton}
               </>
-            )}
+            ) : null}
           </>
         }
         tabs={
           <TabsList aria-label="Tools sections">
             <TabsTrigger value="tools">Tools</TabsTrigger>
             <TabsTrigger value="connections">Connections</TabsTrigger>
+            <TabsTrigger value="prompts">Prompts</TabsTrigger>
           </TabsList>
         }
       />
@@ -137,6 +140,9 @@ export function ToolsView({
           baseUrl={baseUrl}
           onAdd={() => setAddingConnection(true)}
         />
+      </TabsContent>
+      <TabsContent value="prompts">
+        <PromptsSection workspaceId={workspaceId} baseUrl={baseUrl} />
       </TabsContent>
       <AddConnectionDialog
         open={addingConnection || explore}

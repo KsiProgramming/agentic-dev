@@ -104,11 +104,7 @@ export function usePromptVersions(
   });
 }
 
-export function usePromptUses(
-  workspaceId: string,
-  promptId: string,
-  baseUrl = apiBaseUrl(),
-) {
+export function usePromptUses(workspaceId: string, promptId: string, baseUrl = apiBaseUrl()) {
   return useQuery({
     queryKey: promptUsesKey(workspaceId, promptId),
     queryFn: async () =>
@@ -123,14 +119,35 @@ export function usePromptUses(
   });
 }
 
-/** Render a server's prompt with markers and return the text to review. Saves nothing. */
-export function useCapturePrompt(workspaceId: string, baseUrl = apiBaseUrl()) {
-  return useMutation({
-    mutationFn: async (input: {
-      connectionId: string;
-      prompt: string;
-      samples: Record<string, string>;
-    }) =>
+/** Render a server's prompt with markers and return the text to review. Saves nothing. A
+ * query, not a mutation, though it is a `POST`: it is asked for as the capture sheet opens.
+ * `attempt` asks again with the same samples. */
+export function usePromptCapture(
+  workspaceId: string,
+  input: {
+    connectionId: string;
+    prompt: string;
+    samples: Record<string, string>;
+    attempt: number;
+  },
+  baseUrl = apiBaseUrl(),
+) {
+  return useQuery({
+    queryKey: [
+      "workspace",
+      workspaceId,
+      "prompt-capture",
+      input.connectionId,
+      input.prompt,
+      input.samples,
+      input.attempt,
+    ],
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    queryFn: async () =>
       answer(
         await call(() =>
           createApiClient(baseUrl).POST("/tool-connections/{connection_id}/prompt-captures", {

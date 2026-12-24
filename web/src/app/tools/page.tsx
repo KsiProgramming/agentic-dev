@@ -6,8 +6,8 @@ import { ToolsView } from "@/tools/tools-view";
 
 export const metadata: Metadata = { title: "Tools" };
 
-/** The workspace's own tools and the connections they call (15.7): `?tab=connections`, and
- * `?new=1` opens the "New tool" sheet,
+/** The workspace's own tools, the connections they call (15.7) and its team prompts (15.9):
+ * `?tab=connections`, `?tab=prompts`, and `?new=1` opens the "New tool" sheet,
  * `?explore=1` the MCP connection dialog. */
 export default function ToolsPage() {
   return (

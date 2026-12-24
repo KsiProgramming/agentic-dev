@@ -335,8 +335,26 @@ function NodeFields({ node }: { node: SpecNode }) {
         <>
           <Field label="Role">{node.role}</Field>
           <Field label="Instructions">
-            <p className="max-w-prose break-words whitespace-pre-wrap">{node.instructions}</p>
+            {node.instructions_from ? (
+              <p>
+                Team prompt <Mono>{node.instructions_from.prompt}</Mono> v
+                {node.instructions_from.version}
+              </p>
+            ) : (
+              <p className="max-w-prose break-words whitespace-pre-wrap">{node.instructions}</p>
+            )}
           </Field>
+          {node.resources && node.resources.length > 0 ? (
+            <Field label="Resources">
+              <ul className="flex flex-col gap-1">
+                {node.resources.map((grant) => (
+                  <li key={`${grant.connection} ${grant.uri ?? grant.uri_template}`}>
+                    <Mono>{grant.uri ?? grant.uri_template}</Mono> from {grant.connection}
+                  </li>
+                ))}
+              </ul>
+            </Field>
+          ) : null}
           <Field label="Model">
             {node.model ? <Mono>{node.model}</Mono> : "Workspace default"}
           </Field>
