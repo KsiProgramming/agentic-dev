@@ -23,7 +23,7 @@ from agentic_engine.graph import checkpoint_serde
 from agentic_engine.spec import WorkflowSpec, parse_spec
 from agentic_runtime import AgentRequest, Message, ToolExecutor
 from agentic_runtime.fake import ECHO_USAGE, CallTool, FakeRuntime
-from agentic_runtime.mcp_resources import PinnedResources, ResourceGrant
+from agentic_runtime.mcp_resources import READ_RESOURCE_TOOL, PinnedResources, ResourceGrant
 from agentic_runtime.prompts import PinnedPrompts, PromptArgument, PromptSource
 from agentic_secrets import LocalKeyProvider, generate_key_file
 from agentic_store import (
@@ -45,7 +45,8 @@ from agentic_store.prompts import (
     publish_prompt_version,
 )
 from agentic_store.record_inputs import record_inputs
-from agentic_tools.custom.testing import mcp_server
+from agentic_tools.custom import McpSessions
+from agentic_tools.custom.testing import loopback_policy, mcp_server
 from agentic_worker import main
 from agentic_worker.adapt import Adapted
 from agentic_worker.errors import RunSetupError
@@ -344,3 +345,31 @@ async def test_an_adaptation_applied_within_an_attempt_reloads_grants_and_prompt
 
     assert seen[0][0] is told and [g.uri for g in seen[0][1]] == ["docs://guide"]
     assert seen[1][0] is revised and seen[1][1] == ()
+
+
+async def test_a_grant_added_by_a_revision_can_be_read_in_the_same_attempt(
+    sessions: Sessions, tmp_path: Path
+) -> None:
+    """A run that starts with no grant has the tool and its connections ready for one (9.8)."""
+    key_file = tmp_path / "master.key"
+    generate_key_file(key_file)
+    async with mcp_server(server()) as url:
+        workspace_id = await setup(sessions, url, key_file)
+        host: Any = SimpleNamespace(sessions=sessions, keys=LocalKeyProvider.from_file(key_file))
+        stored: Any = SimpleNamespace(workspace_id=workspace_id)
+        granted = PinnedResources()
+        clients = McpSessions(loopback_policy(), run_id="r")
+        try:
+            executor = await main._resource_tools(host, stored, granted, clients)  # pyright: ignore[reportPrivateUsage]
+            granted.replace(
+                PinnedResources({"writer": [ResourceGrant(connection="team", uri="docs://guide")]})
+            )
+            out = await executor.call(
+                READ_RESOURCE_TOOL,
+                {"connection": "team", "uri": "docs://guide"},
+                node_id="writer",
+            )
+        finally:
+            await clients.aclose()
+
+    assert not out.is_error and "GUIDE-TEXT" in out.text

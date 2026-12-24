@@ -48,7 +48,7 @@ Changed from the plan:
 
 Left as they are:
 - A rerun from a step relies on the spec's own validation for the trifecta check, which skips a workflow that calls others. Editing `tools` on a rerun already had the same gap.
-- An adaptation that added the first grant of a run would give it no tool until the next attempt. The Architect does not propose grants.
+- An attempt still works out writers, build and GitHub tools once (9.8), so a node of one of those kinds added by an adaptation in the same attempt may lack them. Not from this phase, and not checked.
 - A template value is sent to the MCP server, so it is an outbound channel to that server. It is not counted as `sends_out` (security model).
 - A `{+path}` placed right after the host accepts a value starting with `@`. The URI only ever goes to the MCP server.
 - A resource with both text and binary parts keeps the text and drops the binary without saying so.

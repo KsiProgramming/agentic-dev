@@ -274,7 +274,7 @@ from agentic_store import (
     waiting_runs,
     workspace_price_table,
 )
-from agentic_store.prompt_pins import connection_endpoints
+from agentic_store.prompt_pins import connection_endpoints, connection_kinds
 from agentic_store.sink import SANDBOX_KEPT_UNTIL
 from agentic_tools.artifacts import open_artifact_tools
 from agentic_tools.build import open_build_tools
@@ -1139,6 +1139,8 @@ async def _attempt(
         pins = await load_pins(worker.sessions, run)  # the skills its agents are pinned to (15.3)
         prompts = await load_prompts(worker.sessions, run)  # their team prompts (15.9)
         resources = load_resources(run)  # and the MCP resources they are granted
+        if resources is None and run_adaptation(run) is not None:
+            resources = PinnedResources()  # a revision may grant the first one
         if first:
             run = await _with_issue_brief(worker, run)
             run = await _with_review_brief(worker, run, target)
@@ -1281,13 +1283,13 @@ async def _attempt(
                 await copy_skills(sandbox, pins)
             tools = RunTools([tools, open_skill_tools(pins)])
         custom = PinnedCustomTools.from_column(run.custom_tools)
-        if custom or resources:
+        if custom or resources is not None:
             # One MCP session per connection, shared by the user tools and `resources.read`.
             sessions = McpSessions(GuardPolicy.from_env(), run_id=str(run.id))
             stack.push_async_callback(sessions.aclose)
             if custom:
                 tools = RunTools([tools, _custom_tools(worker, run, custom, sessions)])
-            if resources:
+            if resources is not None:
                 tools = RunTools([tools, await _resource_tools(worker, run, resources, sessions)])
         if jira is not None:
             web = worker.settings.web_base_url
@@ -2137,8 +2139,13 @@ def _custom_tools(
 async def _resource_tools(
     worker: Worker, run: StoredRun, pins: PinnedResources, sessions: McpSessions
 ) -> McpResourceTools:
-    """`resources.read` over the run's grants (15.9)."""
-    endpoints = await connection_endpoints(worker.sessions, run.workspace_id, pins.connections())
+    """`resources.read` over the run's grants (15.9). Every MCP connection's endpoint is at hand,
+    since a revision of the spec may grant one the run did not start with; a call reads only what
+    its node is granted, and a secret is read only for that call."""
+    async with worker.sessions() as session:
+        kinds = await connection_kinds(session, run.workspace_id)
+    mcp = [connection for connection, kind in kinds.items() if kind == "mcp"]
+    endpoints = await connection_endpoints(worker.sessions, run.workspace_id, mcp)
     return McpResourceTools(pins, endpoints, _connection_secrets(worker, run), sessions)
 
 
