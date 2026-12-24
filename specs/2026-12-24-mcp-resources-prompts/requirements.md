@@ -54,7 +54,7 @@ It builds on:
 ### In scope: both
 
 - Validation in `POST /runs`, save, the canvas and the Architect's checks: `unknown_tool_connection`, `connection_not_mcp`, `resource_uri_invalid`, `duplicate_resource`, `unknown_prompt`, `prompt_unpublished`, `prompt_argument_missing` and `prompt_argument_unknown`. Called workflows are checked too. A connection with a missing secret stays `409 tool_connection_not_usable`.
-- Pins and grants are stored on the run (`runs.mcp_resources`, `runs.prompts`). A resume and a rerun from a step reuse them, and the rerun sheet can edit them.
+- The run's current spec decides grants and prompts: a resume and a rerun from a step follow it, the rerun sheet can edit it, and an adaptation can revoke a grant. `runs.mcp_resources` and `runs.prompts` record what the run started with.
 - Audit for prompts: `prompt.captured`, `.created`, `.versioned` and `.published`, with ids, sizes and codes, never text.
 
 ### Out of scope
