@@ -201,5 +201,6 @@ async def test_the_copilot_session_reads_no_repo_instruction_file_on_its_own() -
     assert client.session_args["enable_on_demand_instruction_discovery"] is False
     # 15.3: a skill reaches the agent only through the platform's `skills.*` tools.
     assert client.session_args["enable_skills"] is False
+    assert client.session_args["large_output"] == {"enabled": False}
     assert client.session_args["system_message"] == {"mode": "append", "content": "the prompt"}
     assert client.session_args["available_tools"] == []
