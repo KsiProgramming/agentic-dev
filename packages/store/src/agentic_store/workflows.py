@@ -8,7 +8,7 @@ with a published version is a composite, which other workflows call by a publish
 neither."""
 
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from datetime import UTC, datetime
 from typing import cast
 from uuid import UUID
@@ -108,6 +108,26 @@ class SkillUse(BaseModel):
     name: str
     latest_version: int
     nodes: list[SkillUseNode]
+
+
+class PromptUseNode(BaseModel):
+    """A node that takes its instructions from a team prompt, and the version it pins."""
+
+    model_config = ConfigDict(frozen=True)
+
+    node_id: str
+    version: int
+
+
+class PromptUse(BaseModel):
+    """A workflow whose latest version uses a team prompt (15.9)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    workflow_id: str
+    name: str
+    latest_version: int
+    nodes: list[PromptUseNode]
 
 
 async def create_workflow(
@@ -384,6 +404,52 @@ async def list_skill_uses(
                 )
             )
     return sorted(uses, key=lambda u: (u.name.casefold(), u.workflow_id))
+
+
+async def list_prompt_uses(
+    sessions: async_sessionmaker[AsyncSession], workspace_id: UUID, prompt_id: str
+) -> list[PromptUse]:
+    """The workspace's workflows whose latest version takes instructions from the prompt
+    `prompt_id` (15.9), by name, each with the nodes that do and the version each pins."""
+    async with sessions() as session:
+        rows = (await session.execute(_latest_versions(workspace_id))).all()
+    uses: list[PromptUse] = []
+    for workflow, latest in rows:
+        nodes = [
+            PromptUseNode(node_id=node_id, version=version)
+            for node_id, found, version in _prompt_nodes(latest.spec)
+            if found == prompt_id
+        ]
+        if nodes:
+            uses.append(
+                PromptUse(
+                    workflow_id=workflow.id,
+                    name=cast(str, latest.spec.get("name", workflow.id)),
+                    latest_version=workflow.latest_version,
+                    nodes=nodes,
+                )
+            )
+    return sorted(uses, key=lambda u: (u.name.casefold(), u.workflow_id))
+
+
+def _prompt_nodes(raw: object) -> Iterator[tuple[str, str, int]]:
+    """The `(node id, prompt id, version)` of every agent in the stored document `raw` that takes
+    instructions from a prompt."""
+    match raw:
+        case {
+            "type": "agent",
+            "id": str() as node_id,
+            "instructions_from": {"prompt": str() as prompt, "version": int() as version},
+        }:
+            yield node_id, prompt, version
+        case dict():
+            for value in cast(dict[str, object], raw).values():
+                yield from _prompt_nodes(value)
+        case list():
+            for value in cast(list[object], raw):
+                yield from _prompt_nodes(value)
+        case _:
+            pass
 
 
 async def get_workflow_version(
