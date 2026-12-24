@@ -162,7 +162,7 @@ export function PublishTemplateSheet({ open, onOpenChange, ...props }: PublishTe
   // belongs to one version. An id of null means it was dismissed or published.
   const [filled, setFilled] = useState<{ version: number; id: string | null } | null>(null);
   const asked = filled?.version === props.version ? filled : null;
-  const earlier = useDefinitions(props.workspaceId, "template", 50);
+  const earlier = useDefinitions(props.workspaceId, "template", 50, undefined, open);
   const found = earlier.data?.find(
     (d) =>
       d.workflow?.id === props.workflowId &&

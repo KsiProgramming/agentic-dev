@@ -93,8 +93,10 @@ export function useDefinitions(
   kind: DefinitionKind,
   limit = 5,
   baseUrl = apiBaseUrl(),
+  enabled = true,
 ) {
   return useQuery({
+    enabled,
     queryKey: [...definitionsKey(workspaceId), "list", kind, limit],
     queryFn: async () =>
       answer(
