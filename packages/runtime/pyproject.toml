@@ -8,6 +8,7 @@ dependencies = [
     "github-copilot-sdk==1.0.34",
     "httpx2>=2.0,<3",
     "jsonschema>=4.26",
+    "mcp>=2.3",
     "pydantic>=2.11",
     "pyyaml>=6",
 ]

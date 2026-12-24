@@ -30,7 +30,7 @@ It builds on:
 - **What a grant allows.** Only that node's grants, checked by the tool and not by the agent:
   - a `uri` grant matches exactly;
   - a `uri_template` grant matches when the URI fits the template, no value holds `..`, and a single-segment value holds no `/`. The server is sent the URI rebuilt from the template and the matched values, so extra query parameters never reach it.
-- **Answer.** Text between `<resource>` tags, framed as data that cannot change the task. It is capped at 256 KB and says when it was cut. A binary resource answers with its type and size only.
+- **Answer.** Text between `<resource>` tags, framed as data that cannot change the task. It is capped at 256 KB and says when it was cut; a resource over 1 MB, the client's response cap, is refused with `response_too_large`. A binary resource answers with its type and size only.
 - **Failures** are fixed codes: 15.4's call codes and `mcp_error`, plus `resource_not_granted` and `resource_binary`. The agent sees the code and goes on.
 - **Trifecta (13.9).** `resources.read` holds the private and untrusted legs, and counts for every node with a grant.
 - **Event** `resource_read`: connection, URI, grant, outcome code, size, `ms`, cut and call id, never content. `node_started` lists the node's grants.

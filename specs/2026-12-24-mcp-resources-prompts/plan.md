@@ -36,7 +36,7 @@ One PR, one commit per group. Groups 2 to 4 finish resources before groups 5 to 
 - [x] `spec/prompts.py`: the issues and the pins, called workflows included.
 - [x] One function resolves a node's instructions. Use it in `to_request`, the run record, "Ask a run why" and every other reader of `AgentNode.instructions`; search for all of them.
 - [x] `node_started.prompt`. Template parameters: `instructions_from.arguments.*` in `BINDABLE`, with the shared fixture regenerated.
-- [x] Test: the stub server changes its prompt and is then stopped. A new run still starts and its agent receives the published text.
+- [x] Test: a newer published version and a server that is down do not change what a run is told. The server changing its own prompt was checked in real run 3 (`findings.md`), not by a test.
 
 ## 7. Prompts: screens
 - [x] Explorer's Prompts tab: "Publish as team prompt" opens the capture sheet (report, editor, preview, hand-placed slots, what was left out).

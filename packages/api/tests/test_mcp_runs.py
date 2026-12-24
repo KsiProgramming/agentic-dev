@@ -128,6 +128,15 @@ async def test_a_run_keeps_its_grants_and_pins_and_refuses_what_cannot_run(
         assert row is not None
         assert row.mcp_resources == {"writer": [GRANT]}
         assert row.prompts == {"writer": TOLD}
+    # The check the Architect and the canvas use accepts a workflow that uses both.
+    both = await client.post(
+        "/workflows/mcp/validate",
+        json={
+            "workflow": document(resources=[GRANT], instructions_from=TOLD),
+            **params(workspace),
+        },
+    )
+    assert both.status_code == 200 and both.json()["valid"] is True, both.text
 
     for writer, code in [
         ({"resources": [GRANT | {"connection": "api"}]}, "connection_not_mcp"),

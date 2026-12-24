@@ -9,6 +9,7 @@ import re
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Annotated, Final, Self
 
+from mcp.shared.uri_template import UriTemplate
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
 from agentic_runtime.custom_tools import CONNECTION_ID_PATTERN
@@ -129,6 +130,11 @@ class PinnedResources:
     def __bool__(self) -> bool:
         return bool(self._by_node)
 
+    def replace(self, other: "PinnedResources | None") -> None:
+        """Take `other`'s grants, in place: the run's executor and hooks hold this object, so a
+        revision of the spec (9.8) reaches them."""
+        self._by_node = dict(other._by_node) if other is not None else {}
+
     def of(self, node_id: str) -> tuple[ResourceGrant, ...]:
         return self._by_node.get(node_id, ())
 
@@ -147,9 +153,6 @@ class PinnedResources:
 
 
 _SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
-_CHAR = r"(?:[A-Za-z0-9_]|%[0-9A-Fa-f]{2})"
-_VARIABLE = _CHAR + r"(?:\.?" + _CHAR + r")*(?:\*|:[1-9]\d{0,3})?"
-_EXPRESSION = re.compile(r"\{[+#./;?&]?" + _VARIABLE + r"(?:," + _VARIABLE + r")*\}")
 
 
 def uri_problem(grant: ResourceGrant) -> str | None:
@@ -161,7 +164,9 @@ def uri_problem(grant: ResourceGrant) -> str | None:
     if not _SCHEME.match(target):
         return "it must start with a scheme, such as `docs:`"
     if grant.uri_template is not None:
-        rest = _EXPRESSION.sub("", target)
-        if "{" in rest or "}" in rest:
-            return "it is not a URI template (RFC 6570)"
+        # The parser that matches a read: a template it refuses would grant nothing.
+        try:
+            UriTemplate.parse(target)
+        except ValueError:
+            return "it is not a URI template the platform can match (RFC 6570)"
     return None

@@ -1730,6 +1730,10 @@ async def _workflow(
             spec_revision=revision,
             adaptations=run.adaptations + (1 if outcome.decision.outcome == "applied" else 0),
         )
+        # The revision decides what its agents are told and may read (15.9).
+        prompts = await load_prompts(worker.sessions, run)
+        if resources is not None:
+            resources.replace(load_resources(run))
         result = await _graph(
             worker, run, sink, await max_event_seq(worker.sessions, run.id), runtime, tools,
             None, review, artifacts, integrator, saver, first=False, readable=readable,

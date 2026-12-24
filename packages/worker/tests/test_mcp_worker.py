@@ -3,8 +3,10 @@ the worker's guarded client, its instructions are the published text whatever th
 later, and a resume and a rerun tell the same (what agents receive, lessons rule 1)."""
 
 import json
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -15,12 +17,14 @@ from pydantic import SecretStr
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+import agentic_worker.adapt
 from agentic_engine.gate import GateDecision
 from agentic_engine.graph import checkpoint_serde
 from agentic_engine.spec import WorkflowSpec, parse_spec
 from agentic_runtime import AgentRequest, Message, ToolExecutor
 from agentic_runtime.fake import ECHO_USAGE, CallTool, FakeRuntime
-from agentic_runtime.prompts import PromptArgument, PromptSource
+from agentic_runtime.mcp_resources import PinnedResources, ResourceGrant
+from agentic_runtime.prompts import PinnedPrompts, PromptArgument, PromptSource
 from agentic_secrets import LocalKeyProvider, generate_key_file
 from agentic_store import (
     RerunFromStep,
@@ -42,6 +46,8 @@ from agentic_store.prompts import (
 )
 from agentic_store.record_inputs import record_inputs
 from agentic_tools.custom.testing import mcp_server
+from agentic_worker import main
+from agentic_worker.adapt import Adapted
 from agentic_worker.errors import RunSetupError
 from agentic_worker.mcp import load_prompts, load_resources
 
@@ -266,3 +272,75 @@ async def test_an_approved_change_to_the_spec_revokes_a_grant_and_moves_a_prompt
     prompts = await load_prompts(sessions, stored)
     assert prompts is not None
     assert (prompts.instructions("writer") or "").endswith("MARK-V2.")
+
+
+async def test_an_adaptation_applied_within_an_attempt_reloads_grants_and_prompts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The attempt goes on in place after a change (9.8), so what it loaded at its start must not
+    outlive the spec it was read from."""
+    before = PinnedResources({"reader": [ResourceGrant(connection="team", uri="docs://guide")]})
+    told = PinnedPrompts()
+    seen: list[tuple[object, tuple[ResourceGrant, ...]]] = []
+
+    async def graph(*args: Any, **kwargs: Any) -> Any:
+        seen.append((kwargs["prompts"], kwargs["resources"].of("reader")))
+        first = len(seen) == 1
+        return SimpleNamespace(
+            status="waiting" if first else "completed", checkpoint="c" if first else None
+        )
+
+    async def adapted(*args: Any) -> Any:
+        decision: Any = SimpleNamespace(outcome="applied")
+        return Adapted(decision=decision, spec=spec())
+
+    revised = PinnedPrompts()
+
+    async def reload(*args: Any) -> PinnedPrompts:
+        return revised
+
+    async def seq(*args: Any) -> int:
+        return 0
+
+    monkeypatch.setattr(main, "_graph", graph)
+
+    def on(run: object) -> object:
+        return object()
+
+    def none(run: object) -> None:
+        return None  # the grant was removed
+
+    monkeypatch.setattr(main, "run_adaptation", on)
+    monkeypatch.setattr(main, "load_prompts", reload)
+    monkeypatch.setattr(main, "load_resources", none)
+    monkeypatch.setattr(main, "max_event_seq", seq)
+    monkeypatch.setattr(agentic_worker.adapt, "adapt_at_checkpoint", adapted)
+
+    @dataclass
+    class Stored:
+        id: str = "r"
+        spec: object = None
+        spec_revision: int = 0
+        adaptations: int = 0
+
+    await main._workflow(  # pyright: ignore[reportPrivateUsage]
+        SimpleNamespace(sessions=None),  # pyright: ignore[reportArgumentType]
+        Stored(),  # pyright: ignore[reportArgumentType]
+        None,  # pyright: ignore[reportArgumentType]
+        0,
+        None,  # pyright: ignore[reportArgumentType]
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,  # pyright: ignore[reportArgumentType]
+        first=True,
+        readable=None,
+        protected=None,
+        prompts=told,
+        resources=before,
+    )
+
+    assert seen[0][0] is told and [g.uri for g in seen[0][1]] == ["docs://guide"]
+    assert seen[1][0] is revised and seen[1][1] == ()

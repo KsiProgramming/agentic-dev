@@ -20,6 +20,7 @@ from agentic_runtime.mcp_resources import (
     uri_problem,
 )
 from agentic_tools.custom import McpSessions
+from agentic_tools.custom.errors import CallError
 from agentic_tools.custom.testing import loopback_policy, mcp_server
 from agentic_tools.resources import McpResourceTools, match_grant
 
@@ -236,6 +237,27 @@ async def test_a_template_reads_and_an_escape_is_never_sent() -> None:
     assert "note about release" in ok
     assert is_error and refused.startswith("resource_not_granted")
     assert "grant" not in events[1]
+
+
+async def test_the_server_is_sent_the_rebuilt_uri_and_never_the_agents(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sent: list[str] = []
+
+    async def record(connection: str, uri: str) -> object:
+        sent.append(uri)
+        raise CallError("mcp_error")
+
+    async with tools("http://127.0.0.1:1/mcp", [template("logs://x{?level}")]) as (executor, _, _):
+        monkeypatch.setattr(executor, "_read", record)
+        await read(executor, "logs://x?level=a&admin=1")
+
+    assert sent == ["logs://x?level=a"]
+
+
+@pytest.mark.parametrize("t", ["docs://{a}{b}", "docs://{+a}/{+b}", "docs://x{?q*}"])
+def test_a_template_that_could_never_match_is_refused(t: str) -> None:
+    assert uri_problem(template(t)) is not None
 
 
 async def test_a_refused_uri_opens_no_connection() -> None:
