@@ -31,6 +31,7 @@ from agentic_engine.spec import (
     apply_ops,
 )
 from agentic_engine.spec.models import NodeId
+from agentic_runtime.prompts import ARGUMENT_VALUE_MAX
 
 TEMPLATE_ICONS: Final = (
     "file-text",
@@ -156,7 +157,7 @@ class ParameterValueError(Exception):
 
 
 BINDABLE: Final[dict[str, tuple[str, ...]]] = {
-    "agent": ("role", "instructions", "model"),
+    "agent": ("role", "instructions", "model", "instructions_from.arguments."),
     "tool": ("args.",),
     "router": ("classifier.instructions", "classifier.model", "routes[].description"),
     "loop": ("max_iterations",),
@@ -164,11 +165,15 @@ BINDABLE: Final[dict[str, tuple[str, ...]]] = {
     "reduce": ("strategy", "separator", "agent.instructions", "agent.model"),
 }
 """What each kind of node lets a parameter set (a path with `[]` for any list index; `args.` is
-every argument of a tool node, subject to `UNBINDABLE_TOOLS`). Everything else is refused: an
+every argument of a tool node, subject to `UNBINDABLE_TOOLS`, and
+`instructions_from.arguments.` every argument of an agent's team prompt, 15.9).
+Everything else is refused: an
 agent's or hub's `tools`, `provider`, `paths`, `protect`, `start_from` and `review`, a tool node's
 `tool`, every gate parameter, CEL expressions (`when`, `until`, `over`, a subflow's `input` and
 `workflow`), a parallel's join, a map's concurrency, and the port and artifact wiring. A field the
 list does not name is refused, so what is ambiguous is never bound."""
+
+_PROMPT_ARGUMENTS: Final = "instructions_from.arguments."
 
 UNBINDABLE_TOOLS: Final = PUBLISH_TOOLS | CREATE_TOOLS | JIRA_WRITE_TOOLS | COMMIT_TOOLS
 """A tool node that publishes, creates, writes to Jira or commits keeps the arguments the
@@ -422,12 +427,26 @@ def bindable_kind(spec: Mapping[str, object], target: ParameterTarget) -> Kind |
                 "parameter_path_not_allowed",
                 f"the arguments of {tool} cannot be parameters: it writes outside the run",
             )
+    elif kind_name == "agent" and generic.startswith(_PROMPT_ARGUMENTS):
+        if not isinstance(node.get("instructions_from"), dict):
+            return _refuse(
+                "parameter_invalid_path", f"{where} takes no instructions from a team prompt"
+            )
+    elif generic == "instructions" and node.get("instructions_from") is not None:
+        return _refuse(
+            "parameter_invalid_path",
+            f"{where} takes its instructions from a team prompt; bind its arguments instead",
+        )
     elif generic not in allowed:
         return _refuse(
             "parameter_path_not_allowed",
             f"{target.path!r} of {where} cannot be a parameter: it changes what a run may do or "
             "how it goes",
         )
+    if kind_name == "agent" and generic.startswith(_PROMPT_ARGUMENTS):
+        if len(parts) != 3:
+            return _refuse("parameter_invalid_path", f"{target.path!r} is not an argument")
+        return Kind(kind="long_text", max_length=ARGUMENT_VALUE_MAX)
     manifest = manifest_for(kind_name)
     schema, known = _schema_at(manifest.parameters, parts) if manifest else (None, False)
     value = _value_at(node, parts)
@@ -473,13 +492,19 @@ class BindableField(BaseModel):
     value: JsonValue = None
 
 
+def _member(value: object, key: str) -> object:
+    return cast(dict[str, object], value).get(key) if isinstance(value, dict) else None
+
+
 def _candidate_paths(node: Mapping[str, object]) -> list[str]:
     paths: list[str] = []
     for allowed in BINDABLE.get(str(node.get("type")), ()):
-        if allowed == "args.":
-            args = node.get("args")
-            if isinstance(args, dict):
-                paths.extend(f"args.{key}" for key in cast(dict[str, object], args))
+        if allowed.endswith("."):
+            holder: object = node
+            for part in allowed[:-1].split("."):
+                holder = _member(holder, part)
+            if isinstance(holder, dict):
+                paths.extend(f"{allowed}{key}" for key in cast(dict[str, object], holder))
         elif "[]" in allowed:
             head, tail = allowed.split("[].")
             items = node.get(head)

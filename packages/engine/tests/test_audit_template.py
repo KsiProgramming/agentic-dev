@@ -105,7 +105,7 @@ def test_default_options_build_the_audit_flow() -> None:
         "repo.search",
     }
     assert review.output_schema is not None and review.model is None
-    assert '`category` "security"' in review.instructions
+    assert '`category` "security"' in str(review.instructions)
     merge = nodes["merge"]
     assert isinstance(merge, ReduceNode)
     assert (merge.strategy, merge.writes) == ("dedupe", "findings.json")

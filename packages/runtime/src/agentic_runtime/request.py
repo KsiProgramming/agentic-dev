@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
+from agentic_runtime.mcp_resources import ResourceGrant
 from agentic_runtime.skills import SkillIndexEntry
 
 NonEmptyStr = Annotated[str, Field(min_length=1)]
@@ -43,6 +44,12 @@ class AgentRequest(BaseModel):
         description="The skills the node is pinned to (15.3): the system prompt lists each one, "
         "and `skills.load` / `skills.read_file` (in `tools`) read them. Written from stored "
         "versions, never from model output.",
+    )
+    resources: list[ResourceGrant] = Field(
+        default_factory=list[ResourceGrant],
+        description="The MCP resources the node may read (15.9) with `resources.read` (in "
+        "`tools`): the system prompt lists each one. The descriptions are the workflow author's, "
+        "never the server's.",
     )
     output_schema: dict[str, JsonValue] | None = Field(
         default=None,

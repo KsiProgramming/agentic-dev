@@ -42,11 +42,13 @@ from agentic_runtime.custom_tools import (
 )
 from agentic_secrets.redact import redact, redact_json
 
-from .call import MCP_ERROR
-from .errors import CallError
+from .errors import MCP_ERROR, CallError
 from .exchanges import ExchangeLog
 from .executor import _invalid_arguments, _output_problem  # pyright: ignore[reportPrivateUsage]
-from .mcp import McpSession
+from .mcp import (
+    McpSession,
+    redacted,
+)
 from .net import GuardedTransport, GuardPolicy, guarded_client
 from .probe import ProbeResult
 
@@ -124,34 +126,6 @@ class ExplorerPrompt(BaseModel):
     title: str | None = None
     description: str | None = None
     arguments: list[ExplorerArgument] = Field(default_factory=list[ExplorerArgument])
-
-
-class ResourceContent(BaseModel):
-    """One content of a read resource. A binary one has only its type and size."""
-
-    uri: str
-    mime_type: str | None = None
-    text: str | None = None
-    binary: bool = False
-    size: int
-
-
-class ResourceRead(BaseModel):
-    contents: list[ResourceContent]
-
-
-class PromptMessageOut(BaseModel):
-    role: Literal["user", "assistant"]
-    type: str = Field(description="`text`, `image`, `audio`, `resource` or `resource_link`.")
-    text: str | None = None
-    mime_type: str | None = None
-    uri: str | None = None
-    size: int | None = Field(default=None, description="Of binary content, in bytes.")
-
-
-class PromptRendered(BaseModel):
-    description: str | None = None
-    messages: list[PromptMessageOut]
 
 
 class PingResult(BaseModel):
@@ -508,7 +482,7 @@ class ExplorerSession(McpSession):
                 name=redact(r.name),
                 title=redact(r.title) if r.title else None,
                 description=redact(r.description) if r.description else None,
-                mime_type=_redacted(r.mime_type),
+                mime_type=redacted(r.mime_type),
                 size=r.size,
             )
             for r in cast(list[types.Resource], listed)
@@ -525,7 +499,7 @@ class ExplorerSession(McpSession):
                 name=redact(t.name),
                 title=redact(t.title) if t.title else None,
                 description=redact(t.description) if t.description else None,
-                mime_type=_redacted(t.mime_type),
+                mime_type=redacted(t.mime_type),
                 variables=_variables(redact(t.uri_template)),
             )
             for t in cast(list[types.ResourceTemplate], listed)
@@ -551,31 +525,6 @@ class ExplorerSession(McpSession):
             )
             for p in cast(list[types.Prompt], listed)
         ]
-
-    async def read_resource(self, uri: str) -> ResourceRead:
-        async def work(mcp: Client) -> ResourceRead:
-            result = await mcp.session.read_resource(uri, allow_input_required=True)
-            if isinstance(result, types.InputRequiredResult):
-                raise CallError(CLIENT_REQUEST_REFUSED)
-            contents = [_content(c) for c in result.contents]
-            _cap(sum(c.size for c in contents))
-            return ResourceRead(contents=contents)
-
-        return await self._action(work)
-
-    async def get_prompt(self, name: str, arguments: Mapping[str, str]) -> PromptRendered:
-        async def work(mcp: Client) -> PromptRendered:
-            result = await mcp.session.get_prompt(name, dict(arguments), allow_input_required=True)
-            if isinstance(result, types.InputRequiredResult):
-                raise CallError(CLIENT_REQUEST_REFUSED)
-            messages = [_message(m) for m in result.messages]
-            _cap(sum(len(m.text or "") for m in messages))
-            return PromptRendered(
-                description=redact(result.description) if result.description else None,
-                messages=messages,
-            )
-
-        return await self._action(work)
 
     async def try_tool(
         self,
@@ -639,10 +588,6 @@ class ExplorerSession(McpSession):
         return _tool_result(tool, result, ms=int((loop.time() - started) * 1000), bytes_out=sent)
 
 
-def _redacted(text: str | None) -> str | None:
-    return None if text is None else redact(text)
-
-
 def read_only(annotations: Mapping[str, JsonValue] | None) -> bool:
     return (annotations or {}).get("readOnlyHint") is True
 
@@ -681,62 +626,6 @@ def _dump(model: BaseModel | None) -> dict[str, JsonValue] | None:
     if model is None:
         return None
     return _clean(model.model_dump(mode="json", by_alias=True, exclude_none=True))
-
-
-def _cap(size: int) -> None:
-    if size > RESPONSE_CAP:
-        raise CallError(RESPONSE_TOO_LARGE)
-
-
-def _blob_size(data: str) -> int:
-    return len(data) * 3 // 4 - data[-2:].count("=")
-
-
-def _content(content: types.TextResourceContents | types.BlobResourceContents) -> ResourceContent:
-    if isinstance(content, types.TextResourceContents):
-        text = redact(content.text)
-        return ResourceContent(
-            uri=redact(str(content.uri)),
-            mime_type=_redacted(content.mime_type),
-            text=text,
-            size=len(text.encode()),
-        )
-    return ResourceContent(
-        uri=redact(str(content.uri)),
-        mime_type=_redacted(content.mime_type),
-        binary=True,
-        size=_blob_size(content.blob),
-    )
-
-
-def _message(message: types.PromptMessage) -> PromptMessageOut:
-    block = message.content
-    role = message.role
-    if isinstance(block, types.TextContent):
-        return PromptMessageOut(role=role, type="text", text=redact(block.text))
-    if isinstance(block, types.ImageContent | types.AudioContent):
-        return PromptMessageOut(
-            role=role,
-            type=block.type,
-            mime_type=_redacted(block.mime_type),
-            size=_blob_size(block.data),
-        )
-    if isinstance(block, types.ResourceLink):
-        return PromptMessageOut(
-            role=role,
-            type=block.type,
-            uri=redact(str(block.uri)),
-            mime_type=_redacted(block.mime_type),
-        )
-    inner = _content(block.resource)
-    return PromptMessageOut(
-        role=role,
-        type=block.type,
-        uri=inner.uri,
-        mime_type=inner.mime_type,
-        text=inner.text,
-        size=inner.size if inner.binary else None,
-    )
 
 
 def _tool_result(

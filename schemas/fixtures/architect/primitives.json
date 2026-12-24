@@ -19,7 +19,12 @@
       {
         "name": "instructions",
         "type": "string",
-        "required": true
+        "description": "What the agent is told to do."
+      },
+      {
+        "name": "instructions_from",
+        "type": "object",
+        "description": "Take the instructions from a published version of a team prompt (15.9), with a value for each of its arguments."
       },
       {
         "name": "provider",
@@ -85,6 +90,11 @@
         "name": "skills",
         "type": "array of object",
         "description": "Published skills this agent may load when its task matches (15.3), each pinned to a version."
+      },
+      {
+        "name": "resources",
+        "type": "array of object",
+        "description": "MCP resources this agent may read while it works (15.9), each by URI or URI template on an MCP tool connection."
       },
       {
         "name": "review",

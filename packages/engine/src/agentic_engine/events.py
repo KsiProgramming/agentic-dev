@@ -181,6 +181,12 @@ SKILL_LOADED: Final = "skill_loaded"
 for a load), `chars`, `cut`, `tool` and `call_id` of the call (when the engine saw it). Never the
 skill's text."""
 
+RESOURCE_READ: Final = "resource_read"
+"""An agent read an MCP resource, or was refused one (15.9): `connection`, `uri` (as asked),
+`grant` (the granted URI or template, when one allowed it), `code` (`ok` or a fixed code), `bytes`,
+`ms`, `cut`, `call_id` of the agent's call (when the engine saw it) and `task` inside an
+orchestrator. Never the resource's content."""
+
 CUSTOM_TOOL_REQUEST: Final = "custom_tool_request"
 """A call of a team's own tool went out (15.4): `tool` (`custom.<id>`), `version`, `connection`,
 `kind` (`http` or `mcp`), `method`, `host`, `path`, `status`, `ms`, `bytes_out`, `bytes_in` and

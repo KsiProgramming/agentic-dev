@@ -20,7 +20,6 @@ from agentic_runtime.custom_tools import (
     UNKNOWN_TOOL,
     CustomToolVersionData,
     PinnedCustomTools,
-    ToolEndpoint,
     arguments_digest,
 )
 from agentic_runtime.plans import (
@@ -34,11 +33,12 @@ from agentic_runtime.plans import (
 from agentic_runtime.tools import ToolDefinition, ToolOutput
 from agentic_secrets.redact import redact_json
 
-from .call import MCP_ERROR, Outcome, needs_secret, perform
-from .errors import CallError
+from .call import Outcome, needs_secret, perform
+from .errors import MCP_ERROR, CallError
 from .http import version_url
 from .mcp import McpSession
 from .net import GuardPolicy
+from .sessions import McpSessionFactory, McpSessions
 
 log = logging.getLogger("agentic_tools.custom")
 
@@ -53,14 +53,6 @@ type SecretLookup = Callable[[str], Awaitable[SecretStr | None]]
 type RequestHook = Callable[
     [str | None, str, dict[str, JsonValue], dict[str, JsonValue]], Awaitable[None]
 ]
-type McpSessionFactory = Callable[[ToolEndpoint, SecretStr | None, str], McpSession]
-
-
-def _default_mcp(policy: GuardPolicy) -> McpSessionFactory:
-    def make(endpoint: ToolEndpoint, secret: SecretStr | None, run_id: str) -> McpSession:
-        return McpSession(endpoint, secret, policy, run_id=run_id)
-
-    return make
 
 
 class CustomToolExecutor:
@@ -75,26 +67,23 @@ class CustomToolExecutor:
         policy: GuardPolicy,
         on_request: RequestHook | None = None,
         mcp_client_factory: McpSessionFactory | None = None,
+        sessions: McpSessions | None = None,
     ) -> None:
         self._pins = pins
         self._run_id = run_id
         self._secrets = secrets
         self._policy = policy
         self._on_request = on_request
-        self._mcp_factory = mcp_client_factory or _default_mcp(policy)
-        self._sessions: dict[str, McpSession] = {}
+        self._own_sessions = sessions is None
+        self._sessions = sessions or McpSessions(policy, run_id=run_id, factory=mcp_client_factory)
 
     def definitions(self) -> Sequence[ToolDefinition]:
         return [_definition(v) for v in self._pins.versions()]
 
     async def aclose(self) -> None:
-        """Close the MCP sessions this run opened."""
-        sessions, self._sessions = list(self._sessions.values()), {}
-        for session in sessions:
-            try:
-                await session.aclose()
-            except Exception:
-                log.debug("closing an MCP session failed", exc_info=True)
+        """Close the MCP sessions this executor opened (not the ones it was handed)."""
+        if self._own_sessions:
+            await self._sessions.aclose()
 
     async def call(
         self, name: str, arguments: dict[str, JsonValue], *, node_id: str | None = None
@@ -132,10 +121,7 @@ class CustomToolExecutor:
         return result
 
     def _session(self, version: CustomToolVersionData, secret: SecretStr | None) -> McpSession:
-        key = version.endpoint.connection_id
-        if key not in self._sessions:
-            self._sessions[key] = self._mcp_factory(version.endpoint, secret, self._run_id)
-        return self._sessions[key]
+        return self._sessions.get(version.endpoint, secret)
 
     def _result(
         self, version: CustomToolVersionData, sent: dict[str, JsonValue], outcome: Outcome

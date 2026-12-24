@@ -125,4 +125,4 @@ def test_the_docs_module_agents_are_told_to_start_with_the_repo_profile() -> Non
     body = next(n for _, n in iter_nodes(spec.root) if n.id == "document_module")
     assert isinstance(body, AgentNode)
     assert "repo.profile" in body.tools
-    assert "start with `repo.profile`" in body.instructions
+    assert "start with `repo.profile`" in str(body.instructions)

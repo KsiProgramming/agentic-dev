@@ -7,17 +7,20 @@ closed by the task that opened them, and the calls of a run come from different 
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import httpx2
+import mcp_types as types
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
-from pydantic import BaseModel, JsonValue, SecretStr
+from mcp.shared.exceptions import MCPError
+from pydantic import BaseModel, Field, JsonValue, SecretStr
 
 from agentic_runtime.custom_tools import (
+    CLIENT_REQUEST_REFUSED,
     CONNECT_FAILED,
     ERROR_BODY_CAP,
     REMOTE_TOOL_NOT_LISTED,
@@ -30,7 +33,7 @@ from agentic_runtime.custom_tools import (
 )
 from agentic_secrets.redact import redact, registered
 
-from .errors import CallError
+from .errors import MCP_ERROR, CallError
 from .http import credential_headers
 from .net import GuardedTransport, GuardPolicy, classify, guarded_client
 
@@ -47,6 +50,34 @@ class RemoteTool(BaseModel):
     input_schema: dict[str, JsonValue]
     output_schema: dict[str, JsonValue] | None = None
     annotations: dict[str, JsonValue] | None = None
+
+
+class ResourceContent(BaseModel):
+    """One content of a read resource. A binary one has only its type and size."""
+
+    uri: str
+    mime_type: str | None = None
+    text: str | None = None
+    binary: bool = False
+    size: int
+
+
+class ResourceRead(BaseModel):
+    contents: list[ResourceContent]
+
+
+class PromptMessageOut(BaseModel):
+    role: Literal["user", "assistant"]
+    type: str = Field(description="`text`, `image`, `audio`, `resource` or `resource_link`.")
+    text: str | None = None
+    mime_type: str | None = None
+    uri: str | None = None
+    size: int | None = Field(default=None, description="Of binary content, in bytes.")
+
+
+class PromptRendered(BaseModel):
+    description: str | None = None
+    messages: list[PromptMessageOut]
 
 
 @dataclass(frozen=True)
@@ -82,6 +113,7 @@ class McpSession:
         self.checked: set[str] = set()
         """The remote tools whose listing was checked for `tool_changed` on this connection."""
         self.bytes_in = 0
+        self._guard: GuardedTransport | None = None
 
     def _guarded_client(
         self, headers: dict[str, str]
@@ -118,6 +150,7 @@ class McpSession:
         headers["Agentic-Run"] = self._run_id
         headers["Accept-Encoding"] = "identity"
         client, transport = self._guarded_client(headers)
+        self._guard = transport
         try:
             async with AsyncExitStack() as stack:
                 if self._secret is not None:
@@ -234,6 +267,71 @@ class McpSession:
 
         return cast(McpAnswer, await self._submit(work, timeout_s or self._timeout_s))
 
+    async def _action[T](
+        self, work: Callable[[Client], Awaitable[T]], timeout_s: float | None = None
+    ) -> T:
+        """Run `work` in the session's task; a server's JSON-RPC error is `mcp_error`, with its
+        redacted words as the detail."""
+
+        async def job(mcp: Client) -> T:
+            try:
+                return await work(mcp)
+            except MCPError as e:
+                if self._guard is not None and self._guard.error is not None:
+                    raise self._guard.error from e
+                if e.code == types.REQUEST_TIMEOUT:
+                    raise CallError(TIMEOUT) from e
+                if e.code == types.CONNECTION_CLOSED:
+                    raise CallError(CONNECT_FAILED) from e
+                raise CallError(MCP_ERROR, redact(e.message)[:ERROR_BODY_CAP]) from e
+
+        return cast(T, await self._submit(job, timeout_s or self._timeout_s))
+
+    async def read_resource(self, uri: str, timeout_s: float | None = None) -> ResourceRead:
+        async def work(mcp: Client) -> ResourceRead:
+            result = await mcp.session.read_resource(uri, allow_input_required=True)
+            if isinstance(result, types.InputRequiredResult):
+                raise CallError(CLIENT_REQUEST_REFUSED)
+            contents = [_content(c) for c in result.contents]
+            _cap(sum(c.size for c in contents))
+            return ResourceRead(contents=contents)
+
+        return await self._action(work, timeout_s)
+
+    async def get_prompt(self, name: str, arguments: Mapping[str, str]) -> PromptRendered:
+        async def work(mcp: Client) -> PromptRendered:
+            result = await mcp.session.get_prompt(name, dict(arguments), allow_input_required=True)
+            if isinstance(result, types.InputRequiredResult):
+                raise CallError(CLIENT_REQUEST_REFUSED)
+            messages = [_message(m) for m in result.messages]
+            _cap(sum(len(m.text or "") for m in messages))
+            return PromptRendered(
+                description=redact(result.description) if result.description else None,
+                messages=messages,
+            )
+
+        return await self._action(work)
+
+    async def prompt_arguments(self, name: str) -> tuple[str | None, list[types.PromptArgument]]:
+        """What the server lists for the prompt `name`: its description and arguments. Raises
+        `CallError`: `remote_tool_not_listed` when it lists no such prompt."""
+
+        async def work(mcp: Client) -> tuple[str | None, list[types.PromptArgument]]:
+            cursor: str | None = None
+            for _ in range(_LIST_PAGE_CAP):
+                page = await mcp.session.list_prompts(
+                    params=types.PaginatedRequestParams(cursor=cursor) if cursor else None
+                )
+                for prompt in page.prompts:
+                    if prompt.name == name:
+                        described = redact(prompt.description) if prompt.description else None
+                        return described, list(prompt.arguments or [])
+                if not (cursor := page.next_cursor):
+                    break
+            raise CallError(REMOTE_TOOL_NOT_LISTED)
+
+        return await self._action(work)
+
     async def aclose(self) -> None:
         task, self._task = self._task, None
         if task is None:
@@ -300,3 +398,63 @@ async def list_remote_tool(
 def mcp_error_text(answer: McpAnswer) -> str:
     """The text of an MCP error result, redacted and capped like a 4xx body."""
     return redact(answer.text)[:ERROR_BODY_CAP]
+
+
+def redacted(text: str | None) -> str | None:
+    return None if text is None else redact(text)
+
+
+def _cap(size: int) -> None:
+    if size > RESPONSE_CAP:
+        raise CallError(RESPONSE_TOO_LARGE)
+
+
+def _blob_size(data: str) -> int:
+    return len(data) * 3 // 4 - data[-2:].count("=")
+
+
+def _content(content: types.TextResourceContents | types.BlobResourceContents) -> ResourceContent:
+    if isinstance(content, types.TextResourceContents):
+        text = redact(content.text)
+        return ResourceContent(
+            uri=redact(str(content.uri)),
+            mime_type=redacted(content.mime_type),
+            text=text,
+            size=len(text.encode()),
+        )
+    return ResourceContent(
+        uri=redact(str(content.uri)),
+        mime_type=redacted(content.mime_type),
+        binary=True,
+        size=_blob_size(content.blob),
+    )
+
+
+def _message(message: types.PromptMessage) -> PromptMessageOut:
+    block = message.content
+    role = message.role
+    if isinstance(block, types.TextContent):
+        return PromptMessageOut(role=role, type="text", text=redact(block.text))
+    if isinstance(block, types.ImageContent | types.AudioContent):
+        return PromptMessageOut(
+            role=role,
+            type=block.type,
+            mime_type=redacted(block.mime_type),
+            size=_blob_size(block.data),
+        )
+    if isinstance(block, types.ResourceLink):
+        return PromptMessageOut(
+            role=role,
+            type=block.type,
+            uri=redact(str(block.uri)),
+            mime_type=redacted(block.mime_type),
+        )
+    inner = _content(block.resource)
+    return PromptMessageOut(
+        role=role,
+        type=block.type,
+        uri=inner.uri,
+        mime_type=inner.mime_type,
+        text=inner.text,
+        size=inner.size if inner.binary else None,
+    )

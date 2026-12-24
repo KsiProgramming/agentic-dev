@@ -12,11 +12,16 @@ from .explorer import (
     ExplorerTemplate,
     ExplorerTool,
     PingResult,
-    PromptRendered,
-    ResourceRead,
     expand_template,
 )
-from .mcp import McpSession, RemoteTool, list_remote_tool, list_remote_tools
+from .mcp import (
+    McpSession,
+    PromptRendered,
+    RemoteTool,
+    ResourceRead,
+    list_remote_tool,
+    list_remote_tools,
+)
 from .net import (
     ALLOWED_NETWORKS_ENV,
     GuardPolicy,
@@ -24,6 +29,7 @@ from .net import (
     parse_allowed_networks,
 )
 from .probe import ProbeResult, probe_version
+from .sessions import McpSessions
 
 __all__ = [
     "ALLOWED_NETWORKS_ENV",
@@ -41,6 +47,7 @@ __all__ = [
     "ExplorerTool",
     "GuardPolicy",
     "McpSession",
+    "McpSessions",
     "PingResult",
     "ProbeResult",
     "PromptRendered",

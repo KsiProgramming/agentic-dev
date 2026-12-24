@@ -208,8 +208,8 @@ def test_every_agent_that_checks_code_reads_it_and_knows_what_it_is_given() -> N
     spec = build_sdd_spec(SddParams())
     agents = [n for _, n in iter_nodes(spec.root) if isinstance(n, AgentNode)]
     for agent in agents:
-        assert agent.instructions.startswith("Your input is"), agent.id
-        assert STARTER not in agent.instructions
+        assert str(agent.instructions).startswith("Your input is"), agent.id
+        assert STARTER not in str(agent.instructions)
     for agent in agents:
         if agent.id == "questions":
             assert agent.tools == []  # it only rewords the spec's questions

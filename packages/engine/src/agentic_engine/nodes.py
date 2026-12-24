@@ -66,7 +66,7 @@ irreversible, so only a tool node may call those (`publish_not_tool_node`,
 UI_WIDGETS = frozenset({"textarea", "checkboxes"})
 """The `ui:widget`s a manifest's `ui` may name; the side panel draws each."""
 
-UI_FIELDS = frozenset({"json", "workflow_ref", "skills"})
+UI_FIELDS = frozenset({"json", "workflow_ref", "skills", "resources", "instructions_from"})
 """The `ui:field`s a manifest's `ui` may name: `json` edits an object as JSON text,
 `workflow_ref` picks a stored workflow of the workspace and one of its versions (6.5), and
 `skills` picks published skills of the workspace for an agent (15.6)."""
@@ -124,8 +124,8 @@ class NodeManifest(BaseModel):
         default_factory=dict[str, Any],
         description="How the side panel lays out `parameters`: an rjsf `uiSchema` keyed by "
         "field, with `ui:order`, `ui:widget` (`textarea`, `checkboxes`), `ui:field` (`json`, "
-        "`workflow_ref`, `skills`), `ui:placeholder`, `ui:readonly` and `ui:options` (`advanced`, "
-        "`addable`, `removable`, `orderable`).",
+        "`workflow_ref`, `skills`, `resources`, `instructions_from`), `ui:placeholder`, "
+        "`ui:readonly` and `ui:options` (`advanced`, `addable`, `removable`, `orderable`).",
     )
     composite: CompositeRef | None = Field(
         default=None,
@@ -308,7 +308,17 @@ NODE_MANIFESTS: tuple[NodeManifest, ...] = (
         choices={"tools": AGENT_TOOLS},
         tools=AGENT_TOOLS,
         ui={
-            "ui:order": ["role", "instructions", "provider", "model", "tools", "skills", "*"],
+            "ui:order": [
+                "role",
+                "instructions",
+                "instructions_from",
+                "provider",
+                "model",
+                "tools",
+                "skills",
+                "resources",
+                "*",
+            ],
             "instructions": _TEXTAREA,
             "model": _MODEL,
             "tools": {"ui:widget": "checkboxes"},
@@ -316,6 +326,8 @@ NODE_MANIFESTS: tuple[NodeManifest, ...] = (
             "review": _ADVANCED,
             "paths": _ADVANCED,
             "skills": {"ui:field": "skills"},
+            "resources": {"ui:field": "resources"},
+            "instructions_from": {"ui:field": "instructions_from"},
             **_PORTS_AND_ARTIFACTS,
         },
     ),

@@ -52,7 +52,9 @@ INVALID: dict[str, Rejection] = {
     "reduce-from-inside-branch": Rejection(
         (), "value_error", "`from` 'inner' runs inside root.steps[0].branches[1], which the reduce"
     ),
-    "missing-instructions": Rejection(("root", "agent", "instructions"), "missing"),
+    "missing-instructions": Rejection(
+        ("root", "agent"), "value_error", "exactly one of instructions and instructions_from"
+    ),
     "extra-key": Rejection(("root", "agent", "temprature"), "extra_forbidden"),
     "duplicate-node-id": Rejection((), "value_error", "'writer' at root.steps[1].steps[0]"),
     "empty-sequence": Rejection(("root", "sequence", "steps"), "too_short"),
