@@ -40,11 +40,15 @@ The first try of run 1 (`e06df1c1-d38d-49a1-b308-8615744df1c2`, cancelled) read 
 
 Fixed: grants were readable across nodes that shared a routing key; an adaptation could not revoke a grant or a pin; a template value of `.` or with a leading slash passed; argument names with `.` or `-` could not be bound; the editor dropped or deleted fields in four places.
 
+The intent check added: an Autonomous adaptation did not reload grants or prompts within its attempt, and some templates were accepted that could never match. Both are fixed.
+
 Changed from the plan:
 - Grants are keyed by node id, not held by an enter and leave around the node.
 - The run's current spec decides grants and prompts, so an adaptation can revoke them. `runs.mcp_resources` and `runs.prompts` are the record of what the run started with.
 
 Left as they are:
+- A rerun from a step relies on the spec's own validation for the trifecta check, which skips a workflow that calls others. Editing `tools` on a rerun already had the same gap.
+- An adaptation that added the first grant of a run would give it no tool until the next attempt. The Architect does not propose grants.
 - A template value is sent to the MCP server, so it is an outbound channel to that server. It is not counted as `sends_out` (security model).
 - A `{+path}` placed right after the host accepts a value starting with `@`. The URI only ever goes to the MCP server.
 - A resource with both text and binary parts keeps the text and drops the binary without saying so.
