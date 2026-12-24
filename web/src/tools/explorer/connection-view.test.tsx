@@ -694,3 +694,22 @@ test("a server's Markdown is drawn, not shown as source, and its front matter is
   expect(await screen.findByRole("heading", { name: "Guide" })).toBeTruthy();
   expect(screen.getByText("name: guide").tagName).toBe("PRE");
 });
+
+test("a prompt is published as a team prompt from the capture sheet", async () => {
+  await connected({
+    [`POST /tool-connections/team-mcp/prompt-captures?workspace_id=${WS}`]: () =>
+      json(200, {
+        prompt: "review",
+        description: null,
+        arguments: [],
+        text: "Review it.",
+        omitted: [],
+        refusal: null,
+        captured_at: "2026-12-24T10:00:00Z",
+      }),
+  });
+  openTab("Prompts");
+  fireEvent.click(await screen.findByRole("button", { name: "Publish as team prompt" }));
+  const sheet = await screen.findByRole("dialog", { name: "Publish review as a team prompt" });
+  expect(await within(sheet).findByRole("textbox", { name: "Instructions" })).toBeTruthy();
+});

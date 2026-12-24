@@ -83,3 +83,11 @@ test("a skill's id shows in full, after Skills, which follows Tools", () => {
     { label: "write-module-briefs", title: undefined, mono: true },
   ]);
 });
+
+test("a team prompt's page sits under Tools, then Prompts", () => {
+  expect(breadcrumbsFor("/tools/prompts/review-area")).toEqual([
+    { label: "Tools", href: "/tools" },
+    { label: "Prompts", href: "/tools?tab=prompts" },
+    { label: "review-area", mono: true },
+  ]);
+});

@@ -164,6 +164,13 @@ Mistakes that reached a real run, and the rule each one left. Read this before y
 - The rule: test a form over a stored object with the object as the API returns it, and drop `null` before drawing it.
 - What enforces it: `web/src/runs/console/rerun-from-step.test.tsx` ("unset fields as null").
 
+### 30. Copilot never showed the agent a large tool answer
+
+A real Copilot run (2026-12-24, phase 15.9) granted an agent one 52 KB resource. `resource_read` said `ok` every time, yet the agent asked for it again and again, then for `...#query`, until the repeat breaker stopped it. The Copilot CLI writes a tool answer over 20 KB to a temp file and gives the model a reference to it; our sessions offer only the platform's tools, so the agent could never read it. Every Copilot tool answer over 20 KB was lost this way. The fakes pass the answer straight through.
+
+- The rule: a session hands the model each tool's answer whole, and each tool caps its own. Judge what an agent received by what it did next and by its input tokens, not by the tool's own report.
+- What enforces it: `large_output={"enabled": False}` in `copilot_sdk.py`, asserted in `test_copilot_sdk.py`; the real run.
+
 ## Rules for writing workflows and templates
 
 - **Name the input.** Declare `input` (label, example) when the first step works on a request; mark it `required` when the workflow cannot do anything without it (rule 3).

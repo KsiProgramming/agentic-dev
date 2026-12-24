@@ -69,6 +69,7 @@ import {
   type TemplateIconName,
 } from "./api";
 import type { NodeManifest } from "./node-types";
+import { usePromptArguments } from "./prompt-arguments";
 
 /**
  * Publish a workflow version as a template (15.2): its name, description and icon in the
@@ -322,6 +323,7 @@ function PublishForm({
     [nextUid],
   );
 
+  const promptArguments = usePromptArguments(workspaceId, spec);
   const requires = useMemo(() => workflowRequires(spec), [spec]);
   const specJson = spec as unknown as Json;
   const steps = useMemo(() => allSpecNodes(spec).filter((n) => n.type in BINDABLE), [spec]);
@@ -482,6 +484,7 @@ function PublishForm({
               param={p}
               spec={specJson}
               manifests={manifests}
+              promptArguments={promptArguments}
               steps={steps}
               placed={placed}
               keyInvalid={keyInvalid(p)}
@@ -624,6 +627,7 @@ function ParameterBlock({
   param,
   spec,
   manifests,
+  promptArguments,
   steps,
   placed,
   keyInvalid,
@@ -634,6 +638,7 @@ function ParameterBlock({
   param: ParamState;
   spec: Json;
   manifests: NodeManifest[];
+  promptArguments: Record<string, string[]>;
   steps: ReturnType<typeof allSpecNodes>;
   placed: Placed;
   keyInvalid: boolean;
@@ -648,7 +653,9 @@ function ParameterBlock({
     : messages("key");
 
   const fieldsOf = (node: string): BindableField[] =>
-    node === "" ? [] : bindableFields(spec, node === WORKFLOW ? null : node, manifests);
+    node === ""
+      ? []
+      : bindableFields(spec, node === WORKFLOW ? null : node, manifests, promptArguments);
   const first = param.targets[0];
   const firstKind: Kind | null =
     first && isComplete(first)

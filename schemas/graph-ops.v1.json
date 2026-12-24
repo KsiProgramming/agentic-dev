@@ -146,9 +146,39 @@
           "title": "Input Schema"
         },
         "instructions": {
-          "minLength": 1,
-          "title": "Instructions",
-          "type": "string"
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the agent is told to do. Exactly one of this and `instructions_from`.",
+          "title": "Instructions"
+        },
+        "instructions_from": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PromptRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Take the instructions from a published version of a team prompt (15.9), with a value for each of its arguments. Exactly one of this and `instructions`.",
+          "examples": [
+            {
+              "arguments": {
+                "area": "docs"
+              },
+              "prompt": "review-change",
+              "version": 1
+            }
+          ]
         },
         "model": {
           "anyOf": [
@@ -262,6 +292,31 @@
           "title": "Reads",
           "type": "array"
         },
+        "resources": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/ResourceGrant"
+              },
+              "maxItems": 8,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "MCP resources this agent may read while it works (15.9), each by URI or URI template on an MCP tool connection. The agent gets `resources.read`, which reads only what these allow. What it reads is untrusted data.",
+          "examples": [
+            [
+              {
+                "connection": "team-docs",
+                "uri": "docs://guide"
+              }
+            ]
+          ],
+          "title": "Resources"
+        },
         "review": {
           "anyOf": [
             {
@@ -352,8 +407,7 @@
       "required": [
         "type",
         "id",
-        "role",
-        "instructions"
+        "role"
       ],
       "title": "AgentNode",
       "type": "object"
@@ -1610,6 +1664,41 @@
       "title": "ParallelNode",
       "type": "object"
     },
+    "PromptRef": {
+      "additionalProperties": false,
+      "description": "The version a node takes its instructions from, and the values of its arguments.",
+      "properties": {
+        "arguments": {
+          "additionalProperties": {
+            "maxLength": 4000,
+            "type": "string"
+          },
+          "description": "A value for each argument the version declares, written by the workflow's author or bound by a template's parameters; never an earlier step's output.",
+          "maxProperties": 20,
+          "title": "Arguments",
+          "type": "object"
+        },
+        "prompt": {
+          "description": "The team prompt's id.",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "title": "Prompt",
+          "type": "string"
+        },
+        "version": {
+          "description": "The version the node is pinned to.",
+          "maximum": 2147483647,
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "prompt",
+        "version"
+      ],
+      "title": "PromptRef",
+      "type": "object"
+    },
     "ReduceAgent": {
       "additionalProperties": false,
       "description": "The agent a `reduce` node with the `agent` strategy runs, as for an `agent` node.",
@@ -1796,6 +1885,67 @@
         "node_id"
       ],
       "title": "RemoveNode",
+      "type": "object"
+    },
+    "ResourceGrant": {
+      "additionalProperties": false,
+      "description": "One resource a node may read: a connection and a URI, or a URI template.",
+      "properties": {
+        "connection": {
+          "description": "An MCP tool connection.",
+          "pattern": "^[a-z][a-z0-9-]{0,47}$",
+          "title": "Connection",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the agent is told it holds, written by the workflow's author.",
+          "title": "Description"
+        },
+        "uri": {
+          "anyOf": [
+            {
+              "maxLength": 2048,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One resource, matched exactly.",
+          "title": "Uri"
+        },
+        "uri_template": {
+          "anyOf": [
+            {
+              "maxLength": 2048,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A URI template (RFC 6570): any URI that fits it.",
+          "title": "Uri Template"
+        }
+      },
+      "required": [
+        "connection"
+      ],
+      "title": "ResourceGrant",
       "type": "object"
     },
     "ReviewOf": {

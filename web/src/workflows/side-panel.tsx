@@ -4,7 +4,7 @@ import Form, { type IChangeEvent } from "@rjsf/core";
 import type { RJSFSchema, UiSchema } from "@rjsf/utils";
 import validator from "@rjsf/validator-ajv8";
 import { CircleAlertIcon, SlidersHorizontalIcon, XIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { JsonView } from "@/components/json-view";
 import { EmptyState, ErrorState, LoadingState } from "@/components/states";
@@ -19,6 +19,7 @@ import { CUSTOM_PREFIX, manifestOf, useTeamTools, type TeamTool } from "@/tools/
 import { pinEdit, pinsOf, withPins } from "./custom-pins";
 import type { ValueChange } from "./diff";
 import type { Edit } from "./edits";
+import type { InstructionsContext } from "./form/instructions-field";
 import { formDefaults } from "./form/theme";
 import type { BuilderFormContext } from "./form/workflow-ref-field";
 import { ManifestIcon, type NodeManifest, type ToolManifest } from "./node-types";
@@ -36,6 +37,23 @@ type Json = Record<string, unknown>;
 
 /** Applied to every manifest's `ui`: list items are removed, never copied or reordered. */
 export const GLOBAL_UI = { "ui:globalOptions": { orderable: false, copyable: false } };
+
+/** The instructions as the step's form draws them (15.9): an agent's `instructions_from` field
+ * draws the written text too, and a reviewer is offered no team prompt or resources unless it
+ * has them already. */
+function stepForm(schema: Schema, ui: UiSchema, values: Json): { schema: Schema; ui: UiSchema } {
+  if (ui.instructions_from?.["ui:field"] !== "instructions_from") return { schema, ui };
+  let properties = schema.properties as Json;
+  if (values.review && !values.resources) {
+    properties = Object.fromEntries(
+      Object.entries(properties).filter(([name]) => name !== "resources"),
+    );
+  }
+  return {
+    schema: { ...schema, properties },
+    ui: { ...ui, instructions: { "ui:widget": "hidden" } },
+  };
+}
 
 /**
  * A form over `values`, which are the spec's: each accepted change goes to `onChange` as the
@@ -78,16 +96,41 @@ export function ParamForm({
     }
   }
 
+  // Two values changed at once (15.9's instructions switch) are one change, outside rjsf. The
+  // callback never changes, as rjsf does not draw a field again for a new function.
+  const latest = useRef({ draft, values, onChange });
+  useLayoutEffect(() => {
+    latest.current = { draft, values, onChange };
+  });
+  const setValues = useCallback((patch: Json) => {
+    const patched = (base: Json) =>
+      Object.fromEntries(Object.entries({ ...base, ...patch }).filter(([, v]) => v !== undefined));
+    const next = patched(latest.current.draft);
+    latest.current.draft = next;
+    setDraft(next);
+    // Over the accepted values, so a field the form holds as invalid is not sent with them.
+    const accepted = patched(latest.current.values);
+    latest.current.values = accepted;
+    latest.current.onChange(accepted);
+  }, []);
+  const instructions: InstructionsContext = {
+    instructions: draft.instructions as string | undefined,
+    ref: (draft.instructions_from ?? undefined) as InstructionsContext["ref"],
+    offerPrompt: !draft.review,
+    set: setValues,
+  };
+  const form = stepForm(schema, ui, draft);
+
   return (
     <Form
       key={epoch}
       {...formDefaults}
       idPrefix={idPrefix}
-      schema={schema as RJSFSchema}
-      uiSchema={{ ...GLOBAL_UI, ...ui }}
+      schema={form.schema as RJSFSchema}
+      uiSchema={{ ...GLOBAL_UI, ...form.ui }}
       formData={draft}
       readonly={readOnly}
-      formContext={{ ...context, tools, ...extraContext }}
+      formContext={{ ...context, tools, instructions, ...extraContext }}
       validator={validator}
       className="flex flex-col gap-4"
       onChange={(event: IChangeEvent<Json>) => {
@@ -351,6 +394,11 @@ export function NodePanel({
                 ops: [...edit.ops, { op: "setParam", node_id: node.id, path: "args", value: null }],
               }
             : edit;
+          // Switching where the instructions come from is an undo step of its own.
+          const paths = full.ops.map((op) => (op.op === "setParam" ? op.path : ""));
+          if (paths.includes("instructions") && paths.some((p) => p === "instructions_from")) {
+            delete full.key;
+          }
           onEdit(spec ? withPins(spec, full, published) : full);
         }}
       />

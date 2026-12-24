@@ -7,6 +7,7 @@ import {
   CompassIcon,
   ExternalLinkIcon,
   LoaderCircleIcon,
+  MessageSquareIcon,
   MoonIcon,
   PencilRulerIcon,
   PlusIcon,
@@ -36,6 +37,8 @@ import {
 } from "@/components/ui/command";
 import { inboxRuns, useWaitingRuns } from "@/inbox/waiting";
 import { useDebounced } from "@/lib/use-debounced";
+import { usePrompts } from "@/prompts/api";
+import { promptHref } from "@/prompts/links";
 import { SETTINGS_PAGES } from "@/settings/pages";
 import { badgeStatus, expiredLabel, repoLabel, type RunSummary } from "@/runs/summaries";
 import { runIdFromText } from "@/runs/commit-trailers";
@@ -144,6 +147,7 @@ export function CommandPalette({
   const waitingRuns = useWaitingRuns({ workspaceId, baseUrl });
   const tools = useTools(workspaceId, baseUrl);
   const skills = useSkills(workspaceId, baseUrl);
+  const prompts = usePrompts(workspaceId, baseUrl);
   // Leaves out a gate past its time to live, even before its run is cancelled. Read only in the
   // browser: the shell prerenders, where the clock may not be read.
   const now = useClientNow(30_000);
@@ -216,6 +220,7 @@ export function CommandPalette({
         );
   const foundSkills =
     query === "" ? [] : (skills.data ?? []).filter((s) => matches(s.skill_id, query));
+  const foundPrompts = query === "" ? [] : (prompts.data ?? []).filter((p) => matches(p.id, query));
   const pages: PaletteCommand[] = [
     ...NAV_ITEMS.map((item) => ({
       id: item.href,
@@ -334,6 +339,20 @@ export function CommandPalette({
                 >
                   <BookOpenIcon aria-hidden="true" />
                   <span className="min-w-0 truncate font-mono">{skill.skill_id}</span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          ) : null}
+          {foundPrompts.length > 0 ? (
+            <CommandGroup heading="Team prompts">
+              {foundPrompts.slice(0, 8).map((prompt) => (
+                <CommandItem
+                  key={prompt.id}
+                  value={`prompt-${prompt.id}`}
+                  onSelect={() => go(promptHref(prompt.id))}
+                >
+                  <MessageSquareIcon aria-hidden="true" />
+                  <span className="min-w-0 truncate font-mono">{prompt.id}</span>
                 </CommandItem>
               ))}
             </CommandGroup>

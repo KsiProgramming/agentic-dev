@@ -27,6 +27,7 @@ from agentic_engine.spec.custom_tools import (
     merged_pins,
     pinned_view,
 )
+from agentic_engine.spec.mcp_resources import ConnectionCatalogue, resource_issues
 from agentic_engine.spec.models import (
     PLATFORM_TOOLS,
     IssueCode,
@@ -49,6 +50,7 @@ from agentic_engine.spec.models import (
     structure_issues,
     tool_issues,
 )
+from agentic_engine.spec.prompts import PromptCatalogue, prompt_issues
 from agentic_engine.spec.skills import SkillCatalogue, skill_issues
 from agentic_engine.tool_manifests import CustomCatalogue
 
@@ -113,6 +115,8 @@ def expand_workflow(
     drafts: Collection[str] = (),
     skills: SkillCatalogue | None = None,
     custom_tools: CustomCatalogue | None = None,
+    connections: ConnectionCatalogue | None = None,
+    prompts: PromptCatalogue | None = None,
 ) -> ExpandedWorkflow:
     """`spec` with every subflow resolved through `resolve`, the documents called, and why it
     cannot run: unknown and cyclic calls, then the structure and tool issues of the expanded tree
@@ -129,6 +133,7 @@ def expand_workflow(
     own = custom_tool_issues(root, pins, catalogue) + conflicts if custom_tools is not None else []
     if root is spec.root:
         found = skill_issues(root, skills) if skills is not None else []
+        found += _mcp_issues(root, connections, prompts)
         return ExpandedWorkflow(spec, issues=in_run_order(root, found + own))
     kind = spec.input.kind if spec.input else "text"
     issues += structure_issues(
@@ -141,9 +146,17 @@ def expand_workflow(
     issues += tool_issues(root, known_tools)
     if skills is not None:
         issues += skill_issues(root, skills)
+    issues += _mcp_issues(root, connections, prompts)
     issues += own
     expanded = spec.model_copy(update={"root": root, "custom_tools": pins or None})
     return ExpandedWorkflow(expanded, called, on_subflows(root, in_run_order(root, issues)))
+
+
+def _mcp_issues(
+    root: Node, connections: ConnectionCatalogue | None, prompts: PromptCatalogue | None
+) -> list[ValidationIssue]:
+    found = resource_issues(root, connections) if connections is not None else []
+    return found + (prompt_issues(root, prompts) if prompts is not None else [])
 
 
 def expand_root(

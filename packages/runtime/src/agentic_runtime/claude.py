@@ -38,6 +38,7 @@ from agentic_runtime.events import (
     ToolResult,
     Usage,
 )
+from agentic_runtime.mcp_resources import resources_section
 from agentic_runtime.pricing import DEFAULT_PRICES, CallTokens, PriceTable
 from agentic_runtime.request import AgentRequest
 from agentic_runtime.skills import skills_section
@@ -78,12 +79,15 @@ def user_turn(input: str) -> str:
 
 def system_prompt(request: AgentRequest) -> str:
     """The role and instructions, then the workspace's rules (15.1), the skills the node is pinned
-    to (15.3) and the run's context from the platform, if any."""
+    to (15.3), the MCP resources it is granted (15.9) and the run's context from the platform, if
+    any."""
     prompt = f"Your role: {request.role}\n\n{request.instructions}"
     if request.workspace_rules:
         prompt += f"\n\n# Workspace rules\n\n{request.workspace_rules}"
     if request.skills:
         prompt += f"\n\n{skills_section(request.skills)}"
+    if request.resources:
+        prompt += f"\n\n{resources_section(request.resources)}"
     if request.context:
         prompt += f"\n\n# The run\n\n{request.context}"
     return prompt
@@ -301,7 +305,7 @@ class ClaudeRun:
         assert self._tools is not None  # a tool_use block only comes back for offered tools
         try:
             output = await self._unless_cancelled(
-                self._tools.call(name, arguments, node_id=self._request.node_id)
+                self._tools.call(name, arguments, node_id=self._request.caller_of(name))
             )
         except _Stopped:
             raise

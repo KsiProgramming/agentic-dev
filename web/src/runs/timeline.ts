@@ -58,6 +58,37 @@ export interface ToolTurn {
   /** Set for a `skills.load` or `skills.read_file` call (15.6): the version its step was pinned
    * to, and what its `skill_loaded` said once joined. */
   skill?: SkillCall;
+  /** Set for a `resources.read` call (15.9): what its `resource_read` said once joined. */
+  resource?: ResourceCall;
+}
+
+export interface ResourceCall {
+  /** `ok`, or why nothing was read (`resource_not_granted`, `mcp_error`, ...); `null` until the
+   * event is joined. */
+  code: string | null;
+  cut: boolean;
+}
+
+/** A `resource_read` with no call to go under yet (15.9), as Copilot writes it before it. */
+export interface ResourceRead {
+  seq: number;
+  connection: string;
+  uri: string;
+  code: string;
+  cut: boolean;
+}
+
+/** A resource grant of an agent's step (15.9), from its `node_started`'s `resources`. */
+export interface ResourceGrantUse {
+  connection: string;
+  /** The URI, or the URI template. */
+  target: string;
+}
+
+/** The team prompt an agent's step was told (15.9), from its `node_started`'s `prompt`. */
+export interface PromptUse {
+  id: string;
+  version: number;
 }
 
 export interface SkillCall {
@@ -242,6 +273,11 @@ export interface Step {
   workspaceRules: boolean;
   /** The skills the agent was pinned to (15.6), from its `node_started`'s `skills`. */
   skills: SkillPin[];
+  /** The resources the step was granted (15.9) and the team prompt its instructions came from. */
+  resources: ResourceGrantUse[];
+  prompt: PromptUse | null;
+  /** Reads that no tool call shows (yet). */
+  resourceReads: ResourceRead[];
   /** Skills loaded or files read that no call shows yet (15.6). */
   skillLoads: SkillLoad[];
   /** The versions of run artifacts the step read, from its `node_started`'s `reads`. */
@@ -511,6 +547,35 @@ function parseSkillPins(value: unknown): SkillPin[] {
   });
 }
 
+function parseGrants(value: unknown): ResourceGrantUse[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((v): ResourceGrantUse[] => {
+    if (typeof v !== "object" || v === null) return [];
+    const grant = v as Record<string, unknown>;
+    const connection = str(grant.connection);
+    const target = str(grant.uri) ?? str(grant.uri_template);
+    return connection === null || target === null ? [] : [{ connection, target }];
+  });
+}
+
+function parsePromptUse(value: unknown): PromptUse | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { id, version } = value as Record<string, unknown>;
+  const name = str(id);
+  const number = num(version);
+  return name === null || number === null ? null : { id: name, version: number };
+}
+
+/** The tool that reads a granted MCP resource (15.9). */
+export const READ_RESOURCE_TOOL = "resources.read";
+
+/** Whether a call asked for the resource a read reports. */
+function asksForResource(args: unknown, read: ResourceRead): boolean {
+  if (typeof args !== "object" || args === null) return false;
+  const { connection, uri } = args as Record<string, unknown>;
+  return connection === read.connection && uri === read.uri;
+}
+
 /** True for the tools that serve skills (15.3). */
 export function isSkillTool(name: string): boolean {
   return name === "skills.load" || name === "skills.read_file";
@@ -629,6 +694,9 @@ function newStep(id: string, at: string): Step {
     workspaceRules: false,
     skills: [],
     skillLoads: [],
+    resources: [],
+    prompt: null,
+    resourceReads: [],
     gate: null,
     prUrl: null,
     createdRepo: null,
@@ -790,6 +858,9 @@ class Builder {
     switch (event.type) {
       case "skill_loaded":
         this.skillLoaded(nodeId, event.seq, payload);
+        return;
+      case "resource_read":
+        this.resourceRead(nodeId, event.seq, payload);
         return;
       case "evidence_collected":
         this.evidence.set(nodeId, parseEvidence(payload));
@@ -1020,6 +1091,8 @@ class Builder {
       step.ruleFiles = parseRuleFiles(payload.rule_files);
       step.workspaceRules = payload.workspace_rules === true;
       step.skills = parseSkillPins(payload.skills);
+      step.resources = parseGrants(payload.resources);
+      step.prompt = parsePromptUse(payload.prompt);
       step.reviewInput = parseReviewInput(payload.review);
       if (payload.items !== undefined) {
         step.items ??= [];
@@ -1204,6 +1277,7 @@ class Builder {
           ruleFiles: [],
         };
         if (isSkillTool(call.name)) this.skillCalled(nodeId, step, call);
+        if (call.name === READ_RESOURCE_TOOL) this.resourceCalled(nodeId, step, call);
         step.turns.push(call);
         return;
       }
@@ -1287,6 +1361,47 @@ class Builder {
       if (i < 0) continue;
       const [load] = owner.skillLoads.splice(i, 1);
       call.skill = { version: load!.version, cut: load!.cut, loaded: true };
+      return;
+    }
+  }
+
+  /** Joins a `resource_read` to its call by node, connection and URI, never by order or
+   * `call_id`, as `skill_loaded` is (15.9). */
+  private resourceRead(nodeId: string, seq: number, payload: Record<string, unknown>) {
+    const connection = str(payload.connection);
+    const uri = str(payload.uri);
+    if (connection === null || uri === null) return;
+    const read: ResourceRead = {
+      seq,
+      connection,
+      uri,
+      code: str(payload.code) ?? "ok",
+      cut: payload.cut === true,
+    };
+    const steps = stepsOf(this.timeline.steps, nodeId);
+    const running = steps.filter((s) => s.status === "running");
+    for (const step of [...running, ...steps.filter((s) => s.status !== "running")]) {
+      // The newest, as an older call of the same URI may have had no read (a bad argument).
+      const call = step.turns.findLast(
+        (t): t is ToolTurn =>
+          t.kind === "tool" && t.resource?.code === null && asksForResource(t.arguments, read),
+      );
+      if (call) {
+        call.resource = { code: read.code, cut: read.cut };
+        return;
+      }
+    }
+    (running.at(-1) ?? steps.at(-1))?.resourceReads.push(read);
+  }
+
+  /** A new `resources.read` call takes a read of the node that came before it. */
+  private resourceCalled(nodeId: string, step: Step, call: ToolTurn) {
+    call.resource = { code: null, cut: false };
+    for (const owner of [step, ...stepsOf(this.timeline.steps, nodeId)]) {
+      const i = owner.resourceReads.findIndex((r) => asksForResource(call.arguments, r));
+      if (i < 0) continue;
+      const [read] = owner.resourceReads.splice(i, 1);
+      call.resource = { code: read!.code, cut: read!.cut };
       return;
     }
   }

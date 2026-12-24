@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
-import { LoaderCircleIcon, MessageSquareIcon, PlayIcon } from "lucide-react";
+import { LoaderCircleIcon, MessageSquareIcon, PlayIcon, SendIcon } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 
 import { failure } from "@/api/errors";
@@ -14,6 +14,7 @@ import { InlineMarkup, previewOf, UntrustedMarkdown } from "@/components/markdow
 import { ENGLISH_NOTE, promptDefault } from "@/forms/schema-form/schema";
 import { FieldMessage } from "@/forms/schema-form/schema-fields";
 import { numberFormat } from "@/lib/locale";
+import { CaptureSheet } from "@/prompts/capture-sheet";
 
 import {
   getPrompt,
@@ -71,11 +72,32 @@ function Detail({ prompt, session }: { prompt: ExplorerPrompt; session: Explorer
   const state = session.state;
   const seen = state.phase === "open" || state.phase === "ended" ? state.ref : null;
   const ended = state.phase !== "open";
+  const [capturing, setCapturing] = useState(false);
   return (
-    <Panel title={<span className="font-mono">{prompt.name}</span>}>
+    <Panel
+      title={<span className="font-mono">{prompt.name}</span>}
+      actions={
+        seen ? (
+          <Button type="button" variant="outline" onClick={() => setCapturing(true)}>
+            <SendIcon aria-hidden="true" data-icon="inline-start" />
+            Publish as team prompt
+          </Button>
+        ) : null
+      }
+    >
       {prompt.description ? <UntrustedMarkdown text={prompt.description} htmlAsText /> : null}
       {ended ? <Ended onReconnect={session.reconnect} /> : null}
       {seen ? <Render prompt={prompt} session={session} sessionRef={seen} ended={ended} /> : null}
+      {seen ? (
+        <CaptureSheet
+          open={capturing}
+          onOpenChange={setCapturing}
+          workspaceId={seen.workspaceId}
+          baseUrl={seen.baseUrl}
+          connectionId={seen.connectionId}
+          promptName={prompt.name}
+        />
+      ) : null}
     </Panel>
   );
 }

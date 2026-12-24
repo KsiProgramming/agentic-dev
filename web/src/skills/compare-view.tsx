@@ -51,7 +51,6 @@ export function CompareView({
   against: number | null;
   onAgainst: (version: number) => void;
 }) {
-  const id = useId();
   const sideBySide = useMediaQuery(LG_UP);
   const after = versions.find((v) => v.version === selected);
   const otherNumber = against ?? defaultAgainst(versions, selected);
@@ -67,22 +66,12 @@ export function CompareView({
   }
   return (
     <div className="flex min-w-0 flex-col gap-4" data-testid="compare-view">
-      <div className="flex flex-wrap items-center gap-2">
-        <Label htmlFor={id}>Compare v{selected} with</Label>
-        <NativeSelect
-          id={id}
-          value={String(before.version)}
-          onChange={(e) => onAgainst(Number(e.target.value))}
-        >
-          {versions
-            .filter((v) => v.version !== selected)
-            .map((v) => (
-              <NativeSelectOption key={v.version} value={String(v.version)}>
-                {`v${v.version} · ${v.published_at !== null ? "Published" : "Draft"}`}
-              </NativeSelectOption>
-            ))}
-        </NativeSelect>
-      </div>
+      <AgainstSelect
+        versions={versions}
+        selected={selected}
+        value={before.version}
+        onChange={onAgainst}
+      />
       <Comparison
         key={`${before.version}-${after.version}`}
         workspaceId={workspaceId}
@@ -188,26 +177,7 @@ function Comparison({
         </section>
       ) : null}
       {parts.length > 0 ? (
-        <ul aria-label="Changes" className="flex flex-col gap-1">
-          {parts.map((part) => (
-            <li key={part.key}>
-              <button
-                type="button"
-                aria-current={part.key === current?.key ? "true" : undefined}
-                onClick={() => setChosen(part.key)}
-                className={cn(
-                  "flex w-full min-w-0 items-center justify-between gap-2 rounded-md border border-transparent px-3 py-1.5 text-left outline-none hover:bg-surface-subtle focus-visible:ring-2 focus-visible:ring-ring/50",
-                  part.key === current?.key && "border-border bg-surface-subtle",
-                )}
-              >
-                <span className="min-w-0 font-mono text-meta break-all">{part.label}</span>
-                <Badge variant="outline" className="text-foreground">
-                  {CHANGE_LABEL[part.change]}
-                </Badge>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <ChangeList parts={parts} current={current?.key} onChoose={setChosen} />
       ) : null}
       {current ? (
         failed ? (
@@ -218,22 +188,118 @@ function Comparison({
         ) : texts.some((t) => t.isPending) ? (
           <LoadingState rows={6} label="Loading the file…" />
         ) : (
-          <div className="h-96 min-w-0 overflow-hidden rounded-lg border" data-testid="skill-diff">
-            <DiffView
-              key={`${current.key}-${sideBySide}`}
-              path={current.path}
-              original={textOf(current.fetch.original, current.original) ?? ""}
-              modified={textOf(current.fetch.modified, current.modified) ?? ""}
-              readOnly
-              sideBySide={sideBySide}
-              labels={{
-                original: `${current.label} in v${before.version}`,
-                modified: `${current.label} in v${after.version}`,
-              }}
-            />
-          </div>
+          <DiffBox
+            key={`${current.key}-${sideBySide}`}
+            testId="skill-diff"
+            path={current.path}
+            original={textOf(current.fetch.original, current.original) ?? ""}
+            modified={textOf(current.fetch.modified, current.modified) ?? ""}
+            sideBySide={sideBySide}
+            labels={{
+              original: `${current.label} in v${before.version}`,
+              modified: `${current.label} in v${after.version}`,
+            }}
+          />
         )
       ) : null}
+    </div>
+  );
+}
+
+/** "Compare vN with": every other version, each said to be published or a draft. Shared with
+ * the team prompts' comparison (15.9). */
+export function AgainstSelect({
+  versions,
+  selected,
+  value,
+  onChange,
+}: {
+  versions: readonly { version: number; published_at: string | null }[];
+  selected: number;
+  value: number;
+  onChange: (version: number) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Label htmlFor={id}>Compare v{selected} with</Label>
+      <NativeSelect
+        id={id}
+        value={String(value)}
+        onChange={(e) => onChange(Number(e.target.value))}
+      >
+        {versions
+          .filter((v) => v.version !== selected)
+          .map((v) => (
+            <NativeSelectOption key={v.version} value={String(v.version)}>
+              {`v${v.version} · ${v.published_at !== null ? "Published" : "Draft"}`}
+            </NativeSelectOption>
+          ))}
+      </NativeSelect>
+    </div>
+  );
+}
+
+/** The parts that differ, one of them chosen. */
+export function ChangeList({
+  parts,
+  current,
+  onChoose,
+}: {
+  parts: readonly { key: string; label: string; change: keyof typeof CHANGE_LABEL }[];
+  current: string | undefined;
+  onChoose: (key: string) => void;
+}) {
+  return (
+    <ul aria-label="Changes" className="flex flex-col gap-1">
+      {parts.map((part) => (
+        <li key={part.key}>
+          <button
+            type="button"
+            aria-current={part.key === current ? "true" : undefined}
+            onClick={() => onChoose(part.key)}
+            className={cn(
+              "flex w-full min-w-0 items-center justify-between gap-2 rounded-md border border-transparent px-3 py-1.5 text-left outline-none hover:bg-surface-subtle focus-visible:ring-2 focus-visible:ring-ring/50",
+              part.key === current && "border-border bg-surface-subtle",
+            )}
+          >
+            <span className="min-w-0 font-mono text-meta break-all">{part.label}</span>
+            <Badge variant="outline" className="text-foreground">
+              {CHANGE_LABEL[part.change]}
+            </Badge>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** One part's two texts in the read-only diff view. */
+export function DiffBox({
+  testId,
+  path,
+  original,
+  modified,
+  sideBySide,
+  labels,
+}: {
+  testId: string;
+  path: string;
+  original: string;
+  modified: string;
+  sideBySide: boolean;
+  labels: { original: string; modified: string };
+}) {
+  return (
+    <div className="h-96 min-w-0 overflow-hidden rounded-lg border" data-testid={testId}>
+      <DiffView
+        path={path}
+        original={original}
+        modified={modified}
+        readOnly
+        sideBySide={sideBySide}
+        labels={labels}
+      />
     </div>
   );
 }

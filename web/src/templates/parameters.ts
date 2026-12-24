@@ -39,9 +39,10 @@ export interface Target {
 }
 
 /** What each kind of node lets a parameter set (`[]` stands for any list index; `args.` is every
- * argument of a tool node). The engine's `BINDABLE`; anything else is refused. */
+ * argument of a tool node, `instructions_from.arguments.` every argument of an agent's team
+ * prompt). The engine's `BINDABLE`; anything else is refused. */
 export const BINDABLE: Record<string, readonly string[]> = {
-  agent: ["role", "instructions", "model"],
+  agent: ["role", "instructions", "model", "instructions_from.arguments."],
   tool: ["args."],
   router: ["classifier.instructions", "classifier.model", "routes[].description"],
   loop: ["max_iterations"],
@@ -64,6 +65,8 @@ export const UNBINDABLE_TOOLS: ReadonlySet<string> = new Set([
 
 export const TEXT_MAX_LENGTH = 200;
 export const LONG_TEXT_MAX_LENGTH = 20_000;
+const ARGUMENT_VALUE_MAX = 4_000;
+const PROMPT_ARGUMENTS = "instructions_from.arguments.";
 
 const SHAPE = /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*|\[\d+\])*$/;
 const PART = /[A-Za-z_][A-Za-z0-9_]*|\[\d+\]/g;
@@ -71,7 +74,14 @@ const PART = /[A-Za-z_][A-Za-z0-9_]*|\[\d+\]/g;
 const isObject = (value: unknown): value is Json =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+/** A prompt argument's name, which may hold `.` and `-`: the rest of the path (15.9). */
+const ARGUMENT_NAME = /^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/;
+
 function parts(path: string): (string | number)[] | null {
+  if (path.startsWith(PROMPT_ARGUMENTS)) {
+    const name = path.slice(PROMPT_ARGUMENTS.length);
+    return ARGUMENT_NAME.test(name) ? ["instructions_from", "arguments", name] : null;
+  }
   if (!SHAPE.test(path)) return null;
   return (path.match(PART) ?? []).map((p) => (p.startsWith("[") ? Number(p.slice(1, -1)) : p));
 }
@@ -276,6 +286,25 @@ export function bindableKind(
         message: `the arguments of ${String(node.tool)} cannot be parameters: it writes outside the run`,
       };
     }
+  } else if (type === "agent" && path_.startsWith(PROMPT_ARGUMENTS)) {
+    if (!isObject(node.instructions_from)) {
+      return {
+        refused: "parameter_invalid_path",
+        message: `${where} takes no instructions from a team prompt`,
+      };
+    }
+    if (path.length !== 3) {
+      return {
+        refused: "parameter_invalid_path",
+        message: `${target.path} is not an argument`,
+      };
+    }
+    return { kind: "long_text", max_length: ARGUMENT_VALUE_MAX };
+  } else if (path_ === "instructions" && isObject(node.instructions_from)) {
+    return {
+      refused: "parameter_invalid_path",
+      message: `${where} takes its instructions from a team prompt; bind its arguments instead`,
+    };
   } else if (!allowed.includes(path_)) {
     return {
       refused: "parameter_path_not_allowed",
@@ -361,6 +390,7 @@ export function bindableFields(
   spec: Json,
   nodeId: string | null,
   manifests: readonly NodeManifest[],
+  promptArguments: Record<string, readonly string[]> = {},
 ): BindableField[] {
   const node = nodeId === null ? spec : findNode(spec, nodeId);
   if (node === null) return [];
@@ -371,7 +401,13 @@ export function bindableFields(
     const type = String(node.type);
     paths = [];
     for (const allowed of BINDABLE[type] ?? []) {
-      if (allowed === "args.") {
+      if (allowed === PROMPT_ARGUMENTS) {
+        const ref = node.instructions_from;
+        if (!isObject(ref)) continue;
+        const set = isObject(ref.arguments) ? Object.keys(ref.arguments) : [];
+        const names = new Set([...(promptArguments[String(node.id)] ?? []), ...set]);
+        paths.push(...[...names].map((n) => `${PROMPT_ARGUMENTS}${n}`));
+      } else if (allowed === "args.") {
         const args = isObject(node.args) ? node.args : {};
         paths.push(...Object.keys(args).map((k) => `args.${k}`));
       } else if (allowed.includes("[]")) {

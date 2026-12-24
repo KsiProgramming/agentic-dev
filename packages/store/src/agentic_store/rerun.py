@@ -17,7 +17,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_engine.graph import steps_before
 from agentic_engine.spec import iter_nodes, parse_spec, skill_issues, skill_pins
+from agentic_engine.spec.mcp_resources import resource_issues
 from agentic_engine.spec.ops import SetParam, apply_ops
+from agentic_engine.spec.prompts import prompt_issues, prompt_pins
 from agentic_store.approvals import RunNotFoundError
 from agentic_store.audit import audit, usd
 from agentic_store.baselines import baselines_in
@@ -31,6 +33,7 @@ from agentic_store.cancel import ENDED_STATUSES
 from agentic_store.models import Run
 from agentic_store.policy import PolicyViolationError, run_policy
 from agentic_store.pr_review import FollowUp, check_follow_up
+from agentic_store.prompt_pins import connection_kinds, load_prompt_catalogue, pin_resources
 from agentic_store.providers import resolve_for_rerun, stored_resolution
 from agentic_store.record_setting import resolve_run_record
 from agentic_store.skills import load_catalogue, pins_column
@@ -125,6 +128,20 @@ async def create_rerun(
             found = skill_issues(new_spec.root, catalogue)
             if issues := [i for i in found if i.node_id == from_step.node_id]:
                 raise PolicyViolationError(issues)
+        if from_step is not None and any(
+            re.split(r"[.\[]", p)[0] in ("resources", "instructions_from")
+            for p, _ in from_step.set_params
+        ):
+            # A grant or a prompt set on the rerun is checked as a new run's is (15.9).
+            raw = new_spec.model_dump(mode="json", by_alias=True)
+            found = resource_issues(
+                new_spec.root, await connection_kinds(session, original.workspace_id)
+            )
+            found += prompt_issues(
+                new_spec.root, await load_prompt_catalogue(session, original.workspace_id, raw)
+            )
+            if issues := [i for i in found if i.node_id == from_step.node_id]:
+                raise PolicyViolationError(issues)
         resolved = await resolve_for_rerun(
             session,
             original,
@@ -174,6 +191,9 @@ async def create_rerun(
                 # Skills are never resolved again (15.3): the pins are in the spec this rerun holds,
                 # which a from-step rerun may have edited.
                 skills=pins_column(skill_pins(new_spec.root)),
+                # So are its grants and prompt pins (15.9): the spec holds them.
+                mcp_resources=await pin_resources(session, original.workspace_id, new_spec),
+                prompts=prompt_pins(new_spec.root) or None,
                 # User tools are never resolved again (15.4): the rerun holds the pins and
                 # snapshots its original did.
                 custom_tools=original.custom_tools,

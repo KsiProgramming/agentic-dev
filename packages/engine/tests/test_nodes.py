@@ -115,8 +115,10 @@ def test_agent_parameters() -> None:
         "paths",
         "skills",
         "rationale",
+        "instructions_from",
+        "resources",
     }
-    assert parameters["required"] == ["role", "instructions"]
+    assert parameters["required"] == ["role"]
     # 15.6: skills have their own picker, shown after the tools rather than under Advanced.
     agent = next(m for m in NODE_MANIFESTS if m.kind == "agent")
     assert agent.ui["skills"] == {"ui:field": "skills"}

@@ -82,6 +82,8 @@ from agentic_engine.spec import INPUT_WRITER, WorkflowSpec
 from agentic_engine.spec.models import ProtectPolicy
 from agentic_runtime import AgentRuntime, ProtectedPaths, ReadableWriters, ToolExecutor
 from agentic_runtime.custom_tools import PinnedCustomTools
+from agentic_runtime.mcp_resources import PinnedResources
+from agentic_runtime.prompts import PinnedPrompts
 from agentic_runtime.rules import RuleFolders
 from agentic_runtime.skills import PinnedSkills
 
@@ -124,6 +126,8 @@ async def run_workflow(
     protected: ProtectedPaths | None = None,
     rules: RuleFolders | None = None,
     skills: PinnedSkills | None = None,
+    prompts: PinnedPrompts | None = None,
+    resources: PinnedResources | None = None,
     custom: PinnedCustomTools | None = None,
     cost_baselines: Mapping[str, JsonValue] | None = None,
     next_seq: int = 1,
@@ -209,6 +213,8 @@ async def run_workflow(
             protected=protected,
             rules=rules,
             skills=skills,
+            prompts=prompts,
+            resources=resources,
             custom=custom,
             cost_baselines=cost_baselines,
             adaptation=adaptation,
@@ -246,6 +252,8 @@ async def resume_workflow(
     protected: ProtectedPaths | None = None,
     rules: RuleFolders | None = None,
     skills: PinnedSkills | None = None,
+    prompts: PinnedPrompts | None = None,
+    resources: PinnedResources | None = None,
     custom: PinnedCustomTools | None = None,
     cost_baselines: Mapping[str, JsonValue] | None = None,
     breaker: BreakerPause | None = None,
@@ -306,6 +314,8 @@ async def resume_workflow(
         protected=protected,
         rules=rules,
         skills=skills,
+        prompts=prompts,
+        resources=resources,
         custom=custom,
         cost_baselines=cost_baselines,
         paused={breaker.node_id: breaker.trip} if breaker is not None and resuming else None,
@@ -383,6 +393,8 @@ async def rerun_workflow(
     protected: ProtectedPaths | None = None,
     rules: RuleFolders | None = None,
     skills: PinnedSkills | None = None,
+    prompts: PinnedPrompts | None = None,
+    resources: PinnedResources | None = None,
     custom: PinnedCustomTools | None = None,
     cost_baselines: Mapping[str, JsonValue] | None = None,
     run_record: bool = False,
@@ -424,6 +436,8 @@ async def rerun_workflow(
         protected=protected,
         rules=rules,
         skills=skills,
+        prompts=prompts,
+        resources=resources,
         custom=custom,
         cost_baselines=cost_baselines,
     )

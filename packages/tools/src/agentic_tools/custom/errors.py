@@ -17,7 +17,11 @@ from agentic_runtime.custom_tools import (
     UNKNOWN_TOOL,
 )
 
+MCP_ERROR: str = "mcp_error"
+"""The code of a server's own error: an MCP result that says `isError`, or a JSON-RPC error."""
+
 MESSAGES: dict[str, str] = {
+    MCP_ERROR: "the server answered with an error",
     INPUT_INVALID: "the arguments do not match the tool's input schema; nothing was sent",
     OUTPUT_INVALID: "the answer does not match the tool's output schema",
     TIMEOUT: "the endpoint did not answer in time",

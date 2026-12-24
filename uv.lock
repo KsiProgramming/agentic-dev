@@ -196,6 +196,7 @@ dependencies = [
     { name = "github-copilot-sdk" },
     { name = "httpx2" },
     { name = "jsonschema" },
+    { name = "mcp" },
     { name = "pydantic" },
     { name = "pyyaml" },
 ]
@@ -206,6 +207,7 @@ requires-dist = [
     { name = "github-copilot-sdk", specifier = "==1.0.34" },
     { name = "httpx2", specifier = ">=2.0,<3" },
     { name = "jsonschema", specifier = ">=4.26" },
+    { name = "mcp", specifier = ">=2.3" },
     { name = "pydantic", specifier = ">=2.11" },
     { name = "pyyaml", specifier = ">=6" },
 ]

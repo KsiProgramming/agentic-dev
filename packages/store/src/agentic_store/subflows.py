@@ -7,6 +7,7 @@ are drafts of a composite (6.6) is read with them (`load_drafts`).
 """
 
 from collections.abc import Collection, Mapping
+from typing import cast
 from uuid import UUID
 
 from pydantic import JsonValue
@@ -25,9 +26,11 @@ from agentic_engine.spec import (
     subflow_key,
     subflow_refs,
 )
+from agentic_engine.spec.prompts import prompt_refs
 from agentic_engine.spec.subflows import MAX_CALL_NESTING
 from agentic_store.custom_tools import load_custom_catalogue
 from agentic_store.models import WorkflowPublication, WorkflowVersion
+from agentic_store.prompt_pins import connection_kinds, load_prompt_catalogue
 from agentic_store.skills import load_skill_catalogue
 
 
@@ -89,17 +92,48 @@ async def resolve_workflow(
     """`spec` with the workflows it calls resolved from the workspace (`expand_workflow`): the
     expanded spec, the copies a run keeps, and why it cannot run (a composite's draft among
     them, 6.6), and the skills it attaches (15.3), those inside called workflows too, are checked
-    against the workspace's. A spec with no subflow and no skill reads nothing."""
+    against the workspace's. Its MCP resource grants and prompts (15.9) are checked too. A spec
+    with none of these reads nothing."""
     raw = spec.model_dump(mode="json", by_alias=True)
     calls = next(subflow_refs(raw), None) is not None
-    if not calls and next(skill_refs(raw), None) is None and next(custom_refs(raw), None) is None:
+    if (
+        not calls
+        and next(skill_refs(raw), None) is None
+        and next(custom_refs(raw), None) is None
+        and next(prompt_refs(raw), None) is None
+        and not _grants_resources(raw)
+    ):
         return ExpandedWorkflow(spec)
     async with sessions() as session:
         documents = await load_subflows(session, workspace_id, raw) if calls else {}
         drafts = await load_drafts(session, workspace_id, documents.keys())
         skills = await load_skill_catalogue(session, workspace_id, raw, documents)
         custom = await load_custom_catalogue(session, workspace_id, raw, documents)
-    return expand_workflow(spec, resolve_from(documents), known_tools, drafts, skills, custom)
+        connections = await connection_kinds(session, workspace_id)
+        prompts = await load_prompt_catalogue(session, workspace_id, raw, documents)
+    return expand_workflow(
+        spec,
+        resolve_from(documents),
+        known_tools,
+        drafts,
+        skills,
+        custom,
+        connections,
+        prompts,
+    )
+
+
+def _grants_resources(raw: object) -> bool:
+    """Whether any node of the decoded document `raw` grants an MCP resource (15.9)."""
+    match raw:
+        case {"type": "agent", "resources": [_, *_]}:  # pyright: ignore[reportUnknownVariableType]
+            return True
+        case dict():
+            return any(_grants_resources(v) for v in cast(dict[str, object], raw).values())
+        case list():
+            return any(_grants_resources(v) for v in cast(list[object], raw))
+        case _:
+            return False
 
 
 def run_spec(

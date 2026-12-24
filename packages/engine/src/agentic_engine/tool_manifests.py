@@ -203,6 +203,23 @@ are in neither `TOOL_MANIFESTS` nor `PLATFORM_TOOLS` and a spec that grants one 
 SKILL_TOOLS = frozenset(SKILL_MANIFESTS)
 """The names of the skill tools (checked in tests)."""
 
+RESOURCE_MANIFESTS: Mapping[str, ToolManifest] = {
+    m.name: m
+    for m in (
+        _read(
+            "resources.read",
+            "Reads one of the MCP resources the step is granted.",
+            untrusted=True,
+        ),
+    )
+}
+"""The tool an agent with resource grants is given (15.9), with the private and untrusted legs: a
+server's content changes without us, so a declared "not private" would be a promise about nothing.
+Not a workflow tool: the engine adds it to a node with grants, so it is in neither `TOOL_MANIFESTS`
+nor `PLATFORM_TOOLS` and a spec that grants it has an `unknown_tool` issue."""
+
+RESOURCE_TOOLS = frozenset(RESOURCE_MANIFESTS)
+
 TOOL_MANIFESTS: Mapping[str, ToolManifest] = {m.name: m for m in _MANIFESTS}
 """One manifest per `PLATFORM_TOOL` (checked in tests)."""
 
@@ -276,7 +293,9 @@ def legs(tools: Collection[str], where: str = "", custom: CustomPins | None = No
         manifest = (
             pinned.manifest
             if pinned is not None
-            else TOOL_MANIFESTS.get(name) or SKILL_MANIFESTS.get(name)
+            else TOOL_MANIFESTS.get(name)
+            or SKILL_MANIFESTS.get(name)
+            or RESOURCE_MANIFESTS.get(name)
         )
         if manifest is None:
             continue

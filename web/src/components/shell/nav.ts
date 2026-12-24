@@ -65,6 +65,14 @@ export function breadcrumbsFor(pathname: string): Crumb[] {
       { label: decodeURIComponent(connection), mono: true },
     ];
   }
+  const prompt = /^\/tools\/prompts\/([^/]+)/.exec(pathname)?.[1];
+  if (prompt !== undefined) {
+    return [
+      { label: section.label, href: section.href },
+      { label: "Prompts", href: "/tools?tab=prompts" },
+      { label: decodeURIComponent(prompt), mono: true },
+    ];
+  }
   const drafted = /^\/(?:tools|skills)\/drafts\/([^/]+)/.exec(pathname)?.[1];
   if (drafted !== undefined) {
     const id = decodeURIComponent(drafted);

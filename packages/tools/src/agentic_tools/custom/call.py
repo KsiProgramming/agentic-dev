@@ -15,13 +15,10 @@ from agentic_runtime.custom_tools import (
 )
 from agentic_secrets.redact import redact, redact_json, registered
 
-from .errors import CallError
+from .errors import MCP_ERROR, CallError
 from .http import RawAnswer, call_http
 from .mcp import McpSession, mcp_error_text
 from .net import GuardPolicy
-
-MCP_ERROR: str = "mcp_error"
-"""The code of an MCP result that says `isError`: its text is the server's, redacted and cut."""
 
 
 @dataclass(frozen=True)

@@ -35,6 +35,7 @@ from agentic_runtime.custom_tools import (
     TOOL_ID_PATTERN,
     valid_path,
 )
+from agentic_runtime.hidden_text import HIDDEN_TEXT
 from agentic_runtime.skills import SkillError, parse_skill_md
 
 DEFINITION_KINDS: Final = ("tool", "skill", "template")
@@ -339,14 +340,6 @@ def unknown_keywords(schema: object) -> list[str]:
     return found
 
 
-_HIDDEN: Final = re.compile(
-    "<!--|[\u0000\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff"
-    "\U000e0000-\U000e007f]"
-)
-"""What a person reading a drafted text would not see and an agent would: HTML comments, and the
-invisible, direction and tag characters. (`U+200D` joins emoji and is left alone.)"""
-
-
 def _strings(value: object) -> Iterable[str]:
     if isinstance(value, str):
         yield value
@@ -360,7 +353,7 @@ def _strings(value: object) -> Iterable[str]:
 
 
 def _hidden(item: str, field: str, *values: object) -> list[DraftIssue]:
-    if not any(_HIDDEN.search(s) for value in values for s in _strings(value)):
+    if not any(HIDDEN_TEXT.search(s) for value in values for s in _strings(value)):
         return []
     return [
         DraftIssue(

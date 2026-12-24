@@ -155,6 +155,7 @@ from agentic_engine.events import (
     PROTECTED_PATH_REFUSED,
     REPLAN_STARTED,
     REPO_CREATED,
+    RESOURCE_READ,
     REVIEW_COLLECTED,
     ROUTE_CHOSEN,
     RULE_FILE_LOADED,
@@ -277,6 +278,7 @@ from agentic_runtime.findings import (
     clip_message,
     merge_reports,
 )
+from agentic_runtime.mcp_resources import PinnedResources
 from agentic_runtime.plans import (
     EXPECT_ARG,
     RECORD_ARG,
@@ -287,6 +289,7 @@ from agentic_runtime.plans import (
     fill_for,
     same_plan,
 )
+from agentic_runtime.prompts import PinnedPrompts
 from agentic_runtime.rules import RuleFile, RuleFolders
 from agentic_runtime.skills import PinnedSkills
 
@@ -355,6 +358,10 @@ class _Limits:
     """What gives an agent the rule files of the folders it works in, through the repo tools."""
     skills: PinnedSkills | None = None
     """The skills each agent node is pinned to (15.3), which its `skills.*` tools serve."""
+    prompts: PinnedPrompts | None = None
+    """The team prompts the run's agent nodes take their instructions from (15.9)."""
+    resources: PinnedResources | None = None
+    """The MCP resources each agent node is granted (15.9), which `resources.read` serves."""
     custom_writes: frozenset[str] = frozenset()
     """The user tools (15.4) the run is pinned to that write: planned and checked like any outward
     write (13.8)."""
@@ -429,6 +436,16 @@ class _Limits:
         if self.skills is None or not (refs := self.skills.refs(node_id)):
             return {}
         return {"skills": [{"id": r.id, "version": r.version} for r in refs]}
+
+    def mcp_payload(self, node_id: str) -> dict[str, JsonValue]:
+        """The `resources` (grants, without their descriptions) and `prompt` (`{id, version}`) an
+        agent node's `node_started` carries (15.9); nothing when it has none."""
+        out: dict[str, JsonValue] = {}
+        if self.resources is not None and (grants := self.resources.of(node_id)):
+            out["resources"] = [g.payload() for g in grants]
+        if self.prompts is not None and (ref := self.prompts.ref(node_id)) is not None:
+            out["prompt"] = {"id": ref.prompt, "version": ref.version}
+        return out
 
     def provider_payload(self, node_id: str) -> dict[str, JsonValue]:
         """The `provider` and `model` an agent-like node's `node_started` carries (8.3); nothing
@@ -695,6 +712,8 @@ def compile_workflow(
     run_record: bool = False,
     rules: RuleFolders | None = None,
     skills: PinnedSkills | None = None,
+    prompts: PinnedPrompts | None = None,
+    resources: PinnedResources | None = None,
     custom: PinnedCustomTools | None = None,
 ) -> CompiledWorkflow:
     """Build the graph for `spec`. Agent nodes run on `runtime`, tool nodes call `tools`, gates
@@ -747,6 +766,10 @@ def compile_workflow(
     if skills is not None:
         limits.skills = skills
         skills.on_loaded = _skill_loaded_event(log, skills)
+    limits.prompts = prompts
+    if resources is not None:
+        limits.resources = resources
+        resources.on_read = _resource_read_event(log)
     if custom is not None:
         limits.custom_writes = custom.writing()
         custom.on_request = _custom_request_event(log)
@@ -1535,6 +1558,23 @@ def _skill_loaded_event(
     return loaded
 
 
+def _resource_read_event(
+    log: RunEventLog,
+) -> Callable[[str, str, dict[str, JsonValue], dict[str, JsonValue]], Awaitable[None]]:
+    """What `resources.read` calls back for each read or refusal (15.9): one `resource_read`
+    event, never the content."""
+
+    async def read(
+        key: str, tool: str, arguments: dict[str, JsonValue], info: dict[str, JsonValue]
+    ) -> None:
+        payload: dict[str, JsonValue] = dict(info)
+        if (call_id := log.call_id(key, tool, arguments)) is not None:
+            payload["call_id"] = call_id
+        await log.emit(RESOURCE_READ, node_id=key, payload=payload)
+
+    return read
+
+
 def _refusal_event(log: RunEventLog) -> Callable[[str, str, str, ProtectRule], Awaitable[None]]:
     """What the repo tools call back for each refused change (13.5): one `protected_path_refused`
     event with the path and the rule, never the file's content."""
@@ -2118,6 +2158,8 @@ async def _run_step(
                         limits.workspace_rules,
                         limits.rules,
                         limits.skills,
+                        limits.prompts,
+                        limits.resources,
                     )
 
     reads = [] if isinstance(node, GateNode) else node.reads
@@ -2135,6 +2177,8 @@ async def _run_step(
             started = {**(started or {}), **rules}
         if isinstance(node, AgentNode) and (pinned := limits.skills_payload(node.id)):
             started = {**(started or {}), **pinned}
+        if isinstance(node, AgentNode) and (mcp := limits.mcp_payload(node.id)):
+            started = {**(started or {}), **mcp}
         if isinstance(node, AgentNode) and READ_TOOLS.intersection(node.tools):
             started = {**(started or {}), "writers": _writers_payload(writers)}
         if (

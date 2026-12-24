@@ -69,7 +69,8 @@
     "agent": [
       "role",
       "instructions",
-      "model"
+      "model",
+      "instructions_from.arguments."
     ],
     "tool": [
       "args."

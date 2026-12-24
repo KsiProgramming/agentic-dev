@@ -35,11 +35,13 @@ from agentic_engine.policy import (
     PolicyLimit,
 )
 from agentic_engine.ports import schema_problem
-from agentic_engine.tool_manifests import SKILL_TOOLS, CustomPins, legs
+from agentic_engine.tool_manifests import RESOURCE_TOOLS, SKILL_TOOLS, CustomPins, legs
 from agentic_runtime.custom_tools import MAX_PINS, CustomToolRef, is_custom
 from agentic_runtime.findings import FindingsReport, Severity
+from agentic_runtime.mcp_resources import MAX_GRANTS, ResourceGrant
 from agentic_runtime.paths import glob_problem
 from agentic_runtime.plans import ENGINE_ONLY_ARGS, RECORD_ARG
+from agentic_runtime.prompts import PromptRef
 from agentic_runtime.request import Provider
 from agentic_runtime.skills import MAX_SKILLS_PER_NODE, SkillRef
 
@@ -143,7 +145,16 @@ class AgentNode(_NodeBase):
     type: Literal["agent"]
     id: NodeId
     role: NonEmptyStr
-    instructions: NonEmptyStr
+    instructions: NonEmptyStr | None = Field(
+        default=None,
+        description="What the agent is told to do. Exactly one of this and `instructions_from`.",
+    )
+    instructions_from: PromptRef | None = Field(
+        default=None,
+        description="Take the instructions from a published version of a team prompt (15.9), "
+        "with a value for each of its arguments. Exactly one of this and `instructions`.",
+        examples=[{"prompt": "review-change", "version": 1, "arguments": {"area": "docs"}}],
+    )
     provider: Provider | None = Field(
         default=None, description="Unset means the workspace default."
     )
@@ -175,6 +186,14 @@ class AgentNode(_NodeBase):
         "`skills.load`; a skill never grants a tool, so grant the tools it needs in `tools`.",
         examples=[[{"id": "adr-writing", "version": 1}]],
     )
+    resources: list[ResourceGrant] | None = Field(
+        default=None,
+        max_length=MAX_GRANTS,
+        description="MCP resources this agent may read while it works (15.9), each by URI or URI "
+        "template on an MCP tool connection. The agent gets `resources.read`, which reads only "
+        "what these allow. What it reads is untrusted data.",
+        examples=[[{"connection": "team-docs", "uri": "docs://guide"}]],
+    )
     review: ReviewOf | None = Field(
         default=None,
         description="Make this an independent reviewer (13.6): the engine builds its input from "
@@ -194,6 +213,14 @@ class AgentNode(_NodeBase):
     @model_validator(mode="after")
     def _unique_reads(self) -> Self:
         return _check_unique_reads(self)
+
+    @model_validator(mode="after")
+    def _one_source_of_instructions(self) -> Self:
+        if (self.instructions is None) == (self.instructions_from is None):
+            raise ValueError("give exactly one of instructions and instructions_from")
+        if self.review is not None and (self.instructions_from or self.resources):
+            raise ValueError("a reviewer takes neither resources nor instructions_from")
+        return self
 
 
 class ToolNode(_NodeBase):
@@ -1347,6 +1374,14 @@ type IssueCode = Literal[
     "skill_unpublished",
     "duplicate_skill",
     "skill_tool_not_granted",
+    "unknown_tool_connection",
+    "connection_not_mcp",
+    "resource_uri_invalid",
+    "duplicate_resource",
+    "unknown_prompt",
+    "prompt_unpublished",
+    "prompt_argument_missing",
+    "prompt_argument_unknown",
     "custom_tool_unpinned",
     "unknown_custom_tool",
     "custom_tool_unpublished",
@@ -1759,6 +1794,7 @@ def trifecta_issues(
             [
                 *node_tools(node),
                 *(SKILL_TOOLS if isinstance(node, AgentNode) and node.skills else ()),
+                *(RESOURCE_TOOLS if isinstance(node, AgentNode) and node.resources else ()),
             ],
             f"{node.id!r}",
             custom,

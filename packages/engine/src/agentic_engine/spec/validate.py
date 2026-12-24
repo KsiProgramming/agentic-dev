@@ -18,6 +18,7 @@ from agentic_engine.spec.custom_tools import (
     merged_pins,
     pinned_view,
 )
+from agentic_engine.spec.mcp_resources import ConnectionCatalogue, resource_issues
 from agentic_engine.spec.models import (
     JIRA_WRITE_TOOLS,
     PLATFORM_TOOLS,
@@ -44,6 +45,7 @@ from agentic_engine.spec.models import (
     tool_issues,
     writer_before_issues,
 )
+from agentic_engine.spec.prompts import PromptCatalogue, prompt_issues
 from agentic_engine.spec.providers import provider_gaps, resolve_root
 from agentic_engine.spec.skills import SkillCatalogue, skill_issues
 from agentic_engine.spec.subflows import Resolve, expand_root, no_subflows, on_subflows
@@ -65,6 +67,8 @@ def validate_workflow(
     drafts: Collection[str] = (),
     skills: SkillCatalogue | None = None,
     custom_tools: CustomCatalogue | None = None,
+    connections: ConnectionCatalogue | None = None,
+    prompts: PromptCatalogue | None = None,
     workspace_default: Provider | None = None,
     has_copilot_connection: bool | None = None,
 ) -> list[ValidationIssue]:
@@ -85,6 +89,9 @@ def validate_workflow(
     The skills its agents attach (15.3) are checked against `skills`, the stored versions the
     caller read first (`skill_refs`); with none given the workspace has none, so every skill is
     `unknown_skill`: a caller that forgets to load them fails closed.
+
+    Its agents' MCP resource grants and prompts (15.9) are checked the same way, against
+    `connections` and `prompts`.
 
     With `has_copilot_connection` (8.3), a node that resolves to Copilot, under the workflow's
     `provider` and the workspace's `workspace_default`, is a `copilot_connection_required` issue
@@ -114,6 +121,8 @@ def validate_workflow(
     )
     issues += tool_issues(root, known_tools)
     issues += skill_issues(root, skills or {})
+    issues += resource_issues(root, connections or {})
+    issues += prompt_issues(root, prompts or {})
     issues += conflicts + custom_tool_issues(root, pins, catalogue)
     issues += writer_before_issues(root)
     issues += policy_issues(root, policy)

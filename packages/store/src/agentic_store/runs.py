@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from agentic_engine.policy import PLATFORM_POLICY, Policy
 from agentic_engine.providers import ResolvedProviders
 from agentic_engine.spec import OrchestratorNode, WorkflowSpec, iter_nodes, skill_pins
+from agentic_engine.spec.prompts import prompt_pins
 from agentic_runtime import Provider
 from agentic_sandbox import RepoSource, workflow_ref
 from agentic_store.audit import audit, usd
@@ -19,6 +20,7 @@ from agentic_store.custom_tools import pin_custom_tools
 from agentic_store.jira_triggers import JiraOrigin, add_trigger_run, lock_trigger_issue
 from agentic_store.models import DEFAULT_WORKSPACE_ID, Run
 from agentic_store.policy import run_policy
+from agentic_store.prompt_pins import pin_resources
 from agentic_store.providers import (
     TRIGGERED,
     resolve_for_run,
@@ -158,6 +160,7 @@ async def create_run_in(
     if custom_tools is None:
         # `spec` is the expanded one: the pins of called workflows are merged in (15.4).
         custom_tools = await pin_custom_tools(session, workspace_id, spec)
+    mcp_resources = await pin_resources(session, workspace_id, spec)
     if jira_origin is not None:
         await lock_trigger_issue(session, jira_origin)
     resolved = await resolve_for_run(
@@ -201,6 +204,9 @@ async def create_run_in(
         # `spec` is the expanded one: the pins of called workflows are here under their run ids.
         skills=pins_column(skill_pins(spec.root)),
         custom_tools=custom_tools,
+        # The grants and prompt pins of the expanded spec, frozen with the run (15.9).
+        mcp_resources=mcp_resources,
+        prompts=prompt_pins(spec.root) or None,
         cost_baselines=baselines,
         plan_baselines=plans,
         trigger=trigger,

@@ -71,7 +71,7 @@ function Preview({ text, failed }: { text: string; failed: boolean }) {
  * arguments and result. Only a call in flight or one that failed gets a status icon. A call that
  * changes something, or that failed, shows a preview of it under its line. */
 export function ToolCallRow({ turn }: { turn: ToolTurn }) {
-  const d = describeTool(turn.name, turn.arguments, turn.skill);
+  const d = describeTool(turn.name, turn.arguments, turn.skill, turn.resource);
   const ms = took(turn);
   const preview = toolPreview(turn);
   const highlighted = useContext(HighlightedCall) === turn.callId;
@@ -177,7 +177,9 @@ export function ToolCallGroup({ turns }: { turns: ToolTurn[] }) {
     running || last.endedAt === null
       ? null
       : Date.parse(last.endedAt) - Date.parse(first.startedAt);
-  const current = running ? describeTool(running.name, running.arguments, running.skill) : null;
+  const current = running
+    ? describeTool(running.name, running.arguments, running.skill, running.resource)
+    : null;
 
   return (
     <Collapsible data-testid="tool-group" className="group/group min-w-0">

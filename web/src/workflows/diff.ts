@@ -129,6 +129,12 @@ function params(node: SpecNode): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(node)) {
     if (SLOTS.has(key)) continue;
+    // A team prompt (15.9) reads as its id and version, its arguments apart.
+    if (key === "instructions_from" && isObject(value)) {
+      out[key] = `${String(value.prompt)} v${String(value.version)}`;
+      out["instructions_from.arguments"] = value.arguments;
+      continue;
+    }
     out[key] =
       key === "routes" && Array.isArray(value)
         ? value.map((route: Record<string, unknown>) =>

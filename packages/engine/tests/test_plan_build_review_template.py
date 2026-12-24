@@ -152,8 +152,8 @@ def test_every_agent_that_checks_code_reads_it_and_knows_what_it_is_given() -> N
     assert set(agents) == {"code_analyst", "test_analyst", "engineer", "synthesizer", "reviewer"}
     for node in [*agents.values(), hub]:
         assert {"repo.read_file", "repo.search"} <= set(node.tools), node.role
-        assert node.instructions.startswith("Your input is"), node.role
-        assert STARTER not in node.instructions
+        assert str(node.instructions).startswith("Your input is"), node.role
+        assert STARTER not in str(node.instructions)
     assert spec.input is not None and spec.input.required and spec.input.label
     reviewer = agents["reviewer"]
     assert reviewer.output_schema == VERDICT_SCHEMA

@@ -321,10 +321,10 @@ def test_every_agent_knows_what_it_is_given_and_reads_the_code() -> None:
     agents = [n for _, n in iter_nodes(spec.root) if isinstance(n, AgentNode)]
 
     for agent in agents:
-        assert agent.instructions.startswith("Your input is"), agent.id
-        assert STARTER not in agent.instructions
+        assert str(agent.instructions).startswith("Your input is"), agent.id
+        assert STARTER not in str(agent.instructions)
         assert READ_TOOLS & set(agent.tools), agent.id
-        assert "Jira" not in agent.instructions, agent.id
+        assert "Jira" not in str(agent.instructions), agent.id
     assert "spec file" in _nodes(spec)["implement"].hub.instructions
     assert "naming the spec file" in _nodes(spec)["synthesizer"].instructions
 

@@ -15,7 +15,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import type { SkillCall, ToolTurn } from "../timeline";
+import type { ResourceCall, SkillCall, ToolTurn } from "../timeline";
 
 /** How a tool call reads in the console: "Read `src/app.ts`", "Reading `src/app.ts`…". */
 export interface ToolDescription {
@@ -67,9 +67,52 @@ function ofSkill(skill: SkillCall | undefined): string {
     .join(" ");
 }
 
+/** Why a resource was not read, in words (15.9). */
+const RESOURCE_FAILURES: Record<string, string> = {
+  resource_not_granted: "not granted",
+  resource_binary: "binary, not given",
+  mcp_error: "the server refused",
+  timeout: "the server timed out",
+  connect_failed: "the server could not be reached",
+  unauthorized: "the server refused the secret",
+  tool_connection_not_usable: "the connection has no usable secret",
+};
+
+export function resourceFailure(code: string): string {
+  return RESOURCE_FAILURES[code] ?? code;
+}
+
+/** The connection a resource was read from, with "(cut)" or why it was not. */
+function ofResource(args: unknown, resource: ResourceCall | undefined): string {
+  const code = resource?.code;
+  return [
+    "from",
+    arg(args, "connection"),
+    resource?.cut ? "(cut)" : "",
+    code && code !== "ok" ? `· ${resourceFailure(code)}` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 /** How to show a tool call: its icon, verbs and target. */
-export function describeTool(name: string, args: unknown, skill?: SkillCall): ToolDescription {
+export function describeTool(
+  name: string,
+  args: unknown,
+  skill?: SkillCall,
+  resource?: ResourceCall,
+): ToolDescription {
   switch (name) {
+    case "resources.read":
+      return {
+        icon: BookOpenIcon,
+        done: "Read",
+        doing: "Reading",
+        target: arg(args, "uri"),
+        suffix: ofResource(args, resource),
+        verb: "read",
+        noun: ["resource", "resources"],
+      };
     case "skills.load":
       return {
         icon: BookOpenIcon,

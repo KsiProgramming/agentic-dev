@@ -31,6 +31,17 @@ export const DOCUMENT_FIELDS = [
 const isObject = (value: unknown): value is Json =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+/** `value` without the fields an API answer writes as `null`, which the form's schema refuses. */
+function withoutNulls(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutNulls);
+  if (!isObject(value)) return value;
+  const entries = Object.entries(value).filter(([, v]) => v !== null);
+  return Object.fromEntries(entries.map(([k, v]) => [k, withoutNulls(v)]));
+}
+
+/** The fields whose objects a stored spec may hold `null`s in (15.9). */
+const NULLABLE_OBJECTS = new Set(["resources", "instructions_from"]);
+
 /** `node`'s parameters: every field but `type`, `id` and the slots that hold nodes
  * (`routes[].then` drops each route's `then`). */
 export function nodeParams(node: SpecNode, manifest: NodeManifest | undefined): Json {
@@ -46,7 +57,7 @@ export function nodeParams(node: SpecNode, manifest: NodeManifest | undefined): 
         return Object.fromEntries(Object.entries(item).filter(([k]) => k !== field));
       });
     } else {
-      values[key] = value;
+      values[key] = NULLABLE_OBJECTS.has(key) && value !== null ? withoutNulls(value) : value;
     }
   }
   return values;

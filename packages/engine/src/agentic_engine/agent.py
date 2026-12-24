@@ -24,6 +24,8 @@ from agentic_runtime import (
     check_events,
     is_terminal,
 )
+from agentic_runtime.mcp_resources import READ_RESOURCE_TOOL, PinnedResources
+from agentic_runtime.prompts import PinnedPrompts
 from agentic_runtime.rules import RuleFile, RuleFolders, quote
 from agentic_runtime.skills import SKILL_TOOL_NAMES, PinnedSkills
 
@@ -439,6 +441,17 @@ def work_before_text(
     )
 
 
+def node_instructions(node: AgentNode, prompts: PinnedPrompts | None = None) -> str:
+    """What `node`'s agent is instructed with: its own `instructions`, or the filled text of the
+    team prompt it is pinned to (15.9). Raises `ValueError` for a prompt the run did not load."""
+    if node.instructions is not None:
+        return node.instructions
+    text = prompts.instructions(node.id) if prompts is not None else None
+    if text is None:
+        raise ValueError(f"the prompt of node {node.id!r} was not loaded")
+    return text
+
+
 def to_request(
     node: AgentNode,
     input: str,
@@ -447,17 +460,27 @@ def to_request(
     resolved: ResolvedNode | None = None,
     workspace_rules: str = "",
     skills: PinnedSkills | None = None,
+    prompts: PinnedPrompts | None = None,
+    resources: PinnedResources | None = None,
 ) -> AgentRequest:
     """The runtime request for `node` on `input`, with the run's `context` (`RunContext.text`) and
     the workspace's rules (15.1). With `skills` (15.3), a node pinned to some is told them and
     given `skills.load` and `skills.read_file` on top of its own tools; a skill never adds any
-    other.
+    other. With `resources` (15.9), a node granted some is told them and given `resources.read`.
+    A node with `instructions_from` is instructed with its pinned prompt's filled text.
     `resolved` is the provider and model the run stored for the node (8.3); without it the node's
     own, on Claude when it names no provider.
     `route_as` replaces the node id the request (and so its tool calls) is known by: a writer
     working on an orchestrator's task (6.1) writes on that task's branch (`task_writer_key`)."""
-    instructions = node.instructions
-    if node.tools:
+    instructions = node_instructions(node, prompts)
+    index = skills.index(node.id) if skills is not None else []
+    grants = resources.of(node.id) if resources is not None else ()
+    tools = list(node.tools)
+    if index:
+        tools += sorted(SKILL_TOOL_NAMES)
+    if grants:
+        tools.append(READ_RESOURCE_TOOL)
+    if tools:
         instructions = f"{instructions}\n\n{TOOL_INTENT_INSTRUCTION}"
     else:
         instructions = f"{instructions}\n\n{NO_TOOLS_INSTRUCTION}"
@@ -465,7 +488,6 @@ def to_request(
         schema = json.dumps(node.output_schema, ensure_ascii=False)
         instructions = f"{instructions}\n\n{OUTPUT_SCHEMA_INSTRUCTION}\n\n{schema}"
     provider = resolved.provider if resolved is not None else node.provider or "claude"
-    index = skills.index(node.id) if skills is not None else []
     return AgentRequest(
         node_id=route_as or node.id,
         role=node.role,
@@ -473,10 +495,12 @@ def to_request(
         input=input,
         provider=provider,
         model=resolved.model if resolved is not None else node.model,
-        tools=[*node.tools, *sorted(SKILL_TOOL_NAMES)] if index else list(node.tools),
+        tools=tools,
         context=context,
         workspace_rules=workspace_rules,
         skills=index,
+        resources=list(grants),
+        resource_node=node.id if grants else None,
         output_schema=node.output_schema,
     )
 
@@ -492,6 +516,8 @@ async def run_agent_node(
     workspace_rules: str = "",
     rules: RuleFolders | None = None,
     skills: PinnedSkills | None = None,
+    prompts: PinnedPrompts | None = None,
+    resources: PinnedResources | None = None,
 ) -> AgentNodeResult:
     """Run `node` to its terminal event and summarise the stream, with the run's `context` and
     the workspace's rules. With `rules` (15.1), the repo tools give the agent the rule files of
@@ -502,7 +528,9 @@ async def run_agent_node(
     while the run is in flight, the run is cancelled too.
     """
     run = runtime.start(
-        to_request(node, input, route_as, context, resolved, workspace_rules, skills)
+        to_request(
+            node, input, route_as, context, resolved, workspace_rules, skills, prompts, resources
+        )
     )
     events: list[AgentEvent] = []
     key = route_as or node.id

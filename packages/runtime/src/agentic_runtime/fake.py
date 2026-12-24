@@ -192,7 +192,9 @@ class FakeRun:
         tools: ToolExecutor | None = None,
         *,
         node_id: str | None = None,
+        request: AgentRequest | None = None,
     ) -> None:
+        self._request = request
         self._steps = steps
         self._tools = tools
         self._node_id = node_id
@@ -228,10 +230,15 @@ class FakeRun:
             if is_terminal(step):
                 return
 
+    def _caller(self, tool: str) -> str | None:
+        return self._node_id if self._request is None else self._request.caller_of(tool)
+
     async def _call(self, call_id: str, step: CallTool) -> ToolResult:
         assert self._tools is not None
         try:
-            output = await self._tools.call(step.name, dict(step.arguments), node_id=self._node_id)
+            output = await self._tools.call(
+                step.name, dict(step.arguments), node_id=self._caller(step.name)
+            )
         except Exception as e:
             return ToolResult(call_id=call_id, output=f"tool failed: {e}", is_error=True)
         return ToolResult(call_id=call_id, output=output.text, is_error=output.is_error)
@@ -273,7 +280,7 @@ class FakeRuntime:
     def start(self, request: AgentRequest) -> FakeRun:
         self.requests.append(request)
         if request.node_id in self._scripts:
-            return FakeRun(self._scripts[request.node_id], self._tools, node_id=request.node_id)
+            return FakeRun(self._scripts[request.node_id], self._tools, request=request)
         calls: list[Step] = []
         if self._tools is not None:
             examples = {d.name: _first_example(d.input_schema) for d in self._tools.definitions()}
@@ -287,4 +294,4 @@ class FakeRuntime:
         if self._fit and request.output_schema is not None:
             text = fit_to_schema(text, request.output_schema)
         script = [*reasoning, *calls, *self._default(text)]
-        return FakeRun(_prepare(request.node_id, script), self._tools, node_id=request.node_id)
+        return FakeRun(_prepare(request.node_id, script), self._tools, request=request)

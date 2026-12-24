@@ -179,6 +179,10 @@ class SdkConnector:
                 # Skills are the platform's own (15.3): `skills.load` serves a node's pinned
                 # versions, so the CLI must not discover skills from a directory or a profile.
                 enable_skills=False,
+                # A tool's answer goes to the model whole. By default the CLI writes one over
+                # 20 KB to a file and hands the model a reference it has no tool to read, so
+                # the agent calls again (15.9, a real run). Each tool caps its own answer.
+                large_output={"enabled": False},
             )
         except BaseException:
             await client.stop()

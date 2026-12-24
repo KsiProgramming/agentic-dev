@@ -72,7 +72,7 @@ INVALID: dict[str, tuple[str, str, str | None]] = {
     "map-too-concurrent": ("schema", "root.max_concurrency", "each"),
     "map-with-gate": ("not_allowed_in_map", "root.body.steps[1]", "check"),
     "map-with-writer": ("not_allowed_in_map", "root.body", "writer"),
-    "missing-instructions": ("schema", "root.instructions", "writer"),
+    "missing-instructions": ("schema", "root", "writer"),
     "nested-loop": ("not_allowed_in_loop", "root.body", "inner"),
     "nested-map": ("not_allowed_in_map", "root.body", "inner"),
     "parallel-in-map": ("not_allowed_in_map", "root.body", "review"),

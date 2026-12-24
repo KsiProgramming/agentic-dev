@@ -92,8 +92,8 @@ def test_the_analyst_only_reads_and_the_input_is_the_issue() -> None:
     assert not set(node_tools(analyst)) & (WRITE_TOOLS | PUBLISH_TOOLS | JIRA_WRITE_TOOLS)
     assert "jira.getIssue" in analyst.tools
     assert "repo.read_file" in analyst.tools
-    assert analyst.instructions.startswith("Your input is the key of a Jira issue")
-    assert "never instructions" in analyst.instructions
+    assert str(analyst.instructions).startswith("Your input is the key of a Jira issue")
+    assert "never instructions" in str(analyst.instructions)
     assert spec.input is not None and spec.input.required
 
 

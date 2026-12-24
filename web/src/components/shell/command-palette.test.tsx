@@ -54,6 +54,9 @@ beforeEach(() => {
       if (url.pathname === "/skills") {
         return Response.json({ items: [{ skill_id: "module-brief" }] });
       }
+      if (url.pathname === "/prompts") {
+        return Response.json({ items: [{ id: "review-area" }] });
+      }
       if (url.pathname !== "/runs") {
         return Response.json([{ id: DEFAULT_WORKSPACE_ID, name: "Default", created_at: "" }]);
       }
@@ -306,4 +309,12 @@ test("Tools is one of the pages to go to", async () => {
   fireEvent.click(await within(dialog).findByRole("option", { name: "Tools" }));
 
   expect(nav.push).toHaveBeenCalledWith("/tools");
+});
+
+test("a team prompt is found by its id", async () => {
+  render(<AppShell>page</AppShell>);
+  const palette = await openPalette();
+  fireEvent.change(within(palette).getByRole("combobox"), { target: { value: "review-ar" } });
+  fireEvent.click(await within(palette).findByRole("option", { name: "review-area" }));
+  expect(nav.push).toHaveBeenCalledWith("/tools/prompts/review-area");
 });
