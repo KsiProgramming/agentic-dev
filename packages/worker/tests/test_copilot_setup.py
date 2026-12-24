@@ -24,7 +24,7 @@ from agentic_store import (
 )
 from agentic_worker.copilot import _Watching, token_loader  # pyright: ignore[reportPrivateUsage]
 from agentic_worker.errors import RunSetupError
-from agentic_worker.fake_scripts import ArchitectFakeRuntime
+from agentic_worker.fake_definitions import DefinitionFakeRuntime
 from agentic_worker.main import WorkerSettings, build_github_user, run_runtimes
 
 NO_DB: async_sessionmaker[AsyncSession] = async_sessionmaker()
@@ -100,7 +100,7 @@ async def test_on_the_fake_stack_a_copilot_run_reads_its_token_then_runs_fake_ag
     run = a_copilot_run()
     async with runtimes(run, None) as router:
         assert isinstance(
-            await router.runtime("copilot"), ArchitectFakeRuntime
+            await router.runtime("copilot"), DefinitionFakeRuntime
         )  # the fake stack wraps FakeRuntime
     assert seen == [run]
 

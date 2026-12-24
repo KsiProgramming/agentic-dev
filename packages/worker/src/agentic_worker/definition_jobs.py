@@ -205,7 +205,15 @@ async def process_definition(
     the worker that has it. If `stop` ends the work, the draft is released for the sweep."""
     settings = worker.settings
     lost, cancelled = asyncio.Event(), asyncio.Event()
-    if await definition_cancel_requested(worker.sessions, draft.workspace_id, draft.id):
+    try:
+        called_off = await definition_cancel_requested(
+            worker.sessions, draft.workspace_id, draft.id
+        )
+    except asyncio.CancelledError:
+        # Stopped before the attempt started: give the claim back all the same.
+        await release_definition_draft(worker.sessions, draft.id, settings.worker_id)
+        raise
+    if called_off:
         await _finish(worker, draft, _failed("cancelled"))
         log.info("definition draft %s cancelled before it ran", draft.id)
         return

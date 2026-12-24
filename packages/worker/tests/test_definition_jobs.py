@@ -31,6 +31,7 @@ from agentic_store import (
     requeue_stale_definitions,
 )
 from agentic_store.definition_drafts import claim_definition_draft
+from agentic_worker import definition_jobs
 from agentic_worker.main import WorkerSettings, run
 
 pytestmark = pytest.mark.integration
@@ -286,6 +287,39 @@ async def test_a_cancel_after_the_agent_has_spent_keeps_the_cost(
         done = await status_of(sessions, draft.id, *ENDED)
     assert (done.status, done.failure) == ("failed", "cancelled")
     assert done.usage is not None and done.usage["input_tokens"] == 7
+
+
+async def test_a_worker_stopped_right_after_its_claim_releases_the_draft(
+    sessions: async_sessionmaker[AsyncSession],
+    postgres_url: str,
+    redis_url: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The stop can land before the attempt starts, while the job still reads its cancel flag."""
+    reading = asyncio.Event()
+
+    async def never_answers(*_: object) -> bool:
+        reading.set()
+        await asyncio.Event().wait()
+        return False
+
+    monkeypatch.setattr(definition_jobs, "definition_cancel_requested", never_answers)
+    async with question_worker(postgres_url, redis_url, []):
+        draft = await make(sessions)
+        await announce(redis_url, draft.id)
+        await asyncio.wait_for(reading.wait(), 10)
+    monkeypatch.undo()
+    redis = Redis.from_url(redis_url)  # pyright: ignore[reportUnknownMemberType]
+    try:
+        swept = await requeue_stale_definitions(sessions, redis, 3600)
+        assert draft.id in swept.announced
+    finally:
+        await redis.delete("definitions:queue")
+        await redis.aclose()
+    await request_definition_cancel(sessions, DEFAULT_WORKSPACE_ID, draft.id)
+    async with question_worker(postgres_url, redis_url, []):
+        await announce(redis_url, draft.id)
+        await status_of(sessions, draft.id, *ENDED)
 
 
 async def test_a_stopped_worker_releases_its_draft(

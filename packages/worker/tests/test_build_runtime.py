@@ -16,7 +16,7 @@ from agentic_sandbox import FakeSandboxManager
 from agentic_secrets import KEY_BYTES, LocalKeyProvider
 from agentic_store import StoredRun
 from agentic_worker.errors import RunSetupError
-from agentic_worker.fake_scripts import ArchitectFakeRuntime
+from agentic_worker.fake_definitions import DefinitionFakeRuntime
 from agentic_worker.main import (
     ConfigError,
     WorkerSettings,
@@ -48,7 +48,7 @@ async def test_the_fake_runtime_is_the_default() -> None:
     async with run_runtimes(WorkerSettings(), NO_DB, None)(a_run(), None) as router:
         assert isinstance(router, ProviderRouter)
         assert isinstance(
-            await router.runtime("claude"), ArchitectFakeRuntime
+            await router.runtime("claude"), DefinitionFakeRuntime
         )  # the fake stack wraps FakeRuntime
 
 
