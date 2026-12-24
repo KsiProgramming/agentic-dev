@@ -11,6 +11,7 @@ Create Date: 2026-12-24
 """
 
 from collections.abc import Sequence
+from datetime import datetime
 
 import sqlalchemy as sa
 from alembic import op
@@ -40,7 +41,7 @@ def _append_only(table: str) -> None:
     )
 
 
-def _created(name: str = "created_at") -> sa.Column[object]:
+def _created(name: str = "created_at") -> sa.Column[datetime]:
     return sa.Column(name, sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False)
 
 

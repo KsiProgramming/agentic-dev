@@ -265,4 +265,4 @@ async def test_an_approved_change_to_the_spec_revokes_a_grant_and_moves_a_prompt
     assert load_resources(stored) is None
     prompts = await load_prompts(sessions, stored)
     assert prompts is not None
-    assert prompts.instructions("writer").endswith("MARK-V2.")
+    assert (prompts.instructions("writer") or "").endswith("MARK-V2.")
