@@ -117,13 +117,12 @@ content)."""
 
 
 class PinnedResources:
-    """The grants of a run's agent nodes. The engine tells it when an agent starts (`enter`, with
-    the key its calls go out as) and ends, and `resources.read` reads only what the grants of
-    that key's node allow."""
+    """The grants of a run's agent nodes, by node id. The adapters call `resources.read` as the
+    node of the agent (`AgentRequest.caller_of`), never as the key that routes its other calls,
+    which readers can share."""
 
     def __init__(self, by_node: Mapping[str, Sequence[ResourceGrant]] | None = None) -> None:
         self._by_node = {node: tuple(g) for node, g in (by_node or {}).items() if g}
-        self._active: dict[str, tuple[int, str]] = {}
         self.on_read: OnResourceRead | None = None
         """The engine's hook, which writes `resource_read`."""
 
@@ -136,29 +135,9 @@ class PinnedResources:
     def connections(self) -> list[str]:
         return sorted({g.connection for grants in self._by_node.values() for g in grants})
 
-    def enter(self, key: str, node_id: str) -> None:
-        if not self.of(node_id):
-            return
-        count = self._active[key][0] if key in self._active else 0
-        self._active[key] = (count + 1, node_id)
-
-    def leave(self, key: str) -> None:
-        if key not in self._active:
-            return
-        count, node_id = self._active[key]
-        if count <= 1:
-            del self._active[key]
-        else:
-            self._active[key] = (count - 1, node_id)
-
-    def granted(self, key: str | None) -> tuple[ResourceGrant, ...]:
-        """The grants of the agent running as `key`; nothing for any other key."""
-        if key is None or key not in self._active:
-            return ()
-        return self.of(self._active[key][1])
-
-    def node_of(self, key: str) -> str | None:
-        return self._active[key][1] if key in self._active else None
+    def granted(self, node_id: str | None) -> tuple[ResourceGrant, ...]:
+        """The grants of the agent node `node_id`; nothing for any other."""
+        return () if node_id is None else self.of(node_id)
 
     async def read(
         self, key: str, tool: str, arguments: dict[str, JsonValue], info: dict[str, JsonValue]

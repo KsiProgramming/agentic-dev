@@ -58,8 +58,9 @@ def _rebuilt(template: str, uri: str) -> str | None:
 
 def _safe(value: str, operator: str) -> bool:
     """Whether a matched value can go into a URI: not empty, and, however often it is percent
-    decoded, no `..`, no backslash or control character, and no `/` unless its operator spans
-    segments (where no `?` or `#` may start a query or fragment of its own)."""
+    decoded, no `..` or `.` segment, no backslash or control character, and no `/` unless its
+    operator spans segments (where it may not lead or be doubled, and no `?` or `#` may start a
+    query or fragment of its own)."""
     seen = value
     for _ in range(_DECODE_ROUNDS):
         if not _plain(seen, operator):
@@ -72,9 +73,13 @@ def _safe(value: str, operator: str) -> bool:
 
 
 def _plain(value: str, operator: str) -> bool:
-    if not value or ".." in value or "\\" in value or not value.isprintable():
+    if not value or value == "." or ".." in value or "\\" in value or not value.isprintable():
         return False
     if operator in _MULTI_SEGMENT:
+        # A server that joins paths would read `/etc` from its root, and normalises `.` away.
+        segments = value.removesuffix("/").split("/")
+        if any(s in ("", ".") for s in segments):
+            return False
         return "?" not in value and "#" not in value
     # A query value may hold `?`, `#` or `&`: expanding encodes them.
     return "/" not in value

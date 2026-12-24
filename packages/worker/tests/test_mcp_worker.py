@@ -12,6 +12,7 @@ import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 from mcp.server.mcpserver import MCPServer
 from pydantic import SecretStr
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_engine.gate import GateDecision
@@ -23,6 +24,7 @@ from agentic_runtime.prompts import PromptArgument, PromptSource
 from agentic_secrets import LocalKeyProvider, generate_key_file
 from agentic_store import (
     RerunFromStep,
+    Run,
     ToolConnectionNotUsableError,
     Workspace,
     create_rerun,
@@ -41,7 +43,7 @@ from agentic_store.prompts import (
 from agentic_store.record_inputs import record_inputs
 from agentic_tools.custom.testing import mcp_server
 from agentic_worker.errors import RunSetupError
-from agentic_worker.mcp import load_prompts
+from agentic_worker.mcp import load_prompts, load_resources
 
 from .test_skills import queue
 from .test_worker import wait_for_status, worker
@@ -205,7 +207,8 @@ async def test_a_run_reads_its_grant_and_keeps_the_published_text(
     assert started.payload["prompt"] == {"id": "review", "version": 1}
     assert started.payload["resources"] == [{"connection": "team", "uri": "docs://guide"}]
 
-    stored = await get_run(sessions, run_id)
+    async with sessions() as session:
+        stored = await session.get(Run, run_id)
     assert stored is not None
     pin = {"prompt": "review", "version": 1, "arguments": {"area": "docs"}}
     assert stored.prompts == {"writer": pin, "reviewer": pin}
@@ -239,3 +242,27 @@ async def test_a_pinned_prompt_that_is_not_stored_and_a_secret_that_is_missing(
         )
     with pytest.raises(ToolConnectionNotUsableError):
         await create_run(sessions, spec(), "x", None, workspace_id=workspace_id)
+
+
+async def test_an_approved_change_to_the_spec_revokes_a_grant_and_moves_a_prompt(
+    sessions: Sessions, tmp_path: Path
+) -> None:
+    key_file = tmp_path / "master.key"
+    generate_key_file(key_file)
+    workspace_id = await setup(sessions, "https://mcp.example.com/mcp", key_file)
+    await add_prompt_version(sessions, workspace_id, "review", version(V2))
+    await publish_prompt_version(sessions, workspace_id, "review", 2)
+    run_id = await create_run(sessions, spec(), "go", None, workspace_id=workspace_id)
+    # What an approved adaptation writes: a current spec with no grant and the newer version.
+    changed = spec(version=2).model_dump(mode="json", exclude_none=True)
+    for step in changed["root"]["steps"]:
+        step.pop("resources", None)
+    async with sessions.begin() as session:
+        await session.execute(update(Run).where(Run.id == run_id).values(current_spec=changed))
+
+    stored = await get_run(sessions, run_id)
+    assert stored is not None
+    assert load_resources(stored) is None
+    prompts = await load_prompts(sessions, stored)
+    assert prompts is not None
+    assert prompts.instructions("writer").endswith("MARK-V2.")

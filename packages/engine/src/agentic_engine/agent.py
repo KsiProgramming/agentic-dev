@@ -500,6 +500,7 @@ def to_request(
         workspace_rules=workspace_rules,
         skills=index,
         resources=list(grants),
+        resource_node=node.id if grants else None,
         output_schema=node.output_schema,
     )
 
@@ -537,8 +538,6 @@ async def run_agent_node(
         rules.enter(key)
     if skills is not None:
         skills.enter(key, node.id)
-    if resources is not None:
-        resources.enter(key, node.id)
     try:
         async for event in run:
             events.append(event)
@@ -549,8 +548,6 @@ async def run_agent_node(
             rules.leave(key)
         if skills is not None:
             skills.leave(key)
-        if resources is not None:
-            resources.leave(key)
         if not events or not is_terminal(events[-1]):
             run.cancel()
     check_events(events)

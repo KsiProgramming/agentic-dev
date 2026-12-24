@@ -47,6 +47,7 @@ def template(t: str, connection: str = "team") -> ResourceGrant:
         # Extra query parameters never reach the server.
         ([template("logs://x{?level}")], "logs://x?level=a&admin=1", "logs://x?level=a"),
         ([template("notes://{topic}")], "notes://a%20b", "notes://a%20b"),
+        ([template("file:///{+path}")], "file:///a/.hidden/dir/", "file:///a/.hidden/dir/"),
     ],
 )
 def test_a_granted_uri_is_sent_as_the_platform_rebuilds_it(
@@ -64,6 +65,13 @@ def test_a_granted_uri_is_sent_as_the_platform_rebuilds_it(
         ([grant(uri="docs://guide")], "docs://guide?x=1"),
         ([grant(uri="docs://guide")], "docs://guide/"),
         ([template("notes://{topic}")], "notes://.."),
+        ([template("notes://{topic}")], "notes://."),
+        ([template("docs://guide/{section}/public")], "docs://guide/./public"),
+        ([template("docs://guide/{section}/public")], "docs://guide/%2e/public"),
+        ([template("file:///{+path}")], "file:////etc/passwd"),
+        ([template("file:///{+path}")], "file:///%2Fetc/passwd"),
+        ([template("file:///{+path}")], "file:///a//b"),
+        ([template("file:///{+path}")], "file:///a/./b"),
         ([template("notes://{topic}")], "notes://%2e%2e"),
         ([template("notes://{topic}")], "notes://%252e%252e"),
         ([template("notes://{topic}")], "notes://a%2Fb"),
@@ -162,7 +170,6 @@ async def tools(
         events.append(info)
 
     pins.on_read = on_read
-    pins.enter("reader", "reader")
     endpoint = ToolEndpoint.model_validate(
         {"connection_id": "team", "kind": "mcp", "base_url": url, "auth": auth}
     )
@@ -238,15 +245,13 @@ async def test_a_refused_uri_opens_no_connection() -> None:
     assert is_error and text.startswith("resource_not_granted")
 
 
-async def test_only_the_agent_that_holds_the_grant_reads() -> None:
-    async with mcp_server(server()) as url, tools(url, EVERY) as (executor, events, pins):
+async def test_only_the_node_that_holds_the_grant_reads() -> None:
+    async with mcp_server(server()) as url, tools(url, EVERY) as (executor, events, _):
         other, other_error = await read(executor, "docs://guide", key="other")
         connection, _ = await read(executor, "docs://guide", connection="elsewhere")
-        pins.leave("reader")
-        after, after_error = await read(executor, "docs://guide")
 
-    assert other_error and after_error
-    assert {other[:20], connection[:20], after[:20]} == {"resource_not_granted"}
+    assert other_error
+    assert {other[:20], connection[:20]} == {"resource_not_granted"}
     assert [e["code"] for e in events] == ["resource_not_granted"]
 
 

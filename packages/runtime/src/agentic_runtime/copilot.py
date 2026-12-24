@@ -415,7 +415,7 @@ class CopilotRun:
         assert self._tools is not None  # a tool is only offered when there is an executor
         try:
             output = await self._unless_cancelled(
-                self._tools.call(name, arguments, node_id=self._request.node_id)
+                self._tools.call(name, arguments, node_id=self._request.caller_of(name))
             )
         except _Stopped:
             return ToolReply(text="stopped: the run was cancelled", is_error=True)

@@ -769,7 +769,7 @@ def compile_workflow(
     limits.prompts = prompts
     if resources is not None:
         limits.resources = resources
-        resources.on_read = _resource_read_event(log, resources)
+        resources.on_read = _resource_read_event(log)
     if custom is not None:
         limits.custom_writes = custom.writing()
         custom.on_request = _custom_request_event(log)
@@ -1559,7 +1559,7 @@ def _skill_loaded_event(
 
 
 def _resource_read_event(
-    log: RunEventLog, pins: PinnedResources
+    log: RunEventLog,
 ) -> Callable[[str, str, dict[str, JsonValue], dict[str, JsonValue]], Awaitable[None]]:
     """What `resources.read` calls back for each read or refusal (15.9): one `resource_read`
     event, never the content."""
@@ -1567,13 +1567,10 @@ def _resource_read_event(
     async def read(
         key: str, tool: str, arguments: dict[str, JsonValue], info: dict[str, JsonValue]
     ) -> None:
-        node_id = pins.node_of(key) or owner_node(key)
         payload: dict[str, JsonValue] = dict(info)
-        if (call_id := log.call_id(node_id, tool, arguments)) is not None:
+        if (call_id := log.call_id(key, tool, arguments)) is not None:
             payload["call_id"] = call_id
-        if owner_node(key) != key:
-            payload["task"] = key
-        await log.emit(RESOURCE_READ, node_id=node_id, payload=payload)
+        await log.emit(RESOURCE_READ, node_id=key, payload=payload)
 
     return read
 

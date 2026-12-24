@@ -102,16 +102,13 @@ async def load_prompt_versions(
 
 
 async def pinned_prompts(
-    sessions: async_sessionmaker[AsyncSession],
-    workspace_id: UUID,
-    root: Node,
-    stored: Mapping[str, JsonValue] | None,
+    sessions: async_sessionmaker[AsyncSession], workspace_id: UUID, root: Node
 ) -> PinnedPrompts:
-    """The prompts a run's agents take their instructions from: the run's `stored` pins, and the
-    spec's (`root`) for a node they do not name (one an adaptation added). Raises
-    `PromptPinNotFoundError`, or `ValueError` for a pin that cannot be read."""
-    merged: dict[str, JsonValue] = {**prompt_pins(root), **(stored or {})}
-    by_node = {node_id: PromptRef.model_validate(ref) for node_id, ref in merged.items()}
+    """The prompts the agents of `root` take their instructions from. `root` is the spec the
+    run works from (its current one, so an approved change counts). Versions never change, so
+    what a run was told can always be read again. Raises `PromptPinNotFoundError`, or
+    `ValueError` for a pin that cannot be read."""
+    by_node = {node_id: PromptRef.model_validate(ref) for node_id, ref in prompt_pins(root).items()}
     versions = await load_prompt_versions(
         sessions, workspace_id, [(r.prompt, r.version) for r in by_node.values()]
     )

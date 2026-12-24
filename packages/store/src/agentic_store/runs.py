@@ -80,9 +80,6 @@ class StoredRun:
     # The skill versions each agent node is pinned to (15.3), `{node_id: [{id, version}]}`, as they
     # were when the run was created; None when no node attaches a skill.
     skills: dict[str, list[dict[str, JsonValue]]] | None = None
-    # The MCP resource grants and team prompt pins of its agent nodes (15.9), by node id.
-    mcp_resources: dict[str, JsonValue] | None = None
-    prompts: dict[str, JsonValue] | None = None
     # The user tools the run is pinned to (15.4), as `custom_tools_column` built them when it was
     # created; None when the workflow pins none. Never resolved again.
     custom_tools: dict[str, JsonValue] | None = None
@@ -318,8 +315,6 @@ def stored_run(run: Run) -> StoredRun:
         rule_files=run.rule_files,
         skills=_pins(run.skills),
         custom_tools=run.custom_tools or None,
-        mcp_resources=run.mcp_resources or None,
-        prompts=run.prompts or None,
         copilot_connection_id=run.copilot_connection_id,
         copilot_login=run.copilot_login,
         provider=_provider(run.provider),

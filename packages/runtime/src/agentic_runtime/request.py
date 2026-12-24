@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
-from agentic_runtime.mcp_resources import ResourceGrant
+from agentic_runtime.mcp_resources import READ_RESOURCE_TOOL, ResourceGrant
 from agentic_runtime.skills import SkillIndexEntry
 
 NonEmptyStr = Annotated[str, Field(min_length=1)]
@@ -51,9 +51,21 @@ class AgentRequest(BaseModel):
         "`tools`): the system prompt lists each one. The descriptions are the workflow author's, "
         "never the server's.",
     )
+    resource_node: str | None = Field(
+        default=None,
+        description="The node whose grants `resources.read` checks. `node_id` routes a call to "
+        "a checkout, which readers may share; grants are never shared.",
+    )
     output_schema: dict[str, JsonValue] | None = Field(
         default=None,
         description="The JSON Schema the answer must match, if the node is typed (4.2); its "
         "instructions already say so. The engine checks the answer; a fake runtime may fit its "
         "answer to it (6.8).",
     )
+
+    def caller_of(self, tool: str) -> str:
+        """The id a tool call goes out as: the node's own for `resources.read` (15.9), whose
+        grants readers never share, else `node_id`."""
+        if tool == READ_RESOURCE_TOOL and self.resource_node is not None:
+            return self.resource_node
+        return self.node_id

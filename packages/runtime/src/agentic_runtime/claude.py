@@ -305,7 +305,7 @@ class ClaudeRun:
         assert self._tools is not None  # a tool_use block only comes back for offered tools
         try:
             output = await self._unless_cancelled(
-                self._tools.call(name, arguments, node_id=self._request.node_id)
+                self._tools.call(name, arguments, node_id=self._request.caller_of(name))
             )
         except _Stopped:
             raise

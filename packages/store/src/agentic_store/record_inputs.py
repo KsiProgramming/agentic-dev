@@ -404,7 +404,7 @@ async def record_inputs(
             )
         ).all()
     spec = run_spec(run.current_spec or run.spec, run.subflows)
-    prompts = await pinned_prompts(sessions, run.workspace_id, spec.root, run.prompts)
+    prompts = await pinned_prompts(sessions, run.workspace_id, spec.root)
     waits = _waits(lights, now)
     active, waiting = RunTimesRow(
         active_ms=run.active_ms,

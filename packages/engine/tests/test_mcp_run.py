@@ -6,10 +6,11 @@ from typing import Any
 
 from pydantic import JsonValue
 
+from agentic_engine.agent import to_request
 from agentic_engine.artifacts import InMemoryArtifactStore
 from agentic_engine.events import RESOURCE_READ, InMemoryEventSink
 from agentic_engine.graph import run_workflow
-from agentic_engine.spec import WorkflowSpec, parse_spec
+from agentic_engine.spec import AgentNode, WorkflowSpec, parse_spec
 from agentic_runtime import AgentRequest, AgentRun, Message, ToolDefinition, ToolOutput
 from agentic_runtime.claude import system_prompt
 from agentic_runtime.fake import ECHO_USAGE, CallTool, FakeRuntime
@@ -234,3 +235,35 @@ async def test_a_called_workflows_agent_takes_its_grants_under_the_id_it_runs_as
     await run(expanded, runtime, res)
 
     assert [r.tools for r in runtime.of(node_id)] == [["resources.read"]]
+
+
+async def test_readers_that_share_a_checkout_never_share_grants() -> None:
+    """After an orchestrator, every reader's calls go out as the orchestrator (13.1), so their
+    grants must not: each reads as its own node."""
+    res = PinnedResources(
+        {
+            "a": [ResourceGrant(connection="team", uri="docs://public")],
+            "b": [ResourceGrant(connection="team", uri="docs://secret")],
+        }
+    )
+    requests = [
+        to_request(
+            AgentNode.model_validate(
+                agent(node_id, resources=[{"connection": "team", "uri": f"docs://{uri}"}])
+            ),
+            "go",
+            route_as=HUB,
+            resources=res,
+        )
+        for node_id, uri in (("a", "public"), ("b", "secret"))
+    ]
+    tools = Tools(res)
+
+    for request in requests:
+        script = [CallTool("resources.read", {"connection": "team", "uri": "x://y"}), ECHO_USAGE]
+        async for _ in FakeRuntime({request.node_id: script}, tools=tools).start(request):
+            pass
+
+    assert [r.node_id for r in requests] == [HUB, HUB]
+    assert [r.caller_of("repo.read_file") for r in requests] == [HUB, HUB]
+    assert tools.calls == ["a", "b"]
