@@ -203,6 +203,12 @@ async def judge_output(
                             case Usage():
                                 usage = _add(usage, event, calls == 0)
                                 calls += 1
+                                # The model that answered is the one to name, pinned or not.
+                                if event.model and event.model != named.model:
+                                    served = choose_judge((event.model,), run_models)[1]
+                                    named = named.model_copy(
+                                        update={"model": event.model, "same_vendor": served}
+                                    )
                             case Message(text=final):
                                 text = final
                             case Failed(error=error):

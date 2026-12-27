@@ -332,3 +332,14 @@ async def test_the_repo_is_read_whole_at_the_commit_binary_files_by_name(
     monkeypatch.setattr(material_module, "MAX_REPO_BYTES", 5)
     with pytest.raises(TooLargeError):
         await material_module.repo_contents(source.as_uri(), sha)
+
+
+@pytest.mark.parametrize(
+    ("served", "same_vendor"), [("claude-haiku-5.5", False), ("gpt-6-luna", True)]
+)
+async def test_the_verdict_names_the_model_that_answered(served: str, same_vendor: bool) -> None:
+    usage = Usage(model=served, input_tokens=1, output_tokens=1)
+    runtime = Runtime([usage, Message(text=answer()), Completed()])
+    verdict = (await judged(runtime)).verdict
+    assert (verdict.model, verdict.same_vendor) == (served, same_vendor)
+    assert verdict.score is not None
