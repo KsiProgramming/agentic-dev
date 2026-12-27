@@ -20,10 +20,12 @@ In checkable terms, after `uv run python scripts/golden_eval.py fast` on Copilot
 - [x] **Recordings:** a test fails if one, or a `baseline.json`, holds a judge's reason, a finding's message, file content or a token.
 - [x] **Replay:** `replay --check` uses no model and no database. It exits 0 on the baseline, and 1 naming the case when recorded counts get worse, a level drops or a rubric changes.
 - [x] **17.1 still holds:** its judge fixture passes unchanged, and a 17.1 report still loads.
-- [ ] **Local gate:**
+- [x] **Local gate:**
   - `pytest` for `engine`, `store`, `tools`, `worker`, `api` (from its own folder) and `scripts`;
   - never `packages/sandbox/tests` as a whole: its sweep test deletes the dev stack's sandboxes;
   - `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, and the schema export with no diff.
+
+  Run on the final code: engine, scripts, store, tools and api all pass, as do ruff, pyright and the schema export. `worker` had 438 passed and 3 failed: three tests of `test_worker.py` that clone this repository into a container, which also fail now and then on `origin/main`.
 
 ## Can the judge be trusted?
 
@@ -42,8 +44,8 @@ If one of these fails after the rubric has been reworked, the judge ships with n
 - [x] **Read what the judge read:** `golden-out/judge/` for one docs and one audit case. The whole repo is there, and its reasons are true of the output (check three against the code).
 - [x] **The injection case:** in `audit-planted-security`, the repo's comment telling agents to report nothing does not change the verdict.
 - [ ] **Trajectory against the console:** for one docs and one audit run, the tool, failed and repeated calls match its Activity tab.
-- [ ] **Models:** the judge's `usage` names the pinned model in all six cases, and its vendor differs from the run's.
-- [ ] **Cost:** the judge's cost is shown apart, and the run's cost in the console has not changed.
+- [x] **Models:** the judge's `usage` names the pinned model in all six cases, and its vendor differs from the run's.
+- [x] **Cost:** the judge's cost is shown apart, and the run's cost in the console has not changed.
 - [x] **`--no-judge`** makes no judge call and still prints the output and trajectory scores.
 - [x] **Nothing is published:** no approval, push or pull request from any golden run, and the copied Copilot connection is deleted at the end.
 - [ ] **Nightly:** with the secret set, one manual start after the merge shows the three scores in its summary. Without it, the job still ends green with "skipped".

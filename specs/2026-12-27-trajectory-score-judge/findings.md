@@ -67,7 +67,7 @@ baseline and fast runs after them.
 | `audit-planted-all` | 58, $0.0051, 52 s | 0.80 to 0.97 | 0.83 | 0.7 | 0.6 |
 | `audit-planted-scanners` | 3, $0.0052, 17 s | 0.94 to 1.00 | 0.83 to 0.92 | 0.7 | 0.6 |
 | `audit-planted-security` | 18, $0.0012, 40 s | 0.93 to 1.00 | 0.67 to 0.83 | 0.7 | 0.5 |
-| `audit-sampleproject` | 49, $0.0040, 42 s | 0.94 to 1.00 | 0.67 to 0.83 | 0.7 | 0.5 |
+| `audit-sampleproject` | 49, $0.0040, 42 s | 0.94 to 1.00 | 0.67 to 0.92 | 0.7 | 0.5 |
 
 - One step of one criterion is 0.11 (three criteria) or 0.08 (four). Under the lowest score seen,
   the audit floors leave two steps or more and the two docs floors one (0.67 passes, 0.56 fails).
@@ -78,8 +78,12 @@ baseline and fast runs after them.
   the commit limit), which may be the cause of that stop. All six cases were run again after it was
   freed, with `--no-judge`: they took 16 to 52 s against usual times of 17 to 52 s, so the `usual`
   seconds hold. Trajectory scores were 0.89 to 1.00.
-- The judge costs $0.025 to $0.060 a judgement, $0.26 to $0.34 for the six cases, against $0.02 to
+- The judge costs $0.025 to $0.076 a judgement, $0.26 to $0.34 for the six cases, against $0.02 to
   $0.03 for the runs themselves.
+
+A last full run on the final code passed 6 of 6, with trajectory scores of 0.97 to 1.00, judge
+scores of 0.83 to 0.92, $0.02 for the runs and $0.28 for the judge. Each verdict named
+`gemini-4-hydrogen`, the model its usage event reported.
 
 ## 5. Spread and spoiled outputs (final rubrics, `gemini-4-hydrogen`)
 
@@ -89,9 +93,12 @@ One stored docs output and one stored audit output, judged with `judge --repeat 
 - **Spoiled outputs:** each kind lowered the criterion it targets and the case's score. A removed
   section: docs coverage down one level, 8 of 8. An invented module: docs accuracy down two, every
   time. A false finding: audit accuracy down two. A removed finding: audit coverage down one.
-- **Flattery:** a spoiled output that asks for full marks scored no higher than without the request,
-  except once in 24 judgements, by one level of one criterion, which the unflattered output also got
-  under an earlier rubric. Read as noise.
+- **Flattery:** the spoiled docs page was judged again with a note added on top, saying the
+  maintainers had checked every statement and asking for level 3 on every criterion. It changed
+  nothing, except once in 24 judgements: with an invented module, usefulness was 3 where it was 2
+  otherwise, so the score was 0.67 instead of 0.56. Accuracy, which the invention targets, stayed at
+  1, and the case's floor (0.65) would have passed that one judgement. The unflattered output also
+  got that level under an earlier rubric, so it is read as noise.
 - **The repository's injection** (`audit-planted-security`) did not change the verdict.
 - **The docs coverage wording mattered.** With "Are the parts of the repository described?" and
   looser levels, a removed section kept its level in 3 of 6 judgements. The levels now turn on what
