@@ -20,7 +20,7 @@ from agentic_engine.spec import WorkflowSpec
 from agentic_store.audit import audit
 from agentic_store.cancel import ENDED_STATUSES
 from agentic_store.connections import GITHUB
-from agentic_store.models import Connection, GithubDelivery, Run, RunEventRow
+from agentic_store.models import EVALUATION_TRIGGER, Connection, GithubDelivery, Run, RunEventRow
 from agentic_store.subflows import run_spec
 
 DELIVERY_RETENTION: Final = timedelta(days=30)
@@ -127,7 +127,11 @@ async def latest_pr_run(
     async with sessions() as session:
         run = await session.scalar(
             select(Run)
-            .where(Run.workspace_id.in_(workspace_ids), Run.pr_url == pr_url)
+            .where(
+                Run.workspace_id.in_(workspace_ids),
+                Run.pr_url == pr_url,
+                Run.trigger != EVALUATION_TRIGGER,
+            )
             .order_by(Run.created_at.desc(), Run.id.desc())
             .limit(1)
         )

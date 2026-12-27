@@ -25,6 +25,7 @@ from agentic_engine.architect_eval.metrics import DraftRecord, RunOutcome, TurnD
 from agentic_engine.events import PLAN_MADE
 from agentic_engine.templates.workspace import workflow_id_of
 from agentic_store.models import (
+    EVALUATION_TRIGGER,
     ArchitectDraftRow,
     Run,
     RunEventRow,
@@ -124,6 +125,7 @@ async def _template_costs(
                 Run.workspace_id == workspace_id,
                 Run.status == "completed",
                 Run.architect_draft_id.is_(None),
+                Run.trigger != EVALUATION_TRIGGER,
                 column == (stored if stored is not None else template),
             )
         )
@@ -231,6 +233,7 @@ async def plan_samples(session: AsyncSession, workspace_id: UUID) -> list[PlanSa
             .where(
                 Run.workspace_id == workspace_id,
                 Run.status == "completed",
+                Run.trigger != EVALUATION_TRIGGER,
                 RunEventRow.type == PLAN_MADE,
                 cast(RunEventRow.payload["round"].astext, Integer) == 1,
             )

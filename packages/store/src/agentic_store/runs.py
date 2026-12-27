@@ -19,7 +19,7 @@ from agentic_store.audit import audit, usd
 from agentic_store.baselines import baselines_in, plan_baselines_in
 from agentic_store.custom_tools import pin_custom_tools
 from agentic_store.jira_triggers import JiraOrigin, add_trigger_run, lock_trigger_issue
-from agentic_store.models import DEFAULT_WORKSPACE_ID, Run
+from agentic_store.models import DEFAULT_WORKSPACE_ID, EVALUATION_TRIGGER, Run
 from agentic_store.policy import run_policy
 from agentic_store.prompt_pins import pin_resources
 from agentic_store.providers import (
@@ -130,6 +130,7 @@ async def create_run_in(
     architect_draft_id: UUID | None = None,
     custom_tools: dict[str, JsonValue] | None = None,
     base_sha: str | None = None,
+    evaluation: dict[str, JsonValue] | None = None,
 ) -> UUID:
     """In `session`, insert a `queued` run of `workspace_id` holding `spec`, `input` and `repo`, and
     the template `spec` was built from (with its options) or the stored workflow version it was read
@@ -160,7 +161,9 @@ async def create_run_in(
     `custom_tools` when not given (`ToolConnectionNotUsableError` when a connection has no secret).
     `base_sha` (17.1) pins the run to a commit: its first clone is made at it, and it is what the
     run records as its base. It must be a full 40-character commit id (`ValueError` otherwise).
-    `POST /runs` does not take it.
+    `POST /runs` does not take it. `evaluation` (17.3, with `trigger` `evaluation`) says which
+    golden case the run runs: such a run keeps no run record, and its sandbox goes as soon as it
+    has ended.
     The caller owns the transaction, so a run can be created with the rows it belongs to;
     `create_run` opens one."""
     if base_sha is not None and not _COMMIT_ID.fullmatch(base_sha):
@@ -182,6 +185,10 @@ async def create_run_in(
     )
     policy = await run_policy(session, workspace_id, spec, budget_usd, resolved)
     run_record = await resolve_run_record(session, workspace_id, spec, repo.url if repo else None)
+    if trigger == EVALUATION_TRIGGER:
+        # Nothing of it is published, and a record would add a gate the case did not ask for.
+        run_record = {**run_record, "enabled": False, "include_prompts": False}
+        policy = policy.model_copy(update={"sandbox_ttl_s": 1})
     baselines = await baselines_in(
         session,
         workspace_id,
@@ -219,6 +226,7 @@ async def create_run_in(
         cost_baselines=baselines,
         plan_baselines=plans,
         trigger=trigger,
+        evaluation=evaluation,
         architect_draft_id=architect_draft_id,
         branch=repo.ref if repo else None,
         base_sha=base_sha,
@@ -273,6 +281,7 @@ async def create_run(
     architect_draft_id: UUID | None = None,
     custom_tools: dict[str, JsonValue] | None = None,
     base_sha: str | None = None,
+    evaluation: dict[str, JsonValue] | None = None,
 ) -> UUID:
     """Create the run in a transaction of its own; see `create_run_in`."""
     async with sessions.begin() as session:
@@ -296,6 +305,7 @@ async def create_run(
             architect_draft_id=architect_draft_id,
             custom_tools=custom_tools,
             base_sha=base_sha,
+            evaluation=evaluation,
         )
 
 

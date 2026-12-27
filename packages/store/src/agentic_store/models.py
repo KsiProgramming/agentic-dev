@@ -10,6 +10,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
+    Float,
     ForeignKey,
     ForeignKeyConstraint,
     Identity,
@@ -37,6 +38,10 @@ metadata = Base.metadata
 
 # The workspace every run belongs to until users and workspace membership exist.
 DEFAULT_WORKSPACE_ID = UUID("00000000-0000-0000-0000-000000000001")
+
+EVALUATION_TRIGGER = "evaluation"
+"""The `trigger` of a run an evaluation made (17.3). Such a run is left out of everything a person
+or the Architect counts: lists, the Inbox, statistics, promotion evidence and cost baselines."""
 
 # A GitHub connection is an App installation and has no secret; a Jira connection (7.1) is an
 # OAuth grant, a secret with no hint (its tokens rotate); every other provider has a secret and
@@ -473,6 +478,9 @@ class Run(Base):
     # What started the run: `manual` (a person, from the web), `api`, `rerun`, `jira` (7.3) or
     # `github` (7.6, a review comment on its pull request) or `architect` (9.7).
     trigger: Mapped[str] = mapped_column(String(32), server_default="api")
+    # The golden case an `evaluation` run runs (17.3): `{evaluation_id, workflow_id, version,
+    # case}`. Null for every other run.
+    evaluation: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
     # The Architect draft that started the run (9.7, `trigger` `architect`).
     architect_draft_id: Mapped[UUID | None] = mapped_column(ForeignKey("architect_drafts.id"))
     # A run a Jira trigger started (7.3): the rule, and the issue `{cloud_id, site, key, url}`;
@@ -1044,6 +1052,8 @@ class WorkflowPublication(Base):
     published_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    # What the quality gate said when it was published (17.3): `{state, ...}`; null before.
+    gate: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
 
 
 class Skill(Base):
@@ -1441,6 +1451,8 @@ class WorkspaceTemplate(Base):
     # promotion rule's reason (`hidden`, `too_few_runs`, ...). Null while live, and on rows from
     # before 15.2.
     withdrawn_reason: Mapped[str | None] = mapped_column(String(32))
+    # What the quality gate said when this version was offered (17.3); null before.
+    gate: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
 
 
 class WorkspaceTemplateHidden(Base):
@@ -1490,3 +1502,141 @@ class AuditEvent(Base):
     run_id: Mapped[UUID | None]
     node_id: Mapped[str | None] = mapped_column(String(64))
     details: Mapped[dict[str, JsonValue]] = mapped_column(JSONB, server_default="{}")
+
+
+class WorkflowCaseRow(Base):
+    """A golden case of a stored workflow (17.3): `definition` is a `WorkflowCase` as given."""
+
+    __tablename__ = "workflow_cases"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["workspace_id", "workflow_id"],
+            ["workflows.workspace_id", "workflows.id"],
+            name="fk_workflow_cases_workflow",
+        ),
+    )
+
+    workspace_id: Mapped[UUID] = mapped_column(primary_key=True)
+    workflow_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    case_id: Mapped[str] = mapped_column(String(60), primary_key=True)
+    definition: Mapped[dict[str, JsonValue]] = mapped_column(JSONB)
+    hash: Mapped[str] = mapped_column(String(16))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class WorkflowRubricRow(Base):
+    """The rubric a workflow's cases are judged against (17.3), one per workflow."""
+
+    __tablename__ = "workflow_rubrics"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["workspace_id", "workflow_id"],
+            ["workflows.workspace_id", "workflows.id"],
+            name="fk_workflow_rubrics_workflow",
+        ),
+    )
+
+    workspace_id: Mapped[UUID] = mapped_column(primary_key=True)
+    workflow_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    rubric: Mapped[dict[str, JsonValue]] = mapped_column(JSONB)
+    hash: Mapped[str] = mapped_column(String(16))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class WorkflowEvaluationRow(Base):
+    """An evaluation of one version on its workflow's cases (17.3), a queued worker job that takes
+    one step at a time: `queued`, `running` while a worker holds its lease, `waiting` while
+    `current`'s case run goes, then `completed`, `failed` or `cancelled`. `cases` and `rubric` are
+    frozen when it starts; `before` holds the previous version's result of each case."""
+
+    __tablename__ = "workflow_evaluations"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["workspace_id", "workflow_id"],
+            ["workflows.workspace_id", "workflows.id"],
+            name="fk_workflow_evaluations_workflow",
+        ),
+        CheckConstraint(
+            "status IN ('queued', 'running', 'waiting', 'completed', 'failed', 'cancelled')",
+            name="ck_workflow_evaluations_status",
+        ),
+        CheckConstraint(
+            "target IN ('composite', 'template')", name="ck_workflow_evaluations_target"
+        ),
+        Index(
+            "ix_workflow_evaluations_workflow",
+            "workspace_id",
+            "workflow_id",
+            "version",
+            "created_at",
+        ),
+        Index(
+            "uq_workflow_evaluations_live",
+            "workspace_id",
+            "workflow_id",
+            unique=True,
+            postgresql_where=text("status IN ('queued', 'running', 'waiting')"),
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    workspace_id: Mapped[UUID] = mapped_column()
+    workflow_id: Mapped[str] = mapped_column(String(64))
+    version: Mapped[int] = mapped_column(Integer)
+    previous_version: Mapped[int | None] = mapped_column(Integer)
+    target: Mapped[str] = mapped_column(String(16))
+    cases: Mapped[list[JsonValue]] = mapped_column(JSONB)
+    rubric: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
+    provider: Mapped[str] = mapped_column(String(16))
+    copilot_connection_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("github_user_connections.id", ondelete="SET NULL")
+    )
+    copilot_login: Mapped[str | None] = mapped_column(String(255))
+    status: Mapped[str] = mapped_column(String(16), server_default="queued")
+    failure: Mapped[str | None] = mapped_column(String(32))
+    before: Mapped[dict[str, JsonValue]] = mapped_column(JSONB, server_default="{}")
+    current: Mapped[dict[str, JsonValue] | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    enqueued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    worker_id: Mapped[str | None] = mapped_column(String(128))
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempt: Mapped[int] = mapped_column(Integer, server_default="0")
+    cancel_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class EvaluationResultRow(Base):
+    """One run of one case on one version (17.3), append only. `result` is a `GoldenResult`."""
+
+    __tablename__ = "evaluation_results"
+    __table_args__ = (
+        UniqueConstraint(
+            "evaluation_id", "side", "case_id", "attempt", name="uq_evaluation_results_attempt"
+        ),
+        Index(
+            "ix_evaluation_results_version",
+            "workspace_id",
+            "workflow_id",
+            "version",
+            "case_hash",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    evaluation_id: Mapped[UUID] = mapped_column(ForeignKey("workflow_evaluations.id"))
+    workspace_id: Mapped[UUID] = mapped_column()
+    workflow_id: Mapped[str] = mapped_column(String(64))
+    version: Mapped[int] = mapped_column(Integer)
+    side: Mapped[str] = mapped_column(String(16))
+    case_id: Mapped[str] = mapped_column(String(60))
+    case_hash: Mapped[str] = mapped_column(String(16))
+    rubric_hash: Mapped[str] = mapped_column(String(16))
+    provider: Mapped[str] = mapped_column(String(16))
+    attempt: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(16))
+    score: Mapped[float | None] = mapped_column(Float)
+    result: Mapped[dict[str, JsonValue]] = mapped_column(JSONB)
+    run_id: Mapped[UUID | None] = mapped_column(ForeignKey("runs.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

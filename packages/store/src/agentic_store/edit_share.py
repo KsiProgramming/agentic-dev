@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from agentic_engine.edit_share import EditCounts, sum_counts
-from agentic_store.models import Run
+from agentic_store.models import EVALUATION_TRIGGER, Run
 
 WEEKS = 12
 """The weeks `by_week` lists, the current one included."""
@@ -99,6 +99,7 @@ async def edit_share_history(
         Run.workspace_id == workspace_id,
         Run.finished_at.is_not(None),
         Run.edit_counts.is_not(None),
+        Run.trigger != EVALUATION_TRIGGER,
     )
     query = query.where(
         Run.workflow_id == workflow_id

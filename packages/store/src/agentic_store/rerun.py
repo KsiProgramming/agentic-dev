@@ -30,7 +30,7 @@ from agentic_store.branches import (
     rerun_branches,
 )
 from agentic_store.cancel import ENDED_STATUSES
-from agentic_store.models import Run
+from agentic_store.models import EVALUATION_TRIGGER, Run
 from agentic_store.policy import PolicyViolationError, run_policy
 from agentic_store.pr_review import FollowUp, check_follow_up
 from agentic_store.prompt_pins import connection_kinds, load_prompt_catalogue, pin_resources
@@ -97,6 +97,8 @@ async def create_rerun(
             raise RunNotFoundError(f"run {run_id} not found")
         if original.status not in ENDED_STATUSES:
             raise RunNotEndedError(f"run {run_id} has not ended ({original.status})")
+        if original.trigger == EVALUATION_TRIGGER:
+            raise StepNotRerunnableError(f"run {run_id} is an evaluation's, and is not rerun")
         spec = original.spec
         rerun_from: dict[str, JsonValue] | None = None
         if from_step is not None:

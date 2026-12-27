@@ -30,7 +30,7 @@ from agentic_engine.events import (
     NODE_STARTED,
     PLAN_MADE,
 )
-from agentic_store.models import Run, RunEventRow
+from agentic_store.models import EVALUATION_TRIGGER, Run, RunEventRow
 
 BASELINE_RUNS: Final = 20
 """How many completed runs of the workflow the average is taken over."""
@@ -93,6 +93,7 @@ async def baselines_in(
             .where(
                 Run.workspace_id == workspace_id,
                 Run.status == "completed",
+                Run.trigger != EVALUATION_TRIGGER,
                 func.coalesce(Run.template_id, Run.workflow_id) == workflow_key,
             )
             .order_by(Run.finished_at.desc().nulls_last(), Run.created_at.desc())
@@ -201,6 +202,7 @@ async def plan_baselines_in(
             .where(
                 Run.workspace_id == workspace_id,
                 Run.status == "completed",
+                Run.trigger != EVALUATION_TRIGGER,
                 func.coalesce(Run.template_id, Run.workflow_id) == workflow_key,
             )
             .order_by(Run.finished_at.desc().nulls_last(), Run.created_at.desc())

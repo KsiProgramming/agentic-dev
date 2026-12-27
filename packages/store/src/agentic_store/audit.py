@@ -16,6 +16,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from agentic_store.models import AuditEvent
 
 AuditAction = Literal[
+    "workflow.case_added",
+    "workflow.case_replaced",
+    "workflow.case_deleted",
+    "workflow.rubric_changed",
+    "workflow.evaluation_started",
+    "workflow.evaluation_ended",
     "run.created",
     "run.rerun",
     "run.cancel_requested",

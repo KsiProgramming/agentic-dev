@@ -17,7 +17,7 @@ from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_engine.events import NODE_STARTED, RUN_END_STATUS
-from agentic_store.models import Run, RunEventRow
+from agentic_store.models import EVALUATION_TRIGGER, Run, RunEventRow
 
 MAX_RUNS: Final = 20
 """The most runs one search returns."""
@@ -72,7 +72,11 @@ def repo_name(url: str | None) -> str | None:
 
 
 def _finished(workspace_id: UUID) -> list[ColumnElement[bool]]:
-    return [Run.workspace_id == workspace_id, Run.status.in_(FINISHED)]
+    return [
+        Run.workspace_id == workspace_id,
+        Run.status.in_(FINISHED),
+        Run.trigger != EVALUATION_TRIGGER,
+    ]
 
 
 async def search_runs(

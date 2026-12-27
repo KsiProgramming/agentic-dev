@@ -31,6 +31,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from agentic_engine.learning import Evidence, is_highly_rated
 from agentic_store.audit import audit
 from agentic_store.definition_drafts import FromDraft, mark_definition_saved
+from agentic_store.evaluations import (
+    check_publish,
+    gate_details,
+    gate_for,
+    gate_record,
+    previous_version,
+)
 from agentic_store.models import (
     RunLearning,
     RunRating,
@@ -69,6 +76,7 @@ class OfferedTemplate:
     parameters: tuple[dict[str, JsonValue], ...] = ()
     template_version: int | None = None
     published_at: datetime | None = None
+    gate: dict[str, JsonValue] | None = None
 
 
 @dataclass(frozen=True)
@@ -82,6 +90,7 @@ class TemplateHistoryEntry:
     withdrawn_at: datetime | None
     withdrawn_reason: str | None
     replaced_by: int | None
+    gate: dict[str, JsonValue] | None = None
 
 
 def _evidence_json(evidence: Evidence) -> dict[str, JsonValue]:
@@ -181,7 +190,6 @@ async def refresh(session: AsyncSession, workspace_id: UUID, workflow_id: str) -
         )
     )
     passing = [v for v, e in evidence.items() if v not in hidden and is_highly_rated(e) is True]
-    chosen = max(passing) if passing else None
     live = await _live(session, workspace_id, workflow_id)
 
     if live is not None and live.origin == "published":
@@ -189,6 +197,7 @@ async def refresh(session: AsyncSession, workspace_id: UUID, workflow_id: str) -
         seen = evidence.get(live.version)
         live.evidence = _evidence_json(seen if seen is not None else Evidence(0, 0, 0, 0, 0))
         return "unchanged"
+    chosen, gate = await _allowed(session, workspace_id, workflow_id, passing, live)
     if chosen is not None and live is not None and live.version == chosen:
         live.evidence = _evidence_json(evidence[chosen])
         return "unchanged"
@@ -227,6 +236,7 @@ async def refresh(session: AsyncSession, workspace_id: UUID, workflow_id: str) -
             workflow_id=workflow_id,
             version=chosen,
             evidence=_evidence_json(evidence[chosen]),
+            gate=gate,
         )
     )
     details: dict[str, JsonValue] = {
@@ -239,6 +249,61 @@ async def refresh(session: AsyncSession, workspace_id: UUID, workflow_id: str) -
         details["replaces"] = live.version
     audit(session, workspace_id, "template.promoted", actor_type="system", details=details)
     return "moved" if live is not None else "promoted"
+
+
+async def _allowed(
+    session: AsyncSession,
+    workspace_id: UUID,
+    workflow_id: str,
+    passing: list[int],
+    live: WorkspaceTemplate | None,
+) -> tuple[int | None, dict[str, JsonValue] | None]:
+    """The newest of the `passing` versions the quality gate lets be offered (17.3), and what it
+    said of it: a version newer than the last one offered must not be worse on the workflow's
+    cases, nor lack an evaluation. The one already offered stays, and an older one needs no
+    gate."""
+    last = await previous_version(session, workspace_id, workflow_id, "template")
+    for version in sorted(passing, reverse=True):
+        if live is not None and live.version == version:
+            return version, live.gate
+        if last is None or version > last:
+            report = await gate_for(session, workspace_id, workflow_id, version, "template")
+            if report.cases and not report.allowed:
+                continue
+            return version, gate_record(report) if report.cases else None
+        return version, None
+    return None, None
+
+
+async def held_version(
+    session: AsyncSession, workspace_id: UUID, workflow_id: str
+) -> tuple[int, str] | None:
+    """The highly rated version the gate keeps from replacing the offered template, and why
+    (`not_evaluated`, `evaluation_incomplete` or `scored_worse`)."""
+    live = await _live(session, workspace_id, workflow_id)
+    if live is not None and live.origin == "published":
+        return None
+    last = await previous_version(session, workspace_id, workflow_id, "template")
+    if last is None:
+        return None
+    hidden = set(
+        await session.scalars(
+            select(WorkspaceTemplateHidden.version).where(
+                WorkspaceTemplateHidden.workspace_id == workspace_id,
+                WorkspaceTemplateHidden.workflow_id == workflow_id,
+            )
+        )
+    )
+    evidence = await evidence_by_version(session, workspace_id, workflow_id)
+    newer = [
+        v
+        for v, e in evidence.items()
+        if v > last and v not in hidden and is_highly_rated(e) is True
+    ]
+    if not newer:
+        return None
+    report = await gate_for(session, workspace_id, workflow_id, max(newer), "template")
+    return None if report.allowed or not report.cases else (report.version, report.code)
 
 
 def _offered(row: WorkspaceTemplate, spec: dict[str, JsonValue]) -> OfferedTemplate:
@@ -255,6 +320,7 @@ def _offered(row: WorkspaceTemplate, spec: dict[str, JsonValue]) -> OfferedTempl
         parameters=tuple(p for p in row.parameters if isinstance(p, dict)),
         template_version=row.template_version,
         published_at=row.published_at,
+        gate=row.gate,
     )
 
 
@@ -347,6 +413,7 @@ async def publish(
     icon: str,
     parameters: list[dict[str, JsonValue]],
     source: FromDraft | None = None,
+    override: str | None = None,
 ) -> OfferedTemplate:
     """Offer the version as a template a person published, in the caller's transaction. The
     workflow's live row (promoted or published) is withdrawn as `replaced` and the new row takes
@@ -359,6 +426,8 @@ async def publish(
     row = await session.get(WorkflowVersion, (workspace_id, workflow_id, version))
     if row is None:
         raise TemplateVersionNotFoundError(f"workflow {workflow_id!r} has no version {version}")
+    # Before anything changes: the gate reads the last template offered (17.3).
+    gate = await check_publish(session, workspace_id, workflow_id, version, "template", override)
     live = await _live(session, workspace_id, workflow_id)
     if live is not None:
         live.withdrawn_at = func.now()
@@ -385,6 +454,7 @@ async def publish(
         parameters=cast(list[JsonValue], parameters),
         template_version=template_version,
         published_at=func.now(),
+        gate=gate,
     )
     session.add(template)
     details: dict[str, JsonValue] = {
@@ -407,7 +477,7 @@ async def publish(
         await mark_definition_saved(
             session, workspace_id, source, "template", became, workflow_id=workflow_id
         )
-    audit(session, workspace_id, "template.published", details=details)
+    audit(session, workspace_id, "template.published", details={**details, **gate_details(gate)})
     await session.flush()
     await session.refresh(template)
     found = await get_offered(session, workspace_id, workflow_id)
@@ -481,6 +551,7 @@ async def template_history(
                 withdrawn_at=row.withdrawn_at,
                 withdrawn_reason=row.withdrawn_reason,
                 replaced_by=newer.template_version if replaced and newer else None,
+                gate=row.gate,
             )
         )
     return entries
@@ -494,6 +565,7 @@ __all__ = [
     "TemplateVersionNotFoundError",
     "evidence_by_version",
     "get_offered",
+    "held_version",
     "hide",
     "list_offered",
     "publish",

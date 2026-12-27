@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from agentic_store.approvals import RunNotFoundError
 from agentic_store.audit import audit
 from agentic_store.cancel import ENDED_STATUSES
-from agentic_store.models import Run, RunRating
+from agentic_store.models import EVALUATION_TRIGGER, Run, RunRating
 from agentic_store.workspace_templates import refresh
 
 RatingValue = Literal["up", "down"]
@@ -51,6 +51,8 @@ async def _ended_run(session: AsyncSession, workspace_id: UUID, run_id: UUID) ->
     )
     if run is None:
         raise RunNotFoundError(f"run {run_id} not found")
+    if run.trigger == EVALUATION_TRIGGER:
+        raise RunNotRatableError(f"run {run_id} is an evaluation's, and is not rated")
     if run.status not in ENDED_STATUSES:
         raise RunNotRatableError(f"run {run_id} is {run.status}, it has not ended")
     return run

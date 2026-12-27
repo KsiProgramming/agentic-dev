@@ -64,6 +64,7 @@ from agentic_runtime.plans import WritePlan
 from agentic_store.audit import AuditAction, audit
 from agentic_store.expiry import EXPIRED_DECIDER
 from agentic_store.models import (
+    EVALUATION_TRIGGER,
     Approval,
     ArchitectDraftRow,
     Run,
@@ -92,6 +93,10 @@ class RunNotWaitingError(ApprovalError):
 
 class GateExpiredError(RunNotWaitingError):
     """The gate's time to live has passed: the run is being cancelled (`agentic_store.expiry`)."""
+
+
+class EvaluationRunError(ApprovalError):
+    """An evaluation's run takes no decision: nothing it does may be published (17.3)."""
 
 
 class NotAGateError(ApprovalError):
@@ -208,6 +213,8 @@ async def record_approval(
             run = await session.scalar(select(Run).where(Run.id == run_id).with_for_update())
             if run is None:
                 raise RunNotFoundError(f"run {run_id} not found")
+            if run.trigger == EVALUATION_TRIGGER:
+                raise EvaluationRunError(f"run {run_id} is an evaluation's: it takes no decision")
             if run.status != "waiting":
                 raise RunNotWaitingError(f"run {run_id} is {run.status}, not waiting at a gate")
             if run.gate_expires_at is not None and run.gate_expires_at <= await _now(session):
