@@ -11,9 +11,14 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_engine.evidence import EvidenceCheck, EvidencePack
 from agentic_engine.golden import GoldenCase, GoldenOutcome
+from agentic_runtime.findings import FindingsReport
 from agentic_worker.golden_eval import collect as module
 
 SESSIONS = cast("async_sessionmaker[AsyncSession]", None)
+
+
+def _active_and_waited(now: datetime) -> tuple[int, int]:
+    return 1000, 0
 
 
 def case(expect: dict[str, Any], template: str = "plan-build-review", **more: Any) -> GoldenCase:
@@ -55,7 +60,7 @@ async def collected(
         usage=SimpleNamespace(
             input_tokens=1, output_tokens=1, estimated_usd=Decimal(1), cost_complete=False
         ),
-        times=SimpleNamespace(at=lambda now: (1000, 0)),
+        times=SimpleNamespace(at=_active_and_waited),
         finished_at=datetime.now(UTC),
     )
 
@@ -115,7 +120,7 @@ async def test_a_report_s_checks_that_did_not_run_are_kept(
     def check(tool: str, status: str) -> dict[str, Any]:
         return {"path": ".", "kind": "repo", "tool": tool, "status": status, "reason": "x"}
 
-    report = {
+    report: dict[str, Any] = {
         "scanner": "merged",
         "checks": [check("ruff", "ran"), check("osv-scanner", "skipped"), check("agent", "failed")],
         "findings": [],
@@ -127,7 +132,7 @@ async def test_a_report_s_checks_that_did_not_run_are_kept(
         monkeypatch,
         audit,
         status="completed",
-        artifacts={"findings.json": module.FindingsReport.model_validate(report).model_dump_json()},
+        artifacts={"findings.json": FindingsReport.model_validate(report).model_dump_json()},
     )
     assert outcome.checks_ran == ["ruff"]
     assert outcome.checks_failed == ["agent: x"]

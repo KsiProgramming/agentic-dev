@@ -32,11 +32,11 @@ from agentic_store import (
     list_connections,
     put_github_connection,
 )
+from agentic_worker.evaluation import SeedError
 from agentic_worker.golden_eval.collect import collect
 from agentic_worker.golden_eval.runner import run_case
 from agentic_worker.golden_eval.seed import (
     GoldenWorkspace,
-    SeedError,
     pick_source,
     seed_golden_workspace,
 )

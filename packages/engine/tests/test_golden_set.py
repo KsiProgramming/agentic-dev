@@ -4,6 +4,7 @@ each template with cases has a fast one."""
 import json
 import re
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -11,8 +12,11 @@ from agentic_engine.golden import GoldenCase
 from agentic_engine.templates import get_template
 
 EVALS = Path(__file__).resolve().parents[3] / "evals"
-FILES = sorted(EVALS.glob("*/cases/*.json"))
-FILES = [f for f in FILES if get_template(f.parent.parent.name) is not None]
+FILES = [
+    f
+    for f in sorted(EVALS.glob("*/cases/*.json"))
+    if get_template(f.parent.parent.name) is not None
+]
 CASES = [GoldenCase.model_validate_json(f.read_text(encoding="utf-8")) for f in FILES]
 
 
@@ -56,5 +60,5 @@ def test_no_recording_holds_a_message() -> None:
         if get_template(path.parent.parent.name) is None:
             continue
         outcome = json.loads(path.read_text(encoding="utf-8"))["outcome"]
-        for finding in outcome.get("findings") or []:
+        for finding in cast("list[dict[str, object]]", outcome.get("findings") or []):
             assert "message" not in finding, path

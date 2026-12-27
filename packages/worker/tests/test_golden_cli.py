@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -41,7 +42,7 @@ def case(name: str, **more: object) -> GoldenCase:
     )
 
 
-def recording(name: str, *findings: dict[str, object]) -> Recording:
+def recording(name: str, *findings: dict[str, Any]) -> Recording:
     outcome = GoldenOutcome.model_validate(
         {"status": "completed", "changes": [], "findings": list(findings)}
     )

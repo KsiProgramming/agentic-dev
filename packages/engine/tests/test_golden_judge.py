@@ -12,6 +12,7 @@ from agentic_engine.golden import (
     GoldenCase,
     GoldenOutcome,
     GoldenReport,
+    GoldenResult,
     judge,
     new_report,
     read_page,
@@ -98,7 +99,7 @@ def test_tests_pass_is_allowed_where_the_gate_has_evidence() -> None:
 
 def report(**by_case: float | None) -> GoldenReport:
     """A report where each case scored the given share; `None` marks an error."""
-    results = []
+    results: list[GoldenResult] = []
     for name, score in by_case.items():
         one = GoldenCase.model_validate(
             case(id=name, min_score=0.5, expect={"ends": "completed", "files": ["a", "b"]})
