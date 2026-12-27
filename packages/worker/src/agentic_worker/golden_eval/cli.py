@@ -116,6 +116,7 @@ def write_baseline(
     commit: str | None,
     provider: str | None,
     model: str | None,
+    dirty: bool = False,
 ) -> tuple[list[str], list[str]]:
     """Write `<out>/<template>/recordings/<case>.json` and `baseline.json`, laid out as `evals/`.
     A run that could not be judged replaces nothing, and a partial set keeps the other cases'
@@ -143,7 +144,13 @@ def write_baseline(
         }
         kept = [merged[name] for name in sorted(merged) if name in everything]
         report = new_report(
-            "live", kept, set_name="full", commit=commit, provider=provider, model=model
+            "live",
+            kept,
+            set_name="full",
+            commit=commit,
+            dirty=dirty,
+            provider=provider,
+            model=model,
         )
         write_json(out / template / BASELINE, report)
     return sorted({c.id for c in cases} - set(judged)), sorted(worse)
@@ -250,6 +257,7 @@ async def _live(args: argparse.Namespace) -> int:
             commit=commit,
             provider=provider,
             model=model,
+            dirty=args.dirty,
         )
         if left:
             print(f"not recorded, as they could not be judged: {', '.join(left)}", file=sys.stderr)
@@ -273,6 +281,9 @@ def replay(root: Path, pattern: str) -> tuple[GoldenReport, list[str]]:
     for baseline in baselines.values():
         chosen = [r for r in baseline.results if fnmatch.fnmatchcase(r.case, pattern)]
         found += regressions(report, baseline.model_copy(update={"results": chosen}))
+    # Only a stale recording cannot be judged again, whatever its case did in the baseline.
+    named = {line.split(":")[0] for line in found}
+    found += [f"{r.case}: {r.error}" for r in results if r.error and r.case not in named]
     # A case nothing was recorded for would otherwise never be checked.
     named = {line.split(":")[0] for line in found}
     for case in cases:

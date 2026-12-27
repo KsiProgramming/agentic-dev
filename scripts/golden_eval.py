@@ -18,6 +18,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -152,19 +153,24 @@ def evaluate(stack: Stack, args: argparse.Namespace) -> int:
 
 def copy_out(stack: Stack, out: Path, update_baseline: bool) -> None:
     out.mkdir(parents=True, exist_ok=True)
-    # Only what this script writes: `--out` may name a folder that holds other things.
-    for name in ("report.json", "summary.md"):
+    # Only the two files this script writes: `--out` may name a folder that holds other things,
+    # the repo's root and its `evals/` among them.
+    names = ("report.json", "summary.md")
+    for name in names:
         (out / name).unlink(missing_ok=True)
-    shutil.rmtree(out / "evals", ignore_errors=True)
-    copied = stack.run("cp", f"worker:{REMOTE_OUT}/.", str(out))
-    if copied.returncode != 0:
-        print("no report was written", file=sys.stderr)
-        return
-    print(f"report: {out / 'report.json'}")
-    written = out / "evals"
-    if update_baseline and written.is_dir():
-        shutil.copytree(written, ROOT / "evals", dirs_exist_ok=True)
-        print("recordings and baselines written to evals/: review and commit them")
+    with tempfile.TemporaryDirectory() as scratch:
+        copied = stack.run("cp", f"worker:{REMOTE_OUT}/.", scratch)
+        found = [name for name in names if (Path(scratch) / name).is_file()]
+        if copied.returncode != 0 or "report.json" not in found:
+            print("no report was written", file=sys.stderr)
+            return
+        for name in found:
+            shutil.copyfile(Path(scratch) / name, out / name)
+        print(f"report: {out / 'report.json'}")
+        written = Path(scratch) / "evals"
+        if update_baseline and written.is_dir():
+            shutil.copytree(written, ROOT / "evals", dirs_exist_ok=True)
+            print("recordings and baselines written to evals/: review and commit them")
 
 
 def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
@@ -182,7 +188,8 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         "--source-workspace",
         help="the workspace whose Copilot and GitHub connections are used; default Default",
     )
-    parser.add_argument("--out", type=Path, default=ROOT / "golden-out")
+    # Resolved here: `docker compose` runs from the repo's root, not the caller's folder.
+    parser.add_argument("--out", type=lambda p: Path(p).resolve(), default=ROOT / "golden-out")
     return parser.parse_args(argv)
 
 
@@ -194,7 +201,10 @@ def main(argv: Sequence[str] | None = None, stack: Stack | None = None) -> int:
     if not args.no_build:
         if problem := confirm_restart(stack, args.yes):
             return fail(problem)
-        for step in (("build", "api", "worker"), ("up", "-d", "--wait", "api", "worker")):
+        for step in (
+            ("build", "sandbox-image", "egress-proxy", "api", "worker"),
+            ("up", "-d", "--wait", "api", "worker"),
+        ):
             if stack.run(*step, capture=False).returncode != 0:
                 return fail(f"docker compose {step[0]} failed")
     stack.run("exec", "-T", "worker", "rm", "-rf", REMOTE_OUT, PID_FILE)

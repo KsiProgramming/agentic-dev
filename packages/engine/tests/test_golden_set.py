@@ -51,7 +51,7 @@ def test_each_template_with_cases_has_a_fast_one() -> None:
 
 def test_no_case_or_recording_holds_a_token() -> None:
     token = re.compile(r"gho_|ghu_|github_pat_|sk-ant")
-    for path in EVALS.glob("*/*/*.json"):
+    for path in EVALS.rglob("*.json"):
         assert not token.search(path.read_text(encoding="utf-8")), path
 
 

@@ -2,15 +2,25 @@
 
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
+from uuid import UUID, uuid4
 
 import pytest
 
-from agentic_engine.golden import GoldenCase, GoldenOutcome, Recording, judge, new_report
+from agentic_engine.golden import (
+    GoldenCase,
+    GoldenOutcome,
+    GoldenReport,
+    Recording,
+    judge,
+    new_report,
+)
 from agentic_worker.evaluation import write_json
 from agentic_worker.golden_eval import cli
 from agentic_worker.golden_eval.loader import GoldenSetError, load_baseline, load_cases
 from agentic_worker.golden_eval.runner import recording_of
+from agentic_worker.golden_eval.seed import GoldenWorkspace
 
 SHA = "a" * 40
 FINDING = {
@@ -191,3 +201,85 @@ def test_the_printed_lines() -> None:
     assert "no provider" in error[1]
     summary = cli.summary_markdown(new_report("live", [result], set_name="fast"))
     assert "0 of 1 passed" in summary and "| one | failed | 0.00 | $0.04 | 3m10s |" in summary
+
+
+def test_replay_fails_on_a_stale_recording_of_a_case_that_never_passed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cases = golden_set(tmp_path, "one")
+    failing = recording("one")
+    cli.write_baseline(
+        tmp_path,
+        tmp_path,
+        cases,
+        [judge(cases[0], failing.outcome)],
+        [failing],
+        commit="c",
+        provider="copilot",
+        model="auto",
+    )
+    assert run_replay(tmp_path) == 0
+    write_json(tmp_path / "audit-codebase" / "cases" / "one.json", case("one", sha="b" * 40))
+
+    assert run_replay(tmp_path) == 1
+    assert "another version of the case" in capsys.readouterr().err
+
+
+async def test_live_goes_on_past_a_broken_case_and_drops_its_copy_of_the_connection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    golden_set(tmp_path / "set", "one", "two")
+    workspace = GoldenWorkspace(uuid4(), "copilot", (uuid4(), "someone"))
+    deleted: list[tuple[object, ...]] = []
+
+    async def seed(*_: object, **__: object) -> GoldenWorkspace:
+        return workspace
+
+    async def run_case(*args: Any, **__: object) -> tuple[GoldenOutcome, UUID]:
+        if args[3].id == "one":
+            raise RuntimeError("the queue is gone")
+        return recording("two", FINDING).outcome, uuid4()
+
+    async def delete(_: object, *ids: object) -> None:
+        deleted.append(ids)
+
+    async def closed() -> None:
+        return None
+
+    settings = SimpleNamespace(
+        runtime="claude",
+        copilot_model="auto",
+        claude_model="c",
+        database_url="",
+        redis_url="",
+        web_base_url="http://web",
+    )
+    monkeypatch.setattr(cli, "WorkerSettings", lambda: settings)
+
+    def nothing(_: object) -> object:
+        return object()
+
+    def engine(_: str) -> SimpleNamespace:
+        return SimpleNamespace(dispose=closed)
+
+    def redis(_: str) -> SimpleNamespace:
+        return SimpleNamespace(aclose=closed)
+
+    monkeypatch.setattr(cli, "build_keys", nothing)
+    monkeypatch.setattr(cli, "create_async_engine", engine)
+    monkeypatch.setattr(cli, "Redis", SimpleNamespace(from_url=redis))
+    monkeypatch.setattr(cli, "seed_golden_workspace", seed)
+    monkeypatch.setattr(cli, "run_case", run_case)
+    monkeypatch.setattr(cli, "delete_github_user_connection", delete)
+    root, out = str(tmp_path / "set"), str(tmp_path / "out")
+    args = cli.parse_args(
+        ["live", "--root", root, "--set", "full", "--out", out, "--update-baseline", "--dirty"]
+    )
+
+    assert await cli._live(args) == 1  # pyright: ignore[reportPrivateUsage]
+
+    assert deleted == [(workspace.id, workspace.copilot_connection[0])]  # type: ignore[index]
+    report = GoldenReport.model_validate_json((tmp_path / "out" / "report.json").read_text("utf-8"))
+    assert {r.case: r.status for r in report.results} == {"one": "error", "two": "passed"}
+    baseline = load_baseline(tmp_path / "out" / "evals", "audit-codebase")
+    assert baseline is not None and baseline.dirty

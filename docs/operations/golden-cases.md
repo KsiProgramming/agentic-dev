@@ -20,7 +20,7 @@ uv run python scripts/golden_eval.py full                  # all of them
 uv run python scripts/golden_eval.py full --cases 'audit-*'
 ```
 
-It rebuilds and restarts the stack's `api` and `worker` from your working tree, so what runs is what you have, then runs the cases on that worker, one after the other. With a run queued, running or waiting it lists them and asks before the restart; `--no-build` skips the rebuild and tests the containers as they are.
+It rebuilds the stack's `api`, `worker`, sandbox and egress-proxy images from your working tree and restarts `api` and `worker`, so what runs is what you have, then runs the cases on that worker, one after the other. With a run queued, running or waiting it lists them and asks before the restart; `--no-build` skips the rebuild and tests the containers as they are.
 
 Each case prints one line, the items that did not hold and the run's page:
 

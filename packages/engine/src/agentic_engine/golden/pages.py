@@ -12,6 +12,7 @@ _LINK = re.compile(r"(?<!!)\[[^\]]*\]\(\s*<?([^)\s>]+)>?[^)]*\)")
 _CODE = re.compile(r"(?<!`)`([^`\n]+)`(?!`)")
 _MODULE = re.compile(r"<!--\s*module:\s*(\S+)\s*-->")
 _PATH_CHARS = re.compile(r"^[A-Za-z0-9_.\-/]+$")
+_LINE_SUFFIX = re.compile(r":\d+(-\d+)?$")
 _EXTENSION_NAMES = (
     "py pyi js mjs cjs ts tsx jsx cs csproj sln slnx java kt go rs rb php c h cpp hpp swift sh "
     "ps1 md rst txt toml yaml yml json xml ini cfg lock sql html css scss proto tf gradle"
@@ -19,8 +20,10 @@ _EXTENSION_NAMES = (
 _EXTENSIONS = frozenset(_EXTENSION_NAMES.split())
 
 
-def _cited(token: str) -> str | None:
-    """`token` if it reads as a repo path: a name with a directory or a known file extension."""
+def _cited(token: str, module: str, dirs: Collection[str]) -> str | None:
+    """The repo path `token` names, if it reads as one: a known file extension, or a name under a
+    folder of the repo (so `application/json` and `origin/main` are not paths)."""
+    token = _LINE_SUFFIX.sub("", token)
     if not _PATH_CHARS.match(token) or token.startswith(("/", "http", "@")):
         return None
     path = posixpath.normpath(token)
@@ -28,8 +31,11 @@ def _cited(token: str) -> str | None:
         return None
     name = posixpath.basename(path)
     extension = name.rsplit(".", 1)[-1].lower() if "." in name.strip(".") else ""
-    if "/" not in token and extension not in _EXTENSIONS:
-        return None
+    if extension not in _EXTENSIONS:
+        first, separator, _ = path.partition("/")
+        under = [first] if module == "." else [first, posixpath.join(module, first)]
+        if not separator or not any(d in dirs for d in under):
+            return None
     return path
 
 
@@ -75,7 +81,7 @@ def read_page(
 
     cited: dict[str, bool] = {}
     for match in _CODE.finditer(prose):
-        named = _cited(match.group(1).strip().rstrip("/"))
+        named = _cited(match.group(1).strip().rstrip("/"), module, dirs)
         if named is not None:
             cited[named] = _exists(named, module, files, dirs)
     return Page(

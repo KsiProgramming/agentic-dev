@@ -162,3 +162,17 @@ async def test_a_step_that_failed_for_its_own_reason_is_judged(
     events = [event("node_started"), event("node_failed", error="the answer was not valid")]
     outcome = await collected(monkeypatch, status="failed", events=events)
     assert outcome.error is None
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        "copilot_rate_limited: try later",
+        "Copilot could not start: no such file",
+        "Copilot aborted",
+        "Copilot error (500): boom",
+        "Claude API error 529: overloaded",
+    ],
+)
+def test_a_provider_that_fails_is_not_the_template_s_failure(failure: str) -> None:
+    assert module._PROVIDER_ERROR.search(failure)  # pyright: ignore[reportPrivateUsage]

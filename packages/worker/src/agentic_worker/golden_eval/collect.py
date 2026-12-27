@@ -42,7 +42,8 @@ RepoFiles = Callable[[str, str], Awaitable[list[str]]]
 FINDINGS: Final = "findings.json"
 # A provider that could not serve the run: it says nothing about the template.
 _PROVIDER_ERROR: Final = re.compile(
-    r"copilot_(needs_attention|no_subscription|rate_limited)|Copilot error|Claude API"
+    r"copilot_(needs_attention|no_subscription|rate_limited)"
+    r"|Copilot (error|could not start|aborted)|Claude API"
 )
 
 

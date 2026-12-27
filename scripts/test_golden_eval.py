@@ -64,7 +64,7 @@ def test_it_rebuilds_and_runs_the_set_in_the_worker(run: Any) -> None:
 
     assert run(stack, "fast", "--cases", "docs-*") == 1  # the runner's exit code
 
-    assert stack.did("build", "api", "worker")
+    assert stack.did("build")
     assert stack.did("up", "-d", "--wait", "api", "worker")
     command = stack.started
     assert command[:3] == ("exec", "-T", "worker")
@@ -181,3 +181,29 @@ def test_only_update_baseline_writes_into_evals(
     assert run(stack, "fast", "--no-build", "--update-baseline") == 0
     assert "--update-baseline" in stack.started
     assert (tmp_path / "evals" / "generate-docs" / "baseline.json").is_file()
+
+
+def test_out_at_the_repo_root_leaves_evals_alone(
+    run: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kept = tmp_path / "evals" / "architect" / "baseline.json"
+    kept.parent.mkdir(parents=True)
+    kept.write_text("{}", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    assert golden_eval.main(["fast", "--no-build", "--out", "."], FakeStack()) == 0
+
+    assert kept.exists() and (tmp_path / "report.json").exists()
+
+
+def test_a_relative_out_is_the_caller_s_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    assert golden_eval.parse_args(["fast", "--out", "r"]).out == tmp_path.resolve() / "r"
+
+
+def test_the_images_a_run_uses_are_rebuilt(run: Any) -> None:
+    stack = FakeStack()
+    assert run(stack, "fast") == 0
+    assert stack.did("build", "sandbox-image", "egress-proxy", "api", "worker")

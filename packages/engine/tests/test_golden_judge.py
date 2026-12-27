@@ -166,3 +166,18 @@ def test_a_path_may_be_relative_to_the_page_s_module() -> None:
     text = "<!-- module: src/sample -->\n`simple.py` and `./__init__.py`"
     page = read_page("docs/src-sample.md", text, FILES, [])
     assert [c.exists for c in page.cited] == [True, True]
+
+
+def test_code_that_only_looks_like_a_path_is_not_cited() -> None:
+    text = (
+        "`application/json` `read/write` `origin/main` `ubuntu/latest` "
+        "`src/gone` `src/gone.py:12` `nowhere/at/all.py`"
+    )
+    page = read_page("docs/README.md", text, ["src/app.py"], [])
+    # A folder of the repo, or a known file extension, makes a token a path; a line number is not
+    # part of it.
+    assert {c.path: c.exists for c in page.cited} == {
+        "src/gone": False,
+        "src/gone.py": False,
+        "nowhere/at/all.py": False,
+    }
