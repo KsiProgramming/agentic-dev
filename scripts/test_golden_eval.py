@@ -1,0 +1,139 @@
+"""17.1: the one-command script, with `docker compose` stubbed."""
+
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import golden_eval
+import pytest
+
+
+class FakeStack(golden_eval.Stack):
+    def __init__(
+        self,
+        *,
+        running: str = "postgres\nredis\napi\nworker\n",
+        runtime: str = "claude",
+        active: str = "",
+        code: int = 0,
+    ) -> None:
+        self.running, self.runtime, self.active, self.code = running, runtime, active, code
+        self.calls: list[tuple[str, ...]] = []
+        self.started: tuple[str, ...] = ()
+
+    def run(self, *args: str, capture: bool = True) -> subprocess.CompletedProcess[str]:
+        self.calls.append(args)
+        out = ""
+        if args[0] == "ps":
+            out = self.running
+        elif "printenv" in args:
+            out = f"{self.runtime}\n"
+        elif "postgres" in args and "exec" in args:
+            out = self.active
+        elif args[0] == "cp":
+            written = Path(args[2])
+            (written / "report.json").write_text("{}", encoding="utf-8")
+        return subprocess.CompletedProcess(args, 0, out, "")
+
+    def start(self, *args: str) -> Any:
+        self.started = args
+        code = self.code
+
+        class Done:
+            def wait(self) -> int:
+                return code
+
+        return Done()
+
+    def did(self, *first: str) -> bool:
+        return any(call[: len(first)] == first for call in self.calls)
+
+
+@pytest.fixture
+def run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
+    monkeypatch.delenv(golden_eval.TOKEN_ENV, raising=False)
+
+    def call(stack: FakeStack, *argv: str) -> int:
+        return golden_eval.main([*argv, "--out", str(tmp_path / "out")], stack)
+
+    return call
+
+
+def test_it_rebuilds_and_runs_the_set_in_the_worker(run: Any) -> None:
+    stack = FakeStack(code=1)
+
+    assert run(stack, "fast", "--cases", "docs-*") == 1  # the runner's exit code
+
+    assert stack.did("build", "api", "worker")
+    assert stack.did("up", "-d", "--wait", "api", "worker")
+    command = stack.started
+    assert command[:3] == ("exec", "-T", "worker")
+    assert command[command.index("--set") + 1] == "fast"
+    assert command[command.index("--cases") + 1] == "docs-*"
+    assert command[command.index("--root") + 1] == "/evals"
+    assert "--update-baseline" not in command
+
+
+def test_no_build_leaves_the_containers_alone(run: Any) -> None:
+    stack = FakeStack(active="abc running\n")
+    assert run(stack, "full", "--no-build") == 0
+    assert not stack.did("build") and not stack.did("up")
+
+
+def test_active_runs_stop_a_restart_without_a_terminal(
+    run: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    stack = FakeStack(active="1234 waiting\n")
+
+    assert run(stack, "fast") == 2
+
+    assert not stack.did("build") and stack.started == ()
+    out = capsys.readouterr()
+    assert "1234 waiting" in out.out and "--no-build" in out.err
+    assert run(FakeStack(active="1234 waiting\n"), "fast", "--yes") == 0
+
+
+@pytest.mark.parametrize(
+    ("stack", "message"),
+    [
+        (FakeStack(running="postgres\nredis\n"), "not up (api, worker not running)"),
+        (FakeStack(runtime="fake"), "AGENTIC_RUNTIME=claude"),
+        (FakeStack(runtime=""), "AGENTIC_RUNTIME=claude"),
+    ],
+)
+def test_a_stack_that_cannot_run_the_cases_is_said_clearly(
+    run: Any, capsys: pytest.CaptureFixture[str], stack: FakeStack, message: str
+) -> None:
+    assert run(stack, "fast") == 2
+    assert message in capsys.readouterr().err
+    assert stack.started == ()
+
+
+def test_the_token_is_passed_by_name_only(run: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(golden_eval.TOKEN_ENV, "gho_secret_value")
+    stack = FakeStack()
+    assert run(stack, "fast", "--no-build") == 0
+    assert golden_eval.TOKEN_ENV in stack.started
+    assert not any("gho_secret_value" in part for part in stack.started)
+
+
+def test_only_update_baseline_writes_into_evals(
+    run: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(golden_eval, "ROOT", tmp_path)
+
+    class Writing(FakeStack):
+        def run(self, *args: str, capture: bool = True) -> subprocess.CompletedProcess[str]:
+            done = super().run(*args, capture=capture)
+            if args[0] == "cp":
+                folder = Path(args[2]) / "evals" / "generate-docs"
+                folder.mkdir(parents=True)
+                (folder / "baseline.json").write_text("{}", encoding="utf-8")
+            return done
+
+    assert run(Writing(), "fast", "--no-build") == 0
+    assert not (tmp_path / "evals").exists()
+    stack = Writing()
+    assert run(stack, "fast", "--no-build", "--update-baseline") == 0
+    assert "--update-baseline" in stack.started
+    assert (tmp_path / "evals" / "generate-docs" / "baseline.json").is_file()
