@@ -41,9 +41,9 @@ class Criterion(_Model):
 
 
 class Rubric(_Model):
-    """What a judge scores a template's output on."""
+    """What a judge scores a template's or a workflow's output on."""
 
-    template: str
+    template: str | None = Field(default=None, description="Unset for a team workflow's (17.3).")
     criteria: list[Criterion] = Field(min_length=3, max_length=5)
 
     @model_validator(mode="after")

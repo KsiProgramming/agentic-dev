@@ -2,12 +2,26 @@
 
 from agentic_engine.golden.cases import (
     COMPLETED,
+    CaseBase,
     CaseSet,
     ExpectedFinding,
     GoldenCase,
     GoldenExpect,
     Trap,
     Usual,
+    WorkflowCase,
+    check_case,
+)
+from agentic_engine.golden.gate import (
+    CaseDecision,
+    GateDecision,
+    Score,
+    Step,
+    confirmed,
+    decide,
+    is_worse,
+    next_step,
+    typical,
 )
 from agentic_engine.golden.judge import GoldenResult, JudgedItem, judge
 from agentic_engine.golden.outcome import (
@@ -36,10 +50,13 @@ from agentic_engine.golden.trajectory import TrajectoryScore, read_trajectory, s
 
 __all__ = [
     "COMPLETED",
+    "CaseBase",
+    "CaseDecision",
     "CaseSet",
     "ChangedPath",
     "CitedPath",
     "ExpectedFinding",
+    "GateDecision",
     "GoldenCase",
     "GoldenExpect",
     "GoldenOutcome",
@@ -54,16 +71,25 @@ __all__ = [
     "Recording",
     "ReportKind",
     "RunStatus",
+    "Score",
+    "Step",
     "TestsStatus",
     "Trajectory",
     "TrajectoryScore",
     "Trap",
     "Usual",
+    "WorkflowCase",
+    "check_case",
+    "confirmed",
+    "decide",
+    "is_worse",
     "judge",
     "new_report",
+    "next_step",
     "read_page",
     "read_trajectory",
     "regressions",
     "score_trajectory",
     "short_reason",
+    "typical",
 ]

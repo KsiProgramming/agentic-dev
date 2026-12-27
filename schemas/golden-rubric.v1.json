@@ -37,7 +37,7 @@
   "$id": "https://github.com/KsiProgramming/agentic-dev/schemas/golden-rubric.v1.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "What a judge scores a template's output on.",
+  "description": "What a judge scores a template's or a workflow's output on.",
   "properties": {
     "criteria": {
       "items": {
@@ -49,12 +49,20 @@
       "type": "array"
     },
     "template": {
-      "title": "Template",
-      "type": "string"
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Unset for a team workflow's (17.3).",
+      "title": "Template"
     }
   },
   "required": [
-    "template",
     "criteria"
   ],
   "title": "Golden rubric v1",

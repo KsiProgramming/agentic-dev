@@ -374,13 +374,13 @@
   },
   "required": [
     "id",
-    "template",
     "repo",
     "sha",
     "sets",
     "expect",
     "budget_usd",
-    "timeout_s"
+    "timeout_s",
+    "template"
   ],
   "title": "Golden case v1",
   "type": "object"

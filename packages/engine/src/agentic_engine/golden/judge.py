@@ -13,7 +13,13 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from agentic_engine.golden.cases import COMPLETED, ExpectedFinding, GoldenCase, Trap
+from agentic_engine.golden.cases import (
+    COMPLETED,
+    CaseBase,
+    ExpectedFinding,
+    GoldenCase,
+    Trap,
+)
 from agentic_engine.golden.outcome import GoldenOutcome, GoldenUsage, OutcomeFinding, Part
 from agentic_engine.golden.rubric import Verdict
 from agentic_engine.golden.trajectory import TrajectoryScore, score_trajectory
@@ -56,16 +62,18 @@ class GoldenResult(_Model):
 
 
 def judge(
-    case: GoldenCase,
+    case: CaseBase,
     outcome: GoldenOutcome,
     run_id: str | None = None,
     verdict: Verdict | None = None,
+    *,
+    subject: str = "",
 ) -> GoldenResult:
     """`verdict` is the rubric judge's, or `None` when none was asked (`--no-judge`): its floor
     is then not looked at, which the result says."""
     base = {
         "case": case.id,
-        "template": case.template,
+        "template": case.template if isinstance(case, GoldenCase) else subject,
         "usage": outcome.usage,
         "seconds": outcome.seconds,
         "run_id": run_id,
@@ -153,7 +161,7 @@ def _unread(
     return _item(check, what, kind, False, f"the run's {part} could not be read: {why}")
 
 
-def _ends(case: GoldenCase, outcome: GoldenOutcome) -> JudgedItem:
+def _ends(case: CaseBase, outcome: GoldenOutcome) -> JudgedItem:
     ends = case.expect.ends
     if ends == COMPLETED:
         held = outcome.status == "completed"
