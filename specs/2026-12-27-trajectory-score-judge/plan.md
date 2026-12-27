@@ -25,12 +25,12 @@ In `packages/engine/src/agentic_engine/golden/`:
 
 ## 3. Rubric and its judge
 
-- [ ] `golden/rubric.py` (pure): `Rubric`, its hash, `Verdict` (`levels`, `reasons`, provider, model, `same_vendor`, rubric hash, usage, or `not_judged` with its reason), the answer's JSON Schema, and the check that each criterion is answered exactly once.
-- [ ] `evals/generate-docs/rubric.json` and `evals/audit-codebase/rubric.json`. Each level says what is seen in the output, not "good" or "poor". The audit's coverage is judged only on the checks that were asked for.
-- [ ] `golden_eval/material.py` (worker): the repo's text files at the pinned commit, from the anonymous fetch `collect.py` already makes, and the output from the saved branch or the artifacts. Binary files are listed by name. Over the cap, it returns a reason and no material.
-- [ ] `golden_eval/rubric_judge.py`: build the request (each part as data between its own tags, `<` escaped, as `question_input` does), pick the model, run it with a timeout, retry an invalid answer once, and pass the reasons through `redact_patterns`. Follow `answer_question` for opening a runtime outside a run.
-- [ ] Tests that assert what the judge **receives**: the parameters, every repo file and the output are there; the expected findings, the scores and the run's models are not; a `</output>` inside a page cannot close its tag.
-- [ ] Tests for each `not_judged` reason, the retry, a missing or invented criterion, and the choice of model (another vendor, none different).
+- [x] `golden/rubric.py` (pure): `Rubric`, its hash, `Verdict` (`levels`, `reasons`, provider, model, `same_vendor`, rubric hash, usage, or `not_judged` with its reason), the answer's JSON Schema, and the check that each criterion is answered exactly once.
+- [x] `evals/generate-docs/rubric.json` and `evals/audit-codebase/rubric.json`. Each level says what is seen in the output, not "good" or "poor". The audit's coverage is judged only on the checks that were asked for.
+- [x] `golden_eval/material.py` (worker): the repo's text files at the pinned commit, from the anonymous fetch `collect.py` already makes, and the output from the saved branch or the artifacts. Binary files are listed by name. Over the cap, it returns a reason and no material.
+- [x] `golden_eval/rubric_judge.py`: build the request (each part as data between its own tags, `<` escaped, as `question_input` does), pick the model, run it with a timeout, retry an invalid answer once, and pass the reasons through `redact_patterns`. Follow `answer_question` for opening a runtime outside a run.
+- [x] Tests that assert what the judge **receives**: the parameters, every repo file and the output are there; the expected findings, the scores and the run's models are not; a `</output>` inside a page cannot close its tag.
+- [x] Tests for each `not_judged` reason, the retry, a missing or invented criterion, and the choice of model (another vendor, none different).
 
 ## 4. Runner, report and replay
 

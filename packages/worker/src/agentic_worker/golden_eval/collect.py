@@ -49,25 +49,30 @@ _PROVIDER_ERROR: Final = re.compile(
 )
 
 
+def git_in(folder: str, *args: str) -> bytes:
+    done = subprocess.run(
+        ["git", "-C", folder, *args],
+        capture_output=True,
+        env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
+        timeout=120,
+    )
+    if done.returncode != 0:
+        why = done.stderr.decode("utf-8", "replace")
+        raise OSError(f"git {args[0]} failed: {short_reason(why)}")
+    return done.stdout
+
+
+def fetch_commit(folder: str, url: str, sha: str) -> None:
+    """The one commit `sha` of `url` as `FETCH_HEAD` of a new repo in `folder`."""
+    git_in(folder, "init", "-q")
+    git_in(folder, "fetch", "-q", "--depth", "1", url, sha)
+
+
 def _ls_files(url: str, sha: str) -> list[str]:
-    env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
     with tempfile.TemporaryDirectory() as folder:
-        for args in (
-            ["init", "-q"],
-            ["fetch", "-q", "--depth", "1", url, sha],
-            ["ls-tree", "-r", "-z", "--name-only", "FETCH_HEAD"],
-        ):
-            done = subprocess.run(
-                ["git", "-C", folder, *args],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                env=env,
-                timeout=120,
-            )
-            if done.returncode != 0:
-                raise OSError(f"git {args[0]} failed: {short_reason(done.stderr)}")
-    return [name for name in done.stdout.split("\0") if name]
+        fetch_commit(folder, url, sha)
+        listed = git_in(folder, "ls-tree", "-r", "-z", "--name-only", "FETCH_HEAD")
+    return [name for name in listed.decode("utf-8", "replace").split("\0") if name]
 
 
 async def repo_files(url: str, sha: str) -> list[str]:

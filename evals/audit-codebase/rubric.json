@@ -1,0 +1,45 @@
+{
+  "template": "audit-codebase",
+  "criteria": [
+    {
+      "id": "accuracy",
+      "question": "Are the reported findings real? Check each finding against the file and line it names.",
+      "levels": [
+        "Most findings are false: the code they name does not have the problem.",
+        "At least one finding of high or critical severity, or several smaller ones, are false or name the wrong file or line.",
+        "The serious findings are all real and in the right place; one minor finding is false, overstated or misplaced.",
+        "Every finding is real, in the file and at the line it names, with a severity that fits it."
+      ]
+    },
+    {
+      "id": "coverage",
+      "question": "Of the checks that were asked for, and only those, did the audit find what is there to be found?",
+      "levels": [
+        "It reports nothing, or misses every serious problem the asked checks look for.",
+        "A serious problem that an asked check looks for is in the files and is not reported.",
+        "Every serious problem of the asked checks is reported; some smaller ones are not.",
+        "Every problem of the asked checks that can be seen in the files is reported."
+      ]
+    },
+    {
+      "id": "fixes",
+      "question": "Can a developer fix each problem from what the audit says?",
+      "levels": [
+        "No finding says how to fix it, or the advice is wrong.",
+        "Most advice is generic and could be said of any project, or some of it would not fix the problem.",
+        "The advice fits the code and works, but for some findings it leaves out what to change or where.",
+        "For every finding it says what to change in this code, and the change would fix the problem without breaking anything."
+      ]
+    },
+    {
+      "id": "faithful",
+      "question": "Does the report say what the findings say, no more and no less?",
+      "levels": [
+        "The report contradicts the findings, or is mostly about things that are not among them.",
+        "A serious finding is missing from the report, or the report states a problem, a count or a severity that the findings do not support.",
+        "Every serious finding is there with the right severity; a count, a minor finding or a summary sentence does not match.",
+        "Every finding the report should list is there, with the same severity and place, and nothing is added."
+      ]
+    }
+  ]
+}
