@@ -2,7 +2,10 @@
 
 A case is `passed` when every required check holds and its score (the share of scored items that
 hold; 1 when it has only required checks) is at least `min_score`, `failed` otherwise, and
-`error` (with no score) when the run could not be judged."""
+`error` (with no score) when the run could not be judged.
+
+A case may set floors on the trajectory score and the judge's (17.2), each one more required
+check. A floor whose score could not be made makes the case `error`, keeping its other scores."""
 
 from collections.abc import Sequence
 from typing import Literal
@@ -11,6 +14,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from agentic_engine.golden.cases import COMPLETED, ExpectedFinding, GoldenCase, Trap
 from agentic_engine.golden.outcome import GoldenOutcome, GoldenUsage, OutcomeFinding, Part
+from agentic_engine.golden.rubric import Verdict
+from agentic_engine.golden.trajectory import TrajectoryScore, score_trajectory
 from agentic_runtime.findings import SEVERITIES, Severity
 from agentic_runtime.paths import first_match, normalise
 
@@ -42,9 +47,21 @@ class GoldenResult(_Model):
     usage: GoldenUsage = Field(default_factory=GoldenUsage)
     seconds: float = 0.0
     run_id: str | None = None
+    trajectory: TrajectoryScore | None = None
+    verdict: Verdict | None = None
+    unchecked: list[str] = Field(
+        default_factory=list[str], description="The floors that were not looked at, and why."
+    )
 
 
-def judge(case: GoldenCase, outcome: GoldenOutcome, run_id: str | None = None) -> GoldenResult:
+def judge(
+    case: GoldenCase,
+    outcome: GoldenOutcome,
+    run_id: str | None = None,
+    verdict: Verdict | None = None,
+) -> GoldenResult:
+    """`verdict` is the rubric judge's, or `None` when none was asked (`--no-judge`): its floor
+    is then not looked at, which the result says."""
     base = {
         "case": case.id,
         "template": case.template,
@@ -74,13 +91,48 @@ def judge(case: GoldenCase, outcome: GoldenOutcome, run_id: str | None = None) -
         items += _docs(outcome)
     scored = [i for i in items if i.kind == "scored"]
     score = sum(i.held for i in scored) / len(scored) if scored else 1.0
+    trajectory = (
+        None
+        if outcome.trajectory is None
+        else score_trajectory(outcome.trajectory, case.usual, outcome.usage, outcome.seconds)
+    )
+    floors: list[tuple[str, float, float | None, str]] = []
+    unchecked: list[str] = []
+    if case.min_trajectory is not None:
+        floors.append(
+            (
+                "min_trajectory",
+                case.min_trajectory,
+                None if trajectory is None else trajectory.score,
+                "the run's events were not counted",
+            )
+        )
+    if case.min_judge is not None:
+        if verdict is None:
+            unchecked.append("min_judge: no judge was asked")
+        else:
+            why = verdict.not_judged or "the verdict has no level"
+            floors.append(("min_judge", case.min_judge, verdict.score, why))
+    missing: list[str] = []
+    for check, floor, value, why in floors:
+        if value is None:
+            missing.append(f"{check} {floor:g} has no score: {why}")
+            continue
+        what = f"{check}: {floor:g}"
+        held = value >= floor - 1e-9
+        items.append(_item(check, what, "required", held, f"the score is {value:.2f}"))
     required = all(i.held for i in items if i.kind == "required")
     # A float share: a score exactly on the boundary counts.
     passed = required and score >= case.min_score - 1e-9
+    status: CaseStatus = "passed" if passed else "failed"
     return GoldenResult(
-        status="passed" if passed else "failed",
+        status="error" if missing else status,
+        error="; ".join(missing) or None,
         score=score,
         items=items,
+        trajectory=trajectory,
+        verdict=verdict,
+        unchecked=unchecked,
         **base,  # pyright: ignore[reportArgumentType]
     )
 

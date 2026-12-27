@@ -1,5 +1,6 @@
 """17.1: replaying recordings, the baseline and the CLI's lines. No model and no database."""
 
+import argparse
 import logging
 from datetime import UTC, datetime
 from pathlib import Path
@@ -13,18 +14,40 @@ from agentic_engine.golden import (
     GoldenCase,
     GoldenOutcome,
     GoldenReport,
+    GoldenUsage,
     Recording,
+    Trajectory,
     judge,
     new_report,
 )
+from agentic_engine.golden.rubric import Rubric, Verdict
 from agentic_worker import evaluation
 from agentic_worker.evaluation import write_json
 from agentic_worker.golden_eval import cli
 from agentic_worker.golden_eval.loader import GoldenSetError, load_baseline, load_cases
+from agentic_worker.golden_eval.rubric_judge import Judgement
 from agentic_worker.golden_eval.runner import recording_of
 from agentic_worker.golden_eval.seed import GoldenWorkspace
 
 SHA = "a" * 40
+RUBRIC = Rubric.model_validate(
+    {
+        "template": "audit-codebase",
+        "criteria": [
+            {"id": i, "question": f"{i}?", "levels": ["none", "some", "most", "all"]}
+            for i in ("accuracy", "coverage", "fixes")
+        ],
+    }
+)
+REASON = "the query at app/db.py builds SQL from text"
+VERDICT = Verdict(
+    rubric=RUBRIC.hash,
+    provider="copilot",
+    model="gemini-4-hydrogen",
+    levels={"accuracy": 2, "coverage": 2, "fixes": 2},
+    reasons={"accuracy": REASON, "coverage": "c", "fixes": "f"},
+    usage=GoldenUsage(cost_usd=0.02),
+)
 FINDING = {
     "path": "app/db.py",
     "line": 3,
@@ -195,14 +218,17 @@ def test_the_printed_lines() -> None:
         "1234",
     )
     lines = cli.format_result(result, "http://localhost:3000/")
-    assert lines[0].split() == ["failed", "0.00", "one", "$0.04", "3m10s"]
+    assert lines[0].split() == [
+        *("failed", "output", "0.00", "trajectory", "-", "judge", "-", "one", "$0.04", "3m10s")
+    ]
     assert lines[1].strip() == "x security at app/db.py:3: not reported"
     assert lines[2].strip() == "http://localhost:3000/runs/1234"
     error = cli.format_result(judge(one, GoldenOutcome(error="no provider")))
-    assert error[0].split()[:3] == ["error", "-", "one"]
+    assert error[0].split()[:3] == ["error", "output", "-"]
     assert "no provider" in error[1]
     summary = cli.summary_markdown(new_report("live", [result], set_name="fast"))
-    assert "0 of 1 passed" in summary and "| one | failed | 0.00 | $0.04 | 3m10s |" in summary
+    assert "0 of 1 passed" in summary
+    assert "| one | failed | 0.00 | - | - | $0.04 | 3m10s | n/a |" in summary
 
 
 def test_replay_fails_on_a_stale_recording_of_a_case_that_never_passed(
@@ -227,12 +253,13 @@ def test_replay_fails_on_a_stale_recording_of_a_case_that_never_passed(
     assert "another version of the case" in capsys.readouterr().err
 
 
-async def test_live_goes_on_past_a_broken_case_and_drops_its_copy_of_the_connection(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def live_stack(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, happened: list[str]
+) -> GoldenWorkspace:
+    """`live` over stand-ins: case `one` breaks, `two` runs; `happened` gets what was done."""
     golden_set(tmp_path / "set", "one", "two")
+    write_json(tmp_path / "set" / "audit-codebase" / "rubric.json", RUBRIC)
     workspace = GoldenWorkspace(uuid4(), "copilot", (uuid4(), "someone"))
-    deleted: list[tuple[object, ...]] = []
 
     async def seed(*_: object, **__: object) -> GoldenWorkspace:
         return workspace
@@ -240,10 +267,12 @@ async def test_live_goes_on_past_a_broken_case_and_drops_its_copy_of_the_connect
     async def run_case(*args: Any, **__: object) -> tuple[GoldenOutcome, UUID]:
         if args[3].id == "one":
             raise RuntimeError("the queue is gone")
+        happened.append("run")
         return recording("two", FINDING).outcome, uuid4()
 
     async def delete(_: object, *ids: object) -> None:
-        deleted.append(ids)
+        assert ids == (workspace.id, workspace.copilot_connection[0])  # type: ignore[index]
+        happened.append("delete")
 
     async def closed() -> None:
         return None
@@ -267,24 +296,168 @@ async def test_live_goes_on_past_a_broken_case_and_drops_its_copy_of_the_connect
     def redis(_: str) -> SimpleNamespace:
         return SimpleNamespace(aclose=closed)
 
+    def no_app(_: object) -> None:
+        return None
+
+    def no_runtimes(*_: object, **__: object) -> None:
+        return None
+
+    monkeypatch.setattr(cli, "build_github_user", no_app)
+    monkeypatch.setattr(cli, "run_runtimes", no_runtimes)
     monkeypatch.setattr(cli, "build_keys", nothing)
     monkeypatch.setattr(cli, "create_async_engine", engine)
     monkeypatch.setattr(cli, "Redis", SimpleNamespace(from_url=redis))
     monkeypatch.setattr(cli, "seed_golden_workspace", seed)
     monkeypatch.setattr(cli, "run_case", run_case)
     monkeypatch.setattr(cli, "delete_github_user_connection", delete)
+    return workspace
+
+
+def live_args(tmp_path: Path, *extra: str) -> argparse.Namespace:
     root, out = str(tmp_path / "set"), str(tmp_path / "out")
-    args = cli.parse_args(
-        ["live", "--root", root, "--set", "full", "--out", out, "--update-baseline", "--dirty"]
-    )
+    return cli.parse_args(["live", "--root", root, "--set", "full", "--out", out, *extra])
+
+
+def a_judge(monkeypatch: pytest.MonkeyPatch, happened: list[str], verdict: Verdict) -> None:
+    async def judge_output(*_: object) -> Judgement:
+        happened.append("judge")
+        return Judgement(verdict)
+
+    async def gather(*_: object) -> str:
+        return "not read in this test"
+
+    monkeypatch.setattr(cli, "judge_output", judge_output)
+    monkeypatch.setattr(cli, "gather", gather)
+
+
+async def test_live_goes_on_past_a_broken_case_and_drops_its_copy_of_the_connection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    happened: list[str] = []
+    live_stack(tmp_path, monkeypatch, happened)
+    a_judge(monkeypatch, happened, VERDICT)
+    args = live_args(tmp_path, "--update-baseline", "--dirty")
 
     assert await cli._live(args) == 1  # pyright: ignore[reportPrivateUsage]
 
-    assert deleted == [(workspace.id, workspace.copilot_connection[0])]  # type: ignore[index]
+    # The judge is asked once the run was read, and before the connection is gone.
+    assert happened == ["run", "judge", "delete"]
     report = GoldenReport.model_validate_json((tmp_path / "out" / "report.json").read_text("utf-8"))
     assert {r.case: r.status for r in report.results} == {"one": "error", "two": "passed"}
     baseline = load_baseline(tmp_path / "out" / "evals", "audit-codebase")
     assert baseline is not None and baseline.dirty
+    assert report.judge_cost_usd == 0.02
+    assert (tmp_path / "out" / "judge" / "two.md").is_file()
+    # Reasons are in the report only: they may quote the repo.
+    assert REASON in (tmp_path / "out" / "report.json").read_text("utf-8")
+    assert REASON in (tmp_path / "out" / "summary.md").read_text("utf-8")
+    for path in (tmp_path / "out" / "evals").rglob("*.json"):
+        assert REASON not in path.read_text("utf-8"), path
+    assert baseline.results[0].verdict is not None
+    assert baseline.results[0].verdict.levels == VERDICT.levels
+
+
+async def test_a_judge_that_breaks_keeps_the_case_s_other_scores(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    happened: list[str] = []
+    live_stack(tmp_path, monkeypatch, happened)
+
+    async def gather(*_: object) -> str:
+        raise RuntimeError("the database is gone")
+
+    monkeypatch.setattr(cli, "gather", gather)
+    await cli._live(live_args(tmp_path))  # pyright: ignore[reportPrivateUsage]
+
+    report = GoldenReport.model_validate_json((tmp_path / "out" / "report.json").read_text("utf-8"))
+    two = next(r for r in report.results if r.case == "two")
+    assert (two.status, two.score) == ("passed", 1.0)
+    assert two.verdict is not None and "database is gone" in str(two.verdict.not_judged)
+
+
+async def test_no_judge_asks_no_judge(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    happened: list[str] = []
+    live_stack(tmp_path, monkeypatch, happened)
+    a_judge(monkeypatch, happened, VERDICT)
+    write_json(
+        tmp_path / "set" / "audit-codebase" / "cases" / "two.json",
+        case("two", min_judge=0.5),
+    )
+    await cli._live(live_args(tmp_path, "--no-judge"))  # pyright: ignore[reportPrivateUsage]
+
+    assert happened == ["run", "delete"]
+    report = GoldenReport.model_validate_json((tmp_path / "out" / "report.json").read_text("utf-8"))
+    two = next(r for r in report.results if r.case == "two")
+    assert two.status == "passed" and two.verdict is None
+    assert two.unchecked == ["min_judge: no judge was asked"]
+    assert not (tmp_path / "out" / "judge").exists()
+
+
+def test_a_baseline_is_never_recorded_without_the_judge(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit):
+        cli.parse_args(["live", "--no-judge", "--update-baseline"])
+    assert "--update-baseline needs the judge" in capsys.readouterr().err
+
+
+def judged_set(root: Path) -> list[GoldenCase]:
+    """A golden set whose baseline holds the judge's levels and the trajectory's counts."""
+    cases = golden_set(root, "one")
+    write_json(root / "audit-codebase" / "rubric.json", RUBRIC)
+    record = judged_recording("one")
+    result = judge(cases[0], record.outcome, verdict=record.verdict)
+    cli.write_baseline(
+        root, root, cases, [result], [record], commit="c", provider="copilot", model="auto"
+    )
+    return cases
+
+
+def judged_recording(name: str, *, wasted: int = 0, **levels: int) -> Recording:
+    made = recording(name, FINDING)
+    outcome = made.outcome.model_copy(
+        update={"trajectory": Trajectory(agents=1, tool_calls=10, wasted_calls=wasted)}
+    )
+    verdict = VERDICT.without_reasons()
+    if levels:
+        verdict = verdict.model_copy(update={"levels": {**verdict.levels, **levels}})
+    return made.model_copy(update={"outcome": outcome, "verdict": verdict})
+
+
+@pytest.mark.parametrize(
+    ("change", "said"),
+    [
+        ({"wasted": 5}, "trajectory score fell"),
+        # One level up and one down: the mean holds, the level is named.
+        ({"accuracy": 3, "coverage": 1}, "the judge's coverage fell from 2 to 1"),
+    ],
+)
+def test_replay_fails_when_the_trajectory_or_a_level_gets_worse(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    change: dict[str, int],
+    said: str,
+) -> None:
+    judged_set(tmp_path)
+    assert run_replay(tmp_path) == 0
+    write_json(
+        tmp_path / "audit-codebase" / "recordings" / "one.json", judged_recording("one", **change)
+    )
+    assert run_replay(tmp_path) == 1
+    error = capsys.readouterr().err
+    assert "regression: one" in error and said in error
+
+
+def test_replay_fails_when_the_rubric_changes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    judged_set(tmp_path)
+    data = RUBRIC.model_dump()
+    data["criteria"][0]["question"] = "Is it right?"
+    write_json(tmp_path / "audit-codebase" / "rubric.json", Rubric.model_validate(data))
+
+    assert run_replay(tmp_path) == 1
+    assert "another rubric" in capsys.readouterr().err
 
 
 async def test_a_token_from_the_environment_is_trimmed(monkeypatch: pytest.MonkeyPatch) -> None:

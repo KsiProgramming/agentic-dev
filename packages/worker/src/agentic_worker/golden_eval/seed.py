@@ -39,6 +39,7 @@ class GoldenWorkspace:
     id: UUID
     provider: Provider
     copilot_connection: tuple[UUID, str] | None = None
+    """Of the runs on Copilot, or of the judge alone when only it is on Copilot."""
 
 
 async def pick_source(sessions: Sessions, workspace_id: UUID) -> UUID:
@@ -70,9 +71,11 @@ async def seed_golden_workspace(
     connection: UUID | None = None,
     token_in_env: bool = False,
     needs_github: Sequence[str] = (),
+    judge_provider: Provider | None = None,
 ) -> GoldenWorkspace:
     """A new workspace `golden-eval-<date>-<id>`. `needs_github` names the cases whose template
-    publishes: without a GitHub installation they cannot run."""
+    publishes: without a GitHub installation they cannot run. `judge_provider` is the judge's,
+    whose credential the workspace also gets."""
     account = FAKE_ACCOUNT
     if settings.github == "fake":
         installation: int | None = FAKE_INSTALLATION_ID
@@ -93,8 +96,10 @@ async def seed_golden_workspace(
     )
     if installation is not None:
         await put_github_connection(sessions, workspace.id, installation, account)
-    if provider == "claude":
+    providers = {provider, judge_provider or provider}
+    if "claude" in providers:
         await connect_claude(sessions, keys, workspace.id)
+    if "copilot" not in providers:
         return GoldenWorkspace(workspace.id, provider)
     source = None
     github_user = None

@@ -10,9 +10,11 @@ from typing import Final
 from pydantic import BaseModel
 
 from agentic_engine.golden import CaseSet, GoldenCase, GoldenReport, Recording
+from agentic_engine.golden.rubric import Rubric
 from agentic_engine.templates import TEMPLATES
 
 BASELINE: Final = "baseline.json"
+RUBRIC: Final = "rubric.json"
 log = logging.getLogger(__name__)
 
 
@@ -87,3 +89,17 @@ def load_baselines(root: Path) -> dict[str, GoldenReport]:
         for folder in _folders(root)
         if (report := load_baseline(root, folder.name)) is not None
     }
+
+
+def load_rubrics(root: Path) -> dict[str, Rubric]:
+    """The judge's rubric of each template that has one, by template id (17.2)."""
+    rubrics: dict[str, Rubric] = {}
+    for folder in _folders(root):
+        path = folder / RUBRIC
+        if not path.is_file():
+            continue
+        rubric = _read(path, Rubric)
+        if rubric.template != folder.name:
+            raise GoldenSetError(f"{folder.name}/{RUBRIC} is of template {rubric.template!r}")
+        rubrics[folder.name] = rubric
+    return rubrics

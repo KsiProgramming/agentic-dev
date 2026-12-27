@@ -70,8 +70,38 @@
           "title": "Template",
           "type": "string"
         },
+        "trajectory": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TrajectoryScore"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "unchecked": {
+          "description": "The floors that were not looked at, and why.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Unchecked",
+          "type": "array"
+        },
         "usage": {
           "$ref": "#/$defs/GoldenUsage"
+        },
+        "verdict": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Verdict"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -159,6 +189,159 @@
         "replay"
       ],
       "type": "string"
+    },
+    "Trajectory": {
+      "additionalProperties": false,
+      "description": "What the run's events count (17.2).",
+      "properties": {
+        "agents": {
+          "default": 0,
+          "title": "Agents",
+          "type": "integer"
+        },
+        "failed_calls": {
+          "default": 0,
+          "title": "Failed Calls",
+          "type": "integer"
+        },
+        "repeated_calls": {
+          "default": 0,
+          "title": "Repeated Calls",
+          "type": "integer"
+        },
+        "send_backs": {
+          "default": 0,
+          "title": "Send Backs",
+          "type": "integer"
+        },
+        "tool_calls": {
+          "default": 0,
+          "title": "Tool Calls",
+          "type": "integer"
+        },
+        "unplanned_pauses": {
+          "default": 0,
+          "title": "Unplanned Pauses",
+          "type": "integer"
+        },
+        "wasted_calls": {
+          "default": 0,
+          "description": "Failed or repeated; a call counts once.",
+          "title": "Wasted Calls",
+          "type": "integer"
+        }
+      },
+      "title": "Trajectory",
+      "type": "object"
+    },
+    "TrajectoryScore": {
+      "additionalProperties": false,
+      "properties": {
+        "counts": {
+          "$ref": "#/$defs/Trajectory"
+        },
+        "left_out": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Why each missing part does not apply.",
+          "title": "Left Out",
+          "type": "object"
+        },
+        "parts": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Parts",
+          "type": "object"
+        },
+        "score": {
+          "title": "Score",
+          "type": "number"
+        }
+      },
+      "required": [
+        "score",
+        "counts"
+      ],
+      "title": "TrajectoryScore",
+      "type": "object"
+    },
+    "Verdict": {
+      "additionalProperties": false,
+      "description": "One judgement of one output, or why there is none.",
+      "properties": {
+        "levels": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Levels",
+          "type": "object"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        },
+        "not_judged": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Not Judged"
+        },
+        "provider": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Provider"
+        },
+        "reasons": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "In reports only: a recording or a baseline never holds one.",
+          "title": "Reasons",
+          "type": "object"
+        },
+        "rubric": {
+          "description": "The hash of the rubric the levels were given under.",
+          "title": "Rubric",
+          "type": "string"
+        },
+        "same_vendor": {
+          "default": false,
+          "description": "No pinned judge came from another vendor than the run's.",
+          "title": "Same Vendor",
+          "type": "boolean"
+        },
+        "usage": {
+          "$ref": "#/$defs/GoldenUsage"
+        }
+      },
+      "required": [
+        "rubric"
+      ],
+      "title": "Verdict",
+      "type": "object"
     }
   },
   "$id": "https://github.com/KsiProgramming/agentic-dev/schemas/golden-report.v1.json",
@@ -200,6 +383,19 @@
       "format": "date-time",
       "title": "Generated At",
       "type": "string"
+    },
+    "judge_cost_usd": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Of the judge's calls, apart from the runs' (17.2).",
+      "title": "Judge Cost Usd"
     },
     "kind": {
       "$ref": "#/$defs/ReportKind"

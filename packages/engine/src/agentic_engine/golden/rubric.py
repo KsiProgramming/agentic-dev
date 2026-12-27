@@ -147,7 +147,9 @@ def parse_answer(text: str, rubric: Rubric) -> tuple[dict[str, int], dict[str, s
             raise ValueError(f"the level of {name} is not a whole number from 0 to {TOP_LEVEL}")
         if not isinstance(reason, str) or not reason.strip():
             raise ValueError(f"{name} has no reason")
-        levels[name], reasons[name] = level, " ".join(reason.split())
+        # One line with no control characters: it is printed to a terminal.
+        line = " ".join(reason.split())
+        levels[name], reasons[name] = level, "".join(c for c in line if c.isprintable())
     return levels, reasons
 
 
