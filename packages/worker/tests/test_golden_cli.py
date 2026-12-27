@@ -1,5 +1,6 @@
 """17.1: replaying recordings, the baseline and the CLI's lines. No model and no database."""
 
+import logging
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -16,6 +17,7 @@ from agentic_engine.golden import (
     judge,
     new_report,
 )
+from agentic_worker import evaluation
 from agentic_worker.evaluation import write_json
 from agentic_worker.golden_eval import cli
 from agentic_worker.golden_eval.loader import GoldenSetError, load_baseline, load_cases
@@ -283,3 +285,30 @@ async def test_live_goes_on_past_a_broken_case_and_drops_its_copy_of_the_connect
     assert {r.case: r.status for r in report.results} == {"one": "error", "two": "passed"}
     baseline = load_baseline(tmp_path / "out" / "evals", "audit-codebase")
     assert baseline is not None and baseline.dirty
+
+
+async def test_a_token_from_the_environment_is_trimmed(monkeypatch: pytest.MonkeyPatch) -> None:
+    for raw in ("gho_two words", "gho_a\nb"):
+        monkeypatch.setenv(evaluation.COPILOT_TOKEN_ENV, raw)
+        with pytest.raises(evaluation.SeedError, match="not a token") as refused:
+            evaluation.token_from_env()
+        assert "gho_" not in str(refused.value)
+    monkeypatch.setenv(evaluation.COPILOT_TOKEN_ENV, "gho_abcdefgh\n")
+    token = evaluation.token_from_env()
+    assert token is not None and token.get_secret_value() == "gho_abcdefgh"
+
+
+def test_the_token_is_redacted_from_the_cli_s_logs(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setenv(evaluation.COPILOT_TOKEN_ENV, "gho_abcdefgh12345678")
+
+    async def failing(_: object) -> int:
+        logging.getLogger("golden").error("failed with %s", "gho_abcdefgh12345678")
+        return 0
+
+    monkeypatch.setattr(cli, "_interruptible", failing)
+    with pytest.raises(SystemExit):
+        cli.main(["live"])
+
+    assert "failed with" in caplog.text and "gho_abcdefgh12345678" not in caplog.text

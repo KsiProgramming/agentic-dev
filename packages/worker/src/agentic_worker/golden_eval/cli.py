@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import cast
 from uuid import UUID
 
+from pydantic import SecretStr
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -42,7 +43,7 @@ from agentic_engine.golden import (
 )
 from agentic_engine.templates import get_template
 from agentic_runtime import Provider
-from agentic_secrets import install_redaction
+from agentic_secrets import install_redaction, registered
 from agentic_store import DEFAULT_WORKSPACE_ID, delete_github_user_connection
 from agentic_worker.evaluation import COPILOT_TOKEN_ENV, SeedError, git_commit, write_json
 from agentic_worker.golden_eval.loader import (
@@ -358,11 +359,15 @@ async def _interruptible(args: argparse.Namespace) -> int:
 
 def main(argv: Sequence[str] | None = None) -> None:
     args = parse_args(argv)
+    # Redaction sits on the root logger's handlers, so there has to be one.
+    logging.basicConfig(level=logging.WARNING)
     install_redaction()
     if args.command == "live" and args.pid_file:
         args.pid_file.write_text(str(os.getpid()), encoding="utf-8")
+    token = os.environ.get(COPILOT_TOKEN_ENV, "").strip()
     try:
-        code = asyncio.run(_interruptible(args) if args.command == "live" else _replay(args))
+        with registered(SecretStr(token)):
+            code = asyncio.run(_interruptible(args) if args.command == "live" else _replay(args))
     except GoldenSetError as e:
         raise SystemExit(f"Golden eval: {e}") from None
     except (KeyboardInterrupt, asyncio.CancelledError):

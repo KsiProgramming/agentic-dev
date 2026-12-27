@@ -99,4 +99,6 @@ The **Golden cases (live)** workflow runs the full set every night, and on deman
 
 It needs the repository secret `AGENTIC_EVAL_COPILOT_TOKEN`, a Copilot token that spends its owner's credits unattended. Without it the job ends green with the notice "skipped: no provider secret".
 
+**Choose that token with care.** Anyone who can push a branch can run a workflow that reads the secret. Do not use the token of your connection on the stack without looking at its scopes: a GitHub OAuth token with `repo` reads and writes every repository you can reach. Use an account that can reach nothing else.
+
 **A red night** means a case failed or could not be judged. Download the report, look at which items did not hold, and run that case on your stack to read it. Models vary: run it again before changing a template, and change the baseline only when the new behaviour is what you want.

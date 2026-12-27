@@ -25,6 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TOKEN_ENV = "AGENTIC_EVAL_COPILOT_TOKEN"
 SERVICES = ("postgres", "redis", "api", "worker")
+PROXIES = ("egress-proxy", "egress-proxy-npm", "egress-proxy-pypi")
 # Paths inside the worker container.
 REMOTE_OUT = "/tmp/golden-out"
 PID_FILE = "/tmp/golden-eval.pid"
@@ -151,7 +152,8 @@ def evaluate(stack: Stack, args: argparse.Namespace) -> int:
             print("interrupting: the current run is being cancelled ...", file=sys.stderr)
 
 
-def copy_out(stack: Stack, out: Path, update_baseline: bool) -> None:
+def copy_out(stack: Stack, out: Path, update_baseline: bool) -> bool:
+    """Whether there was a report to copy."""
     out.mkdir(parents=True, exist_ok=True)
     # Only the two files this script writes: `--out` may name a folder that holds other things,
     # the repo's root and its `evals/` among them.
@@ -163,7 +165,7 @@ def copy_out(stack: Stack, out: Path, update_baseline: bool) -> None:
         found = [name for name in names if (Path(scratch) / name).is_file()]
         if copied.returncode != 0 or "report.json" not in found:
             print("no report was written", file=sys.stderr)
-            return
+            return False
         for name in found:
             shutil.copyfile(Path(scratch) / name, out / name)
         print(f"report: {out / 'report.json'}")
@@ -171,6 +173,7 @@ def copy_out(stack: Stack, out: Path, update_baseline: bool) -> None:
         if update_baseline and written.is_dir():
             shutil.copytree(written, ROOT / "evals", dirs_exist_ok=True)
             print("recordings and baselines written to evals/: review and commit them")
+    return True
 
 
 def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
@@ -203,13 +206,15 @@ def main(argv: Sequence[str] | None = None, stack: Stack | None = None) -> int:
             return fail(problem)
         for step in (
             ("build", "sandbox-image", "egress-proxy", "api", "worker"),
-            ("up", "-d", "--wait", "api", "worker"),
+            # The proxies are named so that each runs the image just built.
+            ("up", "-d", "--wait", "api", "worker", *PROXIES),
         ):
             if stack.run(*step, capture=False).returncode != 0:
                 return fail(f"docker compose {step[0]} failed")
     stack.run("exec", "-T", "worker", "rm", "-rf", REMOTE_OUT, PID_FILE)
     code = evaluate(stack, args)
-    copy_out(stack, args.out, args.update_baseline)
+    if not copy_out(stack, args.out, args.update_baseline) and code == 0:
+        return 1  # nothing to show for it: a nightly must not be green
     return code
 
 

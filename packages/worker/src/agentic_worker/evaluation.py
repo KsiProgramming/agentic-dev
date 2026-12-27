@@ -51,12 +51,12 @@ async def connect_copilot(
         token = await user_access_token(sessions, keys, auth, source_workspace, connection_id)
         user_id, login = found.github_user_id, found.login
     else:
-        raw = os.environ.get(COPILOT_TOKEN_ENV)
-        if not raw:
+        found_token = token_from_env()
+        if found_token is None:
             raise SeedError(
                 f"set {COPILOT_TOKEN_ENV}, or pass --connection with --source-workspace"
             )
-        token = SecretStr(raw)
+        token = found_token
         user_id, login = await _github_user(token)
     info = await put_github_user_connection(
         sessions,
@@ -78,6 +78,17 @@ async def connect_claude(
     if not key:
         raise SeedError(f"set {CLAUDE_KEY_ENV} to run the evaluation on Claude")
     await put_connection(sessions, keys, workspace_id, "claude", SecretStr(key))
+
+
+def token_from_env() -> SecretStr | None:
+    """The token of `AGENTIC_EVAL_COPILOT_TOKEN`, trimmed. One with a space or a line break inside
+    is refused here: the HTTP client's own error would print it."""
+    raw = os.environ.get(COPILOT_TOKEN_ENV, "").strip()
+    if not raw:
+        return None
+    if not raw.isprintable() or any(c.isspace() for c in raw):
+        raise SeedError(f"{COPILOT_TOKEN_ENV} is not a token: it holds spaces or line breaks")
+    return SecretStr(raw)
 
 
 def _fetch_user(token: str) -> tuple[int, str]:

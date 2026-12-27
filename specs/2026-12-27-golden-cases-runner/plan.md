@@ -28,7 +28,7 @@ In `packages/engine/src/agentic_engine/golden/`:
 
 ## 3. The planted repo and the cases
 
-- [ ] Write the planted service outside this repo and show it to the user. Use a fake secret that gitleaks finds and GitHub's push protection does not block. The user creates the repo, or approves its creation.
+- [x] Write the planted service outside this repo and show it to the user. Use a fake secret that gitleaks finds and GitHub's push protection does not block. The user creates the repo, or approves its creation.
 - [x] Run each scanner on it once for real, and write the expected findings from what the scanners report (lessons 14). Write the agent-review expectations from the planted defects, never from an agent's answer.
 - [x] Write the six cases in `evals/generate-docs/cases/` and `evals/audit-codebase/cases/`.
 - [x] A set test loads every case, builds its spec, and checks unique ids and that each template has a fast case.
@@ -69,8 +69,8 @@ In `packages/worker/src/agentic_worker/golden_eval/`, with subcommands `live` an
 
 ## 7. Real runs, baseline and docs
 
-- [ ] Run the fast set, then the full set, on Copilot. Read one docs run and one audit run step by step in the console, including the injection case.
-- [ ] Run the agent-review cases three times and set their `min_score`. Commit the baseline and recordings. (Three runs done and `min_score` set; the planted cases' recordings wait for the public repo.)
+- [x] Run the fast set, then the full set, on Copilot. Read one docs run and one audit run step by step in the console, including the injection case.
+- [x] Run the agent-review cases three times and set their `min_score`. Commit the baseline and recordings.
 - [x] Show that the set detects a worse template: weaken the security review's instructions locally, run `audit-planted-security`, see its score drop, and revert.
 - [x] `findings.md`: the score table, cost and time per case, the runs read, the variation seen, and follow-ups for the templates.
 - [x] `docs/operations/golden-cases.md`: run it, read a report, add a case, update the baseline, and what a red night means.
@@ -79,7 +79,7 @@ In `packages/worker/src/agentic_worker/golden_eval/`, with subcommands `live` an
 
 ## Changes made while building
 
-- The planted service is written and was scanned and run from a temporary copy; it is not on GitHub until the user approves. The full set and the planted cases' baselines wait for it.
+- The planted service was first run from a temporary copy, then published as `KsiProgramming/parcel-tracker` once approved.
 - `expect.ends` is required.
 - Replay is stricter than planned: it also fails a case with no recording, a stale one (the recording carries `repo`, `sha`, `parameters` and `input`) or no baseline entry.
 - A trap holds only when a check of its category ran and none failed; a docs run whose pages name nothing fails.

@@ -13,22 +13,22 @@ All runs are on GitHub Copilot, on the local stack, on 2026-12-27. Cost is the p
 
 ## Scores
 
-| Case | Result | Score | Cost | Time | Recorded |
-|---|---|---|---|---|---|
-| `docs-sampleproject` | passed | 1.00 | $0.002 | 42 s | yes |
-| `docs-gildedrose` | passed | 1.00 | $0.004 | 56 s | yes |
-| `audit-sampleproject` | passed | 1.00 | $0.005 | 52 s | yes |
-| `audit-planted-scanners` | passed (temporary copy) | 1.00 | $0.006 | 15 s | no |
-| `audit-planted-security` | passed (temporary copy) | 1.00 | $0.001 to $0.002 | 34 to 41 s | no |
-| `audit-planted-all` | passed (temporary copy) | 1.00 | $0.005 | 60 s | no |
+| Case | Result | Score | Cost | Time |
+|---|---|---|---|---|
+| `audit-planted-all` | passed | 1.00 | $0.02 | 53 s |
+| `audit-planted-scanners` | passed | 1.00 | under $0.01 | 17 s |
+| `audit-planted-security` | passed, 3 of 3 | 1.00 | under $0.01 | 37 to 41 s |
+| `audit-sampleproject` | passed | 1.00 | under $0.01 | 41 s |
+| `docs-gildedrose` | passed | 1.00 | under $0.01 | 47 s |
+| `docs-sampleproject` | passed | 1.00 | under $0.01 | 37 s |
 
-The planted repo is not on GitHub yet, so its three cases were run from a temporary copy inside the worker, and have no committed recording or baseline entry. Until they do, `replay --check` fails on them.
+The planted service is the public repo `KsiProgramming/parcel-tracker` at `3d285f36f8ca1c9f36b23cfa6c899bad46604a4d`, one commit with a generic author. Its fake key is a random string under a made-up carrier name, with no real provider's format; GitHub's push protection did not block it. All six cases are recorded from one `full --update-baseline` run, and `replay --check` passes.
 
-A case that stops at its gate or completes took under a minute here. The full set is a few minutes and about two US cents.
+A case took under a minute here. The full set is a few minutes and about three US cents.
 
 ## Variation and `min_score`
 
-- `audit-planted-security` ran three times: each found the SQL injection (`database.py:50`) and the hard-coded key (`settings.py:11`). `min_score` stays 1.
+- `audit-planted-security` ran three times on the public repo (and three times before on a temporary copy): each found the SQL injection (`database.py:50`) and the hard-coded key (`settings.py:11`). `min_score` stays 1.
 - `audit-sampleproject` varied. One run reported nothing high; the next reported, as high, that the publish workflow uses a mutable action ref while holding `id-token: write`. The finding is right, so the trap was wrong: it asked for no high security finding anywhere. It now covers `src/**`.
 - The other cases have only deterministic items or ran once or twice. A later red night is the first real measure of their spread.
 
@@ -46,6 +46,12 @@ The security review's focus was changed locally to "weak cryptography only. Igno
 - **Your runs are safe:** with a docs run waiting at its gate, the command listed it and restarted nothing; after a worker restart it was still `waiting`. It was not approved (that would open a pull request on a repo we do not own), then cancelled. The demo found that with `</dev/null` in Git Bash the question crashed on end of file; it now counts as "no".
 - **Nothing published:** no approval is recorded in any golden workspace, no run has a `pr_opened` event, and `KsiProgramming/GildedRoseKata` has no new branch or pull request.
 - **Isolation:** every run is in a `golden-eval-*` workspace. The copies of the Copilot connection made before the runner deleted them itself were deleted by hand.
+
+## The nightly's secret
+
+`AGENTIC_EVAL_COPILOT_TOKEN` is not set, so the nightly ends green with its "skipped" notice. The Copilot connection on the stack holds a GitHub OAuth token that does not expire and carries the `repo`, `read:org` and `gist` scopes: read and write on every repository its owner can reach. It was not copied into a secret of this public repo. Whether Copilot needs those scopes is not verified (`docs/integrations/connecting-platforms.md`, section 2a).
+
+The same secret name serves "Architect evaluation (live)", whose Copilot path looks unable to work in CI: the job sets no `GITHUB_USER_CLIENT_ID` and not `AGENTIC_GITHUB=fake`, so the worker has no OAuth app to read the stored token with. Read from the code, not run; it predates this phase.
 
 ## Follow-ups for the templates
 

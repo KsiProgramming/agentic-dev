@@ -207,3 +207,20 @@ def test_the_images_a_run_uses_are_rebuilt(run: Any) -> None:
     stack = FakeStack()
     assert run(stack, "fast") == 0
     assert stack.did("build", "sandbox-image", "egress-proxy", "api", "worker")
+
+
+def test_a_run_that_leaves_no_report_is_not_a_success(run: Any) -> None:
+    class NothingWritten(FakeStack):
+        def run(self, *args: str, capture: bool = True) -> subprocess.CompletedProcess[str]:
+            if args[0] == "cp":
+                return subprocess.CompletedProcess(args, 1, "", "no such file")
+            return super().run(*args, capture=capture)
+
+    assert run(NothingWritten(), "fast", "--no-build") == 1
+
+
+def test_every_proxy_runs_the_rebuilt_image(run: Any) -> None:
+    stack = FakeStack()
+    assert run(stack, "fast") == 0
+    proxies = ("egress-proxy", "egress-proxy-npm", "egress-proxy-pypi")
+    assert stack.did("up", "-d", "--wait", "api", "worker", *proxies)
