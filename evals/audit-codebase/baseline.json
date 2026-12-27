@@ -1,8 +1,8 @@
 {
   "version": 1,
   "kind": "live",
-  "generated_at": "2026-12-27T10:51:18.245544Z",
-  "commit": "e85b63915cacd18d74b45b5113a719ebbe6fbcbc",
+  "generated_at": "2026-12-27T11:30:16.540942Z",
+  "commit": "37ada53d6bb50de30287c9dde420207242e60c6e",
   "dirty": false,
   "provider": "copilot",
   "model": "auto",
@@ -52,15 +52,15 @@
       ],
       "error": null,
       "usage": {
-        "input_tokens": 80524,
-        "output_tokens": 7997,
-        "cost_usd": 0.00494259
+        "input_tokens": 51609,
+        "output_tokens": 6766,
+        "cost_usd": 0.00376079
       },
-      "seconds": 52.4,
+      "seconds": 40.508,
       "run_id": null
     }
   ],
   "passed": 1,
   "total": 1,
-  "cost_usd": 0.004943
+  "cost_usd": 0.003761
 }

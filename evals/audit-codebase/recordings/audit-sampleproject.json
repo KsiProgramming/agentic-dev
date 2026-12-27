@@ -4,8 +4,8 @@
   "sha": "621e4974ca25ce531773def586ba3ed8e736b3fc",
   "parameters": {},
   "input": "",
-  "recorded_at": "2026-12-27T10:51:18.182306Z",
-  "commit": "e85b63915cacd18d74b45b5113a719ebbe6fbcbc",
+  "recorded_at": "2026-12-27T11:28:43.994494Z",
+  "commit": "37ada53d6bb50de30287c9dde420207242e60c6e",
   "provider": "copilot",
   "model": "auto",
   "outcome": {
@@ -16,18 +16,18 @@
     "changes": [],
     "findings": [
       {
-        "path": "noxfile.py",
-        "line": 48,
-        "category": "tests",
-        "severity": "medium",
-        "rule": "fragile-distribution-selection",
+        "path": ".github/workflows/release.yml",
+        "line": 29,
+        "category": "security",
+        "severity": "high",
+        "rule": "unpinned-publish-action",
         "tool": "agent",
         "package": null
       },
       {
         "path": "noxfile.py",
-        "line": 48,
-        "category": "architecture",
+        "line": 49,
+        "category": "tests",
         "severity": "medium",
         "rule": "nondeterministic-artifact-selection",
         "tool": "agent",
@@ -38,61 +38,43 @@
         "line": 1,
         "category": "tests",
         "severity": "medium",
-        "rule": "missing-entrypoint-test",
+        "rule": "entry-point-uncovered",
         "tool": "agent",
         "package": null
       },
       {
-        "path": ".github/workflows/release.yml",
-        "line": 24,
-        "category": "architecture",
-        "severity": "medium",
-        "rule": "duplicated-release-build-path",
-        "tool": "agent",
-        "package": null
-      },
-      {
-        "path": ".github/workflows/release.yml",
-        "line": 29,
+        "path": ".github/workflows/test.yml",
+        "line": 17,
         "category": "security",
         "severity": "medium",
-        "rule": "unpinned-github-action",
+        "rule": "unpinned-ci-actions",
         "tool": "agent",
         "package": null
       },
       {
-        "path": "pyproject.toml",
-        "line": 119,
+        "path": "noxfile.py",
+        "line": 48,
         "category": "architecture",
-        "severity": "low",
-        "rule": "unused-runtime-dependency",
-        "tool": "agent",
-        "package": null
-      },
-      {
-        "path": "pyproject.toml",
-        "line": 159,
-        "category": "tests",
-        "severity": "low",
-        "rule": "missing-package-data-test",
+        "severity": "medium",
+        "rule": "brittle-artifact-selection",
         "tool": "agent",
         "package": null
       },
       {
         "path": "tests/test_simple.py",
-        "line": 12,
+        "line": 13,
         "category": "tests",
         "severity": "low",
-        "rule": "incomplete-add-one-boundaries",
+        "rule": "single-positive-case",
         "tool": "agent",
         "package": null
       },
       {
         "path": "pyproject.toml",
-        "line": 119,
-        "category": "security",
+        "line": 132,
+        "category": "architecture",
         "severity": "low",
-        "rule": "unbounded-dependency",
+        "rule": "fragmented-test-dependencies",
         "tool": "agent",
         "package": null
       }
@@ -107,10 +89,10 @@
     "tests": null,
     "unread": {},
     "usage": {
-      "input_tokens": 80524,
-      "output_tokens": 7997,
-      "cost_usd": 0.00494259
+      "input_tokens": 51609,
+      "output_tokens": 6766,
+      "cost_usd": 0.00376079
     },
-    "seconds": 52.4
+    "seconds": 40.508
   }
 }

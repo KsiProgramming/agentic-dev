@@ -4,8 +4,8 @@
   "sha": "621e4974ca25ce531773def586ba3ed8e736b3fc",
   "parameters": {},
   "input": "",
-  "recorded_at": "2026-12-27T10:49:38.071448Z",
-  "commit": "e85b63915cacd18d74b45b5113a719ebbe6fbcbc",
+  "recorded_at": "2026-12-27T11:30:16.455553Z",
+  "commit": "37ada53d6bb50de30287c9dde420207242e60c6e",
   "provider": "copilot",
   "model": "auto",
   "outcome": {
@@ -52,23 +52,23 @@
             "exists": true
           },
           {
-            "path": "__init__.py",
+            "path": "src/sample/__init__.py",
             "exists": true
           },
           {
-            "path": "simple.py",
+            "path": "src/sample/simple.py",
+            "exists": true
+          },
+          {
+            "path": "src/sample/package_data.dat",
+            "exists": true
+          },
+          {
+            "path": "tests/test_simple.py",
             "exists": true
           },
           {
             "path": "noxfile.py",
-            "exists": true
-          },
-          {
-            "path": ".github/workflows/test.yml",
-            "exists": true
-          },
-          {
-            "path": ".github/workflows/release.yml",
             "exists": true
           },
           {
@@ -87,10 +87,10 @@
       "findings": "the run has no findings.json"
     },
     "usage": {
-      "input_tokens": 10962,
-      "output_tokens": 2978,
-      "cost_usd": 0.00174135
+      "input_tokens": 13879,
+      "output_tokens": 2375,
+      "cost_usd": 0.001034
     },
-    "seconds": 41.923
+    "seconds": 35.708
   }
 }
