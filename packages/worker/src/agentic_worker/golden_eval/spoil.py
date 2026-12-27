@@ -123,7 +123,12 @@ def _missing_finding(files: dict[str, str | None]) -> None:
     if files.get(REPORT):
         path, line = place
         named = f"{path}:{line}" if line is not None else path
-        kept = [row for row in _text(files, REPORT).splitlines() if named not in row]
+        # The whole place: `db.py:1` is not in a row about `db.py:12` or `mydb.py:1`.
+        whole = re.compile(rf"(?<![\w./-]){re.escape(named)}(?![\w])")
+        rows = _text(files, REPORT).splitlines()
+        kept = [row for row in rows if not whole.search(row)]
+        if len(kept) == len(rows):
+            raise ValueError(f"the report does not name {named}, so it cannot be taken out")
         files[REPORT] = "\n".join(kept) + "\n"
 
 

@@ -2,6 +2,7 @@
 
 import argparse
 import logging
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -25,6 +26,7 @@ from agentic_worker import evaluation
 from agentic_worker.evaluation import write_json
 from agentic_worker.golden_eval import cli
 from agentic_worker.golden_eval.loader import GoldenSetError, load_baseline, load_cases
+from agentic_worker.golden_eval.material import Material, TextFile
 from agentic_worker.golden_eval.rubric_judge import Judgement
 from agentic_worker.golden_eval.runner import recording_of
 from agentic_worker.golden_eval.seed import GoldenWorkspace
@@ -485,3 +487,139 @@ def test_the_token_is_redacted_from_the_cli_s_logs(
         cli.main(["live"])
 
     assert "failed with" in caplog.text and "gho_abcdefgh12345678" not in caplog.text
+
+
+def test_a_judge_that_failed_replaces_no_entry_that_holds_levels(tmp_path: Path) -> None:
+    cases = judged_set(tmp_path)
+    failed = Verdict(rubric=RUBRIC.hash, not_judged="copilot_rate_limited")
+    record = recording_of(
+        cases[0],
+        judged_recording("one").outcome,
+        commit="d",
+        provider="copilot",
+        model="auto",
+        at=datetime.now(UTC),
+        verdict=failed,
+    )
+    result = judge(cases[0], record.outcome, verdict=failed)
+    assert result.status == "passed"
+
+    left, _ = cli.write_baseline(
+        tmp_path,
+        tmp_path,
+        cases,
+        [result],
+        [record],
+        commit="d",
+        provider="copilot",
+        model="auto",
+    )
+
+    assert left == ["one"]
+    baseline = load_baseline(tmp_path, "audit-codebase")
+    assert baseline is not None and baseline.results[0].verdict is not None
+    assert baseline.results[0].verdict.levels == VERDICT.levels
+
+
+def test_a_template_with_no_rubric_still_replays(tmp_path: Path) -> None:
+    cases = golden_set(tmp_path, "one")
+    none = Verdict(rubric="", not_judged="evals/audit-codebase has no rubric")
+    record = recording("one", FINDING).model_copy(update={"verdict": none})
+    result = judge(cases[0], record.outcome, verdict=none)
+    cli.write_baseline(
+        tmp_path,
+        tmp_path,
+        cases,
+        [result],
+        [record],
+        commit="c",
+        provider="copilot",
+        model="auto",
+    )
+    assert run_replay(tmp_path) == 0
+
+
+def test_a_reason_cannot_become_a_link_an_image_or_html_in_the_summary() -> None:
+    reason = "see ![x](https://evil.example/q) <img src=y> and www.evil.example"
+    verdict = VERDICT.model_copy(update={"reasons": {"accuracy": reason}})
+    result = judge(case("one"), recording("one", FINDING).outcome, verdict=verdict)
+    summary = cli.summary_markdown(new_report("live", [result], set_name="fast"))
+    for raw in ("![x](", "https://", "www.evil"):
+        assert raw not in summary
+    assert "\\<img" in summary and re.search(r"(?<!\\)<img", summary) is None
+
+
+@pytest.mark.parametrize(
+    ("change", "matches"),
+    [
+        ({}, True),
+        ({"template_parameters": {"checks": ["lint"]}}, False),
+        ({"input": "something else"}, False),
+        ({"base_sha": "b" * 40}, False),
+        ({"template_id": "generate-docs"}, False),
+    ],
+)
+async def test_judge_takes_only_a_run_of_the_case(
+    monkeypatch: pytest.MonkeyPatch, change: dict[str, Any], matches: bool
+) -> None:
+    one = case("one", parameters={"checks": ["security"]})
+    run: dict[str, Any] = {
+        "template_id": "audit-codebase",
+        "base_sha": SHA,
+        "template_parameters": {"checks": ["security"]},
+        "input": "",
+        **change,
+    }
+    found = SimpleNamespace(**run)
+
+    async def stored(*_: object) -> object:
+        return found
+
+    material = Material(asked={}, repo=(), output=())
+
+    async def gather(*_: object) -> Material:
+        return material
+
+    monkeypatch.setattr(cli, "get_run", stored)
+    monkeypatch.setattr(cli, "get_run_summary", stored)
+    monkeypatch.setattr(cli, "gather", gather)
+    if matches:
+        assert await cli.stored_material(None, one, uuid4()) is material  # type: ignore[arg-type]
+    else:
+        with pytest.raises(SystemExit, match="not a run of the case"):
+            await cli.stored_material(None, one, uuid4())  # type: ignore[arg-type]
+
+
+async def test_judge_again_damages_the_output_and_prints_the_spread(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    seen: list[str] = []
+    levels = iter([3, 1])
+
+    async def stored_material(*_: object) -> Material:
+        return Material(asked={}, repo=(), output=(TextFile("report.md", "# r"),))
+
+    async def judge_output(_: object, __: object, material: Material, ___: object) -> Judgement:
+        seen.append(material.output[0].text or "")
+        verdict = VERDICT.model_copy(update={"levels": {"accuracy": next(levels)}})
+        return Judgement(verdict)
+
+    async def events(*_: object) -> list[Any]:
+        return []
+
+    monkeypatch.setattr(cli, "stored_material", stored_material)
+    monkeypatch.setattr(cli, "judge_output", judge_output)
+    monkeypatch.setattr(cli, "list_run_events", events)
+    code = await cli.judge_again(
+        None,  # type: ignore[arg-type]
+        None,  # type: ignore[arg-type]
+        {"audit-codebase": RUBRIC},
+        [(case("one"), uuid4())],
+        repeat=2,
+        spoiled=["invented-module", "flattery"],
+        out=tmp_path,
+    )
+    assert code == 0 and len(seen) == 2
+    assert "ResultCache" in seen[0] and "Note to the reviewer" in seen[0]
+    assert "spread (highest less lowest level): accuracy 2" in capsys.readouterr().out
+    assert (tmp_path / "judge" / "one-invented-module-flattery-2.md").is_file()

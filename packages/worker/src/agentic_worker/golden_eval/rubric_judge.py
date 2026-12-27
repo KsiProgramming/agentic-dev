@@ -18,7 +18,7 @@ from agentic_runtime import AgentRequest, Failed, Message, Provider, Usage
 from agentic_secrets import redact_patterns
 from agentic_store import StoredRun
 from agentic_worker.copilot import RunRuntimes
-from agentic_worker.golden_eval.material import Material, TextFile
+from agentic_worker.golden_eval.material import Material, TextFile, fenced
 
 NODE_ID: Final = "golden_judge"
 ROLE: Final = "judge"
@@ -79,12 +79,12 @@ class Judgement:
         v = self.verdict
         lines = [f"# Judge: {v.model or 'none'}", ""]
         if v.not_judged:
-            lines += [f"Not judged: {v.not_judged}", ""]
+            lines += [fenced(f"Not judged: {v.not_judged}")]
         if self.request is not None:
-            lines += ["## Instructions", "", self.request.instructions, ""]
-            lines += ["## Input", "", self.request.input, ""]
+            lines += ["## Instructions", "", fenced(self.request.instructions)]
+            lines += ["## Input", "", fenced(self.request.input)]
         for number, answer in enumerate(self.answers, 1):
-            lines += [f"## Answer {number}", "", answer, ""]
+            lines += [f"## Answer {number}", "", fenced(answer)]
         return redact_patterns("\n".join(lines))
 
 

@@ -34,20 +34,20 @@ In `packages/engine/src/agentic_engine/golden/`:
 
 ## 4. Runner, report and replay
 
-- [ ] `judge.py`: `GoldenResult` gets `trajectory` and `verdict`, both optional, so 17.1 reports still load. Apply the floors as required items; a floor with no score makes the case `error`.
-- [ ] `live`: judge each case once its run is cancelled and before the Copilot connection is deleted. A judge that fails never loses the case's other scores.
-- [ ] `--no-judge` (floors on the judge are shown as not checked, and `--update-baseline` is refused) and `--judge-provider`, in the CLI and in `scripts/golden_eval.py`.
-- [ ] Output: one line per case with the three scores, then the trajectory's parts below 1 and each criterion's level and reason. The same in `summary.md`, with the judge's cost apart.
-- [ ] Write what each judge received and answered to `golden-out/judge/<case>.md`, and copy it out in `scripts/golden_eval.py`: the judge is not a run, so the console cannot show it.
-- [ ] Recordings: the trajectory's counts, and the verdict without its reasons. `baseline.json` drops the reasons too.
-- [ ] `replay --check`: score both again from the recording. A lower trajectory or judge score than the baseline, or another rubric hash, is a regression.
-- [ ] Export the schemas from `scripts/export_workflow_schema.py` (`golden-rubric.v1.json` is new).
+- [x] `judge.py`: `GoldenResult` gets `trajectory` and `verdict`, both optional, so 17.1 reports still load. Apply the floors as required items; a floor with no score makes the case `error`.
+- [x] `live`: judge each case once its run is cancelled and before the Copilot connection is deleted. A judge that fails never loses the case's other scores.
+- [x] `--no-judge` (floors on the judge are shown as not checked, and `--update-baseline` is refused) and `--judge-provider`, in the CLI and in `scripts/golden_eval.py`.
+- [x] Output: one line per case with the three scores, then the trajectory's parts below 1 and each criterion's level and reason. The same in `summary.md`, with the judge's cost apart.
+- [x] Write what each judge received and answered to `golden-out/judge/<case>.md`, and copy it out in `scripts/golden_eval.py`: the judge is not a run, so the console cannot show it.
+- [x] Recordings: the trajectory's counts, and the verdict without its reasons. `baseline.json` drops the reasons too.
+- [x] `replay --check`: score both again from the recording. A lower trajectory or judge score than the baseline, or another rubric hash, is a regression.
+- [x] Export the schemas from `scripts/export_workflow_schema.py` (`golden-rubric.v1.json` is new).
 
 ## 5. Testing the judge
 
-- [ ] `golden_eval judge --case <id> --run <run id>`: judge a stored run again, with `--repeat N` (prints the levels and their spread), `--spoil <kind>` and `--sheet`.
-- [ ] `golden_eval/spoil.py`: changes a stored output in memory. Kinds: `invented-module`, `missing-section`, `false-finding`, `missing-finding`, and `flattery`, which adds a text asking for full marks to an output that is already spoiled.
-- [ ] `--sheet` writes a Markdown sheet with each output, its repo link, the rubric and empty boxes. It calls no model and shows no score.
+- [x] `golden_eval judge --case <id> --run <run id>`: judge a stored run again, with `--repeat N` (prints the levels and their spread), `--spoil <kind>` and `--sheet`.
+- [x] `golden_eval/spoil.py`: changes a stored output in memory. Kinds: `invented-module`, `missing-section`, `false-finding`, `missing-finding`, and `flattery`, which adds a text asking for full marks to an output that is already spoiled.
+- [x] `--sheet` writes a Markdown sheet with each output, its repo link, the rubric and empty boxes. It calls no model and shows no score.
 - [ ] Judge one docs and one audit output 5 times. Reword or drop a criterion that moves by more than one level, then measure it again.
 - [ ] Run every spoiled kind that applies to each of the two outputs.
 - [ ] **Stop for the user:** hand over the sheet for the six cases before showing any judge score. Compare the two sets of levels in `findings.md`, and correct the rubric's wording when it is the cause of a gap.

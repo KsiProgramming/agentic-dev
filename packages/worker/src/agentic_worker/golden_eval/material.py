@@ -45,6 +45,14 @@ class Material:
         return replace(self, output=tuple(output))
 
 
+def fenced(text: str) -> str:
+    """`text` in a Markdown code fence it cannot close, so that nothing in it is rendered."""
+    fence = "~~~~"
+    while fence in text:
+        fence += "~"
+    return f"{fence}markdown\n{text.rstrip()}\n{fence}\n"
+
+
 class TooLargeError(Exception):
     """The repo or the output is over the cap."""
 

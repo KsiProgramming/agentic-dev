@@ -85,7 +85,7 @@ def test_a_full_answer_is_read_fenced_or_not() -> None:
         ("I think it is good.", "not JSON"),
         ("[1]", "not a JSON object"),
         (answer(accuracy=3, coverage=2), "no answer for usefulness"),
-        (answer(accuracy=3, coverage=2, usefulness=1, style=3), "no criterion 'style'"),
+        (answer(accuracy=3, coverage=2, usefulness=1, style=3), "rubric does not have"),
         (GOOD[:-1] + ', "accuracy": {"reason": "again", "level": 0}}', "answered twice"),
         (answer(accuracy=4, coverage=2, usefulness=1), "level of accuracy"),
         (answer(accuracy=True, coverage=2, usefulness=1), "level of accuracy"),

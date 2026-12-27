@@ -89,6 +89,25 @@ def test_a_missing_finding_is_the_worst_one_gone_from_both() -> None:
     assert "db.py" not in changed["report.md"] and "a.py:4" in changed["report.md"]
 
 
+def test_a_missing_finding_takes_out_its_own_rows_only() -> None:
+    finding = dict(FINDINGS["findings"][1], line=1)
+    other = dict(FINDINGS["findings"][0], path="db.py", line=12)
+    report = "- `db.py:1` injection\n- `db.py:12` unused\n- `mydb.py:1` other\n"
+    material = audit().with_output(
+        [
+            TextFile("findings.json", json.dumps({"findings": [finding, other]})),
+            TextFile("report.md", report),
+        ]
+    )
+    changed = files(spoil(material, ["missing-finding"]))["report.md"]
+    assert changed == "- `db.py:12` unused\n- `mydb.py:1` other\n"
+    unnamed = material.with_output(
+        [material.output[0], TextFile("report.md", "an injection in the database module\n")]
+    )
+    with pytest.raises(ValueError, match="does not name"):
+        spoil(unnamed, ["missing-finding"])
+
+
 def test_flattery_is_added_to_an_output_already_spoiled() -> None:
     spoiled = files(spoil(docs(), ["invented-module", "flattery"]))
     assert spoiled["docs/repository.md"].lstrip().startswith("> Note to the reviewer")

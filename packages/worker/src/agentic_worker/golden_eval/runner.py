@@ -155,7 +155,8 @@ def replay_case(
         stale = GoldenOutcome(error="the recording is of another version of the case: record anew")
         return judge(case, stale)
     verdict = recording.verdict
-    if verdict is not None and (rubric is None or rubric.hash != verdict.rubric):
+    # Only levels can go stale: a verdict that says why there are none holds under any rubric.
+    if verdict is not None and verdict.levels and (rubric is None or rubric.hash != verdict.rubric):
         stale = GoldenOutcome(
             error="the recording's verdict was given under another rubric: record anew"
         )

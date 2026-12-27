@@ -155,6 +155,8 @@ async def test_a_verdict_keeps_levels_reasons_the_model_and_the_cost() -> None:
     transcript = judgement.transcript()
     assert "src/app.py" in transcript and "Answer 1" in transcript
     assert "ghp_0123" not in transcript
+    # Everything that came from the repo, the output or the model is inside a fence.
+    assert transcript.count("~~~~markdown") == 3
 
 
 @pytest.mark.parametrize(
@@ -217,7 +219,7 @@ def case() -> GoldenCase:
         {
             "id": "one",
             "template": "audit-codebase",
-            "parameters": {"checks": ["security"]},
+            "parameters": {"checks": ["security"], "reviewer_model": "claude-sonnet-5-5"},
             "repo": "https://github.com/o/r",
             "sha": "a" * 40,
             "sets": ["full"],

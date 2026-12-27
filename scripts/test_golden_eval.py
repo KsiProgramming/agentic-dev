@@ -249,3 +249,20 @@ def test_a_baseline_without_the_judge_restarts_nothing(run: Any) -> None:
     stack = FakeStack()
     assert run(stack, "full", "--no-judge", "--update-baseline") == 2
     assert stack.calls == []
+
+
+def test_the_judge_s_files_replace_that_case_s_earlier_ones(tmp_path: Path) -> None:
+    out, scratch = tmp_path / "out", tmp_path / "scratch"
+    for folder in (out / "judge", scratch / "judge"):
+        folder.mkdir(parents=True)
+    for name in ("one.md", "two.md", "other.md"):
+        (out / "judge" / name).write_text("old", encoding="utf-8")
+    (scratch / "judge" / "two.md").write_text("new", encoding="utf-8")
+    report = tmp_path / "report.json"
+    report.write_text('{"results": [{"case": "one"}, {"case": "two"}]}', encoding="utf-8")
+
+    golden_eval.forget_judgements(out, report)
+    golden_eval.copy_judge(scratch, out)
+
+    written = {p.name: p.read_text(encoding="utf-8") for p in (out / "judge").iterdir()}
+    assert written == {"two.md": "new", "other.md": "old"}

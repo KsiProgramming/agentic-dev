@@ -36,6 +36,8 @@ PROXIES = ("egress-proxy", "egress-proxy-npm", "egress-proxy-pypi")
 # Paths inside the worker container.
 REMOTE_OUT = "/tmp/golden-out"
 PID_FILE = "/tmp/golden-eval.pid"
+# `judge`'s own, so that it never empties the folder of an evaluation that is running.
+REMOTE_JUDGE_OUT = "/tmp/golden-judge"
 POLL_S = 1.0
 ACTIVE_RUNS = (
     'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "select id || chr(32) || status from runs '
@@ -211,12 +213,12 @@ def judge(stack: Stack, argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(prog="golden_eval.py judge", add_help=False)
     parser.add_argument("--out", type=lambda p: Path(p).resolve(), default=ROOT / "golden-out")
     args, rest = parser.parse_known_args(argv)
-    stack.run("exec", "-T", "worker", "rm", "-rf", REMOTE_OUT)
+    stack.run("exec", "-T", "worker", "rm", "-rf", REMOTE_JUDGE_OUT)
     command = ["exec", "-T", "worker", "python", "-m", "agentic_worker.golden_eval", "judge"]
-    command += ["--root", "/evals", "--out", REMOTE_OUT, *rest]
+    command += ["--root", "/evals", "--out", REMOTE_JUDGE_OUT, *rest]
     code = stack.run(*command, capture=False).returncode
     with tempfile.TemporaryDirectory() as scratch:
-        if stack.run("cp", f"worker:{REMOTE_OUT}/.", scratch).returncode == 0:
+        if stack.run("cp", f"worker:{REMOTE_JUDGE_OUT}/.", scratch).returncode == 0:
             args.out.mkdir(parents=True, exist_ok=True)
             copy_judge(Path(scratch), args.out)
     return code

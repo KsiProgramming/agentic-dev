@@ -109,7 +109,7 @@ def _once(pairs: list[tuple[str, object]]) -> dict[str, object]:
     seen: dict[str, object] = {}
     for key, value in pairs:
         if key in seen:
-            raise ValueError(f"{key!r} is answered twice")
+            raise ValueError("a key is answered twice")
         seen[key] = value
     return seen
 
@@ -133,8 +133,9 @@ def parse_answer(text: str, rubric: Rubric) -> tuple[dict[str, int], dict[str, s
     given: dict[str, object] = dict(answer)  # pyright: ignore[reportUnknownArgumentType]
     if missing := [name for name in wanted if name not in given]:
         raise ValueError(f"no answer for {', '.join(missing)}")
-    if extra := [name for name in given if name not in wanted]:
-        raise ValueError(f"the rubric has no criterion {', '.join(map(repr, extra))}")
+    if any(name not in wanted for name in given):
+        # Not named: the name is the model's own text, and this error is recorded.
+        raise ValueError("there is an answer for a criterion the rubric does not have")
     levels: dict[str, int] = {}
     reasons: dict[str, str] = {}
     for name in wanted:

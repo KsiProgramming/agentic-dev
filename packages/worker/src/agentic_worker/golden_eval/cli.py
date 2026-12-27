@@ -47,7 +47,7 @@ from agentic_engine.golden import (
 from agentic_engine.golden.rubric import TOP_LEVEL, Rubric, Verdict
 from agentic_engine.templates import get_template
 from agentic_runtime import Provider
-from agentic_secrets import install_redaction, registered
+from agentic_secrets import install_redaction, redact_patterns, registered
 from agentic_store import (
     DEFAULT_WORKSPACE_ID,
     delete_github_user_connection,
@@ -153,13 +153,15 @@ def format_result(result: GoldenResult, web: str | None = None) -> list[str]:
     return lines
 
 
+_WWW = re.compile(r"\b(www)\.", re.IGNORECASE)
 _MARKUP = re.compile(r"([\\`*_{}\[\]<>()#!|~@])")
 
 
 def _plain(text: str) -> str:
     """`text` with Markdown's marks escaped: a judge's reason comes from the output and the repo,
     so it must not become a link, an image or HTML in a summary."""
-    return _MARKUP.sub(r"\\\1", text).replace("://", ":\u200b//")
+    escaped = _MARKUP.sub(r"\\\1", text).replace("://", ":\u200b//")
+    return _WWW.sub("\\1\u200b.", escaped)
 
 
 def summary_markdown(report: GoldenReport) -> str:
@@ -206,7 +208,20 @@ def write_baseline(
     entries. Returns the cases left as they were, and those whose passing entry is replaced by a
     failing one, which the person who commits it must mean."""
     everything = {c.id: c for c in load_cases(root)}
-    judged = {r.case: r for r in results if r.status != "error"}
+    held = {
+        r.case
+        for template in {c.template for c in cases}
+        if (before := load_baseline(root, template))
+        for r in before.results
+        if r.verdict and r.verdict.levels
+    }
+    judged = {
+        r.case: r
+        for r in results
+        if r.status != "error"
+        # A judge that failed this time would drop the levels replay guards the case with.
+        and not (r.case in held and not (r.verdict and r.verdict.levels))
+    }
     for recording in recordings:
         if recording.case in judged:
             case = everything[recording.case]
@@ -265,7 +280,10 @@ async def judge_case(
     except Exception as e:
         log.exception("case %s could not be judged", case.id)
         return Judgement(
-            Verdict(rubric=rubric.hash, not_judged=short_reason(f"the judge failed: {e!r}"))
+            Verdict(
+                rubric=rubric.hash,
+                not_judged=short_reason(redact_patterns(f"the judge failed: {e!r}")),
+            )
         )
 
 
@@ -402,7 +420,10 @@ async def _live(args: argparse.Namespace) -> int:
             dirty=args.dirty,
         )
         if left:
-            print(f"not recorded, as they could not be judged: {', '.join(left)}", file=sys.stderr)
+            print(
+                f"not recorded, as the run or the judge did not judge them: {', '.join(left)}",
+                file=sys.stderr,
+            )
         if worse:
             print(
                 f"these passed in the baseline and now fail: {', '.join(worse)}. Read their runs "
@@ -420,7 +441,8 @@ async def stored_material(
     summary = await get_run_summary(sessions, run_id)
     if stored is None or summary is None:
         raise SystemExit(f"no run {run_id}")
-    if (summary.template_id, stored.base_sha) != (case.template, case.sha):
+    ran = (summary.template_id, stored.base_sha, summary.template_parameters or {}, stored.input)
+    if ran != (case.template, case.sha, case.parameters, case.input):
         raise SystemExit(f"run {run_id} is not a run of the case {case.id}")
     material = await gather(sessions, run_id, case)
     if isinstance(material, str):
@@ -509,7 +531,10 @@ async def _judge(args: argparse.Namespace) -> int:
         github_user = build_github_user(settings)
         connection = None
         if provider == "copilot":
-            chosen = args.connection or await pick_source(sessions, workspace)
+            try:
+                chosen = args.connection or await pick_source(sessions, workspace)
+            except SeedError as e:
+                raise SystemExit(str(e)) from None
             connection = (chosen, "golden judge")
         open_runtime = run_runtimes(
             settings, sessions, build_keys(settings), github_user=github_user
