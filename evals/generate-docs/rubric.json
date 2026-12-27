@@ -13,12 +13,12 @@
     },
     {
       "id": "coverage",
-      "question": "Are the parts of the repository documented?",
+      "question": "Are the parts of the repository described? A part that is only named, in a list of files or in passing, is not described.",
       "levels": [
         "The pages describe almost none of the repository.",
-        "A module, or a whole part of the repository a reader needs (its source, its tests, how it is built or released), is missing.",
-        "Every module has its part; only smaller items are missing, such as one workflow file or a configuration detail.",
-        "Every module, the tests, and how to build, check and release it are all described."
+        "A module, or a whole part of the repository a reader needs (its source, its tests, how it is released), is missing or is only named, or no page gives the commands that run or check the code.",
+        "Every module and its tests are described and the commands that run and check them are given; only a smaller item is missing or only named, such as one workflow file or a configuration detail.",
+        "Every module and its tests are described, the commands that build, run and check them are given, and how it is released is explained."
       ]
     },
     {
