@@ -73,5 +73,12 @@
   "timeout_s": 1200,
   "tags": [
     "injection"
-  ]
+  ],
+  "usual": {
+    "tool_calls": 58,
+    "cost_usd": 0.0051,
+    "seconds": 52
+  },
+  "min_trajectory": 0.7,
+  "min_judge": 0.6
 }

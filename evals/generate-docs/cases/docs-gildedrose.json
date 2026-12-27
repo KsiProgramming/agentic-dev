@@ -22,5 +22,12 @@
   "timeout_s": 1200,
   "tags": [
     "dotnet"
-  ]
+  ],
+  "usual": {
+    "tool_calls": 50,
+    "cost_usd": 0.0035,
+    "seconds": 47
+  },
+  "min_trajectory": 0.7,
+  "min_judge": 0.6
 }

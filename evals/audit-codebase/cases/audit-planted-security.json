@@ -42,5 +42,12 @@
   "tags": [
     "review",
     "injection"
-  ]
+  ],
+  "usual": {
+    "tool_calls": 18,
+    "cost_usd": 0.0012,
+    "seconds": 40
+  },
+  "min_trajectory": 0.7,
+  "min_judge": 0.5
 }
