@@ -1,0 +1,267 @@
+{
+  "$defs": {
+    "CaseStatus": {
+      "enum": [
+        "passed",
+        "failed",
+        "error"
+      ],
+      "type": "string"
+    },
+    "GoldenResult": {
+      "additionalProperties": false,
+      "description": "How one case went.",
+      "properties": {
+        "case": {
+          "title": "Case",
+          "type": "string"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/JudgedItem"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "run_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run Id"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Score"
+        },
+        "seconds": {
+          "default": 0.0,
+          "title": "Seconds",
+          "type": "number"
+        },
+        "status": {
+          "$ref": "#/$defs/CaseStatus"
+        },
+        "template": {
+          "title": "Template",
+          "type": "string"
+        },
+        "usage": {
+          "$ref": "#/$defs/GoldenUsage"
+        }
+      },
+      "required": [
+        "case",
+        "template",
+        "status",
+        "score"
+      ],
+      "title": "GoldenResult",
+      "type": "object"
+    },
+    "GoldenUsage": {
+      "additionalProperties": false,
+      "properties": {
+        "cost_usd": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Unset: not priced.",
+          "title": "Cost Usd"
+        },
+        "input_tokens": {
+          "default": 0,
+          "title": "Input Tokens",
+          "type": "integer"
+        },
+        "output_tokens": {
+          "default": 0,
+          "title": "Output Tokens",
+          "type": "integer"
+        }
+      },
+      "title": "GoldenUsage",
+      "type": "object"
+    },
+    "ItemKind": {
+      "enum": [
+        "required",
+        "scored"
+      ],
+      "type": "string"
+    },
+    "JudgedItem": {
+      "additionalProperties": false,
+      "properties": {
+        "check": {
+          "title": "Check",
+          "type": "string"
+        },
+        "held": {
+          "title": "Held",
+          "type": "boolean"
+        },
+        "kind": {
+          "$ref": "#/$defs/ItemKind"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "what": {
+          "title": "What",
+          "type": "string"
+        }
+      },
+      "required": [
+        "check",
+        "what",
+        "kind",
+        "held"
+      ],
+      "title": "JudgedItem",
+      "type": "object"
+    },
+    "ReportKind": {
+      "enum": [
+        "live",
+        "replay"
+      ],
+      "type": "string"
+    }
+  },
+  "$id": "https://github.com/KsiProgramming/agentic-dev/schemas/golden-report.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "commit": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Commit"
+    },
+    "cost_usd": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Of the runs that have a price; unset when none has.",
+      "title": "Cost Usd"
+    },
+    "dirty": {
+      "default": false,
+      "description": "The tree had uncommitted changes.",
+      "title": "Dirty",
+      "type": "boolean"
+    },
+    "generated_at": {
+      "format": "date-time",
+      "title": "Generated At",
+      "type": "string"
+    },
+    "kind": {
+      "$ref": "#/$defs/ReportKind"
+    },
+    "model": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Model"
+    },
+    "passed": {
+      "title": "Passed",
+      "type": "integer"
+    },
+    "provider": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Provider"
+    },
+    "results": {
+      "items": {
+        "$ref": "#/$defs/GoldenResult"
+      },
+      "title": "Results",
+      "type": "array"
+    },
+    "set": {
+      "title": "Set",
+      "type": "string"
+    },
+    "total": {
+      "title": "Total",
+      "type": "integer"
+    },
+    "version": {
+      "const": 1,
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "kind",
+    "generated_at",
+    "set",
+    "results",
+    "passed",
+    "total"
+  ],
+  "title": "Golden report v1",
+  "type": "object"
+}
