@@ -140,15 +140,16 @@ def decide(
             else:
                 verdict = "not_run" if sure == "pending" else "not_judged"
         found.append(CaseDecision(case=case, verdict=verdict, before=earlier, after=shown))
-    status: GateStatus = "allowed"
-    for verdict, then in (
-        ("not_run", "not_evaluated"),
-        ("worse", "worse"),
-        ("not_judged", "incomplete"),
-    ):
-        if any(c.verdict == verdict for c in found):
-            status = then
-            break
+    verdicts = {c.verdict for c in found}
+    status: GateStatus = (
+        "not_evaluated"
+        if "not_run" in verdicts
+        else "worse"
+        if "worse" in verdicts
+        else "incomplete"
+        if "not_judged" in verdicts
+        else "allowed"
+    )
     return GateDecision(status=status, cases=found)
 
 
