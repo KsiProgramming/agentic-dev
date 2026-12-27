@@ -13,6 +13,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from agentic_engine.events import RunEvent
 from agentic_engine.evidence import EvidencePack
 from agentic_engine.golden import (
     ChangedPath,
@@ -24,6 +25,7 @@ from agentic_engine.golden import (
     Part,
     TestsStatus,
     read_page,
+    read_trajectory,
     short_reason,
 )
 from agentic_runtime.findings import FindingsReport
@@ -142,6 +144,15 @@ async def collect(
             cost_usd=float(usage.estimated_usd) if usage.cost_complete else None,
         ),
         seconds=(active_ms or 0) / 1000,
+        trajectory=read_trajectory(events, case.expect.ends),
+        models=_models(events),
+    )
+
+
+def _models(events: Sequence[RunEvent]) -> list[str]:
+    """The models that served the run's calls: the judge is chosen from another vendor."""
+    return sorted(
+        {str(e.payload["model"]) for e in events if e.type == "usage" and e.payload.get("model")}
     )
 
 

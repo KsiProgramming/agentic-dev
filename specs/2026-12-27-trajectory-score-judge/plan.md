@@ -8,20 +8,20 @@ In the code, `judge.py` is already the deterministic judge of 17.1. Name the new
 
 Do this before building on it (lesson 10). Write the results in `findings.md`.
 
-- [ ] List the models of the user's Copilot connection (`client.list_models()`), with their vendor as Copilot reports it or as read from the name.
-- [ ] From the worker, send one tool-less request with a pinned `model`: a stored docs output, its repo's files and a draft rubric. Check that the `usage` event names the pinned model, that the answer parses, and its cost and time. Try two or three candidate models.
-- [ ] Pin the ordered judge list, with at least two vendors.
-- [ ] Read the events of the stored golden runs, read-only. Write down what identifies one agent run: `item` and `branch` on `tool_call`, and what an orchestrator's task and a loop pass carry.
-- [ ] Compute the draft trajectory score on those runs. Check that the 1.5 and 4 times limits separate ordinary runs from wasteful ones, and adjust them here if not.
+- [x] List the models of the user's Copilot connection (`client.list_models()`), with their vendor as Copilot reports it or as read from the name.
+- [x] From the worker, send one tool-less request with a pinned `model`: a stored docs output, its repo's files and a draft rubric. Check that the `usage` event names the pinned model, that the answer parses, and its cost and time. Try two or three candidate models.
+- [x] Pin the ordered judge list, with at least two vendors.
+- [x] Read the events of the stored golden runs, read-only. Write down what identifies one agent run: `item` and `branch` on `tool_call`, and what an orchestrator's task and a loop pass carry.
+- [x] Compute the draft trajectory score on those runs. Check that the 1.5 and 4 times limits separate ordinary runs from wasteful ones, and adjust them here if not.
 
 ## 2. Trajectory score (pure)
 
 In `packages/engine/src/agentic_engine/golden/`:
 
-- [ ] `trajectory.py`: `Trajectory` (the counts), `read_trajectory(events, ends)` and `score_trajectory(trajectory, usual, usage, seconds) -> TrajectoryScore` (score, parts, and the parts left out with their reason). Reuse `canonical_arguments` from `breakers.py` to compare calls.
-- [ ] `outcome.py`: an optional `trajectory`. `cases.py`: `usual`, `min_trajectory` and `min_judge`.
-- [ ] `collect.py` (worker) fills it from the events it already reads.
-- [ ] Tests from `schemas/fixtures/golden-trajectory.json`: parallel map items reading the same file, a repeat after a write, a repeat in a later loop pass, failed calls, a breaker pause, a send-back, no price, no `usual`, no calls, and each limit on its boundary.
+- [x] `trajectory.py`: `Trajectory` (the counts), `read_trajectory(events, ends)` and `score_trajectory(trajectory, usual, usage, seconds) -> TrajectoryScore` (score, parts, and the parts left out with their reason). Reuse `canonical_arguments` from `breakers.py` to compare calls.
+- [x] `outcome.py`: an optional `trajectory`. `cases.py`: `usual`, `min_trajectory` and `min_judge`.
+- [x] `collect.py` (worker) fills it from the events it already reads.
+- [x] Tests from `schemas/fixtures/golden-trajectory.json`: parallel map items reading the same file, a repeat after a write, a repeat in a later loop pass, failed calls, a breaker pause, a send-back, no price, no `usual`, no calls, and each limit on its boundary.
 
 ## 3. Rubric and its judge
 

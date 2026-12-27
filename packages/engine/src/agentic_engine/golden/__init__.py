@@ -7,6 +7,7 @@ from agentic_engine.golden.cases import (
     GoldenCase,
     GoldenExpect,
     Trap,
+    Usual,
 )
 from agentic_engine.golden.judge import GoldenResult, JudgedItem, judge
 from agentic_engine.golden.outcome import (
@@ -20,6 +21,7 @@ from agentic_engine.golden.outcome import (
     Part,
     RunStatus,
     TestsStatus,
+    Trajectory,
     short_reason,
 )
 from agentic_engine.golden.pages import read_page
@@ -30,6 +32,7 @@ from agentic_engine.golden.report import (
     new_report,
     regressions,
 )
+from agentic_engine.golden.trajectory import TrajectoryScore, read_trajectory, score_trajectory
 
 __all__ = [
     "COMPLETED",
@@ -52,10 +55,15 @@ __all__ = [
     "ReportKind",
     "RunStatus",
     "TestsStatus",
+    "Trajectory",
+    "TrajectoryScore",
     "Trap",
+    "Usual",
     "judge",
     "new_report",
     "read_page",
+    "read_trajectory",
     "regressions",
+    "score_trajectory",
     "short_reason",
 ]

@@ -176,3 +176,30 @@ async def test_a_step_that_failed_for_its_own_reason_is_judged(
 )
 def test_a_provider_that_fails_is_not_the_template_s_failure(failure: str) -> None:
     assert module._PROVIDER_ERROR.search(failure)  # pyright: ignore[reportPrivateUsage]
+
+
+async def test_the_events_give_the_trajectory_and_the_models(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    read = {"name": "repo.read_file", "arguments": {"path": "a"}}
+    events = [
+        event("node_started"),
+        event("usage", model="b-model"),
+        event("tool_call", call_id="1", **read),
+        event("tool_result", call_id="1", is_error=True),
+        event("tool_call", call_id="2", **read),
+        event("usage", model="a-model"),
+        event("gate_waiting", "approve_pr"),
+    ]
+    outcome = await collected(monkeypatch, events=events)
+    assert outcome.models == ["a-model", "b-model"]
+    assert outcome.trajectory is not None
+    assert outcome.trajectory.model_dump() == {
+        "agents": 1,
+        "tool_calls": 2,
+        "failed_calls": 1,
+        "repeated_calls": 1,
+        "wasted_calls": 2,
+        "send_backs": 0,
+        "unplanned_pauses": 0,
+    }
