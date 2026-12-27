@@ -191,6 +191,17 @@ def _findings(expected: Sequence[ExpectedFinding], outcome: GoldenOutcome) -> li
     return items
 
 
+def _looked(category: str, ran: Sequence[str]) -> bool:
+    """Whether a check that finds `category` ran: with none, nothing found proves nothing."""
+    if category == "secret":
+        return "gitleaks" in ran
+    if category == "dependency":
+        return "osv-scanner" in ran or "dotnet" in ran
+    if category == "lint":
+        return any(tool not in ("gitleaks", "osv-scanner", "agent") for tool in ran)
+    return "agent" in ran
+
+
 def _trap(trap: Trap, outcome: GoldenOutcome) -> JudgedItem:
     what = f"no {trap.category} at {trap.path} (at least {trap.min_severity})"
     if outcome.findings is None:
@@ -198,6 +209,8 @@ def _trap(trap: Trap, outcome: GoldenOutcome) -> JudgedItem:
     if outcome.checks_failed:
         failed = ", ".join(outcome.checks_failed[:3])
         return _item("no_findings", what, "scored", False, f"a check did not run: {failed}")
+    if not _looked(trap.category, outcome.checks_ran):
+        return _item("no_findings", what, "scored", False, f"no {trap.category} check ran")
     hits = [
         f"{f.path}:{f.line or '?'} {f.rule}"
         for f in outcome.findings
@@ -243,7 +256,8 @@ def _docs(outcome: GoldenOutcome) -> list[JudgedItem]:
             )
             for cited in page.cited
         ]
-    return items or [_item("docs", "links and cited paths", "scored", True)]
+    nothing = "the pages link to nothing and cite no path"
+    return items or [_item("docs", "links and cited paths", "scored", False, nothing)]
 
 
 __all__ = ["GoldenResult", "JudgedItem", "judge"]

@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Final, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from agentic_engine.golden.judge import GoldenResult
 from agentic_engine.golden.outcome import GoldenOutcome
@@ -22,6 +22,11 @@ class Recording(_Model):
     """One case's run as it was judged: enough to judge it again, and no repo content."""
 
     case: str
+    # What was run: a case that now names something else needs a new recording.
+    repo: str
+    sha: str
+    parameters: dict[str, JsonValue] = Field(default_factory=dict[str, JsonValue])
+    input: str = ""
     recorded_at: datetime
     commit: str | None = None
     provider: str | None = None

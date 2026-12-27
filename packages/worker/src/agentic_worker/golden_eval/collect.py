@@ -99,6 +99,12 @@ async def collect(
     if status not in ("completed", "waiting", "failed", "cancelled"):
         error = f"the run did not stop: it is still {status}"
 
+    for event in events:
+        # A provider that failed one step of a run that went on (a settled parallel).
+        failure = str(event.payload.get("error", "")) if event.type == "node_failed" else ""
+        if error is None and _PROVIDER_ERROR.search(failure):
+            error = failure
+
     rows = [r for r in await saved_changes(sessions, run_id) if r.kind != "wip"]
     changes = None
     if any(e.type == "branch_save_failed" for e in events):
@@ -112,7 +118,7 @@ async def collect(
     if case.expect.docs:
         pages = await _pages(case, rows, changes, list_files, unread)
 
-    findings, checks_failed = await _findings(sessions, run_id, unread)
+    findings, checks_ran, checks_failed = await _findings(sessions, run_id, unread)
     tests = await _tests(sessions, run_id, case, unread) if case.expect.tests_pass else None
 
     usage = summary.usage
@@ -124,6 +130,7 @@ async def collect(
         error=short_reason(error) if error else None,
         changes=changes,
         findings=findings,
+        checks_ran=checks_ran,
         checks_failed=checks_failed,
         pages=pages,
         tests=tests,
@@ -181,16 +188,16 @@ async def _pages(
 
 async def _findings(
     sessions: Sessions, run_id: UUID, unread: dict[Part, str]
-) -> tuple[list[OutcomeFinding] | None, list[str]]:
+) -> tuple[list[OutcomeFinding] | None, list[str], list[str]]:
     found = await get_run_artifact(sessions, run_id, FINDINGS)
     if found is None:
         unread["findings"] = f"the run has no {FINDINGS}"
-        return None, []
+        return None, [], []
     try:
         report = FindingsReport.model_validate_json(found[0].content)
     except ValueError:
         unread["findings"] = f"{FINDINGS} is not a findings report"
-        return None, []
+        return None, [], []
     findings = [
         OutcomeFinding(
             path=f.path,
@@ -210,7 +217,8 @@ async def _findings(
     ]
     if report.truncated:
         failed.append("the findings report is truncated")
-    return findings, failed
+    ran = sorted({c.tool for c in report.checks if c.status == "ran" and c.tool})
+    return findings, ran, failed
 
 
 async def _tests(

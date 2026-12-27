@@ -19,7 +19,12 @@
       "outcome": {
         "status": "completed",
         "changes": [],
-        "findings": []
+        "findings": [],
+        "checks_ran": [
+          "agent",
+          "gitleaks",
+          "ruff"
+        ]
       },
       "status": "passed",
       "score": 1.0,
@@ -477,6 +482,11 @@
             "rule": "r",
             "tool": "agent"
           }
+        ],
+        "checks_ran": [
+          "agent",
+          "gitleaks",
+          "ruff"
         ]
       },
       "status": "passed",
@@ -521,6 +531,11 @@
             "rule": "r",
             "tool": "agent"
           }
+        ],
+        "checks_ran": [
+          "agent",
+          "gitleaks",
+          "ruff"
         ]
       },
       "status": "failed",
@@ -575,6 +590,11 @@
             "rule": "r",
             "tool": "agent"
           }
+        ],
+        "checks_ran": [
+          "agent",
+          "gitleaks",
+          "ruff"
         ]
       },
       "status": "failed",
@@ -643,6 +663,11 @@
             "tool": "agent",
             "package": "pyyaml"
           }
+        ],
+        "checks_ran": [
+          "agent",
+          "gitleaks",
+          "ruff"
         ]
       },
       "status": "failed",
@@ -697,6 +722,11 @@
             "rule": "r",
             "tool": "agent"
           }
+        ],
+        "checks_ran": [
+          "agent",
+          "gitleaks",
+          "ruff"
         ]
       },
       "status": "failed",
@@ -739,6 +769,11 @@
             "rule": "r",
             "tool": "agent"
           }
+        ],
+        "checks_ran": [
+          "agent",
+          "gitleaks",
+          "ruff"
         ]
       },
       "status": "passed",
@@ -784,6 +819,11 @@
             "rule": "r",
             "tool": "agent"
           }
+        ],
+        "checks_ran": [
+          "agent",
+          "gitleaks",
+          "ruff"
         ]
       },
       "status": "failed",
@@ -1017,6 +1057,11 @@
         "status": "completed",
         "changes": [],
         "findings": [],
+        "checks_ran": [
+          "agent",
+          "gitleaks",
+          "ruff"
+        ],
         "checks_failed": [
           "gitleaks: timed out"
         ]
@@ -1025,6 +1070,77 @@
       "score": 0.0,
       "failing": [
         "no secret at ** (at least info)"
+      ]
+    },
+    {
+      "name": "a-trap-whose-check-never-ran",
+      "case": {
+        "id": "a-trap-whose-check-never-ran",
+        "template": "audit-codebase",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "completed",
+          "no_findings": [
+            {
+              "path": "**",
+              "category": "dependency"
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "status": "completed",
+        "changes": [],
+        "findings": [],
+        "checks_ran": [
+          "agent",
+          "gitleaks",
+          "ruff"
+        ]
+      },
+      "status": "failed",
+      "score": 0.0,
+      "failing": [
+        "no dependency at ** (at least info)"
+      ]
+    },
+    {
+      "name": "docs-that-name-nothing",
+      "case": {
+        "id": "docs-that-name-nothing",
+        "template": "generate-docs",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "approve",
+          "docs": true
+        }
+      },
+      "outcome": {
+        "status": "waiting",
+        "stopped_at": "approve",
+        "changes": [],
+        "pages": [
+          {
+            "path": "docs/README.md"
+          }
+        ]
+      },
+      "status": "failed",
+      "score": 0.0,
+      "failing": [
+        "links and cited paths"
       ]
     },
     {

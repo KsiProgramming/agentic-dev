@@ -12,7 +12,9 @@
       "docs/**"
     ],
     "files": [
-      "docs/README.md"
+      "docs/README.md",
+      "docs/src-Core.md",
+      "docs/tests-Core.Tests.md"
     ],
     "docs": true
   },

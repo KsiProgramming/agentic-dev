@@ -43,7 +43,7 @@ from agentic_engine.golden import (
 from agentic_engine.templates import get_template
 from agentic_runtime import Provider
 from agentic_secrets import install_redaction
-from agentic_store import DEFAULT_WORKSPACE_ID
+from agentic_store import DEFAULT_WORKSPACE_ID, delete_github_user_connection
 from agentic_worker.evaluation import COPILOT_TOKEN_ENV, SeedError, git_commit, write_json
 from agentic_worker.golden_eval.loader import (
     BASELINE,
@@ -116,18 +116,25 @@ def write_baseline(
     commit: str | None,
     provider: str | None,
     model: str | None,
-) -> list[str]:
+) -> tuple[list[str], list[str]]:
     """Write `<out>/<template>/recordings/<case>.json` and `baseline.json`, laid out as `evals/`.
     A run that could not be judged replaces nothing, and a partial set keeps the other cases'
-    entries. Returns the cases left as they were."""
+    entries. Returns the cases left as they were, and those whose passing entry is replaced by a
+    failing one, which the person who commits it must mean."""
     everything = {c.id: c for c in load_cases(root)}
     judged = {r.case: r for r in results if r.status != "error"}
     for recording in recordings:
         if recording.case in judged:
             case = everything[recording.case]
             write_json(out / case.template / "recordings" / f"{case.id}.json", recording)
+    worse: list[str] = []
     for template in sorted({everything[c].template for c in judged}):
         before = load_baseline(root, template)
+        worse += [
+            r.case
+            for r in (before.results if before else [])
+            if r.status == "passed" and r.case in judged and judged[r.case].status != "passed"
+        ]
         merged = {r.case: r for r in before.results} if before else {}
         merged |= {
             name: r.model_copy(update={"run_id": None})
@@ -139,7 +146,7 @@ def write_baseline(
             "live", kept, set_name="full", commit=commit, provider=provider, model=model
         )
         write_json(out / template / BASELINE, report)
-    return sorted({c.id for c in cases} - set(judged))
+    return sorted({c.id for c in cases} - set(judged)), sorted(worse)
 
 
 async def _live(args: argparse.Namespace) -> int:
@@ -169,9 +176,10 @@ async def _live(args: argparse.Namespace) -> int:
     redis = Redis.from_url(settings.redis_url)  # pyright: ignore[reportUnknownMemberType]
     results: list[GoldenResult] = []
     recordings: list[Recording] = []
+    workspace: GoldenWorkspace | None = None
     try:
         try:
-            workspace: GoldenWorkspace = await seed_golden_workspace(
+            workspace = await seed_golden_workspace(
                 sessions,
                 keys,
                 settings,
@@ -212,6 +220,11 @@ async def _live(args: argparse.Namespace) -> int:
             )
             print("\n".join(format_result(result, settings.web_base_url)), flush=True)
     finally:
+        # The copy of the person's token is for this evaluation only.
+        if workspace is not None and workspace.copilot_connection is not None:
+            await delete_github_user_connection(
+                sessions, workspace.id, workspace.copilot_connection[0]
+            )
         await redis.aclose()
         await engine.dispose()
     report = new_report(
@@ -228,7 +241,7 @@ async def _live(args: argparse.Namespace) -> int:
     (out / "summary.md").write_text(summary_markdown(report), encoding="utf-8", newline="\n")
     print(f"{report.passed} of {report.total} passed, cost {_cost(report.cost_usd)}")
     if args.update_baseline:
-        left = write_baseline(
+        left, worse = write_baseline(
             out / "evals",
             root,
             cases,
@@ -240,6 +253,12 @@ async def _live(args: argparse.Namespace) -> int:
         )
         if left:
             print(f"not recorded, as they could not be judged: {', '.join(left)}", file=sys.stderr)
+        if worse:
+            print(
+                f"these passed in the baseline and now fail: {', '.join(worse)}. Read their runs "
+                "before committing the new baseline",
+                file=sys.stderr,
+            )
     return 0 if report.passed == report.total else 1
 
 
@@ -250,9 +269,20 @@ def replay(root: Path, pattern: str) -> tuple[GoldenReport, list[str]]:
     results = [replay_case(c, recordings[c.id]) for c in cases if c.id in recordings]
     report = new_report("replay", results, set_name="full", commit=git_commit())
     found: list[str] = []
-    for baseline in load_baselines(root).values():
+    baselines = load_baselines(root)
+    for baseline in baselines.values():
         chosen = [r for r in baseline.results if fnmatch.fnmatchcase(r.case, pattern)]
         found += regressions(report, baseline.model_copy(update={"results": chosen}))
+    # A case nothing was recorded for would otherwise never be checked.
+    named = {line.split(":")[0] for line in found}
+    for case in cases:
+        entries = baselines[case.template].results if case.template in baselines else []
+        if case.id in named:
+            continue
+        if case.id not in recordings:
+            found.append(f"{case.id}: has no recording")
+        elif case.id not in {r.case for r in entries}:
+            found.append(f"{case.id}: is not in its template's baseline")
     return report, found
 
 

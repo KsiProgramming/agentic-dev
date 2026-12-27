@@ -9,6 +9,7 @@ from agentic_engine.golden import GoldenCase, GoldenOutcome, Recording, judge, n
 from agentic_worker.evaluation import write_json
 from agentic_worker.golden_eval import cli
 from agentic_worker.golden_eval.loader import GoldenSetError, load_baseline, load_cases
+from agentic_worker.golden_eval.runner import recording_of
 
 SHA = "a" * 40
 FINDING = {
@@ -44,7 +45,9 @@ def recording(name: str, *findings: dict[str, object]) -> Recording:
     outcome = GoldenOutcome.model_validate(
         {"status": "completed", "changes": [], "findings": list(findings)}
     )
-    return Recording(case=name, recorded_at=datetime.now(UTC), outcome=outcome)
+    return recording_of(
+        case(name), outcome, commit="c", provider="copilot", model="auto", at=datetime.now(UTC)
+    )
 
 
 def golden_set(root: Path, *names: str) -> list[GoldenCase]:
@@ -61,7 +64,7 @@ def baseline_of(root: Path, cases: list[GoldenCase]) -> None:
     left = cli.write_baseline(
         root, root, cases, results, recordings, commit="c", provider="copilot", model="auto"
     )
-    assert left == []
+    assert left == ([], [])
 
 
 def run_replay(root: Path, *extra: str) -> int:
@@ -109,13 +112,11 @@ def test_a_partial_update_keeps_the_other_entries_and_an_error_replaces_nothing(
     cases = golden_set(tmp_path, "one", "two", "three")
     baseline_of(tmp_path, cases)
     one, two = cases[0], cases[2]
-    broken = Recording(
-        case=two.id, recorded_at=datetime.now(UTC), outcome=GoldenOutcome(error="no provider")
-    )
+    broken = recording("three").model_copy(update={"outcome": GoldenOutcome(error="no provider")})
     fresh = recording(one.id)
     results = [judge(one, fresh.outcome), judge(two, broken.outcome)]
 
-    left = cli.write_baseline(
+    left, worse = cli.write_baseline(
         tmp_path,
         tmp_path,
         [one, two],
@@ -127,6 +128,7 @@ def test_a_partial_update_keeps_the_other_entries_and_an_error_replaces_nothing(
     )
 
     assert left == [two.id]
+    assert worse == [one.id]
     report = load_baseline(tmp_path, "audit-codebase")
     assert report is not None
     assert {r.case: r.status for r in report.results} == {
@@ -138,6 +140,25 @@ def test_a_partial_update_keeps_the_other_entries_and_an_error_replaces_nothing(
     assert all(r.run_id is None for r in report.results)
     kept = (tmp_path / "audit-codebase" / "recordings" / f"{two.id}.json").read_text("utf-8")
     assert "no provider" not in kept
+
+
+def test_replay_fails_on_a_case_nothing_was_recorded_for(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    golden_set(tmp_path, "one")
+    assert run_replay(tmp_path) == 1
+    assert "one: has no recording" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("changed", [{"sha": "b" * 40}, {"input": "look at the API"}])
+def test_replay_fails_on_a_recording_of_another_version_of_the_case(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], changed: dict[str, object]
+) -> None:
+    baseline_of(tmp_path, golden_set(tmp_path, "one"))
+    write_json(tmp_path / "audit-codebase" / "cases" / "one.json", case("one", **changed))
+
+    assert run_replay(tmp_path) == 1
+    assert "another version of the case" in capsys.readouterr().err
 
 
 def test_a_case_file_must_match_its_name_and_folder(tmp_path: Path) -> None:

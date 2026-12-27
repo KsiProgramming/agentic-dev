@@ -35,12 +35,10 @@ STOPPED: Final = ("waiting", "completed", "failed", "cancelled")
 CANCEL_WAIT_S: Final = 120.0
 
 
-async def start_case(
-    sessions: Sessions, redis: Redis, workspace: GoldenWorkspace, case: GoldenCase
-) -> UUID:
+async def create_case_run(sessions: Sessions, workspace: GoldenWorkspace, case: GoldenCase) -> UUID:
     template = get_template(case.template)
     assert template is not None  # the case was validated
-    run_id = await create_run(
+    return await create_run(
         sessions,
         template.build_spec(case.parameters),
         case.input,
@@ -54,20 +52,23 @@ async def start_case(
         provider=workspace.provider,
         base_sha=case.sha,
     )
-    await enqueue_run(redis, run_id)
-    return run_id
 
 
 async def wait_for_stop(sessions: Sessions, run_id: UUID, timeout_s: float, poll_s: float) -> bool:
-    """Whether the run ended or paused within `timeout_s`."""
-    with contextlib.suppress(TimeoutError):
-        async with asyncio.timeout(timeout_s):
-            while True:
-                summary = await get_run_summary(sessions, run_id)
-                if summary is not None and summary.status in STOPPED:
-                    return True
-                await asyncio.sleep(poll_s)
-    return False
+    """Whether the run ended or paused within `timeout_s` of starting. Time queued behind other
+    runs (a worker takes one at a time) has a limit of its own, as long."""
+    clock = asyncio.get_running_loop().time
+    deadline = clock() + timeout_s
+    queued = True
+    while True:
+        summary = await get_run_summary(sessions, run_id)
+        if summary is not None and summary.status in STOPPED:
+            return True
+        if queued and summary is not None and summary.status == "running":
+            queued, deadline = False, clock() + timeout_s
+        if clock() >= deadline:
+            return False
+        await asyncio.sleep(poll_s)
 
 
 async def stop_run(
@@ -101,9 +102,10 @@ async def run_case(
 ) -> tuple[GoldenOutcome, UUID]:
     """Run `case` and return what it produced. The outcome is read before the run is cancelled;
     however this ends (a timeout, an error, an interrupt), the run is not left going."""
-    run_id = await start_case(sessions, redis, workspace, case)
-    started(run_id)
+    run_id = await create_case_run(sessions, workspace, case)
     try:
+        started(run_id)
+        await enqueue_run(redis, run_id)
         stopped = await wait_for_stop(sessions, run_id, case.timeout_s, poll_s)
         outcome = await collect(sessions, run_id, case, list_files)
         if not stopped:
@@ -125,6 +127,10 @@ def recording_of(
 ) -> Recording:
     return Recording(
         case=case.id,
+        repo=case.repo,
+        sha=case.sha,
+        parameters=case.parameters,
+        input=case.input,
         recorded_at=at,
         commit=commit,
         provider=provider,
@@ -134,4 +140,9 @@ def recording_of(
 
 
 def replay_case(case: GoldenCase, recording: Recording) -> GoldenResult:
+    """Judge the recording; one of another repo, commit, options or input cannot be judged."""
+    ran = (recording.repo, recording.sha, recording.parameters, recording.input)
+    if ran != (case.repo, case.sha, case.parameters, case.input):
+        stale = GoldenOutcome(error="the recording is of another version of the case: record anew")
+        return judge(case, stale)
     return judge(case, recording.outcome)

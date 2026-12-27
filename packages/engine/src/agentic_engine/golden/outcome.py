@@ -76,6 +76,10 @@ class GoldenOutcome(_Model):
     )
     changes: list[ChangedPath] | None = None
     findings: list[OutcomeFinding] | None = None
+    checks_ran: list[str] = Field(
+        default_factory=list[str],
+        description="The engines of the findings report's checks that ran (`agent` for a review).",
+    )
     checks_failed: list[str] = Field(
         default_factory=list[str],
         description="Checks of the findings report that did not run through: nothing found by "

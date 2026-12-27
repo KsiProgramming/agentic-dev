@@ -210,7 +210,7 @@ def audit(demo: Demo, **more: Any) -> GoldenCase:
         {
             "ends": "completed",
             "findings": [{"path": "src/app.py", "line": 1, "categories": ["security"]}],
-            "no_findings": [{"path": "**", "category": "secret"}],
+            "no_findings": [{"path": "**", "category": "security", "min_severity": "critical"}],
         },
         parameters={"checks": ["security"]},
         **more,

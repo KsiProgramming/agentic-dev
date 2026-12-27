@@ -27,6 +27,7 @@ SERVICES = ("postgres", "redis", "api", "worker")
 # Paths inside the worker container.
 REMOTE_OUT = "/tmp/golden-out"
 PID_FILE = "/tmp/golden-eval.pid"
+POLL_S = 1.0
 ACTIVE_RUNS = (
     'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "select id || chr(32) || status from runs '
     "where status in ('queued', 'running', 'waiting') order by created_at\""
@@ -122,19 +123,34 @@ def exec_args(args: argparse.Namespace) -> list[str]:
 
 
 def evaluate(stack: Stack, args: argparse.Namespace) -> int:
+    """Run the evaluation and return its exit code. Ctrl+C is passed to the process inside the
+    container, which cancels its run; a second one stops waiting for it."""
     process = stack.start(*exec_args(args))
-    try:
-        return process.wait()
-    except KeyboardInterrupt:
-        print("interrupting: the current run is being cancelled ...", file=sys.stderr)
-        stack.run("exec", "-T", "worker", "sh", "-c", f"kill -INT $(cat {PID_FILE})")
-        process.wait()
-        return 130
+    interrupted = signalled = False
+    while True:
+        try:
+            if interrupted and not signalled:  # the process may not have written its id yet
+                kill = f"kill -INT $(cat {PID_FILE})"
+                signalled = stack.run("exec", "-T", "worker", "sh", "-c", kill).returncode == 0
+            # In steps: a wait without a timeout cannot be interrupted on Windows.
+            code = process.wait(timeout=POLL_S)
+            return 130 if interrupted else code
+        except subprocess.TimeoutExpired:
+            continue
+        except KeyboardInterrupt:
+            if interrupted:
+                process.kill()
+                return 130
+            interrupted = True
+            print("interrupting: the current run is being cancelled ...", file=sys.stderr)
 
 
 def copy_out(stack: Stack, out: Path, update_baseline: bool) -> None:
-    shutil.rmtree(out, ignore_errors=True)
-    out.mkdir(parents=True)
+    out.mkdir(parents=True, exist_ok=True)
+    # Only what this script writes: `--out` may name a folder that holds other things.
+    for name in ("report.json", "summary.md"):
+        (out / name).unlink(missing_ok=True)
+    shutil.rmtree(out / "evals", ignore_errors=True)
     copied = stack.run("cp", f"worker:{REMOTE_OUT}/.", str(out))
     if copied.returncode != 0:
         print("no report was written", file=sys.stderr)
@@ -176,7 +192,7 @@ def main(argv: Sequence[str] | None = None, stack: Stack | None = None) -> int:
         for step in (("build", "api", "worker"), ("up", "-d", "--wait", "api", "worker")):
             if stack.run(*step, capture=False).returncode != 0:
                 return fail(f"docker compose {step[0]} failed")
-    stack.run("exec", "-T", "worker", "rm", "-rf", REMOTE_OUT)
+    stack.run("exec", "-T", "worker", "rm", "-rf", REMOTE_OUT, PID_FILE)
     code = evaluate(stack, args)
     copy_out(stack, args.out, args.update_baseline)
     return code

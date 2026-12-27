@@ -40,7 +40,7 @@ class FakeStack(golden_eval.Stack):
         code = self.code
 
         class Done:
-            def wait(self) -> int:
+            def wait(self, timeout: float | None = None) -> int:
                 return code
 
         return Done()
@@ -115,6 +115,33 @@ def test_the_token_is_passed_by_name_only(run: Any, monkeypatch: pytest.MonkeyPa
     assert run(stack, "fast", "--no-build") == 0
     assert golden_eval.TOKEN_ENV in stack.started
     assert not any("gho_secret_value" in part for part in stack.started)
+
+
+def test_an_interrupt_is_passed_into_the_container(run: Any) -> None:
+    class Interrupted(FakeStack):
+        def start(self, *args: str) -> Any:
+            waits = iter([subprocess.TimeoutExpired("x", 1), KeyboardInterrupt(), None])
+
+            class Running:
+                def wait(self, timeout: float | None = None) -> int:
+                    assert timeout is not None  # a wait without one ignores Ctrl+C on Windows
+                    if (stop := next(waits)) is not None:
+                        raise stop
+                    return 130
+
+            return Running()
+
+    stack = Interrupted()
+    assert run(stack, "fast", "--no-build") == 130
+    assert any("kill -INT" in part for call in stack.calls for part in call)
+
+
+def test_out_keeps_what_the_script_did_not_write(run: Any, tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "notes.txt").write_text("mine", encoding="utf-8")
+    assert run(FakeStack(), "fast", "--no-build") == 0
+    assert (out / "notes.txt").read_text(encoding="utf-8") == "mine"
 
 
 def test_only_update_baseline_writes_into_evals(

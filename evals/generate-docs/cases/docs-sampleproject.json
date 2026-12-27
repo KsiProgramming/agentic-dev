@@ -13,7 +13,8 @@
       "docs/**"
     ],
     "files": [
-      "docs/README.md"
+      "docs/README.md",
+      "docs/repository.md"
     ],
     "docs": true
   },

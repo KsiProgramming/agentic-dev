@@ -17,6 +17,7 @@ from agentic_secrets import KeyProvider
 from agentic_store import (
     create_workspace,
     get_github_installation,
+    list_connections,
     list_github_user_connections,
     put_github_connection,
     replace_policy_overrides,
@@ -72,10 +73,14 @@ async def seed_golden_workspace(
 ) -> GoldenWorkspace:
     """A new workspace `golden-eval-<date>-<id>`. `needs_github` names the cases whose template
     publishes: without a GitHub installation they cannot run."""
+    account = FAKE_ACCOUNT
     if settings.github == "fake":
         installation: int | None = FAKE_INSTALLATION_ID
     else:
         installation = await get_github_installation(sessions, source_workspace)
+        for found in await list_connections(sessions, source_workspace):
+            if found.provider == "github" and found.account_login:
+                account = found.account_login
     if installation is None and needs_github:
         raise SeedError(
             f"workspace {source_workspace} has no GitHub connection, which "
@@ -87,7 +92,7 @@ async def seed_golden_workspace(
         sessions, workspace.id, PolicyOverrides(sandbox_ttl_s=SANDBOX_TTL_S)
     )
     if installation is not None:
-        await put_github_connection(sessions, workspace.id, installation, FAKE_ACCOUNT)
+        await put_github_connection(sessions, workspace.id, installation, account)
     if provider == "claude":
         await connect_claude(sessions, keys, workspace.id)
         return GoldenWorkspace(workspace.id, provider)
