@@ -1,0 +1,86 @@
+{
+  "case": "audit-planted-scanners",
+  "repo": "https://github.com/KsiProgramming/parcel-tracker",
+  "sha": "3d285f36f8ca1c9f36b23cfa6c899bad46604a4d",
+  "parameters": {
+    "checks": [
+      "lint",
+      "secrets",
+      "dependencies"
+    ]
+  },
+  "input": "",
+  "recorded_at": "2026-12-27T11:35:35.003998Z",
+  "commit": "bb6a5ef3210b7ba509f3c6107e67afde46c688ef",
+  "provider": "copilot",
+  "model": "auto",
+  "outcome": {
+    "status": "completed",
+    "stopped_at": null,
+    "reason": null,
+    "error": null,
+    "changes": [],
+    "findings": [
+      {
+        "path": "requirements.txt",
+        "line": null,
+        "category": "dependency",
+        "severity": "critical",
+        "rule": "GHSA-8q59-q68h-6hv4",
+        "tool": "osv-scanner",
+        "package": "pyyaml"
+      },
+      {
+        "path": "parcel_tracker/settings.py",
+        "line": 11,
+        "category": "secret",
+        "severity": "high",
+        "rule": "generic-api-key",
+        "tool": "gitleaks",
+        "package": null
+      },
+      {
+        "path": "parcel_tracker/database.py",
+        "line": 4,
+        "category": "lint",
+        "severity": "medium",
+        "rule": "F401",
+        "tool": "ruff",
+        "package": null
+      },
+      {
+        "path": "parcel_tracker/database.py",
+        "line": 63,
+        "category": "lint",
+        "severity": "medium",
+        "rule": "F841",
+        "tool": "ruff",
+        "package": null
+      },
+      {
+        "path": "parcel_tracker/settings.py",
+        "line": 3,
+        "category": "lint",
+        "severity": "medium",
+        "rule": "F401",
+        "tool": "ruff",
+        "package": null
+      }
+    ],
+    "checks_ran": [
+      "gitleaks",
+      "osv-scanner",
+      "ruff"
+    ],
+    "checks_failed": [],
+    "pages": null,
+    "tests": null,
+    "unread": {},
+    "usage": {
+      "input_tokens": 3,
+      "output_tokens": 450,
+      "cost_usd": 0.00496758
+    },
+    "seconds": 16.605
+  }
+}

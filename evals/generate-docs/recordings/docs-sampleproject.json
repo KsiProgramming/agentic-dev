@@ -4,8 +4,8 @@
   "sha": "621e4974ca25ce531773def586ba3ed8e736b3fc",
   "parameters": {},
   "input": "",
-  "recorded_at": "2026-12-27T11:30:16.455553Z",
-  "commit": "37ada53d6bb50de30287c9dde420207242e60c6e",
+  "recorded_at": "2026-12-27T11:38:42.530939Z",
+  "commit": "bb6a5ef3210b7ba509f3c6107e67afde46c688ef",
   "provider": "copilot",
   "model": "auto",
   "outcome": {
@@ -44,14 +44,6 @@
         "links": [],
         "cited": [
           {
-            "path": "pyproject.toml",
-            "exists": true
-          },
-          {
-            "path": "src/sample",
-            "exists": true
-          },
-          {
             "path": "src/sample/__init__.py",
             "exists": true
           },
@@ -68,15 +60,23 @@
             "exists": true
           },
           {
+            "path": "pyproject.toml",
+            "exists": true
+          },
+          {
             "path": "noxfile.py",
             "exists": true
           },
           {
-            "path": "README.md",
+            "path": ".github/workflows/test.yml",
             "exists": true
           },
           {
-            "path": "LICENSE.txt",
+            "path": ".github/workflows/release.yml",
+            "exists": true
+          },
+          {
+            "path": "README.md",
             "exists": true
           }
         ]
@@ -87,10 +87,10 @@
       "findings": "the run has no findings.json"
     },
     "usage": {
-      "input_tokens": 13879,
-      "output_tokens": 2375,
-      "cost_usd": 0.001034
+      "input_tokens": 13597,
+      "output_tokens": 2594,
+      "cost_usd": 0.00104273
     },
-    "seconds": 35.708
+    "seconds": 37.22
   }
 }

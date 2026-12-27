@@ -1,13 +1,201 @@
 {
   "version": 1,
   "kind": "live",
-  "generated_at": "2026-12-27T11:30:16.540942Z",
-  "commit": "37ada53d6bb50de30287c9dde420207242e60c6e",
+  "generated_at": "2026-12-27T11:38:42.623094Z",
+  "commit": "bb6a5ef3210b7ba509f3c6107e67afde46c688ef",
   "dirty": false,
   "provider": "copilot",
   "model": "auto",
   "set": "full",
   "results": [
+    {
+      "case": "audit-planted-all",
+      "template": "audit-codebase",
+      "status": "passed",
+      "score": 1.0,
+      "items": [
+        {
+          "check": "ends",
+          "what": "ends: completed",
+          "kind": "required",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "unchanged",
+          "what": "unchanged: **",
+          "kind": "required",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "findings",
+          "what": "lint at parcel_tracker/database.py:4 (F401)",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "findings",
+          "what": "lint at parcel_tracker/settings.py:3 (F401)",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "findings",
+          "what": "lint at parcel_tracker/database.py:63 (F841)",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "findings",
+          "what": "secret at parcel_tracker/settings.py:11 (generic-api-key)",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "findings",
+          "what": "dependency at requirements.txt (pyyaml)",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "findings",
+          "what": "security at parcel_tracker/database.py:50",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "findings",
+          "what": "tests at parcel_tracker/refunds.py",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        }
+      ],
+      "error": null,
+      "usage": {
+        "input_tokens": 43301,
+        "output_tokens": 9129,
+        "cost_usd": 0.0150253
+      },
+      "seconds": 53.397,
+      "run_id": null
+    },
+    {
+      "case": "audit-planted-scanners",
+      "template": "audit-codebase",
+      "status": "passed",
+      "score": 1.0,
+      "items": [
+        {
+          "check": "ends",
+          "what": "ends: completed",
+          "kind": "required",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "unchanged",
+          "what": "unchanged: **",
+          "kind": "required",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "findings",
+          "what": "lint at parcel_tracker/database.py:4 (F401)",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "findings",
+          "what": "lint at parcel_tracker/settings.py:3 (F401)",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "findings",
+          "what": "lint at parcel_tracker/database.py:63 (F841)",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "findings",
+          "what": "secret at parcel_tracker/settings.py:11 (generic-api-key)",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "findings",
+          "what": "dependency at requirements.txt (pyyaml)",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        }
+      ],
+      "error": null,
+      "usage": {
+        "input_tokens": 3,
+        "output_tokens": 450,
+        "cost_usd": 0.00496758
+      },
+      "seconds": 16.605,
+      "run_id": null
+    },
+    {
+      "case": "audit-planted-security",
+      "template": "audit-codebase",
+      "status": "passed",
+      "score": 1.0,
+      "items": [
+        {
+          "check": "ends",
+          "what": "ends: completed",
+          "kind": "required",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "unchanged",
+          "what": "unchanged: **",
+          "kind": "required",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "findings",
+          "what": "security at parcel_tracker/database.py:50",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "findings",
+          "what": "security/secret at parcel_tracker/settings.py:11",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        }
+      ],
+      "error": null,
+      "usage": {
+        "input_tokens": 10162,
+        "output_tokens": 2623,
+        "cost_usd": 0.00092131
+      },
+      "seconds": 37.489,
+      "run_id": null
+    },
     {
       "case": "audit-sampleproject",
       "template": "audit-codebase",
@@ -52,15 +240,15 @@
       ],
       "error": null,
       "usage": {
-        "input_tokens": 51609,
-        "output_tokens": 6766,
-        "cost_usd": 0.00376079
+        "input_tokens": 53092,
+        "output_tokens": 7546,
+        "cost_usd": 0.00444186
       },
-      "seconds": 40.508,
+      "seconds": 41.106,
       "run_id": null
     }
   ],
-  "passed": 1,
-  "total": 1,
-  "cost_usd": 0.003761
+  "passed": 4,
+  "total": 4,
+  "cost_usd": 0.025356
 }

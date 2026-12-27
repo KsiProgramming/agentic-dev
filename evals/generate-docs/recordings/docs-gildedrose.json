@@ -4,8 +4,8 @@
   "sha": "e49bc49030367d41e496f2101ab4de1920622fb9",
   "parameters": {},
   "input": "",
-  "recorded_at": "2026-12-27T11:29:36.388104Z",
-  "commit": "37ada53d6bb50de30287c9dde420207242e60c6e",
+  "recorded_at": "2026-12-27T11:38:00.177375Z",
+  "commit": "bb6a5ef3210b7ba509f3c6107e67afde46c688ef",
   "provider": "copilot",
   "model": "auto",
   "outcome": {
@@ -57,42 +57,6 @@
             "exists": true
           },
           {
-            "path": "Item.cs",
-            "exists": true
-          },
-          {
-            "path": "UpdateQualityService.cs",
-            "exists": true
-          },
-          {
-            "path": "ItemMaturationService.cs",
-            "exists": true
-          },
-          {
-            "path": "IMaturingPolicy.cs",
-            "exists": true
-          },
-          {
-            "path": "ItemMaturingPolicy.cs",
-            "exists": true
-          },
-          {
-            "path": "ItemKind.cs",
-            "exists": true
-          },
-          {
-            "path": "ItemState.cs",
-            "exists": true
-          },
-          {
-            "path": "Quality.cs",
-            "exists": true
-          },
-          {
-            "path": "SellIn.cs",
-            "exists": true
-          },
-          {
             "path": "GildedRoseKata.Core.csproj",
             "exists": true
           },
@@ -119,11 +83,15 @@
             "exists": true
           },
           {
-            "path": "src/Core/GildedRoseKata.Core.csproj",
+            "path": "ProposedCode/ItemMaturationServiceTests.cs",
             "exists": true
           },
           {
             "path": "ProposedCode/Domain/ItemKindTests.cs",
+            "exists": true
+          },
+          {
+            "path": "ProposedCode/Domain/ItemMaturingPolicyTests.cs",
             "exists": true
           },
           {
@@ -135,15 +103,7 @@
             "exists": true
           },
           {
-            "path": "ProposedCode/Domain/ItemMaturingPolicyTests.cs",
-            "exists": true
-          },
-          {
-            "path": "ProposedCode/ItemMaturationServiceTests.cs",
-            "exists": true
-          },
-          {
-            "path": "GildedRoseKata.sln",
+            "path": "src/Core/GildedRoseKata.Core.csproj",
             "exists": true
           }
         ]
@@ -154,10 +114,10 @@
       "findings": "the run has no findings.json"
     },
     "usage": {
-      "input_tokens": 30692,
-      "output_tokens": 5229,
-      "cost_usd": 0.0026433
+      "input_tokens": 41306,
+      "output_tokens": 5951,
+      "cost_usd": 0.0031296
     },
-    "seconds": 43.497
+    "seconds": 46.858
   }
 }
