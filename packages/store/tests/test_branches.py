@@ -121,3 +121,21 @@ async def test_a_bundle_over_the_cap_is_not_saved(
     with pytest.raises(BundleTooLargeError, match="over the 64 MB"):
         await save_branch(sessions, run_id, "writer", "writer", huge)
     assert await versions(sessions, run_id) == 0
+
+
+async def test_a_run_pinned_to_a_commit_keeps_it(
+    sessions: async_sessionmaker[AsyncSession],
+) -> None:
+    run_id = await create_run(sessions, single_agent(), "go", base_sha=BASE)
+    run = await get_run(sessions, run_id)
+    assert run is not None and run.base_sha == BASE
+    # The worker's own record of the clone's commit does not replace it.
+    assert await record_base_sha(sessions, run_id, "b" * 40) == BASE
+
+
+@pytest.mark.parametrize("sha", ["HEAD", "a" * 39, "A" * 40, "a" * 41, "g" * 40, ""])
+async def test_a_malformed_commit_id_is_refused(
+    sessions: async_sessionmaker[AsyncSession], sha: str
+) -> None:
+    with pytest.raises(ValueError, match="40-character commit id"):
+        await create_run(sessions, single_agent(), "go", base_sha=sha)

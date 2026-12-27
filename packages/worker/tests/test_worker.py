@@ -3396,3 +3396,42 @@ async def test_done_when_a_second_run_at_the_same_commit_reuses_the_profile_an_a
         assert '"sha"' in str(result.payload["output"])
     done = await get_run(sessions, first)
     assert done is not None and done.spent >= Decimal("0.0021")
+
+
+# Phase 17.1: a run pinned to a commit.
+
+
+async def test_a_run_pinned_to_a_commit_is_cloned_there_after_the_branch_moved_on(
+    sessions: async_sessionmaker[AsyncSession], postgres_url: str, redis_url: str, tmp_path: Path
+) -> None:
+    repos = tmp_path / "repos"
+    origin = make_repo(repos / "hello")
+    rev_parse = ["git", "-C", str(origin), "rev-parse", "HEAD"]
+    pinned = (
+        await asyncio.to_thread(
+            subprocess.run, rev_parse, check=True, capture_output=True, text=True
+        )
+    ).stdout.strip()
+    commit_later(origin)
+    heads: list[str] = []
+
+    async def head(box: Sandbox) -> None:
+        heads.append((await box.exec(["git", "rev-parse", "HEAD"])).stdout.strip())
+
+    sandboxes = RecordingSandboxes(FakeSandboxManager(local_root=repos), inspect=head)
+    spec = load_spec("single-agent.json")
+    async with worker(postgres_url, redis_url, make_runtime=scripted({}), sandboxes=sandboxes):
+        run_id = await create_run(
+            sessions, spec, "go", RepoSource(url=str(origin)), base_sha=pinned
+        )
+        redis = Redis.from_url(redis_url)  # pyright: ignore[reportUnknownMemberType]
+        try:
+            await enqueue_run(redis, run_id)
+        finally:
+            await redis.aclose()
+        await wait_for_status(sessions, run_id, "completed")
+        await asyncio.wait_for(sandboxes.closed.wait(), 30)
+
+    assert heads == [pinned]
+    run = await get_run(sessions, run_id)
+    assert run is not None and run.base_sha == pinned
