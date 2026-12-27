@@ -227,6 +227,18 @@ async def test_gate_decisions_are_audited_with_paths_not_contents(
         "comment": "ok",
         "edited_files": 1,
         "edited_paths": ["docs/a.md"],
+        # The edit share (14.3): numbers only. This run has no diff to count from.
+        "edit_counts": {
+            "agent": 1,
+            "kept": 0,
+            "edited": 1,
+            "added": 0,
+            "files": 1,
+            "files_skipped": 0,
+            "gates": 1,
+            "gates_unedited": 0,
+            "diff_fallback": True,
+        },
     }
     assert "Secret draft" not in json.dumps(decisions[0].details)
     assert decisions[1].details == {"comment": None, "edited_files": 0, "edited_paths": []}

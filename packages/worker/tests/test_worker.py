@@ -1016,7 +1016,11 @@ async def test_an_approval_s_edits_are_committed_on_the_writer_s_branch(
         await asyncio.wait_for(sandboxes.closed.wait(), 10)
         sandboxes.closed.clear()
         waiting = [e for e in await list_run_events(sessions, run_id) if e.type == "gate_waiting"]
-        assert waiting[-1].payload["changes"] == [
+        changes: Any = waiting[-1].payload["changes"]
+        # Why each line is there (14.2) has its own tests: here, only that it names the writer.
+        whys = [change.pop("why") for change in changes]
+        assert [[r["last"]["step"] for r in why["ranges"]] for why in whys] == [["writer"]]
+        assert changes == [
             {
                 "node_id": "writer",
                 "path": "NOTES.md",
