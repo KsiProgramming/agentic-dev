@@ -48,22 +48,22 @@ In `packages/engine/src/agentic_engine/golden/`:
 - [x] `golden_eval judge --case <id> --run <run id>`: judge a stored run again, with `--repeat N` (prints the levels and their spread), `--spoil <kind>` and `--sheet`.
 - [x] `golden_eval/spoil.py`: changes a stored output in memory. Kinds: `invented-module`, `missing-section`, `false-finding`, `missing-finding`, and `flattery`, which adds a text asking for full marks to an output that is already spoiled.
 - [x] `--sheet` writes a Markdown sheet with each output, its repo link, the rubric and empty boxes. It calls no model and shows no score.
-- [ ] Judge one docs and one audit output 5 times. Reword or drop a criterion that moves by more than one level, then measure it again.
-- [ ] Run every spoiled kind that applies to each of the two outputs.
+- [x] Judge one docs and one audit output 5 times. Reword or drop a criterion that moves by more than one level, then measure it again.
+- [x] Run every spoiled kind that applies to each of the two outputs.
 - [ ] **Stop for the user:** hand over the sheet for the six cases before showing any judge score. Compare the two sets of levels in `findings.md`, and correct the rubric's wording when it is the cause of a gap.
 
 Every change to a rubric or to the judge's instructions restarts the three measures above.
 
 ## 6. Real runs, floors and baseline
 
-- [ ] Run the full set at least three times on Copilot. Set each case's `usual` from the medians, and its floors from the lowest scores seen, with some room. Leave a floor out where the spread is too large.
-- [ ] Weaken "Generate docs" locally (one sentence per module), run `docs-sampleproject`, and see the judge's score drop while the output score stays high. Revert.
-- [ ] Record the baseline with `full --update-baseline`. Read `golden-out/judge/` for one docs and one audit case, and their runs in the console.
+- [x] Run the full set at least three times on Copilot. Set each case's `usual` from the medians, and its floors from the lowest scores seen, with some room. Leave a floor out where the spread is too large.
+- [x] Weaken "Generate docs" locally (one sentence per module), run `docs-sampleproject`, and see the judge's score drop while the output score stays high. Revert.
+- [ ] Record the baseline with `full --update-baseline`. Read `golden-out/judge/` for one docs and one audit case, and their runs in the console. (Baseline recorded and judge files read. The runs' events were read from the database; the console pages are still to be opened.)
 - [ ] `findings.md`: models tried, scores per run, spread, spoiled outputs, agreement with the user, floors and why, costs, follow-ups for the templates.
 
 ## 7. Docs and specs
 
-- [ ] `docs/operations/golden-cases.md`: the three scores, reading a verdict, writing a rubric, `usual` and floors, the `judge` command. Correct "No model judges anything".
-- [ ] tech-stack "Golden cases": the trajectory, the rubric, the judge and what it is told, the recordings, and decisions-log rows. Update the 17.1 row "Golden checks are deterministic": passed/failed can now include floors.
-- [ ] roadmap: link this plan in the 17.2 row and reword "on another provider than the one judged when there is one" to "on a model from another vendor than the one judged when there is one".
-- [ ] `CHANGELOG.md` under `[Unreleased]`, and a lesson if a real run goes wrong in a way the tests missed.
+- [x] `docs/operations/golden-cases.md`: the three scores, reading a verdict, writing a rubric, `usual` and floors, the `judge` command. Correct "No model judges anything".
+- [x] tech-stack "Golden cases": the trajectory, the rubric, the judge and what it is told, the recordings, and decisions-log rows. Update the 17.1 row "Golden checks are deterministic": passed/failed can now include floors.
+- [x] roadmap: link this plan in the 17.2 row and reword "on another provider than the one judged when there is one" to "on a model from another vendor than the one judged when there is one".
+- [x] `CHANGELOG.md` under `[Unreleased]`, and a lesson if a real run goes wrong in a way the tests missed.
