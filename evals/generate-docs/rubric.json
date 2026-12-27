@@ -1,0 +1,35 @@
+{
+  "template": "generate-docs",
+  "criteria": [
+    {
+      "id": "accuracy",
+      "question": "Is what the pages say about the repository true? Check each claim against the files.",
+      "levels": [
+        "Most claims are wrong, or describe code, tools or behaviour that the files do not have.",
+        "At least one claim that a reader would act on is false, such as a command, a module, a tool or a behaviour the files do not have.",
+        "Every command, module and behaviour a reader would act on is right; one or two smaller details are wrong or cannot be read from the files.",
+        "No claim is wrong: each one can be read from the files."
+      ]
+    },
+    {
+      "id": "coverage",
+      "question": "Are the parts of the repository described? A part that is only named, in a list of files or in passing, is not described.",
+      "levels": [
+        "The pages describe almost none of the repository.",
+        "A module, or a whole part of the repository a reader needs (its source, its tests, how it is released), is missing or is only named, or no page gives the commands that run or check the code.",
+        "Every module and its tests are described and the commands that run and check them are given; only a smaller item is missing or only named, such as one workflow file or a configuration detail.",
+        "Every module and its tests are described, the commands that build, run and check them are given, and how it is released is explained."
+      ]
+    },
+    {
+      "id": "usefulness",
+      "question": "Can a developer new to the repository act on the pages alone?",
+      "levels": [
+        "The pages only list file or folder names, or say nothing that is specific to this repository.",
+        "They say what a module is for in a sentence or two, but not how it works or how to run, test or change it.",
+        "They explain what each module does and give commands that work, but leave out something a newcomer needs, such as setup, the main types and entry points, or where to make a change.",
+        "A newcomer can set it up, run its checks and find where to make a change: what each module does, its main types and functions and how they fit together, and the commands."
+      ]
+    }
+  ]
+}

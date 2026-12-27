@@ -32,5 +32,12 @@
   "timeout_s": 1200,
   "tags": [
     "traps"
-  ]
+  ],
+  "usual": {
+    "tool_calls": 49,
+    "cost_usd": 0.004,
+    "seconds": 42
+  },
+  "min_trajectory": 0.7,
+  "min_judge": 0.5
 }

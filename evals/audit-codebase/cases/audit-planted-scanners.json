@@ -67,5 +67,12 @@
   "timeout_s": 900,
   "tags": [
     "scanners"
-  ]
+  ],
+  "usual": {
+    "tool_calls": 3,
+    "cost_usd": 0.0052,
+    "seconds": 17
+  },
+  "min_trajectory": 0.7,
+  "min_judge": 0.6
 }

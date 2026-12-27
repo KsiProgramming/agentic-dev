@@ -208,6 +208,54 @@
       ],
       "title": "Trap",
       "type": "object"
+    },
+    "Usual": {
+      "additionalProperties": false,
+      "description": "What a run of the case usually takes, from the median of at least three runs (17.2): what\nthe trajectory score measures a run against. A figure left out is not scored.",
+      "properties": {
+        "cost_usd": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cost Usd"
+        },
+        "seconds": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Active seconds.",
+          "title": "Seconds"
+        },
+        "tool_calls": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tool Calls"
+        }
+      },
+      "title": "Usual",
+      "type": "object"
     }
   },
   "$id": "https://github.com/KsiProgramming/agentic-dev/schemas/golden-case.v1.json",
@@ -234,12 +282,42 @@
       "title": "Input",
       "type": "string"
     },
+    "min_judge": {
+      "anyOf": [
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Unset: the judge's score is only reported.",
+      "title": "Min Judge"
+    },
     "min_score": {
       "default": 1.0,
       "maximum": 1,
       "minimum": 0,
       "title": "Min Score",
       "type": "number"
+    },
+    "min_trajectory": {
+      "anyOf": [
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Unset: the trajectory score is only reported.",
+      "title": "Min Trajectory"
     },
     "parameters": {
       "additionalProperties": {
@@ -281,6 +359,17 @@
       "exclusiveMinimum": 0,
       "title": "Timeout S",
       "type": "integer"
+    },
+    "usual": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Usual"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     }
   },
   "required": [

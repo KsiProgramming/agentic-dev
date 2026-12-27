@@ -9,7 +9,7 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from redis.asyncio import Redis
@@ -33,6 +33,7 @@ from agentic_store import (
     put_github_connection,
 )
 from agentic_worker.evaluation import SeedError
+from agentic_worker.golden_eval import runner, seed
 from agentic_worker.golden_eval.collect import collect
 from agentic_worker.golden_eval.runner import run_case
 from agentic_worker.golden_eval.seed import (
@@ -373,6 +374,47 @@ async def test_the_golden_workspace_has_its_credentials_and_a_short_sandbox_life
     providers = {c.provider for c in await list_connections(sessions, workspace.id)}
     assert providers == {"claude", "github"}
     assert (await get_policy_overrides(sessions, workspace.id)).sandbox_ttl_s == 60
+
+
+async def test_a_claude_run_judged_on_copilot_gets_both_and_keeps_its_runs_on_claude(
+    sessions: Sessions, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
+    monkeypatch.setenv("AGENTIC_GITHUB", "fake")
+    connection = (uuid4(), "someone")
+
+    async def connect_copilot(*_: Any, **__: Any) -> tuple[UUID, str]:
+        return connection
+
+    monkeypatch.setattr(seed, "connect_copilot", connect_copilot)
+    key_file = tmp_path / "master.key"
+    generate_key_file(key_file)
+    source = await create_workspace(sessions, "golden-source")
+    await put_github_connection(sessions, source.id, FAKE_INSTALLATION_ID, FAKE_ACCOUNT)
+
+    workspace = await seed_golden_workspace(
+        sessions,
+        LocalKeyProvider.from_file(key_file),
+        WorkerSettings(),
+        provider="claude",
+        judge_provider="copilot",
+        source_workspace=source.id,
+        token_in_env=True,
+    )
+
+    assert workspace.provider == "claude" and workspace.copilot_connection == connection
+    providers = {c.provider for c in await list_connections(sessions, workspace.id)}
+    assert "claude" in providers
+    made: dict[str, Any] = {}
+
+    async def create_run(*_: Any, **given: Any) -> UUID:
+        made.update(given)
+        return uuid4()
+
+    monkeypatch.setattr(runner, "create_run", create_run)
+    one = golden(Demo(tmp_path), "audit-codebase", {"ends": "completed"})
+    await runner.create_case_run(sessions, workspace, one)
+    assert made["copilot_connection"] is None and made["provider"] == "claude"
 
 
 async def test_without_a_copilot_connection_or_github_it_says_what_to_do(

@@ -15,6 +15,7 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_engine.golden import GoldenCase, GoldenOutcome, GoldenResult, Recording, judge
+from agentic_engine.golden.rubric import Rubric, Verdict
 from agentic_engine.templates import get_template
 from agentic_sandbox import RepoSource
 from agentic_store import (
@@ -48,7 +49,10 @@ async def create_case_run(sessions: Sessions, workspace: GoldenWorkspace, case: 
         template_parameters=case.parameters,
         budget_usd=Decimal(str(case.budget_usd)),
         trigger="api",
-        copilot_connection=workspace.copilot_connection,
+        # A connection made for the judge alone is not the run's.
+        copilot_connection=(
+            workspace.copilot_connection if workspace.provider == "copilot" else None
+        ),
         provider=workspace.provider,
         base_sha=case.sha,
     )
@@ -124,6 +128,7 @@ def recording_of(
     provider: str | None,
     model: str | None,
     at: datetime,
+    verdict: Verdict | None = None,
 ) -> Recording:
     return Recording(
         case=case.id,
@@ -136,13 +141,24 @@ def recording_of(
         provider=provider,
         model=model,
         outcome=outcome,
+        verdict=None if verdict is None else verdict.without_reasons(),
     )
 
 
-def replay_case(case: GoldenCase, recording: Recording) -> GoldenResult:
-    """Judge the recording; one of another repo, commit, options or input cannot be judged."""
+def replay_case(
+    case: GoldenCase, recording: Recording, rubric: Rubric | None = None
+) -> GoldenResult:
+    """Judge the recording; one of another repo, commit, options or input cannot be judged, nor
+    one whose judge's levels were given under another rubric than `rubric`."""
     ran = (recording.repo, recording.sha, recording.parameters, recording.input)
     if ran != (case.repo, case.sha, case.parameters, case.input):
         stale = GoldenOutcome(error="the recording is of another version of the case: record anew")
         return judge(case, stale)
-    return judge(case, recording.outcome)
+    verdict = recording.verdict
+    # Only levels can go stale: a verdict that says why there are none holds under any rubric.
+    if verdict is not None and verdict.levels and (rubric is None or rubric.hash != verdict.rubric):
+        stale = GoldenOutcome(
+            error="the recording's verdict was given under another rubric: record anew"
+        )
+        return judge(case, stale)
+    return judge(case, recording.outcome, verdict=verdict)

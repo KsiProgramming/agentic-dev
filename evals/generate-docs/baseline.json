@@ -1,8 +1,8 @@
 {
   "version": 1,
   "kind": "live",
-  "generated_at": "2026-12-27T11:38:42.626897Z",
-  "commit": "bb6a5ef3210b7ba509f3c6107e67afde46c688ef",
+  "generated_at": "2026-12-27T15:02:44.347033Z",
+  "commit": "ce1dc13b247bdc35fa12e55fd26e6a2ddbe98815",
   "dirty": false,
   "provider": "copilot",
   "model": "auto",
@@ -72,7 +72,63 @@
         },
         {
           "check": "docs",
-          "what": "docs/src-Core.md: cites GildedRoseKata.Core.csproj",
+          "what": "docs/src-Core.md: cites OriginalCode/Item.cs",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/src-Core.md: cites OriginalCode/UpdateQualityService.cs",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/src-Core.md: cites ProposedCode/ItemMaturationService.cs",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/src-Core.md: cites ProposedCode/IMaturingPolicy.cs",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/src-Core.md: cites ProposedCode/Domain/ItemKind.cs",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/src-Core.md: cites ProposedCode/Domain/ItemMaturingPolicy.cs",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/src-Core.md: cites ProposedCode/Domain/ItemState.cs",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/src-Core.md: cites ProposedCode/Domain/Quality.cs",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/src-Core.md: cites ProposedCode/Domain/SellIn.cs",
           "kind": "scored",
           "held": true,
           "reason": ""
@@ -93,21 +149,7 @@
         },
         {
           "check": "docs",
-          "what": "docs/tests-Core.Tests.md: cites src/Core",
-          "kind": "scored",
-          "held": true,
-          "reason": ""
-        },
-        {
-          "check": "docs",
-          "what": "docs/tests-Core.Tests.md: cites GildedRoseKata.Core.Tests.csproj",
-          "kind": "scored",
-          "held": true,
-          "reason": ""
-        },
-        {
-          "check": "docs",
-          "what": "docs/tests-Core.Tests.md: cites ProposedCode/ItemMaturationServiceTests.cs",
+          "what": "docs/tests-Core.Tests.md: cites src/Core/GildedRoseKata.Core.csproj",
           "kind": "scored",
           "held": true,
           "reason": ""
@@ -142,20 +184,80 @@
         },
         {
           "check": "docs",
-          "what": "docs/tests-Core.Tests.md: cites src/Core/GildedRoseKata.Core.csproj",
+          "what": "docs/tests-Core.Tests.md: cites ProposedCode/ItemMaturationServiceTests.cs",
           "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/tests-Core.Tests.md: cites GildedRoseKata.Core.Tests.csproj",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "min_trajectory",
+          "what": "min_trajectory: 0.7",
+          "kind": "required",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "min_judge",
+          "what": "min_judge: 0.6",
+          "kind": "required",
           "held": true,
           "reason": ""
         }
       ],
       "error": null,
       "usage": {
-        "input_tokens": 41306,
-        "output_tokens": 5951,
-        "cost_usd": 0.0031296
+        "input_tokens": 41236,
+        "output_tokens": 5852,
+        "cost_usd": 0.00321397
       },
-      "seconds": 46.858,
-      "run_id": null
+      "seconds": 52.244,
+      "run_id": null,
+      "trajectory": {
+        "score": 0.9962962962962963,
+        "parts": {
+          "waste": 0.9814814814814815,
+          "steps": 1.0,
+          "cost": 1.0,
+          "time": 1.0,
+          "gates": 1.0
+        },
+        "left_out": {},
+        "counts": {
+          "agents": 4,
+          "tool_calls": 54,
+          "failed_calls": 1,
+          "repeated_calls": 0,
+          "wasted_calls": 1,
+          "send_backs": 0,
+          "unplanned_pauses": 0
+        }
+      },
+      "verdict": {
+        "rubric": "e931d7b216073b2c",
+        "provider": "copilot",
+        "model": "gemini-4-hydrogen",
+        "same_vendor": false,
+        "levels": {
+          "accuracy": 3,
+          "coverage": 2,
+          "usefulness": 3
+        },
+        "reasons": {},
+        "not_judged": null,
+        "usage": {
+          "input_tokens": 18095,
+          "output_tokens": 2919,
+          "cost_usd": 0.04694
+        }
+      },
+      "unchecked": []
     },
     {
       "case": "docs-sampleproject",
@@ -200,34 +302,6 @@
         },
         {
           "check": "docs",
-          "what": "docs/repository.md: cites src/sample/__init__.py",
-          "kind": "scored",
-          "held": true,
-          "reason": ""
-        },
-        {
-          "check": "docs",
-          "what": "docs/repository.md: cites src/sample/simple.py",
-          "kind": "scored",
-          "held": true,
-          "reason": ""
-        },
-        {
-          "check": "docs",
-          "what": "docs/repository.md: cites src/sample/package_data.dat",
-          "kind": "scored",
-          "held": true,
-          "reason": ""
-        },
-        {
-          "check": "docs",
-          "what": "docs/repository.md: cites tests/test_simple.py",
-          "kind": "scored",
-          "held": true,
-          "reason": ""
-        },
-        {
-          "check": "docs",
           "what": "docs/repository.md: cites pyproject.toml",
           "kind": "scored",
           "held": true,
@@ -235,7 +309,42 @@
         },
         {
           "check": "docs",
+          "what": "docs/repository.md: cites src/sample",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/repository.md: cites __init__.py",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/repository.md: cites simple.py",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
           "what": "docs/repository.md: cites noxfile.py",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/repository.md: cites README.md",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/repository.md: cites LICENSE.txt",
           "kind": "scored",
           "held": true,
           "reason": ""
@@ -256,23 +365,77 @@
         },
         {
           "check": "docs",
-          "what": "docs/repository.md: cites README.md",
+          "what": "docs/repository.md: cites src/sample/__init__.py",
           "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "min_trajectory",
+          "what": "min_trajectory: 0.7",
+          "kind": "required",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "min_judge",
+          "what": "min_judge: 0.65",
+          "kind": "required",
           "held": true,
           "reason": ""
         }
       ],
       "error": null,
       "usage": {
-        "input_tokens": 13597,
-        "output_tokens": 2594,
-        "cost_usd": 0.00104273
+        "input_tokens": 16583,
+        "output_tokens": 2844,
+        "cost_usd": 0.00121073
       },
-      "seconds": 37.22,
-      "run_id": null
+      "seconds": 39.223,
+      "run_id": null,
+      "trajectory": {
+        "score": 1.0,
+        "parts": {
+          "waste": 1.0,
+          "steps": 1.0,
+          "cost": 1.0,
+          "time": 1.0,
+          "gates": 1.0
+        },
+        "left_out": {},
+        "counts": {
+          "agents": 2,
+          "tool_calls": 19,
+          "failed_calls": 0,
+          "repeated_calls": 0,
+          "wasted_calls": 0,
+          "send_backs": 0,
+          "unplanned_pauses": 0
+        }
+      },
+      "verdict": {
+        "rubric": "e931d7b216073b2c",
+        "provider": "copilot",
+        "model": "gemini-4-hydrogen",
+        "same_vendor": false,
+        "levels": {
+          "accuracy": 2,
+          "coverage": 3,
+          "usefulness": 3
+        },
+        "reasons": {},
+        "not_judged": null,
+        "usage": {
+          "input_tokens": 8678,
+          "output_tokens": 2279,
+          "cost_usd": 0.026712
+        }
+      },
+      "unchecked": []
     }
   ],
   "passed": 2,
   "total": 2,
-  "cost_usd": 0.004172
+  "cost_usd": 0.004425,
+  "judge_cost_usd": 0.073652
 }

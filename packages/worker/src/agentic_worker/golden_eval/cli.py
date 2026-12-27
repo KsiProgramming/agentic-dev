@@ -1,6 +1,7 @@
 """The golden evaluation on the command line (17.1).
 
     uv run python scripts/golden_eval.py fast
+    uv run python scripts/golden_eval.py judge --case docs-sampleproject --run <run id>
     uv run python -m agentic_worker.golden_eval replay --check
 
 `live` runs the golden cases on the stack's worker, so it runs inside its container
@@ -8,7 +9,8 @@
 real provider (`AGENTIC_RUNTIME=claude`). Each run stays in a workspace of its own and can be read
 in the console; it is cancelled once its outcome is read, so nothing is pushed. `replay` judges
 the recorded outcomes again with today's checks, with no model and no database; `--check` exits 1
-on a regression against each template's `baseline.json`.
+on a regression against each template's `baseline.json`. `judge` asks the rubric judge (17.2)
+about runs already stored, to see how far it can be trusted.
 """
 
 import argparse
@@ -17,6 +19,7 @@ import contextlib
 import fnmatch
 import logging
 import os
+import re
 import signal
 import sys
 from collections.abc import Sequence
@@ -27,7 +30,7 @@ from uuid import UUID
 
 from pydantic import SecretStr
 from redis.asyncio import Redis
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from agentic_engine.golden import (
     CaseSet,
@@ -41,11 +44,19 @@ from agentic_engine.golden import (
     regressions,
     short_reason,
 )
+from agentic_engine.golden.rubric import TOP_LEVEL, Rubric, Verdict
 from agentic_engine.templates import get_template
 from agentic_runtime import Provider
-from agentic_secrets import install_redaction, registered
-from agentic_store import DEFAULT_WORKSPACE_ID, delete_github_user_connection
+from agentic_secrets import install_redaction, redact_patterns, registered
+from agentic_store import (
+    DEFAULT_WORKSPACE_ID,
+    delete_github_user_connection,
+    get_run,
+    get_run_summary,
+    list_run_events,
+)
 from agentic_worker.evaluation import COPILOT_TOKEN_ENV, SeedError, git_commit, write_json
+from agentic_worker.golden_eval.collect import run_models
 from agentic_worker.golden_eval.loader import (
     BASELINE,
     GoldenSetError,
@@ -54,10 +65,21 @@ from agentic_worker.golden_eval.loader import (
     load_baselines,
     load_cases,
     load_recordings,
+    load_rubrics,
 )
+from agentic_worker.golden_eval.material import Material, RepoContents, gather, repo_contents
+from agentic_worker.golden_eval.rubric_judge import JudgeContext, Judgement, judge_output
 from agentic_worker.golden_eval.runner import recording_of, replay_case, run_case
-from agentic_worker.golden_eval.seed import GoldenWorkspace, seed_golden_workspace
-from agentic_worker.main import WorkerSettings, build_keys, uses_github
+from agentic_worker.golden_eval.seed import GoldenWorkspace, pick_source, seed_golden_workspace
+from agentic_worker.golden_eval.sheet import scoring_sheet
+from agentic_worker.golden_eval.spoil import KINDS, spoil, spread
+from agentic_worker.main import (
+    WorkerSettings,
+    build_github_user,
+    build_keys,
+    run_runtimes,
+    uses_github,
+)
 
 log = logging.getLogger(__name__)
 
@@ -67,37 +89,99 @@ def _duration(seconds: float) -> str:
     return f"{whole // 60}m{whole % 60:02d}s" if whole >= 60 else f"{whole}s"
 
 
-def _cost(usd: float | None) -> str:
-    return "n/a" if usd is None else f"${usd:.2f}"
+def _cost(usd: float | None, places: int = 2) -> str:
+    return "n/a" if usd is None else f"${usd:.{places}f}"
+
+
+def _score(value: float | None) -> str:
+    return "-" if value is None else f"{value:.2f}"
+
+
+def _judge_score(result: GoldenResult) -> float | None:
+    return result.verdict.score if result.verdict else None
+
+
+def _details(result: GoldenResult) -> list[str]:
+    """What is behind the trajectory's and the judge's scores, one line each."""
+    lines: list[str] = []
+    if result.trajectory:
+        counts = result.trajectory.counts
+        figures = {
+            "waste": f"{counts.failed_calls} failed, {counts.repeated_calls} repeated calls",
+            "steps": f"{counts.tool_calls} tool calls",
+            "cost": _cost(result.usage.cost_usd),
+            "time": _duration(result.seconds),
+            "gates": f"{counts.send_backs} send-backs, {counts.unplanned_pauses} pauses",
+        }
+        parts = [
+            f"{name} {value:.2f}" + (f" ({figures[name]})" if value < 1 else "")
+            for name, value in result.trajectory.parts.items()
+        ]
+        lines.append(f"trajectory parts: {', '.join(parts)}")
+        lines += [
+            f"trajectory {name} not scored: {why}"
+            for name, why in result.trajectory.left_out.items()
+        ]
+    verdict = result.verdict
+    if verdict and verdict.not_judged:
+        lines.append(f"not judged: {verdict.not_judged}")
+    elif verdict:
+        same = ", a vendor that also served the run" if verdict.same_vendor else ""
+        lines.append(f"judged by {verdict.model}{same} ({_cost(verdict.usage.cost_usd, 3)})")
+        lines += [
+            f"{name} {level}/{TOP_LEVEL}: {verdict.reasons.get(name, '')}".rstrip(": ")
+            for name, level in verdict.levels.items()
+        ]
+    return lines + [f"not checked: {what}" for what in result.unchecked]
 
 
 def format_result(result: GoldenResult, web: str | None = None) -> list[str]:
-    """A case as the lines the CLI prints: the score line, the items that did not hold, and the
-    run's page."""
-    score = "-" if result.score is None else f"{result.score:.2f}"
+    """A case as the lines the CLI prints: the line of its three scores, the items that did not
+    hold, what is behind the scores and the run's page."""
     lines = [
-        f"{result.status:<6} {score:<4} {result.case:<28} {_cost(result.usage.cost_usd):<6} "
-        f"{_duration(result.seconds)}"
+        f"{result.status:<6} output {_score(result.score):<4} trajectory "
+        f"{_score(result.trajectory.score if result.trajectory else None):<4} judge "
+        f"{_score(_judge_score(result)):<4} {result.case:<28} "
+        f"{_cost(result.usage.cost_usd):<6} {_duration(result.seconds)}"
     ]
     if result.error:
         lines.append(f"         could not be judged: {result.error}")
     lines += [f"         x {i.what}: {i.reason}" for i in result.items if not i.held]
+    lines += [f"         {line}" for line in _details(result)]
     if result.run_id and web:
         lines.append(f"         {web.rstrip('/')}/runs/{result.run_id}")
     return lines
 
 
+_WWW = re.compile(r"\b(www)\.", re.IGNORECASE)
+_MARKUP = re.compile(r"([\\`*_{}\[\]<>()#!|~@])")
+
+
+def _plain(text: str) -> str:
+    """`text` with Markdown's marks escaped: a judge's reason comes from the output and the repo,
+    so it must not become a link, an image or HTML in a summary."""
+    escaped = _MARKUP.sub(r"\\\1", text).replace("://", ":\u200b//")
+    return _WWW.sub("\\1\u200b.", escaped)
+
+
 def summary_markdown(report: GoldenReport) -> str:
     rows = [
-        f"| {r.case} | {r.status} | {'-' if r.score is None else f'{r.score:.2f}'} "
-        f"| {_cost(r.usage.cost_usd)} | {_duration(r.seconds)} |"
+        f"| {r.case} | {r.status} | {_score(r.score)} "
+        f"| {_score(r.trajectory.score if r.trajectory else None)} | {_score(_judge_score(r))} "
+        f"| {_cost(r.usage.cost_usd)} | {_duration(r.seconds)} "
+        f"| {_cost(r.verdict.usage.cost_usd if r.verdict else None, 3)} |"
         for r in report.results
     ]
     head = (
         f"### Golden cases ({report.set}): {report.passed} of {report.total} passed\n\n"
-        "| Case | Result | Score | Cost | Time |\n|---|---|---|---|---|\n"
+        "| Case | Result | Output | Trajectory | Judge | Cost | Time | Judge's cost |\n"
+        "|---|---|---|---|---|---|---|---|\n"
     )
-    return head + "\n".join(rows) + "\n"
+    text = head + "\n".join(rows) + "\n"
+    for result in report.results:
+        if details := _details(result):
+            text += f"\n#### {result.case}\n\n" + "".join(f"- {_plain(d)}\n" for d in details)
+    return text
 
 
 def _select(root: Path, pattern: str, set_name: CaseSet) -> list[GoldenCase]:
@@ -124,7 +208,20 @@ def write_baseline(
     entries. Returns the cases left as they were, and those whose passing entry is replaced by a
     failing one, which the person who commits it must mean."""
     everything = {c.id: c for c in load_cases(root)}
-    judged = {r.case: r for r in results if r.status != "error"}
+    held = {
+        r.case
+        for template in {c.template for c in cases}
+        if (before := load_baseline(root, template))
+        for r in before.results
+        if r.verdict and r.verdict.levels
+    }
+    judged = {
+        r.case: r
+        for r in results
+        if r.status != "error"
+        # A judge that failed this time would drop the levels replay guards the case with.
+        and not (r.case in held and not (r.verdict and r.verdict.levels))
+    }
     for recording in recordings:
         if recording.case in judged:
             case = everything[recording.case]
@@ -139,7 +236,12 @@ def write_baseline(
         ]
         merged = {r.case: r for r in before.results} if before else {}
         merged |= {
-            name: r.model_copy(update={"run_id": None})
+            name: r.model_copy(
+                update={
+                    "run_id": None,
+                    "verdict": r.verdict.without_reasons() if r.verdict else None,
+                }
+            )
             for name, r in judged.items()
             if everything[name].template == template
         }
@@ -157,10 +259,45 @@ def write_baseline(
     return sorted({c.id for c in cases} - set(judged)), sorted(worse)
 
 
+async def judge_case(
+    sessions: async_sessionmaker[AsyncSession],
+    context: JudgeContext,
+    rubrics: dict[str, Rubric],
+    case: GoldenCase,
+    outcome: GoldenOutcome,
+    run_id: UUID,
+    contents: RepoContents = repo_contents,
+) -> Judgement:
+    """The judge's verdict on one case's run. Never raises: a judge that fails does not lose the
+    case's other scores."""
+    rubric = rubrics.get(case.template)
+    if rubric is None:
+        why = f"evals/{case.template} has no rubric"
+        return Judgement(Verdict(rubric="", not_judged=why))
+    try:
+        material = await gather(sessions, run_id, case, contents)
+        return await judge_output(context, rubric, material, outcome.models)
+    except Exception as e:
+        log.exception("case %s could not be judged", case.id)
+        return Judgement(
+            Verdict(
+                rubric=rubric.hash,
+                not_judged=short_reason(redact_patterns(f"the judge failed: {e!r}")),
+            )
+        )
+
+
+def write_transcript(out: Path, case: str, judgement: Judgement) -> None:
+    path = out / "judge" / f"{case}.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(judgement.transcript() + "\n", encoding="utf-8", newline="\n")
+
+
 async def _live(args: argparse.Namespace) -> int:
     root: Path = args.root or find_root()
     set_name: CaseSet = args.set
     cases = _select(root, args.cases, set_name)
+    rubrics = load_rubrics(root)
     settings = WorkerSettings()
     if settings.runtime != "claude":
         raise SystemExit(
@@ -171,6 +308,7 @@ async def _live(args: argparse.Namespace) -> int:
     if keys is None:
         raise SystemExit("set MASTER_KEY_FILE: the golden workspace stores the provider credential")
     provider = cast(Provider, args.provider)
+    judge_provider = None if args.no_judge else cast(Provider, args.judge_provider or provider)
     commit = args.commit or git_commit()
     model = settings.copilot_model if provider == "copilot" else settings.claude_model
     needs_github: list[str] = []
@@ -182,6 +320,9 @@ async def _live(args: argparse.Namespace) -> int:
     engine = create_async_engine(settings.database_url)
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     redis = Redis.from_url(settings.redis_url)  # pyright: ignore[reportUnknownMemberType]
+    github_user = build_github_user(settings) if judge_provider else None
+    open_runtime = run_runtimes(settings, sessions, keys, github_user=github_user)
+    out: Path = args.out
     results: list[GoldenResult] = []
     recordings: list[Recording] = []
     workspace: GoldenWorkspace | None = None
@@ -196,6 +337,7 @@ async def _live(args: argparse.Namespace) -> int:
                 connection=args.connection,
                 token_in_env=bool(os.environ.get(COPILOT_TOKEN_ENV)),
                 needs_github=needs_github,
+                judge_provider=judge_provider,
             )
         except SeedError as e:
             raise SystemExit(str(e)) from None
@@ -214,7 +356,19 @@ async def _live(args: argparse.Namespace) -> int:
                 log.exception("case %s could not be run", case.id)
                 outcome = GoldenOutcome(error=short_reason(f"the runner failed: {e!r}"))
                 run_id = started[0] if started else None
-            result = judge(case, outcome, str(run_id) if run_id else None)
+            # The run is cancelled by now, so the judge costs it nothing and holds nothing.
+            verdict = None
+            if judge_provider and run_id and outcome.error is None:
+                context = JudgeContext(
+                    workspace.id,
+                    open_runtime,
+                    judge_provider,
+                    workspace.copilot_connection if judge_provider == "copilot" else None,
+                )
+                judgement = await judge_case(sessions, context, rubrics, case, outcome, run_id)
+                verdict = judgement.verdict
+                write_transcript(out, case.id, judgement)
+            result = judge(case, outcome, str(run_id) if run_id else None, verdict)
             results.append(result)
             recordings.append(
                 recording_of(
@@ -224,6 +378,7 @@ async def _live(args: argparse.Namespace) -> int:
                     provider=provider,
                     model=model,
                     at=datetime.now(UTC),
+                    verdict=verdict,
                 )
             )
             print("\n".join(format_result(result, settings.web_base_url)), flush=True)
@@ -233,6 +388,8 @@ async def _live(args: argparse.Namespace) -> int:
             await delete_github_user_connection(
                 sessions, workspace.id, workspace.copilot_connection[0]
             )
+        if github_user is not None:
+            await github_user.aclose()
         await redis.aclose()
         await engine.dispose()
     report = new_report(
@@ -244,10 +401,12 @@ async def _live(args: argparse.Namespace) -> int:
         provider=provider,
         model=model,
     )
-    out: Path = args.out
     write_json(out / "report.json", report)
     (out / "summary.md").write_text(summary_markdown(report), encoding="utf-8", newline="\n")
-    print(f"{report.passed} of {report.total} passed, cost {_cost(report.cost_usd)}")
+    print(
+        f"{report.passed} of {report.total} passed, cost {_cost(report.cost_usd)}, "
+        f"judge's cost {_cost(report.judge_cost_usd, 3)}"
+    )
     if args.update_baseline:
         left, worse = write_baseline(
             out / "evals",
@@ -261,7 +420,10 @@ async def _live(args: argparse.Namespace) -> int:
             dirty=args.dirty,
         )
         if left:
-            print(f"not recorded, as they could not be judged: {', '.join(left)}", file=sys.stderr)
+            print(
+                f"not recorded, as the run or the judge did not judge them: {', '.join(left)}",
+                file=sys.stderr,
+            )
         if worse:
             print(
                 f"these passed in the baseline and now fail: {', '.join(worse)}. Read their runs "
@@ -271,11 +433,138 @@ async def _live(args: argparse.Namespace) -> int:
     return 0 if report.passed == report.total else 1
 
 
+async def stored_material(
+    sessions: async_sessionmaker[AsyncSession], case: GoldenCase, run_id: UUID
+) -> Material:
+    """What the judge reads of a stored run, which must be a run of `case`."""
+    stored = await get_run(sessions, run_id)
+    summary = await get_run_summary(sessions, run_id)
+    if stored is None or summary is None:
+        raise SystemExit(f"no run {run_id}")
+    ran = (summary.template_id, stored.base_sha, summary.template_parameters or {}, stored.input)
+    if ran != (case.template, case.sha, case.parameters, case.input):
+        raise SystemExit(f"run {run_id} is not a run of the case {case.id}")
+    material = await gather(sessions, run_id, case)
+    if isinstance(material, str):
+        raise SystemExit(f"run {run_id} cannot be judged: {material}")
+    return material
+
+
+def levels_line(verdict: Verdict) -> str:
+    if verdict.not_judged:
+        return f"not judged: {verdict.not_judged}"
+    levels = " ".join(f"{name}={level}" for name, level in verdict.levels.items())
+    return f"{_score(verdict.score)} {levels} ({verdict.model}, {_cost(verdict.usage.cost_usd, 3)})"
+
+
+async def judge_again(
+    sessions: async_sessionmaker[AsyncSession],
+    context: JudgeContext,
+    rubrics: dict[str, Rubric],
+    entries: Sequence[tuple[GoldenCase, UUID]],
+    *,
+    repeat: int,
+    spoiled: list[str],
+    out: Path,
+) -> int:
+    """Judge stored runs `repeat` times each, with their output damaged by `spoiled`, and print
+    the levels and how far apart they are."""
+    code = 0
+    for case, run_id in entries:
+        rubric = rubrics.get(case.template)
+        if rubric is None:
+            raise SystemExit(f"evals/{case.template} has no rubric")
+        material = await stored_material(sessions, case, run_id)
+        try:
+            material = spoil(material, spoiled)
+        except ValueError as e:
+            raise SystemExit(str(e)) from None
+        models = run_models(await list_run_events(sessions, run_id))
+        name = "-".join([case.id, *spoiled])
+        print(f"{name} (run {run_id}), rubric {rubric.hash}", flush=True)
+        verdicts: list[Verdict] = []
+        for number in range(1, repeat + 1):
+            judgement = await judge_output(context, rubric, material, models)
+            verdicts.append(judgement.verdict)
+            write_transcript(out, name if repeat == 1 else f"{name}-{number}", judgement)
+            print(f"  {number}: {levels_line(judgement.verdict)}", flush=True)
+            for criterion, reason in judgement.verdict.reasons.items():
+                print(f"       {criterion}: {reason}", flush=True)
+        if any(v.not_judged for v in verdicts):
+            code = 1
+        if repeat > 1:
+            apart = ", ".join(f"{n} {d}" for n, d in spread(verdicts).items())
+            print(f"  spread (highest less lowest level): {apart}", flush=True)
+    return code
+
+
+async def _judge(args: argparse.Namespace) -> int:
+    root: Path = args.root or find_root()
+    if len(args.case) != len(args.run):
+        raise SystemExit("give one --run for each --case")
+    known = {c.id: c for c in load_cases(root)}
+    if unknown := [c for c in args.case if c not in known]:
+        raise SystemExit(f"no such case: {', '.join(unknown)}")
+    entries = [(known[c], run) for c, run in zip(args.case, args.run, strict=True)]
+    rubrics = load_rubrics(root)
+    settings = WorkerSettings()
+    engine = create_async_engine(settings.database_url)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    github_user = None
+    try:
+        if args.sheet:
+            sheet = [
+                (case, rubrics[case.template], await stored_material(sessions, case, run))
+                for case, run in entries
+            ]
+            args.out.mkdir(parents=True, exist_ok=True)
+            path = args.out / "sheet.md"
+            path.write_text(scoring_sheet(sheet), encoding="utf-8", newline="\n")
+            print(f"scoring sheet: {path}")
+            return 0
+        if settings.runtime != "claude":
+            raise SystemExit("judging needs a real provider: set AGENTIC_RUNTIME=claude")
+        provider = cast(Provider, args.provider)
+        workspace = args.source_workspace or DEFAULT_WORKSPACE_ID
+        # Nothing is stored and no run is created, so the person's own connection is used as
+        # it is: there is nothing to copy or to clean up.
+        github_user = build_github_user(settings)
+        connection = None
+        if provider == "copilot":
+            try:
+                chosen = args.connection or await pick_source(sessions, workspace)
+            except SeedError as e:
+                raise SystemExit(str(e)) from None
+            connection = (chosen, "golden judge")
+        open_runtime = run_runtimes(
+            settings, sessions, build_keys(settings), github_user=github_user
+        )
+        context = JudgeContext(workspace, open_runtime, provider, connection)
+        return await judge_again(
+            sessions,
+            context,
+            rubrics,
+            entries,
+            repeat=args.repeat,
+            spoiled=args.spoil,
+            out=args.out,
+        )
+    finally:
+        if github_user is not None:
+            await github_user.aclose()
+        await engine.dispose()
+
+
 def replay(root: Path, pattern: str) -> tuple[GoldenReport, list[str]]:
     """Judge the recordings again, and say what regressed against the baselines."""
     cases = _select(root, pattern, "full")
     recordings = load_recordings(root, cases)
-    results = [replay_case(c, recordings[c.id]) for c in cases if c.id in recordings]
+    rubrics = load_rubrics(root)
+    results = [
+        replay_case(c, recordings[c.id], rubrics.get(c.template))
+        for c in cases
+        if c.id in recordings
+    ]
     report = new_report("replay", results, set_name="full", commit=git_commit())
     found: list[str] = []
     baselines = load_baselines(root)
@@ -336,16 +625,44 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help="the workspace whose Copilot and GitHub connections are used; default Default",
     )
     live.add_argument("--out", type=Path, default=Path("golden-out"), help="where to write")
+    live.add_argument("--no-judge", action="store_true", help="do not ask the judge")
+    live.add_argument(
+        "--judge-provider", choices=["copilot", "claude"], help="default: the runs' provider"
+    )
     live.add_argument("--update-baseline", action="store_true")
     live.add_argument("--commit", help="the commit being evaluated, where there is no checkout")
     live.add_argument("--dirty", action="store_true", help="the tree has uncommitted changes")
     live.add_argument("--pid-file", type=Path, help="write the process id here, to interrupt it")
 
+    one = sub.add_parser("judge", help="ask the judge again about stored runs, to test it")
+    one.add_argument("--root", type=Path, help="the golden set, instead of evals/")
+    one.add_argument("--case", action="append", required=True, help="a case id; repeatable")
+    one.add_argument(
+        "--run", type=UUID, action="append", required=True, help="its stored run; repeatable"
+    )
+    one.add_argument("--repeat", type=int, default=1, help="judge each this many times")
+    one.add_argument(
+        "--spoil",
+        action="append",
+        default=[],
+        choices=KINDS,
+        help="damage the output first; repeatable, flattery after another",
+    )
+    one.add_argument("--sheet", action="store_true", help="write a scoring sheet, ask no model")
+    one.add_argument("--provider", choices=["copilot", "claude"], default="copilot")
+    one.add_argument("--connection", type=UUID, help="the personal Copilot connection to use")
+    one.add_argument("--source-workspace", type=UUID, help="default: the Default workspace")
+    one.add_argument("--out", type=Path, default=Path("golden-out"), help="where to write")
+
     again = sub.add_parser("replay", help="judge the recordings again, no model")
     common(again)
     again.add_argument("--check", action="store_true", help="exit 1 on a regression")
     again.add_argument("--out", type=Path, help="write the report as JSON")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.command == "live" and args.no_judge and args.update_baseline:
+        # A baseline with no levels would no longer hold the judge's score.
+        parser.error("--update-baseline needs the judge: drop --no-judge")
+    return args
 
 
 async def _interruptible(args: argparse.Namespace) -> int:
@@ -365,9 +682,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     if args.command == "live" and args.pid_file:
         args.pid_file.write_text(str(os.getpid()), encoding="utf-8")
     token = os.environ.get(COPILOT_TOKEN_ENV, "").strip()
+    commands = {"live": _interruptible, "judge": _judge, "replay": _replay}
     try:
         with registered(SecretStr(token)):
-            code = asyncio.run(_interruptible(args) if args.command == "live" else _replay(args))
+            code = asyncio.run(commands[args.command](args))
     except GoldenSetError as e:
         raise SystemExit(f"Golden eval: {e}") from None
     except (KeyboardInterrupt, asyncio.CancelledError):

@@ -2,18 +2,25 @@
 
     uv run python scripts/golden_eval.py fast
     uv run python scripts/golden_eval.py full --cases 'audit-*'
+    uv run python scripts/golden_eval.py judge --case docs-sampleproject --run <run id>
 
 The cases run on the stack's own worker, inside its container, on a real provider
 (`AGENTIC_RUNTIME=claude`, Copilot by default). The script rebuilds and restarts the API and
 worker from the working tree first (`--no-build` skips it), asking before it does when runs are
 active. Each run stays in a workspace of its own, can be read in the console, and is cancelled at
 its first write gate: nothing is pushed. The report is copied to `golden-out/`;
-`--update-baseline` also writes the recordings and baselines into `evals/`.
+`--update-baseline` also writes the recordings and baselines into `evals/`. A judge scores each
+case's output against `evals/<template>/rubric.json` (17.2; `--no-judge` skips it), and what it
+read and answered is in `golden-out/judge/`.
+
+`judge` asks the judge again about runs already stored, on the containers as they are: `--repeat`,
+`--spoil` and `--sheet` are passed to `agentic_worker.golden_eval judge`.
 
 See `docs/operations/golden-cases.md`.
 """
 
 import argparse
+import json
 import os
 import shutil
 import subprocess
@@ -29,6 +36,8 @@ PROXIES = ("egress-proxy", "egress-proxy-npm", "egress-proxy-pypi")
 # Paths inside the worker container.
 REMOTE_OUT = "/tmp/golden-out"
 PID_FILE = "/tmp/golden-eval.pid"
+# `judge`'s own, so that it never empties the folder of an evaluation that is running.
+REMOTE_JUDGE_OUT = "/tmp/golden-judge"
 POLL_S = 1.0
 ACTIVE_RUNS = (
     'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "select id || chr(32) || status from runs '
@@ -116,6 +125,10 @@ def exec_args(args: argparse.Namespace) -> list[str]:
     command += ["worker", "python", "-m", "agentic_worker.golden_eval", "live"]
     command += ["--root", "/evals", "--set", args.set, "--cases", args.cases]
     command += ["--provider", args.provider, "--out", REMOTE_OUT, "--pid-file", PID_FILE]
+    if args.no_judge:
+        command.append("--no-judge")
+    if args.judge_provider:
+        command += ["--judge-provider", args.judge_provider]
     if commit := git("rev-parse", "HEAD"):
         command += ["--commit", commit]
     if git("status", "--porcelain"):
@@ -168,12 +181,47 @@ def copy_out(stack: Stack, out: Path, update_baseline: bool) -> bool:
             return False
         for name in found:
             shutil.copyfile(Path(scratch) / name, out / name)
+        forget_judgements(out, out / "report.json")
+        copy_judge(Path(scratch), out)
         print(f"report: {out / 'report.json'}")
         written = Path(scratch) / "evals"
         if update_baseline and written.is_dir():
             shutil.copytree(written, ROOT / "evals", dirs_exist_ok=True)
             print("recordings and baselines written to evals/: review and commit them")
     return True
+
+
+def forget_judgements(out: Path, report: Path) -> None:
+    """Drop the judge's files of the report's cases from an earlier evaluation, which would
+    otherwise be read as this one's."""
+    for result in json.loads(report.read_text(encoding="utf-8")).get("results", []):
+        (out / "judge" / f"{Path(str(result.get('case'))).name}.md").unlink(missing_ok=True)
+
+
+def copy_judge(scratch: Path, out: Path) -> None:
+    """What each judge received and answered, and the scoring sheet."""
+    for written in sorted((scratch / "judge").glob("*.md")):
+        (out / "judge").mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(written, out / "judge" / written.name)
+    if (scratch / "sheet.md").is_file():
+        shutil.copyfile(scratch / "sheet.md", out / "sheet.md")
+        print(f"scoring sheet: {out / 'sheet.md'}")
+
+
+def judge(stack: Stack, argv: Sequence[str]) -> int:
+    """`judge`, inside the worker as it is: it creates no run and restarts nothing."""
+    parser = argparse.ArgumentParser(prog="golden_eval.py judge", add_help=False)
+    parser.add_argument("--out", type=lambda p: Path(p).resolve(), default=ROOT / "golden-out")
+    args, rest = parser.parse_known_args(argv)
+    stack.run("exec", "-T", "worker", "rm", "-rf", REMOTE_JUDGE_OUT)
+    command = ["exec", "-T", "worker", "python", "-m", "agentic_worker.golden_eval", "judge"]
+    command += ["--root", "/evals", "--out", REMOTE_JUDGE_OUT, *rest]
+    code = stack.run(*command, capture=False).returncode
+    with tempfile.TemporaryDirectory() as scratch:
+        if stack.run("cp", f"worker:{REMOTE_JUDGE_OUT}/.", scratch).returncode == 0:
+            args.out.mkdir(parents=True, exist_ok=True)
+            copy_judge(Path(scratch), args.out)
+    return code
 
 
 def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
@@ -185,6 +233,8 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--no-build", action="store_true", help="do not rebuild api and worker")
     parser.add_argument("--yes", action="store_true", help="restart even with active runs")
     parser.add_argument("--update-baseline", action="store_true")
+    parser.add_argument("--no-judge", action="store_true", help="do not ask the judge")
+    parser.add_argument("--judge-provider", choices=["copilot", "claude"])
     parser.add_argument("--provider", choices=["copilot", "claude"], default="copilot")
     parser.add_argument("--connection", help="the personal Copilot connection to use")
     parser.add_argument(
@@ -197,8 +247,15 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
 
 
 def main(argv: Sequence[str] | None = None, stack: Stack | None = None) -> int:
-    args = parse_args(argv)
+    argv = list(sys.argv[1:] if argv is None else argv)
     stack = stack or Stack()
+    if argv[:1] == ["judge"]:
+        if problem := check_stack(stack):
+            return fail(problem)
+        return judge(stack, argv[1:])
+    args = parse_args(argv)
+    if args.no_judge and args.update_baseline:
+        return fail("--update-baseline needs the judge: drop --no-judge")
     if problem := check_stack(stack):
         return fail(problem)
     if not args.no_build:

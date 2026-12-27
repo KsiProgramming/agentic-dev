@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from agentic_engine.golden.judge import GoldenResult
 from agentic_engine.golden.outcome import GoldenOutcome
+from agentic_engine.golden.rubric import Verdict
 
 REPORT_VERSION: Final = 1
 
@@ -32,6 +33,9 @@ class Recording(_Model):
     provider: str | None = None
     model: str | None = None
     outcome: GoldenOutcome
+    verdict: Verdict | None = Field(
+        default=None, description="The judge's levels, without its reasons (17.2)."
+    )
 
 
 class GoldenReport(_Model):
@@ -49,6 +53,9 @@ class GoldenReport(_Model):
     cost_usd: float | None = Field(
         default=None, description="Of the runs that have a price; unset when none has."
     )
+    judge_cost_usd: float | None = Field(
+        default=None, description="Of the judge's calls, apart from the runs' (17.2)."
+    )
 
 
 def new_report(
@@ -62,6 +69,11 @@ def new_report(
     model: str | None = None,
 ) -> GoldenReport:
     costs = [r.usage.cost_usd for r in results if r.usage.cost_usd is not None]
+    judged = [
+        r.verdict.usage.cost_usd
+        for r in results
+        if r.verdict is not None and r.verdict.usage.cost_usd is not None
+    ]
     return GoldenReport(
         kind=kind,
         generated_at=datetime.now(UTC),
@@ -74,12 +86,14 @@ def new_report(
         passed=sum(r.status == "passed" for r in results),
         total=len(results),
         cost_usd=round(sum(costs), 6) if costs else None,
+        judge_cost_usd=round(sum(judged), 6) if judged else None,
     )
 
 
 def regressions(report: GoldenReport, baseline: GoldenReport) -> list[str]:
-    """One line per case that passed in `baseline` and now fails, scores lower, or is missing
-    from `report` (it has no recording)."""
+    """One line per case that passed in `baseline` and now fails, is missing from `report` (it
+    has no recording), or has a lower score: the output's, the trajectory's, the judge's or one of
+    its levels."""
     now = {r.case: r for r in report.results}
     found: list[str] = []
     for before in baseline.results:
@@ -92,10 +106,34 @@ def regressions(report: GoldenReport, baseline: GoldenReport) -> list[str]:
             failing = [i.what for i in after.items if not i.held][:5]
             why = after.error or "; ".join(failing)
             found.append(f"{before.case}: passed in the baseline, now {after.status} ({why})")
-        elif (
-            before.score is not None
-            and after.score is not None
-            and after.score < before.score - 1e-9
-        ):
-            found.append(f"{before.case}: score fell from {before.score:.2f} to {after.score:.2f}")
+        elif worse := _worse(before, after):
+            found.append(f"{before.case}: {'; '.join(worse)}")
     return found
+
+
+def _fell(what: str, before: float | None, after: float | None) -> list[str]:
+    if before is None:
+        return []
+    if after is None:
+        return [f"the {what} has no score now (it was {before:.2f})"]
+    if after < before - 1e-9:
+        return [f"{what} fell from {before:.2f} to {after:.2f}"]
+    return []
+
+
+def _worse(before: GoldenResult, after: GoldenResult) -> list[str]:
+    worse = _fell("score", before.score, after.score)
+    worse += _fell(
+        "trajectory score",
+        before.trajectory.score if before.trajectory else None,
+        after.trajectory.score if after.trajectory else None,
+    )
+    was, is_ = before.verdict, after.verdict
+    worse += _fell("judge's score", was.score if was else None, is_.score if is_ else None)
+    if was and is_:
+        worse += [
+            f"the judge's {name} fell from {level} to {is_.levels[name]}"
+            for name, level in was.levels.items()
+            if name in is_.levels and is_.levels[name] < level
+        ]
+    return worse

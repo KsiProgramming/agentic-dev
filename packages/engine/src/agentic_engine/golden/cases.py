@@ -81,6 +81,15 @@ class GoldenExpect(_Model):
         return None if value is None else [_checked_glob(v) for v in value]
 
 
+class Usual(_Model):
+    """What a run of the case usually takes, from the median of at least three runs (17.2): what
+    the trajectory score measures a run against. A figure left out is not scored."""
+
+    tool_calls: int | None = Field(default=None, ge=1)
+    cost_usd: float | None = Field(default=None, gt=0)
+    seconds: float | None = Field(default=None, gt=0, description="Active seconds.")
+
+
 class GoldenCase(_Model):
     """One golden case: `evals/<template>/cases/<id>.json`."""
 
@@ -93,6 +102,13 @@ class GoldenCase(_Model):
     sets: list[CaseSet] = Field(min_length=1)
     expect: GoldenExpect
     min_score: float = Field(default=1.0, ge=0, le=1)
+    usual: Usual | None = None
+    min_trajectory: float | None = Field(
+        default=None, ge=0, le=1, description="Unset: the trajectory score is only reported."
+    )
+    min_judge: float | None = Field(
+        default=None, ge=0, le=1, description="Unset: the judge's score is only reported."
+    )
     budget_usd: float = Field(gt=0)
     timeout_s: int = Field(gt=0)
     tags: list[str] = Field(default_factory=list[str])

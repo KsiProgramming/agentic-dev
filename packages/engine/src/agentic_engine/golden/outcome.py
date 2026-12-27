@@ -63,6 +63,18 @@ class GoldenUsage(_Model):
     cost_usd: float | None = Field(default=None, description="Unset: not priced.")
 
 
+class Trajectory(_Model):
+    """What the run's events count (17.2)."""
+
+    agents: int = 0
+    tool_calls: int = 0
+    failed_calls: int = 0
+    repeated_calls: int = 0
+    wasted_calls: int = Field(default=0, description="Failed or repeated; a call counts once.")
+    send_backs: int = 0
+    unplanned_pauses: int = 0
+
+
 class GoldenOutcome(_Model):
     status: RunStatus | None = None
     stopped_at: str | None = Field(
@@ -92,6 +104,10 @@ class GoldenOutcome(_Model):
     )
     usage: GoldenUsage = Field(default_factory=GoldenUsage)
     seconds: float = 0.0
+    trajectory: Trajectory | None = None
+    models: list[str] = Field(
+        default_factory=list[str], description="The models that served the run's calls."
+    )
 
 
 def short_reason(text: str) -> str:

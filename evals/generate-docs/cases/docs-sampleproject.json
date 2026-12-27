@@ -22,5 +22,12 @@
   "timeout_s": 900,
   "tags": [
     "python"
-  ]
+  ],
+  "usual": {
+    "tool_calls": 16,
+    "cost_usd": 0.001,
+    "seconds": 35
+  },
+  "min_trajectory": 0.7,
+  "min_judge": 0.65
 }

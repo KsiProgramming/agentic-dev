@@ -1,0 +1,2343 @@
+{
+  "scenarios": [
+    {
+      "name": "map items reading the same file are no repeat",
+      "ends": "completed",
+      "usual": null,
+      "cost_usd": null,
+      "seconds": 0.0,
+      "events": [
+        {
+          "type": "node_started",
+          "node_id": "map",
+          "payload": {}
+        },
+        {
+          "type": "node_started",
+          "node_id": "read",
+          "payload": {
+            "item": 0
+          }
+        },
+        {
+          "type": "usage",
+          "node_id": "read",
+          "payload": {
+            "item": 0
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "read",
+          "payload": {
+            "call_id": "a",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "README.md"
+            },
+            "item": 0
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "read",
+          "payload": {
+            "call_id": "a",
+            "is_error": false,
+            "item": 0
+          }
+        },
+        {
+          "type": "node_started",
+          "node_id": "read",
+          "payload": {
+            "item": 1
+          }
+        },
+        {
+          "type": "usage",
+          "node_id": "read",
+          "payload": {
+            "item": 1
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "read",
+          "payload": {
+            "call_id": "a",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "README.md"
+            },
+            "item": 1
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "read",
+          "payload": {
+            "call_id": "a",
+            "is_error": false,
+            "item": 1
+          }
+        }
+      ],
+      "counts": {
+        "agents": 2,
+        "tool_calls": 2,
+        "failed_calls": 0,
+        "repeated_calls": 0,
+        "wasted_calls": 0,
+        "send_backs": 0,
+        "unplanned_pauses": 0
+      },
+      "parts": {
+        "waste": 1.0,
+        "gates": 1.0
+      },
+      "left_out": [
+        "cost",
+        "steps",
+        "time"
+      ],
+      "score": 1.0
+    },
+    {
+      "name": "parallel branches reading the same file are no repeat",
+      "ends": "completed",
+      "usual": null,
+      "cost_usd": null,
+      "seconds": 0.0,
+      "events": [
+        {
+          "type": "node_started",
+          "node_id": "lens",
+          "payload": {
+            "branch": 0
+          }
+        },
+        {
+          "type": "usage",
+          "node_id": "lens",
+          "payload": {
+            "branch": 0
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "lens",
+          "payload": {
+            "call_id": "a",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "x"
+            },
+            "branch": 0
+          }
+        },
+        {
+          "type": "node_started",
+          "node_id": "lens",
+          "payload": {
+            "branch": 1
+          }
+        },
+        {
+          "type": "usage",
+          "node_id": "lens",
+          "payload": {
+            "branch": 1
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "lens",
+          "payload": {
+            "call_id": "a",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "x"
+            },
+            "branch": 1
+          }
+        }
+      ],
+      "counts": {
+        "agents": 2,
+        "tool_calls": 2,
+        "failed_calls": 0,
+        "repeated_calls": 0,
+        "wasted_calls": 0,
+        "send_backs": 0,
+        "unplanned_pauses": 0
+      },
+      "parts": {
+        "waste": 1.0,
+        "gates": 1.0
+      },
+      "left_out": [
+        "cost",
+        "steps",
+        "time"
+      ],
+      "score": 1.0
+    },
+    {
+      "name": "the same call twice is a repeat, whatever the note on it",
+      "ends": "completed",
+      "usual": null,
+      "cost_usd": null,
+      "seconds": 0.0,
+      "events": [
+        {
+          "type": "node_started",
+          "node_id": "w",
+          "payload": {}
+        },
+        {
+          "type": "usage",
+          "node_id": "w",
+          "payload": {}
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "a",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "x"
+            }
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "b",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "x",
+              "description": "again"
+            }
+          }
+        }
+      ],
+      "counts": {
+        "agents": 1,
+        "tool_calls": 2,
+        "failed_calls": 0,
+        "repeated_calls": 1,
+        "wasted_calls": 1,
+        "send_backs": 0,
+        "unplanned_pauses": 0
+      },
+      "parts": {
+        "waste": 0.5,
+        "gates": 1.0
+      },
+      "left_out": [
+        "cost",
+        "steps",
+        "time"
+      ],
+      "score": 0.75
+    },
+    {
+      "name": "a read after a write is not a repeat",
+      "ends": "completed",
+      "usual": null,
+      "cost_usd": null,
+      "seconds": 0.0,
+      "events": [
+        {
+          "type": "node_started",
+          "node_id": "w",
+          "payload": {}
+        },
+        {
+          "type": "usage",
+          "node_id": "w",
+          "payload": {}
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "a",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "x"
+            }
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "b",
+            "name": "repo.write_file",
+            "arguments": {
+              "path": "x"
+            }
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "x"
+            }
+          }
+        }
+      ],
+      "counts": {
+        "agents": 1,
+        "tool_calls": 3,
+        "failed_calls": 0,
+        "repeated_calls": 0,
+        "wasted_calls": 0,
+        "send_backs": 0,
+        "unplanned_pauses": 0
+      },
+      "parts": {
+        "waste": 1.0,
+        "gates": 1.0
+      },
+      "left_out": [
+        "cost",
+        "steps",
+        "time"
+      ],
+      "score": 1.0
+    },
+    {
+      "name": "a later pass of a loop reads anew",
+      "ends": "completed",
+      "usual": null,
+      "cost_usd": null,
+      "seconds": 0.0,
+      "events": [
+        {
+          "type": "loop_iteration_started",
+          "node_id": "loop",
+          "payload": {
+            "iteration": 1
+          }
+        },
+        {
+          "type": "node_started",
+          "node_id": "w",
+          "payload": {}
+        },
+        {
+          "type": "usage",
+          "node_id": "w",
+          "payload": {}
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "a",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "x"
+            }
+          }
+        },
+        {
+          "type": "loop_iteration_started",
+          "node_id": "loop",
+          "payload": {
+            "iteration": 2
+          }
+        },
+        {
+          "type": "node_started",
+          "node_id": "w",
+          "payload": {}
+        },
+        {
+          "type": "usage",
+          "node_id": "w",
+          "payload": {}
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "b",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "x"
+            }
+          }
+        }
+      ],
+      "counts": {
+        "agents": 2,
+        "tool_calls": 2,
+        "failed_calls": 0,
+        "repeated_calls": 0,
+        "wasted_calls": 0,
+        "send_backs": 1,
+        "unplanned_pauses": 0
+      },
+      "parts": {
+        "waste": 1.0,
+        "gates": 0.5
+      },
+      "left_out": [
+        "cost",
+        "steps",
+        "time"
+      ],
+      "score": 0.75
+    },
+    {
+      "name": "a features loop goes round by design",
+      "ends": "completed",
+      "usual": null,
+      "cost_usd": null,
+      "seconds": 0.0,
+      "events": [
+        {
+          "type": "features_checked",
+          "node_id": "loop",
+          "payload": {
+            "loop": "loop"
+          }
+        },
+        {
+          "type": "loop_iteration_started",
+          "node_id": "loop",
+          "payload": {
+            "iteration": 2
+          }
+        }
+      ],
+      "counts": {
+        "agents": 0,
+        "tool_calls": 0,
+        "failed_calls": 0,
+        "repeated_calls": 0,
+        "wasted_calls": 0,
+        "send_backs": 0,
+        "unplanned_pauses": 0
+      },
+      "parts": {
+        "gates": 1.0
+      },
+      "left_out": [
+        "cost",
+        "steps",
+        "time",
+        "waste"
+      ],
+      "score": 1.0
+    },
+    {
+      "name": "failed calls, one of them also a repeat, count once each",
+      "ends": "completed",
+      "usual": null,
+      "cost_usd": null,
+      "seconds": 0.0,
+      "events": [
+        {
+          "type": "node_started",
+          "node_id": "w",
+          "payload": {}
+        },
+        {
+          "type": "usage",
+          "node_id": "w",
+          "payload": {}
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "a",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "x"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "a",
+            "is_error": true
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "b",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "x"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "b",
+            "is_error": true
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "y"
+            }
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "d",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "z"
+            }
+          }
+        }
+      ],
+      "counts": {
+        "agents": 1,
+        "tool_calls": 4,
+        "failed_calls": 2,
+        "repeated_calls": 1,
+        "wasted_calls": 2,
+        "send_backs": 0,
+        "unplanned_pauses": 0
+      },
+      "parts": {
+        "waste": 0.5,
+        "gates": 1.0
+      },
+      "left_out": [
+        "cost",
+        "steps",
+        "time"
+      ],
+      "score": 0.75
+    },
+    {
+      "name": "every call wasted is 0",
+      "ends": "completed",
+      "usual": null,
+      "cost_usd": null,
+      "seconds": 0.0,
+      "events": [
+        {
+          "type": "node_started",
+          "node_id": "w",
+          "payload": {}
+        },
+        {
+          "type": "usage",
+          "node_id": "w",
+          "payload": {}
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "a",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "x"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "a",
+            "is_error": true
+          }
+        }
+      ],
+      "counts": {
+        "agents": 1,
+        "tool_calls": 1,
+        "failed_calls": 1,
+        "repeated_calls": 0,
+        "wasted_calls": 1,
+        "send_backs": 0,
+        "unplanned_pauses": 0
+      },
+      "parts": {
+        "waste": 0.0,
+        "gates": 1.0
+      },
+      "left_out": [
+        "cost",
+        "steps",
+        "time"
+      ],
+      "score": 0.5
+    },
+    {
+      "name": "a hub that plans again reads anew",
+      "ends": "completed",
+      "usual": null,
+      "cost_usd": null,
+      "seconds": 0.0,
+      "events": [
+        {
+          "type": "node_started",
+          "node_id": "hub",
+          "payload": {}
+        },
+        {
+          "type": "usage",
+          "node_id": "hub",
+          "payload": {}
+        },
+        {
+          "type": "tool_call",
+          "node_id": "hub",
+          "payload": {
+            "call_id": "a",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "x"
+            }
+          }
+        },
+        {
+          "type": "replan_started",
+          "node_id": "hub",
+          "payload": {
+            "round": 2
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "hub",
+          "payload": {
+            "call_id": "b",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "x"
+            }
+          }
+        }
+      ],
+      "counts": {
+        "agents": 1,
+        "tool_calls": 2,
+        "failed_calls": 0,
+        "repeated_calls": 0,
+        "wasted_calls": 0,
+        "send_backs": 0,
+        "unplanned_pauses": 0
+      },
+      "parts": {
+        "waste": 1.0,
+        "gates": 1.0
+      },
+      "left_out": [
+        "cost",
+        "steps",
+        "time"
+      ],
+      "score": 1.0
+    },
+    {
+      "name": "the planned gate is no pause",
+      "ends": "approve",
+      "usual": null,
+      "cost_usd": null,
+      "seconds": 0.0,
+      "events": [
+        {
+          "type": "gate_waiting",
+          "node_id": "approve",
+          "payload": {}
+        }
+      ],
+      "counts": {
+        "agents": 0,
+        "tool_calls": 0,
+        "failed_calls": 0,
+        "repeated_calls": 0,
+        "wasted_calls": 0,
+        "send_backs": 0,
+        "unplanned_pauses": 0
+      },
+      "parts": {
+        "gates": 1.0
+      },
+      "left_out": [
+        "cost",
+        "steps",
+        "time",
+        "waste"
+      ],
+      "score": 1.0
+    },
+    {
+      "name": "a breaker pause is unplanned, at the planned gate too",
+      "ends": "approve",
+      "usual": null,
+      "cost_usd": null,
+      "seconds": 0.0,
+      "events": [
+        {
+          "type": "gate_waiting",
+          "node_id": "approve",
+          "payload": {
+            "breaker": "repeat"
+          }
+        }
+      ],
+      "counts": {
+        "agents": 0,
+        "tool_calls": 0,
+        "failed_calls": 0,
+        "repeated_calls": 0,
+        "wasted_calls": 0,
+        "send_backs": 0,
+        "unplanned_pauses": 1
+      },
+      "parts": {
+        "gates": 0.5
+      },
+      "left_out": [
+        "cost",
+        "steps",
+        "time",
+        "waste"
+      ],
+      "score": 0.5
+    },
+    {
+      "name": "two pauses or send-backs are 0",
+      "ends": "approve",
+      "usual": null,
+      "cost_usd": null,
+      "seconds": 0.0,
+      "events": [
+        {
+          "type": "loop_iteration_started",
+          "node_id": "loop",
+          "payload": {
+            "iteration": 2
+          }
+        },
+        {
+          "type": "gate_waiting",
+          "node_id": "other",
+          "payload": {}
+        }
+      ],
+      "counts": {
+        "agents": 0,
+        "tool_calls": 0,
+        "failed_calls": 0,
+        "repeated_calls": 0,
+        "wasted_calls": 0,
+        "send_backs": 1,
+        "unplanned_pauses": 1
+      },
+      "parts": {
+        "gates": 0.0
+      },
+      "left_out": [
+        "cost",
+        "steps",
+        "time",
+        "waste"
+      ],
+      "score": 0.0
+    },
+    {
+      "name": "at 1.5 times the usual figures: full marks",
+      "ends": "completed",
+      "usual": {
+        "tool_calls": 4,
+        "cost_usd": 0.01,
+        "seconds": 100
+      },
+      "cost_usd": 0.015,
+      "seconds": 150,
+      "events": [
+        {
+          "type": "node_started",
+          "node_id": "w",
+          "payload": {}
+        },
+        {
+          "type": "usage",
+          "node_id": "w",
+          "payload": {}
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c0",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f0"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c0",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c1",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f1"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c1",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c2",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f2"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c2",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c3",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f3"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c3",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c4",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f4"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c4",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c5",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f5"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c5",
+            "is_error": false
+          }
+        }
+      ],
+      "counts": {
+        "agents": 1,
+        "tool_calls": 6,
+        "failed_calls": 0,
+        "repeated_calls": 0,
+        "wasted_calls": 0,
+        "send_backs": 0,
+        "unplanned_pauses": 0
+      },
+      "parts": {
+        "waste": 1.0,
+        "steps": 1.0,
+        "cost": 1.0,
+        "time": 1.0,
+        "gates": 1.0
+      },
+      "left_out": [],
+      "score": 1.0
+    },
+    {
+      "name": "at 4 times the usual figures: 0",
+      "ends": "completed",
+      "usual": {
+        "tool_calls": 4,
+        "cost_usd": 0.01,
+        "seconds": 100
+      },
+      "cost_usd": 0.04,
+      "seconds": 400,
+      "events": [
+        {
+          "type": "node_started",
+          "node_id": "w",
+          "payload": {}
+        },
+        {
+          "type": "usage",
+          "node_id": "w",
+          "payload": {}
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c0",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f0"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c0",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c1",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f1"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c1",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c2",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f2"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c2",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c3",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f3"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c3",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c4",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f4"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c4",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c5",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f5"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c5",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c6",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f6"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c6",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c7",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f7"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c7",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c8",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f8"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c8",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c9",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f9"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c9",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c10",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f10"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c10",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c11",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f11"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c11",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c12",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f12"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c12",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c13",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f13"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c13",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c14",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f14"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c14",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c15",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f15"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c15",
+            "is_error": false
+          }
+        }
+      ],
+      "counts": {
+        "agents": 1,
+        "tool_calls": 16,
+        "failed_calls": 0,
+        "repeated_calls": 0,
+        "wasted_calls": 0,
+        "send_backs": 0,
+        "unplanned_pauses": 0
+      },
+      "parts": {
+        "waste": 1.0,
+        "steps": 0.0,
+        "cost": 0.0,
+        "time": 0.0,
+        "gates": 1.0
+      },
+      "left_out": [],
+      "score": 0.4
+    },
+    {
+      "name": "past 4 times stays 0 and halfway is 0.5",
+      "ends": "completed",
+      "usual": {
+        "tool_calls": 4,
+        "cost_usd": 0.01,
+        "seconds": 100
+      },
+      "cost_usd": 0.0275,
+      "seconds": 1000,
+      "events": [
+        {
+          "type": "node_started",
+          "node_id": "w",
+          "payload": {}
+        },
+        {
+          "type": "usage",
+          "node_id": "w",
+          "payload": {}
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c0",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f0"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c0",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c1",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f1"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c1",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c2",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f2"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c2",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c3",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f3"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c3",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c4",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f4"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c4",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c5",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f5"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c5",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c6",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f6"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c6",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c7",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f7"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c7",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c8",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f8"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c8",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c9",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f9"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c9",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c10",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f10"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c10",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c11",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f11"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c11",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c12",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f12"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c12",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c13",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f13"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c13",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c14",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f14"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c14",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c15",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f15"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c15",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c16",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f16"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c16",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c17",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f17"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c17",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c18",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f18"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c18",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c19",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f19"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c19",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c20",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f20"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c20",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c21",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f21"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c21",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c22",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f22"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c22",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c23",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f23"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c23",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c24",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f24"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c24",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c25",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f25"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c25",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c26",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f26"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c26",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c27",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f27"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c27",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c28",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f28"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c28",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c29",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f29"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c29",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c30",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f30"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c30",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c31",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f31"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c31",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c32",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f32"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c32",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c33",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f33"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c33",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c34",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f34"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c34",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c35",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f35"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c35",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c36",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f36"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c36",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c37",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f37"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c37",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c38",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f38"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c38",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c39",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f39"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c39",
+            "is_error": false
+          }
+        }
+      ],
+      "counts": {
+        "agents": 1,
+        "tool_calls": 40,
+        "failed_calls": 0,
+        "repeated_calls": 0,
+        "wasted_calls": 0,
+        "send_backs": 0,
+        "unplanned_pauses": 0
+      },
+      "parts": {
+        "waste": 1.0,
+        "steps": 0.0,
+        "cost": 0.5,
+        "time": 0.0,
+        "gates": 1.0
+      },
+      "left_out": [],
+      "score": 0.5
+    },
+    {
+      "name": "no price leaves cost out",
+      "ends": "completed",
+      "usual": {
+        "tool_calls": 4,
+        "cost_usd": 0.01,
+        "seconds": 100
+      },
+      "cost_usd": null,
+      "seconds": 100,
+      "events": [
+        {
+          "type": "node_started",
+          "node_id": "w",
+          "payload": {}
+        },
+        {
+          "type": "usage",
+          "node_id": "w",
+          "payload": {}
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c0",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f0"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c0",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c1",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f1"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c1",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c2",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f2"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c2",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c3",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f3"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c3",
+            "is_error": false
+          }
+        }
+      ],
+      "counts": {
+        "agents": 1,
+        "tool_calls": 4,
+        "failed_calls": 0,
+        "repeated_calls": 0,
+        "wasted_calls": 0,
+        "send_backs": 0,
+        "unplanned_pauses": 0
+      },
+      "parts": {
+        "waste": 1.0,
+        "steps": 1.0,
+        "time": 1.0,
+        "gates": 1.0
+      },
+      "left_out": [
+        "cost"
+      ],
+      "score": 1.0
+    },
+    {
+      "name": "a usual figure the case has not is left out",
+      "ends": "completed",
+      "usual": {
+        "tool_calls": 4
+      },
+      "cost_usd": 0.01,
+      "seconds": 100,
+      "events": [
+        {
+          "type": "node_started",
+          "node_id": "w",
+          "payload": {}
+        },
+        {
+          "type": "usage",
+          "node_id": "w",
+          "payload": {}
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c0",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f0"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c0",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c1",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f1"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c1",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c2",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f2"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c2",
+            "is_error": false
+          }
+        },
+        {
+          "type": "tool_call",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c3",
+            "name": "repo.read_file",
+            "arguments": {
+              "path": "f3"
+            }
+          }
+        },
+        {
+          "type": "tool_result",
+          "node_id": "w",
+          "payload": {
+            "call_id": "c3",
+            "is_error": false
+          }
+        }
+      ],
+      "counts": {
+        "agents": 1,
+        "tool_calls": 4,
+        "failed_calls": 0,
+        "repeated_calls": 0,
+        "wasted_calls": 0,
+        "send_backs": 0,
+        "unplanned_pauses": 0
+      },
+      "parts": {
+        "waste": 1.0,
+        "steps": 1.0,
+        "gates": 1.0
+      },
+      "left_out": [
+        "cost",
+        "time"
+      ],
+      "score": 1.0
+    },
+    {
+      "name": "no calls, no usual",
+      "ends": "completed",
+      "usual": null,
+      "cost_usd": null,
+      "seconds": 0.0,
+      "events": [
+        {
+          "type": "node_started",
+          "node_id": "t",
+          "payload": {}
+        }
+      ],
+      "counts": {
+        "agents": 0,
+        "tool_calls": 0,
+        "failed_calls": 0,
+        "repeated_calls": 0,
+        "wasted_calls": 0,
+        "send_backs": 0,
+        "unplanned_pauses": 0
+      },
+      "parts": {
+        "gates": 1.0
+      },
+      "left_out": [
+        "cost",
+        "steps",
+        "time",
+        "waste"
+      ],
+      "score": 1.0
+    }
+  ]
+}

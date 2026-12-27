@@ -224,3 +224,45 @@ def test_every_proxy_runs_the_rebuilt_image(run: Any) -> None:
     assert run(stack, "fast") == 0
     proxies = ("egress-proxy", "egress-proxy-npm", "egress-proxy-pypi")
     assert stack.did("up", "-d", "--wait", "api", "worker", *proxies)
+
+
+def test_judge_runs_in_the_worker_as_it_is(run: Any) -> None:
+    stack = FakeStack()
+
+    assert run(stack, "judge", "--case", "docs-x", "--run", "abc", "--repeat", "5") == 0
+
+    assert not stack.did("build") and not stack.did("up")
+    (command,) = [c for c in stack.calls if "judge" in c and "exec" in c]
+    assert command[command.index("--case") + 1 :] == ("docs-x", "--run", "abc", "--repeat", "5")
+    assert command[command.index("--root") + 1] == "/evals"
+
+
+def test_the_judge_flags_are_passed_on(run: Any) -> None:
+    stack = FakeStack()
+    assert run(stack, "fast", "--no-build", "--no-judge") == 0
+    assert "--no-judge" in stack.started
+    assert run(stack, "fast", "--no-build", "--judge-provider", "claude") == 0
+    assert stack.started[stack.started.index("--judge-provider") + 1] == "claude"
+
+
+def test_a_baseline_without_the_judge_restarts_nothing(run: Any) -> None:
+    stack = FakeStack()
+    assert run(stack, "full", "--no-judge", "--update-baseline") == 2
+    assert stack.calls == []
+
+
+def test_the_judge_s_files_replace_that_case_s_earlier_ones(tmp_path: Path) -> None:
+    out, scratch = tmp_path / "out", tmp_path / "scratch"
+    for folder in (out / "judge", scratch / "judge"):
+        folder.mkdir(parents=True)
+    for name in ("one.md", "two.md", "other.md"):
+        (out / "judge" / name).write_text("old", encoding="utf-8")
+    (scratch / "judge" / "two.md").write_text("new", encoding="utf-8")
+    report = tmp_path / "report.json"
+    report.write_text('{"results": [{"case": "one"}, {"case": "two"}]}', encoding="utf-8")
+
+    golden_eval.forget_judgements(out, report)
+    golden_eval.copy_judge(scratch, out)
+
+    written = {p.name: p.read_text(encoding="utf-8") for p in (out / "judge").iterdir()}
+    assert written == {"two.md": "new", "other.md": "old"}

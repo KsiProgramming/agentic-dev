@@ -1,8 +1,8 @@
 {
   "version": 1,
   "kind": "live",
-  "generated_at": "2026-12-27T11:38:42.623094Z",
-  "commit": "bb6a5ef3210b7ba509f3c6107e67afde46c688ef",
+  "generated_at": "2026-12-27T15:02:44.341844Z",
+  "commit": "ce1dc13b247bdc35fa12e55fd26e6a2ddbe98815",
   "dirty": false,
   "provider": "copilot",
   "model": "auto",
@@ -76,16 +76,70 @@
           "kind": "scored",
           "held": true,
           "reason": ""
+        },
+        {
+          "check": "min_trajectory",
+          "what": "min_trajectory: 0.7",
+          "kind": "required",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "min_judge",
+          "what": "min_judge: 0.6",
+          "kind": "required",
+          "held": true,
+          "reason": ""
         }
       ],
       "error": null,
       "usage": {
-        "input_tokens": 43301,
-        "output_tokens": 9129,
-        "cost_usd": 0.0150253
+        "input_tokens": 47875,
+        "output_tokens": 8493,
+        "cost_usd": 0.00475099
       },
-      "seconds": 53.397,
-      "run_id": null
+      "seconds": 52.176,
+      "run_id": null,
+      "trajectory": {
+        "score": 0.9571428571428571,
+        "parts": {
+          "waste": 0.7857142857142857,
+          "steps": 1.0,
+          "cost": 1.0,
+          "time": 1.0,
+          "gates": 1.0
+        },
+        "left_out": {},
+        "counts": {
+          "agents": 5,
+          "tool_calls": 70,
+          "failed_calls": 14,
+          "repeated_calls": 1,
+          "wasted_calls": 15,
+          "send_backs": 0,
+          "unplanned_pauses": 0
+        }
+      },
+      "verdict": {
+        "rubric": "e5ccddd02b436a65",
+        "provider": "copilot",
+        "model": "gemini-4-hydrogen",
+        "same_vendor": false,
+        "levels": {
+          "accuracy": 3,
+          "coverage": 2,
+          "fixes": 2,
+          "faithful": 3
+        },
+        "reasons": {},
+        "not_judged": null,
+        "usage": {
+          "input_tokens": 13737,
+          "output_tokens": 5301,
+          "cost_usd": 0.060363
+        }
+      },
+      "unchecked": []
     },
     {
       "case": "audit-planted-scanners",
@@ -141,16 +195,70 @@
           "kind": "scored",
           "held": true,
           "reason": ""
+        },
+        {
+          "check": "min_trajectory",
+          "what": "min_trajectory: 0.7",
+          "kind": "required",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "min_judge",
+          "what": "min_judge: 0.6",
+          "kind": "required",
+          "held": true,
+          "reason": ""
         }
       ],
       "error": null,
       "usage": {
         "input_tokens": 3,
-        "output_tokens": 450,
-        "cost_usd": 0.00496758
+        "output_tokens": 472,
+        "cost_usd": 0.00504196
       },
-      "seconds": 16.605,
-      "run_id": null
+      "seconds": 16.496,
+      "run_id": null,
+      "trajectory": {
+        "score": 1.0,
+        "parts": {
+          "waste": 1.0,
+          "steps": 1.0,
+          "cost": 1.0,
+          "time": 1.0,
+          "gates": 1.0
+        },
+        "left_out": {},
+        "counts": {
+          "agents": 1,
+          "tool_calls": 3,
+          "failed_calls": 0,
+          "repeated_calls": 0,
+          "wasted_calls": 0,
+          "send_backs": 0,
+          "unplanned_pauses": 0
+        }
+      },
+      "verdict": {
+        "rubric": "e5ccddd02b436a65",
+        "provider": "copilot",
+        "model": "gemini-4-hydrogen",
+        "same_vendor": false,
+        "levels": {
+          "accuracy": 3,
+          "coverage": 2,
+          "fixes": 2,
+          "faithful": 3
+        },
+        "reasons": {},
+        "not_judged": null,
+        "usage": {
+          "input_tokens": 9161,
+          "output_tokens": 4358,
+          "cost_usd": 0.046427
+        }
+      },
+      "unchecked": []
     },
     {
       "case": "audit-planted-security",
@@ -185,16 +293,70 @@
           "kind": "scored",
           "held": true,
           "reason": ""
+        },
+        {
+          "check": "min_trajectory",
+          "what": "min_trajectory: 0.7",
+          "kind": "required",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "min_judge",
+          "what": "min_judge: 0.5",
+          "kind": "required",
+          "held": true,
+          "reason": ""
         }
       ],
       "error": null,
       "usage": {
-        "input_tokens": 10162,
-        "output_tokens": 2623,
-        "cost_usd": 0.00092131
+        "input_tokens": 11979,
+        "output_tokens": 3254,
+        "cost_usd": 0.00120108
       },
-      "seconds": 37.489,
-      "run_id": null
+      "seconds": 48.245,
+      "run_id": null,
+      "trajectory": {
+        "score": 0.9359999999999999,
+        "parts": {
+          "waste": 0.6799999999999999,
+          "steps": 1.0,
+          "cost": 1.0,
+          "time": 1.0,
+          "gates": 1.0
+        },
+        "left_out": {},
+        "counts": {
+          "agents": 2,
+          "tool_calls": 25,
+          "failed_calls": 8,
+          "repeated_calls": 0,
+          "wasted_calls": 8,
+          "send_backs": 0,
+          "unplanned_pauses": 0
+        }
+      },
+      "verdict": {
+        "rubric": "e5ccddd02b436a65",
+        "provider": "copilot",
+        "model": "gemini-4-hydrogen",
+        "same_vendor": false,
+        "levels": {
+          "accuracy": 3,
+          "coverage": 2,
+          "fixes": 2,
+          "faithful": 3
+        },
+        "reasons": {},
+        "not_judged": null,
+        "usage": {
+          "input_tokens": 7782,
+          "output_tokens": 4151,
+          "cost_usd": 0.037789
+        }
+      },
+      "unchecked": []
     },
     {
       "case": "audit-sampleproject",
@@ -236,19 +398,74 @@
           "kind": "scored",
           "held": true,
           "reason": ""
+        },
+        {
+          "check": "min_trajectory",
+          "what": "min_trajectory: 0.7",
+          "kind": "required",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "min_judge",
+          "what": "min_judge: 0.5",
+          "kind": "required",
+          "held": true,
+          "reason": ""
         }
       ],
       "error": null,
       "usage": {
-        "input_tokens": 53092,
-        "output_tokens": 7546,
-        "cost_usd": 0.00444186
+        "input_tokens": 61054,
+        "output_tokens": 6637,
+        "cost_usd": 0.00395748
       },
-      "seconds": 41.106,
-      "run_id": null
+      "seconds": 41.212,
+      "run_id": null,
+      "trajectory": {
+        "score": 0.9928571428571429,
+        "parts": {
+          "waste": 0.9642857142857143,
+          "steps": 1.0,
+          "cost": 1.0,
+          "time": 1.0,
+          "gates": 1.0
+        },
+        "left_out": {},
+        "counts": {
+          "agents": 5,
+          "tool_calls": 56,
+          "failed_calls": 2,
+          "repeated_calls": 0,
+          "wasted_calls": 2,
+          "send_backs": 0,
+          "unplanned_pauses": 0
+        }
+      },
+      "verdict": {
+        "rubric": "e5ccddd02b436a65",
+        "provider": "copilot",
+        "model": "gemini-4-hydrogen",
+        "same_vendor": false,
+        "levels": {
+          "accuracy": 2,
+          "coverage": 2,
+          "fixes": 2,
+          "faithful": 3
+        },
+        "reasons": {},
+        "not_judged": null,
+        "usage": {
+          "input_tokens": 11286,
+          "output_tokens": 5188,
+          "cost_usd": 0.050823
+        }
+      },
+      "unchecked": []
     }
   ],
   "passed": 4,
   "total": 4,
-  "cost_usd": 0.025356
+  "cost_usd": 0.014952,
+  "judge_cost_usd": 0.195402
 }

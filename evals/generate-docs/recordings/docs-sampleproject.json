@@ -4,8 +4,8 @@
   "sha": "621e4974ca25ce531773def586ba3ed8e736b3fc",
   "parameters": {},
   "input": "",
-  "recorded_at": "2026-12-27T11:38:42.530939Z",
-  "commit": "bb6a5ef3210b7ba509f3c6107e67afde46c688ef",
+  "recorded_at": "2026-12-27T15:02:44.231667Z",
+  "commit": "ce1dc13b247bdc35fa12e55fd26e6a2ddbe98815",
   "provider": "copilot",
   "model": "auto",
   "outcome": {
@@ -44,27 +44,31 @@
         "links": [],
         "cited": [
           {
-            "path": "src/sample/__init__.py",
-            "exists": true
-          },
-          {
-            "path": "src/sample/simple.py",
-            "exists": true
-          },
-          {
-            "path": "src/sample/package_data.dat",
-            "exists": true
-          },
-          {
-            "path": "tests/test_simple.py",
-            "exists": true
-          },
-          {
             "path": "pyproject.toml",
             "exists": true
           },
           {
+            "path": "src/sample",
+            "exists": true
+          },
+          {
+            "path": "__init__.py",
+            "exists": true
+          },
+          {
+            "path": "simple.py",
+            "exists": true
+          },
+          {
             "path": "noxfile.py",
+            "exists": true
+          },
+          {
+            "path": "README.md",
+            "exists": true
+          },
+          {
+            "path": "LICENSE.txt",
             "exists": true
           },
           {
@@ -76,7 +80,7 @@
             "exists": true
           },
           {
-            "path": "README.md",
+            "path": "src/sample/__init__.py",
             "exists": true
           }
         ]
@@ -87,10 +91,40 @@
       "findings": "the run has no findings.json"
     },
     "usage": {
-      "input_tokens": 13597,
-      "output_tokens": 2594,
-      "cost_usd": 0.00104273
+      "input_tokens": 16583,
+      "output_tokens": 2844,
+      "cost_usd": 0.00121073
     },
-    "seconds": 37.22
+    "seconds": 39.223,
+    "trajectory": {
+      "agents": 2,
+      "tool_calls": 19,
+      "failed_calls": 0,
+      "repeated_calls": 0,
+      "wasted_calls": 0,
+      "send_backs": 0,
+      "unplanned_pauses": 0
+    },
+    "models": [
+      "mai-code-2-flash"
+    ]
+  },
+  "verdict": {
+    "rubric": "e931d7b216073b2c",
+    "provider": "copilot",
+    "model": "gemini-4-hydrogen",
+    "same_vendor": false,
+    "levels": {
+      "accuracy": 2,
+      "coverage": 3,
+      "usefulness": 3
+    },
+    "reasons": {},
+    "not_judged": null,
+    "usage": {
+      "input_tokens": 8678,
+      "output_tokens": 2279,
+      "cost_usd": 0.026712
+    }
   }
 }

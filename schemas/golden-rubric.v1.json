@@ -1,0 +1,62 @@
+{
+  "$defs": {
+    "Criterion": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 40,
+          "pattern": "^[a-z][a-z_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "levels": {
+          "description": "What the output shows at each level, from 0 to 3.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "title": "Levels",
+          "type": "array"
+        },
+        "question": {
+          "minLength": 1,
+          "title": "Question",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "question",
+        "levels"
+      ],
+      "title": "Criterion",
+      "type": "object"
+    }
+  },
+  "$id": "https://github.com/KsiProgramming/agentic-dev/schemas/golden-rubric.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "What a judge scores a template's output on.",
+  "properties": {
+    "criteria": {
+      "items": {
+        "$ref": "#/$defs/Criterion"
+      },
+      "maxItems": 5,
+      "minItems": 3,
+      "title": "Criteria",
+      "type": "array"
+    },
+    "template": {
+      "title": "Template",
+      "type": "string"
+    }
+  },
+  "required": [
+    "template",
+    "criteria"
+  ],
+  "title": "Golden rubric v1",
+  "type": "object"
+}
