@@ -15,7 +15,7 @@ In checkable terms, after `uv run python scripts/golden_eval.py fast` on Copilot
 - [x] **What the judge receives:** the parameters, all the repo's text files and the output are in its request. The expected findings, the other scores and the run's models are not. Text in the output or the repo cannot close its tag.
 - [x] **Verdict:** a missing, repeated or invented criterion is refused and asked again once. Every "not judged" cause gives an empty score with its reason, never 0.
 - [x] **Model choice:** a vendor that did not serve the run is preferred, and `same_vendor` is reported when there is none.
-- [x] **Floors:** under the floor is `failed`, on the floor passes, no score is `error`, and no floor changes nothing.
+- [x] **Floors:** under the floor is `failed`, on the floor passes, no score is `error` (a case that fails anyway stays `failed`), and no floor changes nothing.
 - [x] **A failing judge** leaves the case's output and trajectory scores in the report.
 - [x] **Recordings:** a test fails if one, or a `baseline.json`, holds a judge's reason, a finding's message, file content or a token.
 - [x] **Replay:** `replay --check` uses no model and no database. It exits 0 on the baseline, and 1 naming the case when recorded counts get worse, a level drops or a rubric changes.

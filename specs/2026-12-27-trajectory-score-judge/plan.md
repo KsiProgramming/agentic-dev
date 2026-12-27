@@ -34,7 +34,7 @@ In `packages/engine/src/agentic_engine/golden/`:
 
 ## 4. Runner, report and replay
 
-- [x] `judge.py`: `GoldenResult` gets `trajectory` and `verdict`, both optional, so 17.1 reports still load. Apply the floors as required items; a floor with no score makes the case `error`.
+- [x] `judge.py`: `GoldenResult` gets `trajectory` and `verdict`, both optional, so 17.1 reports still load. Apply the floors as required items; a floor with no score makes the case `error`, unless it fails anyway.
 - [x] `live`: judge each case once its run is cancelled and before the Copilot connection is deleted. A judge that fails never loses the case's other scores.
 - [x] `--no-judge` (floors on the judge are shown as not checked, and `--update-baseline` is refused) and `--judge-provider`, in the CLI and in `scripts/golden_eval.py`.
 - [x] Output: one line per case with the three scores, then the trajectory's parts below 1 and each criterion's level and reason. The same in `summary.md`, with the judge's cost apart.

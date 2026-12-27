@@ -50,7 +50,7 @@ This phase adds a **trajectory score**, computed from the run's events, and a **
 - **What it answers:** for each criterion a reason, then a level. The score is the mean level divided by 3.
 - **Not judged** is a result with its reason, never a 0: provider error, invalid answer twice, timeout, or a repo or output over the size cap. Nothing is cut silently.
 
-**Floors.** `min_trajectory` and `min_judge` on a case, both optional. A score under its floor fails the case. A floor whose score could not be made makes the case `error`. Without a floor, the scores are only reported.
+**Floors.** `min_trajectory` and `min_judge` on a case, both optional. A score under its floor fails the case. A floor whose score could not be made makes the case `error`, unless the case fails anyway: it then stays `failed` and the floor is listed as not checked. Without a floor, the scores are only reported.
 
 **Report.** Each case shows its output, trajectory and judge scores, the trajectory's parts, and the judge's level and reason per criterion, on the command line, in `report.json` and in `summary.md`. The judge's cost is shown apart from the run's.
 

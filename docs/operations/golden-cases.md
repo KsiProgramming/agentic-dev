@@ -58,7 +58,7 @@ Other options: `--no-judge` (no judge call; a `min_judge` floor is then shown as
 |---|---|
 | `passed` | Every required check held and the score is at least the case's `min_score` |
 | `failed` | A required check did not hold, the output score is below `min_score`, or another score is under its floor |
-| `error` | The run could not be judged (no provider, a clone that failed, a provider error, a timeout: no score at all), or a floor's score could not be made (the other scores are kept). Nothing is ever counted as 0 |
+| `error` | The run could not be judged (no provider, a clone that failed, a provider error, a timeout: no score at all), or a floor's score could not be made (the other scores are kept; a case that fails anyway is `failed`). Nothing is ever counted as 0 |
 
 The output score is the share of scored items that hold. Read a failed case's run in the console before deciding what broke: a template that got worse, a model that varied, or a case that asks for the wrong thing.
 

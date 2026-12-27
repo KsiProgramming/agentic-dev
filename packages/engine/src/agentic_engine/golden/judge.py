@@ -5,7 +5,8 @@ hold; 1 when it has only required checks) is at least `min_score`, `failed` othe
 `error` (with no score) when the run could not be judged.
 
 A case may set floors on the trajectory score and the judge's (17.2), each one more required
-check. A floor whose score could not be made makes the case `error`, keeping its other scores."""
+check. A floor whose score could not be made makes the case `error`, keeping its other scores,
+unless the case fails anyway: it then stays `failed`."""
 
 from collections.abc import Sequence
 from typing import Literal
