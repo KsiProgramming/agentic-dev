@@ -20,6 +20,7 @@ See `docs/operations/golden-cases.md`.
 """
 
 import argparse
+import json
 import os
 import shutil
 import subprocess
@@ -178,6 +179,7 @@ def copy_out(stack: Stack, out: Path, update_baseline: bool) -> bool:
             return False
         for name in found:
             shutil.copyfile(Path(scratch) / name, out / name)
+        forget_judgements(out, out / "report.json")
         copy_judge(Path(scratch), out)
         print(f"report: {out / 'report.json'}")
         written = Path(scratch) / "evals"
@@ -185,6 +187,13 @@ def copy_out(stack: Stack, out: Path, update_baseline: bool) -> bool:
             shutil.copytree(written, ROOT / "evals", dirs_exist_ok=True)
             print("recordings and baselines written to evals/: review and commit them")
     return True
+
+
+def forget_judgements(out: Path, report: Path) -> None:
+    """Drop the judge's files of the report's cases from an earlier evaluation, which would
+    otherwise be read as this one's."""
+    for result in json.loads(report.read_text(encoding="utf-8")).get("results", []):
+        (out / "judge" / f"{Path(str(result.get('case'))).name}.md").unlink(missing_ok=True)
 
 
 def copy_judge(scratch: Path, out: Path) -> None:
