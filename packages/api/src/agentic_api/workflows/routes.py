@@ -6,6 +6,9 @@ from pydantic import JsonValue
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_api.runs.routes import existing_workspace
+from agentic_api.workflows.evaluation_models import GateRefusedDetail, HeldVersionOut
+from agentic_api.workflows.evaluation_routes import refused_publication
+from agentic_api.workflows.evaluation_shown import gate_record_out
 from agentic_api.workflows.models import (
     CreateWorkflowRequest,
     ExtractedWorkflowRef,
@@ -45,6 +48,7 @@ from agentic_store import (
     AlreadyLatestError,
     AlreadyPublishedError,
     DefinitionDraftNotFoundError,
+    GateRefusedError,
     OfferedTemplate,
     StoredWorkflowVersion,
     TemplateNotOfferedError,
@@ -59,10 +63,12 @@ from agentic_store import (
     get_draft,
     get_offered,
     get_workflow_version,
+    held_version,
     list_callers,
     list_github_user_connections,
     list_workflow_versions,
     list_workflows,
+    publication_gates,
     publish_template,
     publish_workflow,
     restore_workflow,
@@ -159,6 +165,8 @@ async def versions(
         rows = await list_workflow_versions(_sessions(request), workspace_id, workflow_id)
     except WorkflowNotFoundError as e:
         raise HTTPException(status.HTTP_404_NOT_FOUND, _not_found(workflow_id, None)) from e
+    async with _sessions(request)() as session:
+        gates = await publication_gates(session, workspace_id, workflow_id)
     return WorkflowVersionsResponse(
         items=[
             WorkflowVersionItem(
@@ -168,6 +176,7 @@ async def versions(
                 op_count=len(row.ops or []),
                 restored_from=row.restored_from,
                 published_at=row.published_at,
+                gate=gate_record_out(gates.get(row.version)),
             )
             for row in rows
         ]
@@ -198,7 +207,11 @@ async def callers(
     operation_id="publishWorkflow",
     responses={
         404: {"description": "No such workspace, workflow or version"},
-        409: {"model": WorkflowErrorDetail, "description": "`already_published`"},
+        409: {
+            "model": WorkflowErrorDetail | GateRefusedDetail,
+            "description": "`already_published`, or the golden cases refuse the version "
+            "(`not_evaluated`, `evaluation_incomplete`, `scored_worse`, with the cases; 17.3)",
+        },
         422: {"model": WorkflowErrorDetail, "description": "`cannot_publish`, with its issues"},
     },
 )
@@ -207,7 +220,9 @@ async def publish(
 ) -> WorkflowVersionResponse:
     """Publish a version (6.6): the workflow becomes a composite, listed in the palette and
     called by its published versions; its other versions are drafts, which no workflow may call.
-    A version that could not run now is refused with its issues. Publishing changes no caller."""
+    A version that could not run now is refused with its issues. Publishing changes no caller.
+    A workflow with golden cases must be evaluated and no worse than its latest published
+    version, unless `override` says why it is published all the same (17.3)."""
     sessions = _sessions(request)
     try:
         stored = await get_workflow_version(sessions, workspace_id, workflow_id, body.version)
@@ -223,7 +238,15 @@ async def publish(
         )
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail.model_dump())
     try:
-        stored = await publish_workflow(sessions, workspace_id, workflow_id, body.version)
+        stored = await publish_workflow(
+            sessions,
+            workspace_id,
+            workflow_id,
+            body.version,
+            body.override.reason if body.override else None,
+        )
+    except GateRefusedError as e:
+        raise await refused_publication(request, workspace_id, workflow_id, e) from e
     except WorkflowNotFoundError as e:
         raise HTTPException(status.HTTP_404_NOT_FOUND, _not_found(workflow_id, body.version)) from e
     except AlreadyPublishedError as e:
@@ -260,6 +283,10 @@ def _published_out(
     status_code=status.HTTP_201_CREATED,
     responses={
         404: {"description": "No such workspace, workflow or version"},
+        409: {
+            "model": GateRefusedDetail,
+            "description": "The golden cases refuse the version (17.3)",
+        },
         422: {
             "model": WorkflowErrorDetail | InvalidParametersDetail,
             "description": "`cannot_publish` (the version could not run, with its issues) or "
@@ -310,7 +337,10 @@ async def publish_as_template(
                 icon=body.icon,
                 parameters=[p.model_dump(mode="json") for p in body.parameters],
                 source=body.from_draft.stored() if body.from_draft else None,
+                override=body.override.reason if body.override else None,
             )
+    except GateRefusedError as e:
+        raise await refused_publication(request, workspace_id, workflow_id, e) from e
     except DefinitionDraftNotFoundError as e:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(e)) from e
     except TemplateVersionNotFoundError as e:
@@ -372,6 +402,8 @@ async def get_template(
             if version is not None
             else None
         )
+    async with sessions() as session:
+        held = await held_version(session, workspace_id, workflow_id)
     evidence = None
     if version is not None:
         runs = counted.runs - counted.cancelled_by_person if counted else 0
@@ -387,10 +419,12 @@ async def get_template(
                 withdrawn_at=h.withdrawn_at,
                 withdrawn_reason=h.withdrawn_reason,
                 replaced_by=h.replaced_by,
+                gate=gate_record_out(h.gate),
             )
             for h in history
         ],
         evidence=evidence,
+        held=HeldVersionOut(version=held[0], code=held[1]) if held else None,  # pyright: ignore
     )
 
 

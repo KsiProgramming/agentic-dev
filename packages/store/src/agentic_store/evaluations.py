@@ -32,6 +32,7 @@ from agentic_runtime import Provider
 from agentic_secrets import redact_patterns
 from agentic_store.audit import audit
 from agentic_store.models import (
+    AuditEvent,
     EvaluationResultRow,
     Run,
     Workflow,
@@ -609,6 +610,11 @@ def gate_record(report: GateReport) -> dict[str, JsonValue]:
     }
 
 
+async def run_evaluation_of(session: AsyncSession, run_id: UUID) -> dict[str, JsonValue] | None:
+    """The golden case an evaluation's run runs; `None` for any other run."""
+    return await session.scalar(select(Run.evaluation).where(Run.id == run_id))
+
+
 # --- evaluations ------------------------------------------------------------------------------
 
 
@@ -1006,3 +1012,108 @@ async def case_run_due(session: AsyncSession, run_id: UUID, timeout_s: int) -> b
     now = await session.scalar(select(func.now()))
     assert now is not None
     return now >= since + timedelta(seconds=timeout_s)
+
+
+# --- what a publish dialog shows --------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class CaseChange:
+    """A change to the cases or the rubric since the last publication."""
+
+    action: str
+    case: str | None
+    at: datetime
+
+
+async def published_since(
+    session: AsyncSession, workspace_id: UUID, workflow_id: str, target: Target
+) -> datetime | None:
+    """When `target` was last published or offered."""
+    if target == "composite":
+        return await session.scalar(
+            select(func.max(WorkflowPublication.published_at)).where(
+                WorkflowPublication.workspace_id == workspace_id,
+                WorkflowPublication.workflow_id == workflow_id,
+            )
+        )
+    row = await session.scalar(
+        select(WorkspaceTemplate)
+        .where(
+            WorkspaceTemplate.workspace_id == workspace_id,
+            WorkspaceTemplate.workflow_id == workflow_id,
+        )
+        .order_by(WorkspaceTemplate.id.desc())
+        .limit(1)
+    )
+    return (row.published_at or row.promoted_at) if row else None
+
+
+async def case_changes(
+    session: AsyncSession, workspace_id: UUID, workflow_id: str, target: Target
+) -> list[CaseChange]:
+    """Every case and rubric change since the last publication of `target`, oldest first: the
+    audited way around the gate."""
+    since = await published_since(session, workspace_id, workflow_id, target)
+    if since is None:
+        return []
+    rows = await session.scalars(
+        select(AuditEvent)
+        .where(
+            AuditEvent.workspace_id == workspace_id,
+            AuditEvent.action.in_(
+                (
+                    "workflow.case_added",
+                    "workflow.case_replaced",
+                    "workflow.case_deleted",
+                    "workflow.rubric_changed",
+                )
+            ),
+            AuditEvent.details["workflow_id"].astext == workflow_id,
+            AuditEvent.at > since,
+        )
+        .order_by(AuditEvent.id)
+    )
+    return [
+        CaseChange(r.action, str(r.details["case"]) if "case" in r.details else None, r.at)
+        for r in rows
+    ]
+
+
+@dataclass(frozen=True)
+class PlannedRuns:
+    """What an evaluation would run before any case is found worse."""
+
+    runs: int
+    cost_limit_usd: float
+    reused: int
+    """The cases whose previous result is reused."""
+
+
+async def planned_runs(
+    session: AsyncSession,
+    workspace_id: UUID,
+    workflow_id: str,
+    version: int,
+    target: Target,
+    provider: str,
+) -> PlannedRuns:
+    cases = [c.case for c in await list_cases(session, workspace_id, workflow_id)]
+    previous = await previous_version(session, workspace_id, workflow_id, target)
+    missing: list[WorkflowCase] = []
+    reused = 0
+    if previous is not None and previous != version:
+        stored = await get_rubric(session, workspace_id, workflow_id)
+        held = await reusable_results(
+            session,
+            workspace_id,
+            workflow_id,
+            previous,
+            cases,
+            stored.hash if stored else "",
+            provider,
+        )
+        reused = len(held)
+        missing = [c for c in cases if c.id not in held]
+    cost = sum(c.budget_usd for c in [*cases, *missing])
+    return PlannedRuns(runs=len(cases) + len(missing), cost_limit_usd=round(cost, 4), reused=reused)

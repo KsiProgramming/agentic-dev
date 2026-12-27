@@ -48,6 +48,7 @@ from agentic_api.settings import Settings
 from agentic_api.skills.routes import router as skills_router
 from agentic_api.templates.routes import router as templates_router
 from agentic_api.templates.routes import workspace_templates_router
+from agentic_api.workflows.evaluation_routes import router as evaluations_router
 from agentic_api.workflows.routes import router as workflows_router
 from agentic_api.workspaces.claude_keys import (
     AnthropicKeyVerifier,
@@ -162,6 +163,7 @@ def create_app(
     app.include_router(templates_router)
     app.include_router(workspace_templates_router)
     app.include_router(workflows_router)
+    app.include_router(evaluations_router)
     app.include_router(skills_router)
     app.include_router(prompts_router)
     app.include_router(prompt_captures_router)

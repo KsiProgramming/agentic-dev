@@ -1,0 +1,357 @@
+"""17.3: a workflow's golden cases, its evaluations and the publishing gate over the API. A sealed
+case's expectations are in no response."""
+
+import json
+from collections.abc import AsyncIterator
+from typing import Any
+from uuid import UUID, uuid4
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from agentic_api import create_app
+from agentic_api.settings import Settings
+from agentic_engine.golden import GoldenResult, JudgedItem
+from agentic_engine.golden.rubric import Verdict
+from agentic_engine.spec import parse_spec
+from agentic_store import (
+    Workspace,
+    add_result,
+    claim_evaluation,
+    create_run,
+    finish_evaluation,
+    get_evaluation,
+    held_evaluation,
+)
+
+pytestmark = pytest.mark.integration
+
+Sessions = async_sessionmaker[AsyncSession]
+MARKER = "MARKER7f3a9"
+META = {"name": "Docs", "description": "", "icon": "book-open"}
+
+
+@pytest.fixture
+async def client(
+    postgres_url: str, redis_url: str, sessions: Sessions
+) -> AsyncIterator[AsyncClient]:
+    app = create_app(Settings(database_url=postgres_url, redis_url=redis_url))
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client,
+    ):
+        yield client
+
+
+@pytest.fixture
+async def workspace(sessions: Sessions) -> UUID:
+    workspace_id = uuid4()
+    async with sessions.begin() as session:
+        session.add(Workspace(id=workspace_id, name=f"eval-{workspace_id.hex[:6]}"))
+    return workspace_id
+
+
+def flow(workflow_id: str, instructions: str = "Go.") -> dict[str, Any]:
+    agent = {"type": "agent", "role": "R", "instructions": instructions}
+    return {
+        "spec_version": "0",
+        "id": workflow_id,
+        "name": "Flow",
+        "root": {"type": "sequence", "id": "main", "steps": [{**agent, "id": "a"}]},
+    }
+
+
+class Team:
+    def __init__(self, client: AsyncClient, workspace: UUID) -> None:
+        self.client = client
+        self.workspace = workspace
+        self.id = f"f-{uuid4().hex[:8]}"
+
+    @property
+    def params(self) -> dict[str, str]:
+        return {"workspace_id": str(self.workspace)}
+
+    async def call(self, method: str, path: str, **more: Any):
+        params = {**self.params, **more.pop("params", {})}
+        return await self.client.request(
+            method, f"/workflows/{self.id}{path}", params=params, **more
+        )
+
+    async def create(self) -> None:
+        made = await self.client.post(
+            "/workflows", params=self.params, json={"spec": flow(self.id)}
+        )
+        assert made.status_code == 201, made.text
+
+    async def version_2(self) -> None:
+        changed = await self.call(
+            "PATCH",
+            "",
+            json={
+                "base_version": 1,
+                "ops": [
+                    {"op": "setParam", "node_id": "a", "path": "instructions", "value": "Less."}
+                ],
+            },
+        )
+        assert changed.status_code == 201, changed.text
+
+    async def add(self, **more: Any):
+        case = {
+            "id": "docs",
+            "repo": "https://github.com/acme/demo",
+            "sha": "a" * 40,
+            "expect": {"ends": "completed"},
+            "budget_usd": 1,
+            "timeout_s": 60,
+            **more,
+        }
+        return await self.call("POST", "/cases", json={"case": case})
+
+
+async def finish(
+    sessions: Sessions,
+    team: Team,
+    evaluation_id: str,
+    statuses: list[str],
+    *,
+    previous: str | None = "passed",
+    leak: str = "",
+) -> None:
+    """End a queued evaluation as a worker does, with each case's runs of the new version."""
+    claimed = await claim_evaluation(sessions, UUID(evaluation_id), "w", 60)
+    assert claimed is not None
+    async with sessions.begin() as session:
+        row = await held_evaluation(session, claimed.id, "w")
+        assert row is not None
+        for case in claimed.cases:
+            sides = [("new", n, s) for n, s in enumerate(statuses, 1)]
+            if previous and case.id not in row.before:
+                sides = [("previous", 1, previous), *sides]
+            for side, attempt, status in sides:
+                score = {"passed": 1.0, "failed": 0.5, "error": None}[status]
+                result = GoldenResult(
+                    case=case.id,
+                    template=team.id,
+                    status=status,  # pyright: ignore[reportArgumentType]
+                    score=score,
+                    error=leak or None,
+                    items=[
+                        JudgedItem(check="files", what=leak, kind="scored", held=False, reason=leak)
+                    ],
+                    verdict=Verdict(rubric="r", levels={"a": 3}, reasons={"a": leak}),
+                )
+                add_result(
+                    session,
+                    claimed,
+                    side=side,
+                    case=case,
+                    attempt=attempt,
+                    result=result,
+                    run_id=None,
+                )
+                if side == "previous":
+                    row.before = {**row.before, case.id: {"status": status, "score": score}}
+        finish_evaluation(session, row, "completed")
+
+
+async def evaluate(
+    sessions: Sessions, team: Team, version: int, statuses: list[str], target: str, **more: Any
+) -> dict[str, Any]:
+    started = await team.call("POST", "/evaluations", json={"version": version, "target": target})
+    assert started.status_code == 201, started.text
+    await finish(sessions, team, started.json()["id"], statuses, **more)
+    done = await team.call("GET", f"/evaluations/{started.json()['id']}")
+    return done.json()
+
+
+async def test_cases_are_checked_when_saved_and_a_sealed_one_hides_what_it_expects(
+    client: AsyncClient, workspace: UUID
+) -> None:
+    team = Team(client, workspace)
+    await team.create()
+
+    unfit = await team.add(expect={"ends": "no_such_gate"})
+    assert (unfit.status_code, unfit.json()["detail"]["code"]) == (422, "case_does_not_fit")
+    invalid = await team.add(sha="nope")
+    assert invalid.json()["detail"]["code"] == "invalid_case"
+    added = await team.add(sealed=True, expect={"ends": "completed", "files": [MARKER]})
+    assert added.status_code == 201, added.text
+    assert (added.json()["sealed"], added.json()["definition"]) == (True, None)
+    assert (await team.add()).json()["detail"]["code"] == "case_exists"
+    unsealed = await team.call(
+        "PUT",
+        "/cases/docs",
+        json={"case": {**json.loads(json.dumps(_plain())), "sealed": False}},
+    )
+    assert (unsealed.status_code, unsealed.json()["detail"]["code"]) == (409, "case_sealed")
+    kept = await team.call("PUT", "/cases/docs", json={"case": _plain()})
+    assert kept.json()["sealed"] is True
+    listed = await team.call("GET", "/cases")
+    assert MARKER not in listed.text
+    assert (await team.call("DELETE", "/cases/docs")).status_code == 204
+    assert (await team.call("DELETE", "/cases/docs")).status_code == 404
+
+
+def _plain() -> dict[str, Any]:
+    return {
+        "id": "docs",
+        "repo": "https://github.com/acme/demo",
+        "sha": "a" * 40,
+        "expect": {"ends": "completed"},
+        "budget_usd": 1,
+        "timeout_s": 60,
+    }
+
+
+async def test_a_rubric_is_set_and_read(client: AsyncClient, workspace: UUID) -> None:
+    team = Team(client, workspace)
+    await team.create()
+    criteria = [{"id": i, "question": "?", "levels": ["0", "1", "2", "3"]} for i in "abc"]
+
+    bad = await team.call("PUT", "/rubric", json={"rubric": {"criteria": criteria[:1]}})
+    assert bad.status_code == 422
+    put = await team.call("PUT", "/rubric", json={"rubric": {"criteria": criteria}})
+    assert put.status_code == 200, put.text
+    assert (await team.call("GET", "/rubric")).json()["rubric"]["criteria"][0]["id"] == "a"
+    await team.add(min_judge=0.5)
+    assert (await team.call("DELETE", "/rubric")).status_code == 409
+
+
+@pytest.mark.parametrize("target", ["composite", "template"])
+async def test_both_publications_refuse_and_allow_by_the_gate(
+    client: AsyncClient, workspace: UUID, sessions: Sessions, target: str
+) -> None:
+    team = Team(client, workspace)
+    await team.create()
+    path = "/publish" if target == "composite" else "/template"
+    body = {} if target == "composite" else {**META, "parameters": []}
+
+    async def publish(version: int, reason: str | None = None):
+        more = {"override": {"reason": reason}} if reason is not None else {}
+        return await team.call("POST", path, json={"version": version, **body, **more})
+
+    assert (await publish(1)).status_code in (200, 201)
+    await team.add()
+    await team.version_2()
+
+    refused = await publish(2)
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["detail"]["code"] == "not_evaluated"
+    assert (await publish(2, "trust me")).status_code == 409
+    assert (await publish(2, "")).status_code == 422
+
+    await evaluate(sessions, team, 2, ["failed", "failed"], target)
+    refused = await publish(2)
+    detail = refused.json()["detail"]
+    assert (detail["code"], detail["overridable"]) == ("scored_worse", True)
+    (worse,) = detail["cases"]
+    assert (worse["case"], worse["before"]["status"], worse["after"]["status"]) == (
+        "docs",
+        "passed",
+        "failed",
+    )
+    gate = (await team.call("GET", "/gate", params={"version": 2, "target": target})).json()
+    assert (gate["allowed"], gate["code"]) == (False, "scored_worse")
+    assert gate["evaluation"]["status"] == "completed"
+
+    assert (await publish(2, "The case is wrong")).status_code in (200, 201)
+    if target == "composite":
+        versions = (await team.call("GET", "/versions")).json()["items"]
+        record = versions[0]["gate"]
+        assert versions[1]["gate"] is None
+    else:
+        history = (await team.call("GET", "/template")).json()["history"]
+        record = history[0]["gate"]
+    assert (record["state"], record["override_reason"]) == ("override", "The case is wrong")
+    audit = await client.get(f"/workspaces/{workspace}/audit", params={"limit": 100})
+    assert "The case is wrong" in audit.text
+
+
+async def test_the_gate_says_what_would_run_and_what_changed(
+    client: AsyncClient, workspace: UUID, sessions: Sessions
+) -> None:
+    team = Team(client, workspace)
+    await team.create()
+    await team.add()
+    await team.call("POST", "/publish", json={"version": 1})
+    await team.version_2()
+    await team.add(id="more")
+
+    gate = (await team.call("GET", "/gate", params={"version": 2, "target": "composite"})).json()
+
+    assert (gate["planned"]["runs"], gate["planned"]["cost_limit_usd"]) == (4, 4.0)
+    assert [(c["action"], c["case"]) for c in gate["changes"]] == [("workflow.case_added", "more")]
+    assert gate["state"] == "not_evaluated" and gate["evaluation"] is None
+
+
+async def test_an_evaluation_is_started_once_and_cancelled(
+    client: AsyncClient, workspace: UUID, sessions: Sessions
+) -> None:
+    team = Team(client, workspace)
+    await team.create()
+    none = await team.call("POST", "/evaluations", json={"version": 1, "target": "composite"})
+    assert (none.status_code, none.json()["detail"]["code"]) == (409, "no_cases")
+    await team.add()
+
+    started = await team.call("POST", "/evaluations", json={"version": 1, "target": "composite"})
+    again = await team.call("POST", "/evaluations", json={"version": 1, "target": "composite"})
+    cancelled = await team.call("POST", f"/evaluations/{started.json()['id']}/cancel")
+
+    assert (started.status_code, started.json()["status"]) == (201, "queued")
+    assert again.json()["detail"]["code"] == "evaluation_running"
+    assert cancelled.json()["cancel_requested"] is True
+    async with sessions() as session:
+        stored = await get_evaluation(session, workspace, team.id, UUID(started.json()["id"]))
+    assert stored.cancel_requested_at is not None
+
+
+async def test_what_a_sealed_case_expects_is_in_no_response(
+    client: AsyncClient, workspace: UUID, sessions: Sessions
+) -> None:
+    team = Team(client, workspace)
+    await team.create()
+    await team.add(
+        sealed=True,
+        expect={"ends": "completed", "files": [f"{MARKER}-file"]},
+        tags=[f"{MARKER}-tag"],
+        judge_reads=[f"{MARKER}-reads"],
+        usual={"tool_calls": 7},
+    )
+    await team.call("POST", "/publish", json={"version": 1})
+    await team.version_2()
+    done = await evaluate(
+        sessions, team, 2, ["failed", "failed"], "composite", leak=f"{MARKER}-result"
+    )
+    run_id = await create_run(
+        sessions,
+        parse_spec(flow(team.id)),
+        "",
+        workspace_id=workspace,
+        workflow_version=(team.id, 2),
+        trigger="evaluation",
+        evaluation={
+            "evaluation_id": done["id"],
+            "workflow_id": team.id,
+            "version": 2,
+            "case": "docs",
+        },
+    )
+
+    responses = [
+        await team.call("GET", "/cases"),
+        await team.call("GET", "/gate", params={"version": 2, "target": "composite"}),
+        await team.call("GET", f"/evaluations/{done['id']}"),
+        await team.call("POST", "/publish", json={"version": 2}),
+        await team.call("GET", "/versions"),
+        await team.call("GET", "/template"),
+        await client.get(f"/runs/{run_id}"),
+        await client.get("/runs", params={"workspace_id": str(workspace)}),
+        await client.get(f"/workspaces/{workspace}/audit", params={"limit": 100}),
+    ]
+
+    for response in responses:
+        assert MARKER not in response.text, response.request.url
+    assert responses[6].json()["evaluation"]["case"] == "docs"
+    assert str(run_id) not in responses[7].text
