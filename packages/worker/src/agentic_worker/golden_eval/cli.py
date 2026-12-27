@@ -1,0 +1,376 @@
+"""The golden evaluation on the command line (17.1).
+
+    uv run python scripts/golden_eval.py fast
+    uv run python -m agentic_worker.golden_eval replay --check
+
+`live` runs the golden cases on the stack's worker, so it runs inside its container
+(`scripts/golden_eval.py` does that): it needs the stack's database and Redis, and agents on a
+real provider (`AGENTIC_RUNTIME=claude`). Each run stays in a workspace of its own and can be read
+in the console; it is cancelled once its outcome is read, so nothing is pushed. `replay` judges
+the recorded outcomes again with today's checks, with no model and no database; `--check` exits 1
+on a regression against each template's `baseline.json`.
+"""
+
+import argparse
+import asyncio
+import contextlib
+import fnmatch
+import logging
+import os
+import signal
+import sys
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import cast
+from uuid import UUID
+
+from pydantic import SecretStr
+from redis.asyncio import Redis
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from agentic_engine.golden import (
+    CaseSet,
+    GoldenCase,
+    GoldenOutcome,
+    GoldenReport,
+    GoldenResult,
+    Recording,
+    judge,
+    new_report,
+    regressions,
+    short_reason,
+)
+from agentic_engine.templates import get_template
+from agentic_runtime import Provider
+from agentic_secrets import install_redaction, registered
+from agentic_store import DEFAULT_WORKSPACE_ID, delete_github_user_connection
+from agentic_worker.evaluation import COPILOT_TOKEN_ENV, SeedError, git_commit, write_json
+from agentic_worker.golden_eval.loader import (
+    BASELINE,
+    GoldenSetError,
+    find_root,
+    load_baseline,
+    load_baselines,
+    load_cases,
+    load_recordings,
+)
+from agentic_worker.golden_eval.runner import recording_of, replay_case, run_case
+from agentic_worker.golden_eval.seed import GoldenWorkspace, seed_golden_workspace
+from agentic_worker.main import WorkerSettings, build_keys, uses_github
+
+log = logging.getLogger(__name__)
+
+
+def _duration(seconds: float) -> str:
+    whole = round(seconds)
+    return f"{whole // 60}m{whole % 60:02d}s" if whole >= 60 else f"{whole}s"
+
+
+def _cost(usd: float | None) -> str:
+    return "n/a" if usd is None else f"${usd:.2f}"
+
+
+def format_result(result: GoldenResult, web: str | None = None) -> list[str]:
+    """A case as the lines the CLI prints: the score line, the items that did not hold, and the
+    run's page."""
+    score = "-" if result.score is None else f"{result.score:.2f}"
+    lines = [
+        f"{result.status:<6} {score:<4} {result.case:<28} {_cost(result.usage.cost_usd):<6} "
+        f"{_duration(result.seconds)}"
+    ]
+    if result.error:
+        lines.append(f"         could not be judged: {result.error}")
+    lines += [f"         x {i.what}: {i.reason}" for i in result.items if not i.held]
+    if result.run_id and web:
+        lines.append(f"         {web.rstrip('/')}/runs/{result.run_id}")
+    return lines
+
+
+def summary_markdown(report: GoldenReport) -> str:
+    rows = [
+        f"| {r.case} | {r.status} | {'-' if r.score is None else f'{r.score:.2f}'} "
+        f"| {_cost(r.usage.cost_usd)} | {_duration(r.seconds)} |"
+        for r in report.results
+    ]
+    head = (
+        f"### Golden cases ({report.set}): {report.passed} of {report.total} passed\n\n"
+        "| Case | Result | Score | Cost | Time |\n|---|---|---|---|---|\n"
+    )
+    return head + "\n".join(rows) + "\n"
+
+
+def _select(root: Path, pattern: str, set_name: CaseSet) -> list[GoldenCase]:
+    cases = load_cases(root, pattern, set_name)
+    if not cases:
+        raise SystemExit(f"no case of the {set_name} set matches {pattern!r}")
+    return cases
+
+
+def write_baseline(
+    out: Path,
+    root: Path,
+    cases: Sequence[GoldenCase],
+    results: Sequence[GoldenResult],
+    recordings: Sequence[Recording],
+    *,
+    commit: str | None,
+    provider: str | None,
+    model: str | None,
+    dirty: bool = False,
+) -> tuple[list[str], list[str]]:
+    """Write `<out>/<template>/recordings/<case>.json` and `baseline.json`, laid out as `evals/`.
+    A run that could not be judged replaces nothing, and a partial set keeps the other cases'
+    entries. Returns the cases left as they were, and those whose passing entry is replaced by a
+    failing one, which the person who commits it must mean."""
+    everything = {c.id: c for c in load_cases(root)}
+    judged = {r.case: r for r in results if r.status != "error"}
+    for recording in recordings:
+        if recording.case in judged:
+            case = everything[recording.case]
+            write_json(out / case.template / "recordings" / f"{case.id}.json", recording)
+    worse: list[str] = []
+    for template in sorted({everything[c].template for c in judged}):
+        before = load_baseline(root, template)
+        worse += [
+            r.case
+            for r in (before.results if before else [])
+            if r.status == "passed" and r.case in judged and judged[r.case].status != "passed"
+        ]
+        merged = {r.case: r for r in before.results} if before else {}
+        merged |= {
+            name: r.model_copy(update={"run_id": None})
+            for name, r in judged.items()
+            if everything[name].template == template
+        }
+        kept = [merged[name] for name in sorted(merged) if name in everything]
+        report = new_report(
+            "live",
+            kept,
+            set_name="full",
+            commit=commit,
+            dirty=dirty,
+            provider=provider,
+            model=model,
+        )
+        write_json(out / template / BASELINE, report)
+    return sorted({c.id for c in cases} - set(judged)), sorted(worse)
+
+
+async def _live(args: argparse.Namespace) -> int:
+    root: Path = args.root or find_root()
+    set_name: CaseSet = args.set
+    cases = _select(root, args.cases, set_name)
+    settings = WorkerSettings()
+    if settings.runtime != "claude":
+        raise SystemExit(
+            "a golden run needs agents on a real provider: set AGENTIC_RUNTIME=claude on the "
+            "stack's worker (.env) and restart it"
+        )
+    keys = build_keys(settings)
+    if keys is None:
+        raise SystemExit("set MASTER_KEY_FILE: the golden workspace stores the provider credential")
+    provider = cast(Provider, args.provider)
+    commit = args.commit or git_commit()
+    model = settings.copilot_model if provider == "copilot" else settings.claude_model
+    needs_github: list[str] = []
+    for case in cases:
+        template = get_template(case.template)
+        assert template is not None
+        if uses_github(template.build_spec(case.parameters)):
+            needs_github.append(case.id)
+    engine = create_async_engine(settings.database_url)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    redis = Redis.from_url(settings.redis_url)  # pyright: ignore[reportUnknownMemberType]
+    results: list[GoldenResult] = []
+    recordings: list[Recording] = []
+    workspace: GoldenWorkspace | None = None
+    try:
+        try:
+            workspace = await seed_golden_workspace(
+                sessions,
+                keys,
+                settings,
+                provider=provider,
+                source_workspace=args.source_workspace or DEFAULT_WORKSPACE_ID,
+                connection=args.connection,
+                token_in_env=bool(os.environ.get(COPILOT_TOKEN_ENV)),
+                needs_github=needs_github,
+            )
+        except SeedError as e:
+            raise SystemExit(str(e)) from None
+        print(
+            f"golden workspace {workspace.id}: {len(cases)} cases on {provider} ({model})",
+            flush=True,
+        )
+        for case in cases:
+            print(f"running  {case.id} ...", flush=True)
+            started: list[UUID] = []
+            try:
+                outcome, run_id = await run_case(
+                    sessions, redis, workspace, case, started=started.append
+                )
+            except Exception as e:  # one case that breaks does not end the set
+                log.exception("case %s could not be run", case.id)
+                outcome = GoldenOutcome(error=short_reason(f"the runner failed: {e!r}"))
+                run_id = started[0] if started else None
+            result = judge(case, outcome, str(run_id) if run_id else None)
+            results.append(result)
+            recordings.append(
+                recording_of(
+                    case,
+                    outcome,
+                    commit=commit,
+                    provider=provider,
+                    model=model,
+                    at=datetime.now(UTC),
+                )
+            )
+            print("\n".join(format_result(result, settings.web_base_url)), flush=True)
+    finally:
+        # The copy of the person's token is for this evaluation only.
+        if workspace is not None and workspace.copilot_connection is not None:
+            await delete_github_user_connection(
+                sessions, workspace.id, workspace.copilot_connection[0]
+            )
+        await redis.aclose()
+        await engine.dispose()
+    report = new_report(
+        "live",
+        results,
+        set_name=set_name,
+        commit=commit,
+        dirty=args.dirty,
+        provider=provider,
+        model=model,
+    )
+    out: Path = args.out
+    write_json(out / "report.json", report)
+    (out / "summary.md").write_text(summary_markdown(report), encoding="utf-8", newline="\n")
+    print(f"{report.passed} of {report.total} passed, cost {_cost(report.cost_usd)}")
+    if args.update_baseline:
+        left, worse = write_baseline(
+            out / "evals",
+            root,
+            cases,
+            results,
+            recordings,
+            commit=commit,
+            provider=provider,
+            model=model,
+            dirty=args.dirty,
+        )
+        if left:
+            print(f"not recorded, as they could not be judged: {', '.join(left)}", file=sys.stderr)
+        if worse:
+            print(
+                f"these passed in the baseline and now fail: {', '.join(worse)}. Read their runs "
+                "before committing the new baseline",
+                file=sys.stderr,
+            )
+    return 0 if report.passed == report.total else 1
+
+
+def replay(root: Path, pattern: str) -> tuple[GoldenReport, list[str]]:
+    """Judge the recordings again, and say what regressed against the baselines."""
+    cases = _select(root, pattern, "full")
+    recordings = load_recordings(root, cases)
+    results = [replay_case(c, recordings[c.id]) for c in cases if c.id in recordings]
+    report = new_report("replay", results, set_name="full", commit=git_commit())
+    found: list[str] = []
+    baselines = load_baselines(root)
+    for baseline in baselines.values():
+        chosen = [r for r in baseline.results if fnmatch.fnmatchcase(r.case, pattern)]
+        found += regressions(report, baseline.model_copy(update={"results": chosen}))
+    # Only a stale recording cannot be judged again, whatever its case did in the baseline.
+    named = {line.split(":")[0] for line in found}
+    found += [f"{r.case}: {r.error}" for r in results if r.error and r.case not in named]
+    # A case nothing was recorded for would otherwise never be checked.
+    named = {line.split(":")[0] for line in found}
+    for case in cases:
+        entries = baselines[case.template].results if case.template in baselines else []
+        if case.id in named:
+            continue
+        if case.id not in recordings:
+            found.append(f"{case.id}: has no recording")
+        elif case.id not in {r.case for r in entries}:
+            found.append(f"{case.id}: is not in its template's baseline")
+    return report, found
+
+
+async def _replay(args: argparse.Namespace) -> int:
+    root: Path = args.root or find_root()
+    report, found = replay(root, args.cases)
+    for result in report.results:
+        print("\n".join(format_result(result)))
+    print(f"{report.passed} of {report.total} recorded cases passed")
+    if args.out:
+        write_json(args.out, report)
+    if not args.check:
+        return 0
+    for line in found:
+        print(f"Golden eval regression: {line}", file=sys.stderr)
+    return 1 if found else 0
+
+
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="agentic_worker.golden_eval",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    def common(p: argparse.ArgumentParser) -> None:
+        p.add_argument("--root", type=Path, help="the golden set, instead of evals/")
+        p.add_argument("--cases", default="*", help="a glob of case ids; default all")
+
+    live = sub.add_parser("live", help="run the cases on a real provider")
+    common(live)
+    live.add_argument("--set", choices=["fast", "full"], default="fast")
+    live.add_argument("--provider", choices=["copilot", "claude"], default="copilot")
+    live.add_argument("--connection", type=UUID, help="the personal Copilot connection to use")
+    live.add_argument(
+        "--source-workspace",
+        type=UUID,
+        help="the workspace whose Copilot and GitHub connections are used; default Default",
+    )
+    live.add_argument("--out", type=Path, default=Path("golden-out"), help="where to write")
+    live.add_argument("--update-baseline", action="store_true")
+    live.add_argument("--commit", help="the commit being evaluated, where there is no checkout")
+    live.add_argument("--dirty", action="store_true", help="the tree has uncommitted changes")
+    live.add_argument("--pid-file", type=Path, help="write the process id here, to interrupt it")
+
+    again = sub.add_parser("replay", help="judge the recordings again, no model")
+    common(again)
+    again.add_argument("--check", action="store_true", help="exit 1 on a regression")
+    again.add_argument("--out", type=Path, help="write the report as JSON")
+    return parser.parse_args(argv)
+
+
+async def _interruptible(args: argparse.Namespace) -> int:
+    """`live`, with SIGTERM as an interrupt too: the current run is cancelled either way."""
+    task = asyncio.current_task()
+    assert task is not None
+    with contextlib.suppress(NotImplementedError):  # Windows event loops
+        asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, task.cancel)
+    return await _live(args)
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    args = parse_args(argv)
+    # Redaction sits on the root logger's handlers, so there has to be one.
+    logging.basicConfig(level=logging.WARNING)
+    install_redaction()
+    if args.command == "live" and args.pid_file:
+        args.pid_file.write_text(str(os.getpid()), encoding="utf-8")
+    token = os.environ.get(COPILOT_TOKEN_ENV, "").strip()
+    try:
+        with registered(SecretStr(token)):
+            code = asyncio.run(_interruptible(args) if args.command == "live" else _replay(args))
+    except GoldenSetError as e:
+        raise SystemExit(f"Golden eval: {e}") from None
+    except (KeyboardInterrupt, asyncio.CancelledError):
+        print("interrupted: the current run was cancelled", file=sys.stderr)
+        sys.exit(130)
+    sys.exit(code)

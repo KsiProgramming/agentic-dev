@@ -53,6 +53,11 @@ jobs:
         # passed in evals/architect/baseline.json and now fails, or on a lower first-time-valid
         # count (9.10).
         run: uv run python -m agentic_worker.architect_eval replay --check --testcontainers
+      - name: Golden cases regression gate (replay of the recorded outcomes, no model)
+        # Judges evals/*/recordings again with today's checks and exits 1 on a case that passed in
+        # its baseline and now fails, scores lower or has no recording (17.1). It cannot see a
+        # worse prompt: only a live run does (docs/operations/golden-cases.md).
+        run: uv run python -m agentic_worker.golden_eval replay --check
       - name: Drafted-definitions eval gate (replay of the recorded submissions, no model)
         # Exits 1 on a case of evals/definitions that passed in its baseline and now fails (15.5).
         run: uv run python -m agentic_worker.definition_eval replay --check

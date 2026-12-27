@@ -47,7 +47,6 @@ from agentic_worker.architect_eval.loader import (
     load_baseline,
     load_cases,
     load_recordings,
-    write_json,
 )
 from agentic_worker.architect_eval.runner import (
     regressions,
@@ -55,12 +54,8 @@ from agentic_worker.architect_eval.runner import (
     run_replay,
     write_recordings,
 )
-from agentic_worker.architect_eval.seed import (
-    SeedError,
-    connect_claude,
-    connect_copilot,
-    seed_eval_workspace,
-)
+from agentic_worker.architect_eval.seed import seed_eval_workspace
+from agentic_worker.evaluation import SeedError, connect_claude, connect_copilot, write_json
 from agentic_worker.main import (
     WorkerSettings,
     build_github_user,

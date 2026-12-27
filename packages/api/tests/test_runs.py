@@ -194,6 +194,18 @@ async def queued_ids(redis_url: str) -> list[str]:
         await redis.aclose()
 
 
+async def drop_queued_runs(sessions: async_sessionmaker[AsyncSession], redis_url: str) -> None:
+    """End the runs that earlier tests posted with no worker to take them. A worker queues every
+    unclaimed run again when it starts, so a timed test would wait behind all of them."""
+    async with sessions.begin() as session:
+        await session.execute(update(Run).where(Run.status == "queued").values(status="cancelled"))
+    redis = Redis.from_url(redis_url)  # pyright: ignore[reportUnknownMemberType]
+    try:
+        await redis.delete(RUN_QUEUE)
+    finally:
+        await redis.aclose()
+
+
 async def count_runs(sessions: async_sessionmaker[AsyncSession]) -> int:
     async with sessions() as session:
         return await session.scalar(select(func.count()).select_from(Run)) or 0
@@ -271,6 +283,7 @@ async def test_stream_delivers_a_live_run_in_order(
     sessions: async_sessionmaker[AsyncSession], postgres_url: str, redis_url: str
 ) -> None:
     """Done when (0.6): `curl` streams events of a live run."""
+    await drop_queued_runs(sessions, redis_url)
     async with (
         worker(postgres_url, redis_url, step_delay_s=0.05),
         api(postgres_url, redis_url) as client,

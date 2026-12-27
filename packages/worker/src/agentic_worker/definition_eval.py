@@ -32,9 +32,8 @@ from agentic_runtime import AgentEvent, ToolCall
 from agentic_secrets import redact_patterns
 from agentic_tools.definitions import DefinitionSession, open_definitions_tools
 from agentic_worker.architect_draft import pick_connection
-from agentic_worker.architect_eval.loader import write_json
-from agentic_worker.architect_eval.runner import git_commit
 from agentic_worker.definition_draft import DefinitionTask, draft_definition
+from agentic_worker.evaluation import git_commit, write_json
 from agentic_worker.main import WorkerSettings, build_github_user, build_keys, run_runtimes
 
 SUBMIT = "definitions.submit"

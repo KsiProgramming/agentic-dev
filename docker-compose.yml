@@ -245,6 +245,8 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./.git:/samples/agentic-dev.git:ro
+      # The golden cases (17.1), which scripts/golden_eval.py runs in this container.
+      - ./evals:/evals:ro
       - fixtures:/samples/e2e-org
       - secrets:/secrets:ro
       - ./.secrets:/github:ro

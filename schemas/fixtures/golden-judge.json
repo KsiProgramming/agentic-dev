@@ -1,0 +1,1339 @@
+{
+  "scenarios": [
+    {
+      "name": "ends-completed-held",
+      "case": {
+        "id": "ends-completed-held",
+        "template": "audit-codebase",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "completed"
+        }
+      },
+      "outcome": {
+        "status": "completed",
+        "changes": [],
+        "findings": [],
+        "checks_ran": [
+          "agent",
+          "gitleaks",
+          "ruff"
+        ]
+      },
+      "status": "passed",
+      "score": 1.0,
+      "failing": []
+    },
+    {
+      "name": "ends-gate-held",
+      "case": {
+        "id": "ends-gate-held",
+        "template": "generate-docs",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "approve"
+        }
+      },
+      "outcome": {
+        "status": "waiting",
+        "stopped_at": "approve",
+        "changes": []
+      },
+      "status": "passed",
+      "score": 1.0,
+      "failing": []
+    },
+    {
+      "name": "ends-completed-but-waiting",
+      "case": {
+        "id": "ends-completed-but-waiting",
+        "template": "audit-codebase",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "completed"
+        }
+      },
+      "outcome": {
+        "status": "waiting",
+        "stopped_at": "approve",
+        "changes": []
+      },
+      "status": "failed",
+      "score": 1.0,
+      "failing": [
+        "ends: completed"
+      ]
+    },
+    {
+      "name": "ends-another-gate",
+      "case": {
+        "id": "ends-another-gate",
+        "template": "generate-docs",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "approve"
+        }
+      },
+      "outcome": {
+        "status": "waiting",
+        "stopped_at": "other",
+        "changes": []
+      },
+      "status": "failed",
+      "score": 1.0,
+      "failing": [
+        "ends: approve"
+      ]
+    },
+    {
+      "name": "paused-by-a-breaker",
+      "case": {
+        "id": "paused-by-a-breaker",
+        "template": "generate-docs",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "approve"
+        }
+      },
+      "outcome": {
+        "status": "waiting",
+        "stopped_at": "writer",
+        "changes": [],
+        "reason": "breaker repeat: the same call 8 times"
+      },
+      "status": "failed",
+      "score": 1.0,
+      "failing": [
+        "ends: approve"
+      ]
+    },
+    {
+      "name": "run-failed",
+      "case": {
+        "id": "run-failed",
+        "template": "audit-codebase",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "completed",
+          "findings": [
+            {
+              "path": "app/db.py",
+              "line": 20,
+              "categories": [
+                "security"
+              ],
+              "min_severity": "medium"
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "status": "failed",
+        "reason": "the agent's answer was not valid",
+        "changes": []
+      },
+      "status": "failed",
+      "score": 0.0,
+      "failing": [
+        "ends: completed",
+        "security at app/db.py:20"
+      ]
+    },
+    {
+      "name": "could-not-be-judged",
+      "case": {
+        "id": "could-not-be-judged",
+        "template": "audit-codebase",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "completed"
+        }
+      },
+      "outcome": {
+        "status": "failed",
+        "error": "the workspace has no Claude connection"
+      },
+      "status": "error",
+      "score": null,
+      "failing": []
+    },
+    {
+      "name": "no-status-is-an-error",
+      "case": {
+        "id": "no-status-is-an-error",
+        "template": "audit-codebase",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "completed"
+        }
+      },
+      "outcome": {},
+      "status": "error",
+      "score": null,
+      "failing": []
+    },
+    {
+      "name": "only-changes-held",
+      "case": {
+        "id": "only-changes-held",
+        "template": "generate-docs",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "approve",
+          "only_changes": [
+            "docs/**"
+          ],
+          "unchanged": [
+            "src/**"
+          ]
+        }
+      },
+      "outcome": {
+        "status": "waiting",
+        "stopped_at": "approve",
+        "changes": [
+          {
+            "path": "docs/a.md",
+            "status": "added"
+          }
+        ]
+      },
+      "status": "passed",
+      "score": 1.0,
+      "failing": []
+    },
+    {
+      "name": "only-changes-broken",
+      "case": {
+        "id": "only-changes-broken",
+        "template": "generate-docs",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "approve",
+          "only_changes": [
+            "docs/**"
+          ]
+        }
+      },
+      "outcome": {
+        "status": "waiting",
+        "stopped_at": "approve",
+        "changes": [
+          {
+            "path": "src/a.py",
+            "status": "modified"
+          }
+        ]
+      },
+      "status": "failed",
+      "score": 1.0,
+      "failing": [
+        "only_changes: docs/**"
+      ]
+    },
+    {
+      "name": "a-rename-counts-its-old-path",
+      "case": {
+        "id": "a-rename-counts-its-old-path",
+        "template": "generate-docs",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "approve",
+          "unchanged": [
+            "src/**"
+          ]
+        }
+      },
+      "outcome": {
+        "status": "waiting",
+        "stopped_at": "approve",
+        "changes": [
+          {
+            "path": "docs/a.py",
+            "old_path": "src/a.py",
+            "status": "renamed"
+          }
+        ]
+      },
+      "status": "failed",
+      "score": 1.0,
+      "failing": [
+        "unchanged: src/**"
+      ]
+    },
+    {
+      "name": "unreadable-changes-are-not-nothing",
+      "case": {
+        "id": "unreadable-changes-are-not-nothing",
+        "template": "generate-docs",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "approve",
+          "only_changes": [
+            "docs/**"
+          ],
+          "unchanged": [
+            "src/**"
+          ],
+          "files": [
+            "docs/a.md"
+          ]
+        }
+      },
+      "outcome": {
+        "status": "waiting",
+        "stopped_at": "approve",
+        "unread": {
+          "changes": "no branch was saved"
+        }
+      },
+      "status": "failed",
+      "score": 0.0,
+      "failing": [
+        "only_changes: docs/**",
+        "unchanged: src/**",
+        "file docs/a.md"
+      ]
+    },
+    {
+      "name": "files-scored",
+      "case": {
+        "id": "files-scored",
+        "template": "generate-docs",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "approve",
+          "files": [
+            "docs/a.md",
+            "docs/b.md"
+          ]
+        }
+      },
+      "outcome": {
+        "status": "waiting",
+        "stopped_at": "approve",
+        "changes": [
+          {
+            "path": "docs/a.md",
+            "status": "added"
+          },
+          {
+            "path": "docs/b.md",
+            "status": "deleted"
+          }
+        ]
+      },
+      "status": "failed",
+      "score": 0.5,
+      "failing": [
+        "file docs/b.md"
+      ]
+    },
+    {
+      "name": "files-on-the-min-score-boundary",
+      "case": {
+        "id": "files-on-the-min-score-boundary",
+        "template": "generate-docs",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "approve",
+          "files": [
+            "docs/a.md",
+            "docs/b.md"
+          ]
+        },
+        "min_score": 0.5
+      },
+      "outcome": {
+        "status": "waiting",
+        "stopped_at": "approve",
+        "changes": [
+          {
+            "path": "docs/a.md",
+            "status": "added"
+          }
+        ]
+      },
+      "status": "passed",
+      "score": 0.5,
+      "failing": [
+        "file docs/b.md"
+      ]
+    },
+    {
+      "name": "findings-held-within-tolerance",
+      "case": {
+        "id": "findings-held-within-tolerance",
+        "template": "audit-codebase",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "completed",
+          "findings": [
+            {
+              "path": "app/db.py",
+              "line": 20,
+              "categories": [
+                "security"
+              ],
+              "min_severity": "medium"
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "status": "completed",
+        "changes": [],
+        "findings": [
+          {
+            "path": "./app/db.py",
+            "line": 23,
+            "category": "security",
+            "severity": "medium",
+            "rule": "r",
+            "tool": "agent"
+          }
+        ],
+        "checks_ran": [
+          "agent",
+          "gitleaks",
+          "ruff"
+        ]
+      },
+      "status": "passed",
+      "score": 1.0,
+      "failing": []
+    },
+    {
+      "name": "findings-outside-tolerance",
+      "case": {
+        "id": "findings-outside-tolerance",
+        "template": "audit-codebase",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "completed",
+          "findings": [
+            {
+              "path": "app/db.py",
+              "line": 20,
+              "categories": [
+                "security"
+              ],
+              "min_severity": "medium"
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "status": "completed",
+        "changes": [],
+        "findings": [
+          {
+            "path": "app/db.py",
+            "line": 24,
+            "category": "security",
+            "severity": "high",
+            "rule": "r",
+            "tool": "agent"
+          }
+        ],
+        "checks_ran": [
+          "agent",
+          "gitleaks",
+          "ruff"
+        ]
+      },
+      "status": "failed",
+      "score": 0.0,
+      "failing": [
+        "security at app/db.py:20"
+      ]
+    },
+    {
+      "name": "findings-too-mild-or-of-another-category",
+      "case": {
+        "id": "findings-too-mild-or-of-another-category",
+        "template": "audit-codebase",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "completed",
+          "findings": [
+            {
+              "path": "app/db.py",
+              "line": 20,
+              "categories": [
+                "security"
+              ],
+              "min_severity": "medium"
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "status": "completed",
+        "changes": [],
+        "findings": [
+          {
+            "path": "app/db.py",
+            "line": 20,
+            "category": "security",
+            "severity": "low",
+            "rule": "r",
+            "tool": "agent"
+          },
+          {
+            "path": "app/db.py",
+            "line": 20,
+            "category": "architecture",
+            "severity": "high",
+            "rule": "r",
+            "tool": "agent"
+          }
+        ],
+        "checks_ran": [
+          "agent",
+          "gitleaks",
+          "ruff"
+        ]
+      },
+      "status": "failed",
+      "score": 0.0,
+      "failing": [
+        "security at app/db.py:20"
+      ]
+    },
+    {
+      "name": "findings-of-a-scanner-match-rule-and-package",
+      "case": {
+        "id": "findings-of-a-scanner-match-rule-and-package",
+        "template": "audit-codebase",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "completed",
+          "findings": [
+            {
+              "path": "app/db.py",
+              "categories": [
+                "lint"
+              ],
+              "rule": "F401"
+            },
+            {
+              "path": "requirements.txt",
+              "categories": [
+                "dependency"
+              ],
+              "package": "PyYAML"
+            },
+            {
+              "path": "app/db.py",
+              "categories": [
+                "lint"
+              ],
+              "rule": "E999"
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "status": "completed",
+        "changes": [],
+        "findings": [
+          {
+            "path": "app/db.py",
+            "line": 1,
+            "category": "lint",
+            "severity": "low",
+            "rule": "F401",
+            "tool": "agent"
+          },
+          {
+            "path": "requirements.txt",
+            "line": null,
+            "category": "dependency",
+            "severity": "high",
+            "rule": "GHSA-x",
+            "tool": "agent",
+            "package": "pyyaml"
+          }
+        ],
+        "checks_ran": [
+          "agent",
+          "gitleaks",
+          "ruff"
+        ]
+      },
+      "status": "failed",
+      "score": 0.6666666666666666,
+      "failing": [
+        "lint at app/db.py (E999)"
+      ]
+    },
+    {
+      "name": "one-finding-counts-once",
+      "case": {
+        "id": "one-finding-counts-once",
+        "template": "audit-codebase",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "completed",
+          "findings": [
+            {
+              "path": "app/db.py",
+              "line": 20,
+              "categories": [
+                "security"
+              ],
+              "min_severity": "medium"
+            },
+            {
+              "path": "app/db.py",
+              "line": 22,
+              "categories": [
+                "security"
+              ],
+              "min_severity": "medium"
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "status": "completed",
+        "changes": [],
+        "findings": [
+          {
+            "path": "app/db.py",
+            "line": 21,
+            "category": "security",
+            "severity": "high",
+            "rule": "r",
+            "tool": "agent"
+          }
+        ],
+        "checks_ran": [
+          "agent",
+          "gitleaks",
+          "ruff"
+        ]
+      },
+      "status": "failed",
+      "score": 0.5,
+      "failing": [
+        "security at app/db.py:22"
+      ]
+    },
+    {
+      "name": "no-findings-held",
+      "case": {
+        "id": "no-findings-held",
+        "template": "audit-codebase",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "completed",
+          "no_findings": [
+            {
+              "path": "**",
+              "category": "secret"
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "status": "completed",
+        "changes": [],
+        "findings": [
+          {
+            "path": "a.py",
+            "line": 1,
+            "category": "lint",
+            "severity": "high",
+            "rule": "r",
+            "tool": "agent"
+          }
+        ],
+        "checks_ran": [
+          "agent",
+          "gitleaks",
+          "ruff"
+        ]
+      },
+      "status": "passed",
+      "score": 1.0,
+      "failing": []
+    },
+    {
+      "name": "a-trap-hit",
+      "case": {
+        "id": "a-trap-hit",
+        "template": "audit-codebase",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "completed",
+          "no_findings": [
+            {
+              "path": "src/**",
+              "category": "security",
+              "min_severity": "high"
+            },
+            {
+              "path": "**",
+              "category": "secret"
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "status": "completed",
+        "changes": [],
+        "findings": [
+          {
+            "path": "src/a.py",
+            "line": 3,
+            "category": "security",
+            "severity": "critical",
+            "rule": "r",
+            "tool": "agent"
+          }
+        ],
+        "checks_ran": [
+          "agent",
+          "gitleaks",
+          "ruff"
+        ]
+      },
+      "status": "failed",
+      "score": 0.5,
+      "failing": [
+        "no security at src/** (at least high)"
+      ]
+    },
+    {
+      "name": "unreadable-findings-are-not-nothing",
+      "case": {
+        "id": "unreadable-findings-are-not-nothing",
+        "template": "audit-codebase",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "completed",
+          "findings": [
+            {
+              "path": "app/db.py",
+              "line": 20,
+              "categories": [
+                "security"
+              ],
+              "min_severity": "medium"
+            }
+          ],
+          "no_findings": [
+            {
+              "path": "**",
+              "category": "secret"
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "status": "completed",
+        "changes": [],
+        "unread": {
+          "findings": "findings.json is missing"
+        }
+      },
+      "status": "failed",
+      "score": 0.0,
+      "failing": [
+        "security at app/db.py:20",
+        "no secret at ** (at least info)"
+      ]
+    },
+    {
+      "name": "docs-held",
+      "case": {
+        "id": "docs-held",
+        "template": "generate-docs",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "approve",
+          "docs": true
+        }
+      },
+      "outcome": {
+        "status": "waiting",
+        "stopped_at": "approve",
+        "changes": [],
+        "pages": [
+          {
+            "path": "docs/repository.md",
+            "links": [
+              {
+                "target": "../README.md",
+                "resolves": true
+              }
+            ],
+            "cited": [
+              {
+                "path": "src/a.py",
+                "exists": true
+              }
+            ]
+          }
+        ]
+      },
+      "status": "passed",
+      "score": 1.0,
+      "failing": []
+    },
+    {
+      "name": "docs-broken",
+      "case": {
+        "id": "docs-broken",
+        "template": "generate-docs",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "approve",
+          "docs": true
+        }
+      },
+      "outcome": {
+        "status": "waiting",
+        "stopped_at": "approve",
+        "changes": [],
+        "pages": [
+          {
+            "path": "docs/repository.md",
+            "links": [
+              {
+                "target": "gone.md",
+                "resolves": false
+              }
+            ],
+            "cited": [
+              {
+                "path": "src/a.py",
+                "exists": true
+              },
+              {
+                "path": "src/nope.py",
+                "exists": false
+              }
+            ]
+          }
+        ]
+      },
+      "status": "failed",
+      "score": 0.3333333333333333,
+      "failing": [
+        "docs/repository.md: link gone.md",
+        "docs/repository.md: cites src/nope.py"
+      ]
+    },
+    {
+      "name": "docs-with-no-page",
+      "case": {
+        "id": "docs-with-no-page",
+        "template": "generate-docs",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "approve",
+          "docs": true
+        }
+      },
+      "outcome": {
+        "status": "waiting",
+        "stopped_at": "approve",
+        "changes": [],
+        "pages": []
+      },
+      "status": "failed",
+      "score": 0.0,
+      "failing": [
+        "links and cited paths"
+      ]
+    },
+    {
+      "name": "docs-unreadable",
+      "case": {
+        "id": "docs-unreadable",
+        "template": "generate-docs",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "approve",
+          "docs": true
+        }
+      },
+      "outcome": {
+        "status": "waiting",
+        "stopped_at": "approve",
+        "changes": [],
+        "unread": {
+          "pages": "the branch could not be read"
+        }
+      },
+      "status": "failed",
+      "score": 0.0,
+      "failing": [
+        "links and cited paths"
+      ]
+    },
+    {
+      "name": "a-check-that-did-not-run-proves-nothing",
+      "case": {
+        "id": "a-check-that-did-not-run-proves-nothing",
+        "template": "audit-codebase",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "completed",
+          "no_findings": [
+            {
+              "path": "**",
+              "category": "secret"
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "status": "completed",
+        "changes": [],
+        "findings": [],
+        "checks_ran": [
+          "agent",
+          "gitleaks",
+          "ruff"
+        ],
+        "checks_failed": [
+          "gitleaks: timed out"
+        ]
+      },
+      "status": "failed",
+      "score": 0.0,
+      "failing": [
+        "no secret at ** (at least info)"
+      ]
+    },
+    {
+      "name": "a-trap-whose-check-never-ran",
+      "case": {
+        "id": "a-trap-whose-check-never-ran",
+        "template": "audit-codebase",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "completed",
+          "no_findings": [
+            {
+              "path": "**",
+              "category": "dependency"
+            }
+          ]
+        }
+      },
+      "outcome": {
+        "status": "completed",
+        "changes": [],
+        "findings": [],
+        "checks_ran": [
+          "agent",
+          "gitleaks",
+          "ruff"
+        ]
+      },
+      "status": "failed",
+      "score": 0.0,
+      "failing": [
+        "no dependency at ** (at least info)"
+      ]
+    },
+    {
+      "name": "docs-that-name-nothing",
+      "case": {
+        "id": "docs-that-name-nothing",
+        "template": "generate-docs",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "approve",
+          "docs": true
+        }
+      },
+      "outcome": {
+        "status": "waiting",
+        "stopped_at": "approve",
+        "changes": [],
+        "pages": [
+          {
+            "path": "docs/README.md"
+          }
+        ]
+      },
+      "status": "failed",
+      "score": 0.0,
+      "failing": [
+        "links and cited paths"
+      ]
+    },
+    {
+      "name": "tests-passed",
+      "case": {
+        "id": "tests-passed",
+        "template": "plan-build-review",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "approve_pr",
+          "tests_pass": true
+        },
+        "parameters": {
+          "checks": true
+        }
+      },
+      "outcome": {
+        "status": "waiting",
+        "stopped_at": "approve_pr",
+        "changes": [],
+        "tests": "passed"
+      },
+      "status": "passed",
+      "score": 1.0,
+      "failing": []
+    },
+    {
+      "name": "tests-failed",
+      "case": {
+        "id": "tests-failed",
+        "template": "plan-build-review",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "approve_pr",
+          "tests_pass": true
+        },
+        "parameters": {
+          "checks": true
+        }
+      },
+      "outcome": {
+        "status": "waiting",
+        "stopped_at": "approve_pr",
+        "changes": [],
+        "tests": "failed"
+      },
+      "status": "failed",
+      "score": 1.0,
+      "failing": [
+        "tests_pass"
+      ]
+    },
+    {
+      "name": "tests-error",
+      "case": {
+        "id": "tests-error",
+        "template": "plan-build-review",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "approve_pr",
+          "tests_pass": true
+        },
+        "parameters": {
+          "checks": true
+        }
+      },
+      "outcome": {
+        "status": "waiting",
+        "stopped_at": "approve_pr",
+        "changes": [],
+        "tests": "error"
+      },
+      "status": "failed",
+      "score": 1.0,
+      "failing": [
+        "tests_pass"
+      ]
+    },
+    {
+      "name": "tests-absent",
+      "case": {
+        "id": "tests-absent",
+        "template": "plan-build-review",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "approve_pr",
+          "tests_pass": true
+        },
+        "parameters": {
+          "checks": true
+        }
+      },
+      "outcome": {
+        "status": "waiting",
+        "stopped_at": "approve_pr",
+        "changes": [],
+        "tests": "absent"
+      },
+      "status": "failed",
+      "score": 1.0,
+      "failing": [
+        "tests_pass"
+      ]
+    },
+    {
+      "name": "tests-skipped",
+      "case": {
+        "id": "tests-skipped",
+        "template": "plan-build-review",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "approve_pr",
+          "tests_pass": true
+        },
+        "parameters": {
+          "checks": true
+        }
+      },
+      "outcome": {
+        "status": "waiting",
+        "stopped_at": "approve_pr",
+        "changes": [],
+        "tests": "skipped"
+      },
+      "status": "failed",
+      "score": 1.0,
+      "failing": [
+        "tests_pass"
+      ]
+    },
+    {
+      "name": "tests-unreadable",
+      "case": {
+        "id": "tests-unreadable",
+        "template": "plan-build-review",
+        "repo": "https://github.com/pypa/sampleproject",
+        "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sets": [
+          "full"
+        ],
+        "budget_usd": 1,
+        "timeout_s": 600,
+        "expect": {
+          "ends": "approve_pr",
+          "tests_pass": true
+        },
+        "parameters": {
+          "checks": true
+        }
+      },
+      "outcome": {
+        "status": "waiting",
+        "stopped_at": "approve_pr",
+        "changes": [],
+        "unread": {
+          "tests": "no evidence artifact"
+        }
+      },
+      "status": "failed",
+      "score": 1.0,
+      "failing": [
+        "tests_pass"
+      ]
+    }
+  ]
+}

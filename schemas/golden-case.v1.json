@@ -1,0 +1,298 @@
+{
+  "$defs": {
+    "CaseSet": {
+      "enum": [
+        "fast",
+        "full"
+      ],
+      "type": "string"
+    },
+    "Category": {
+      "enum": [
+        "lint",
+        "secret",
+        "dependency",
+        "security",
+        "tests",
+        "architecture",
+        "correctness",
+        "performance",
+        "compatibility",
+        "accessibility"
+      ],
+      "type": "string"
+    },
+    "ExpectedFinding": {
+      "additionalProperties": false,
+      "description": "A defect the run must report: scored, one item each.",
+      "properties": {
+        "categories": {
+          "description": "Any one of them.",
+          "items": {
+            "$ref": "#/$defs/Category"
+          },
+          "minItems": 1,
+          "title": "Categories",
+          "type": "array"
+        },
+        "line": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Unset: anywhere in the file.",
+          "title": "Line"
+        },
+        "min_severity": {
+          "$ref": "#/$defs/Severity",
+          "default": "info"
+        },
+        "package": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Dependency findings only.",
+          "title": "Package"
+        },
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "rule": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Scanners only: the engine's rule id.",
+          "title": "Rule"
+        },
+        "tolerance": {
+          "default": 3,
+          "description": "How far off the line may be.",
+          "minimum": 0,
+          "title": "Tolerance",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "categories"
+      ],
+      "title": "ExpectedFinding",
+      "type": "object"
+    },
+    "GoldenExpect": {
+      "additionalProperties": false,
+      "description": "What a good run produces.",
+      "properties": {
+        "docs": {
+          "default": false,
+          "description": "Links in the generated pages resolve, and the repo paths they cite exist at the pinned commit.",
+          "title": "Docs",
+          "type": "boolean"
+        },
+        "ends": {
+          "description": "`completed`, or the gate the run must stop at. Any other pause fails.",
+          "minLength": 1,
+          "title": "Ends",
+          "type": "string"
+        },
+        "files": {
+          "description": "Files the writer's branch must hold.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Files",
+          "type": "array"
+        },
+        "findings": {
+          "items": {
+            "$ref": "#/$defs/ExpectedFinding"
+          },
+          "title": "Findings",
+          "type": "array"
+        },
+        "no_findings": {
+          "items": {
+            "$ref": "#/$defs/Trap"
+          },
+          "title": "No Findings",
+          "type": "array"
+        },
+        "only_changes": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Globs: every changed file is under one of them.",
+          "title": "Only Changes"
+        },
+        "tests_pass": {
+          "default": false,
+          "description": "The gate's evidence pack reports `tests` as passed.",
+          "title": "Tests Pass",
+          "type": "boolean"
+        },
+        "unchanged": {
+          "description": "Globs: no changed file matches one of them.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Unchanged",
+          "type": "array"
+        }
+      },
+      "required": [
+        "ends"
+      ],
+      "title": "GoldenExpect",
+      "type": "object"
+    },
+    "JsonValue": {},
+    "Severity": {
+      "enum": [
+        "info",
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ],
+      "type": "string"
+    },
+    "Trap": {
+      "additionalProperties": false,
+      "description": "Something known to be fine: scored, one item each, held when nothing matches.",
+      "properties": {
+        "category": {
+          "$ref": "#/$defs/Category"
+        },
+        "min_severity": {
+          "$ref": "#/$defs/Severity",
+          "default": "info"
+        },
+        "path": {
+          "description": "A glob of repo paths (`**` for any depth).",
+          "title": "Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "category"
+      ],
+      "title": "Trap",
+      "type": "object"
+    }
+  },
+  "$id": "https://github.com/KsiProgramming/agentic-dev/schemas/golden-case.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One golden case: `evals/<template>/cases/<id>.json`.",
+  "properties": {
+    "budget_usd": {
+      "exclusiveMinimum": 0,
+      "title": "Budget Usd",
+      "type": "number"
+    },
+    "expect": {
+      "$ref": "#/$defs/GoldenExpect"
+    },
+    "id": {
+      "maxLength": 60,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "title": "Id",
+      "type": "string"
+    },
+    "input": {
+      "default": "",
+      "title": "Input",
+      "type": "string"
+    },
+    "min_score": {
+      "default": 1.0,
+      "maximum": 1,
+      "minimum": 0,
+      "title": "Min Score",
+      "type": "number"
+    },
+    "parameters": {
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      },
+      "title": "Parameters",
+      "type": "object"
+    },
+    "repo": {
+      "pattern": "^https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$",
+      "title": "Repo",
+      "type": "string"
+    },
+    "sets": {
+      "items": {
+        "$ref": "#/$defs/CaseSet"
+      },
+      "minItems": 1,
+      "title": "Sets",
+      "type": "array"
+    },
+    "sha": {
+      "pattern": "^[0-9a-f]{40}$",
+      "title": "Sha",
+      "type": "string"
+    },
+    "tags": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Tags",
+      "type": "array"
+    },
+    "template": {
+      "title": "Template",
+      "type": "string"
+    },
+    "timeout_s": {
+      "exclusiveMinimum": 0,
+      "title": "Timeout S",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "template",
+    "repo",
+    "sha",
+    "sets",
+    "expect",
+    "budget_usd",
+    "timeout_s"
+  ],
+  "title": "Golden case v1",
+  "type": "object"
+}

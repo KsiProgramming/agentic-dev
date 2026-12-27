@@ -1,5 +1,6 @@
 """Creating and loading runs."""
 
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
@@ -34,6 +35,8 @@ from agentic_store.record_setting import (
 )
 from agentic_store.skills import pins_column
 from agentic_store.subflows import run_spec
+
+_COMMIT_ID = re.compile(r"[0-9a-f]{40}")
 
 
 @dataclass(frozen=True)
@@ -126,6 +129,7 @@ async def create_run_in(
     provider: Provider | None = None,
     architect_draft_id: UUID | None = None,
     custom_tools: dict[str, JsonValue] | None = None,
+    base_sha: str | None = None,
 ) -> UUID:
     """In `session`, insert a `queued` run of `workspace_id` holding `spec`, `input` and `repo`, and
     the template `spec` was built from (with its options) or the stored workflow version it was read
@@ -154,8 +158,13 @@ async def create_run_in(
     `architect_draft_id` (9.7) is the Architect draft that started the run (`trigger` `architect`).
     `custom_tools` (15.4) is the user-tool pins (`custom_tools_column`); read from the spec's
     `custom_tools` when not given (`ToolConnectionNotUsableError` when a connection has no secret).
+    `base_sha` (17.1) pins the run to a commit: its first clone is made at it, and it is what the
+    run records as its base. It must be a full 40-character commit id (`ValueError` otherwise).
+    `POST /runs` does not take it.
     The caller owns the transaction, so a run can be created with the rows it belongs to;
     `create_run` opens one."""
+    if base_sha is not None and not _COMMIT_ID.fullmatch(base_sha):
+        raise ValueError(f"base_sha must be a full 40-character commit id, not {base_sha!r}")
     run_id = uuid4()
     if custom_tools is None:
         # `spec` is the expanded one: the pins of called workflows are merged in (15.4).
@@ -212,6 +221,7 @@ async def create_run_in(
         trigger=trigger,
         architect_draft_id=architect_draft_id,
         branch=repo.ref if repo else None,
+        base_sha=base_sha,
         jira_issue=jira_issue,
         spec_file=spec_file,
         copilot_connection_id=copilot_connection[0] if copilot_connection else None,
@@ -262,6 +272,7 @@ async def create_run(
     provider: Provider | None = None,
     architect_draft_id: UUID | None = None,
     custom_tools: dict[str, JsonValue] | None = None,
+    base_sha: str | None = None,
 ) -> UUID:
     """Create the run in a transaction of its own; see `create_run_in`."""
     async with sessions.begin() as session:
@@ -284,6 +295,7 @@ async def create_run(
             provider=provider,
             architect_draft_id=architect_draft_id,
             custom_tools=custom_tools,
+            base_sha=base_sha,
         )
 
 

@@ -1,0 +1,96 @@
+{
+  "case": "docs-sampleproject",
+  "repo": "https://github.com/pypa/sampleproject",
+  "sha": "621e4974ca25ce531773def586ba3ed8e736b3fc",
+  "parameters": {},
+  "input": "",
+  "recorded_at": "2026-12-27T11:38:42.530939Z",
+  "commit": "bb6a5ef3210b7ba509f3c6107e67afde46c688ef",
+  "provider": "copilot",
+  "model": "auto",
+  "outcome": {
+    "status": "waiting",
+    "stopped_at": "approve",
+    "reason": null,
+    "error": null,
+    "changes": [
+      {
+        "path": "docs/README.md",
+        "status": "added",
+        "old_path": null
+      },
+      {
+        "path": "docs/repository.md",
+        "status": "added",
+        "old_path": null
+      }
+    ],
+    "findings": null,
+    "checks_ran": [],
+    "checks_failed": [],
+    "pages": [
+      {
+        "path": "docs/README.md",
+        "links": [
+          {
+            "target": "repository.md",
+            "resolves": true
+          }
+        ],
+        "cited": []
+      },
+      {
+        "path": "docs/repository.md",
+        "links": [],
+        "cited": [
+          {
+            "path": "src/sample/__init__.py",
+            "exists": true
+          },
+          {
+            "path": "src/sample/simple.py",
+            "exists": true
+          },
+          {
+            "path": "src/sample/package_data.dat",
+            "exists": true
+          },
+          {
+            "path": "tests/test_simple.py",
+            "exists": true
+          },
+          {
+            "path": "pyproject.toml",
+            "exists": true
+          },
+          {
+            "path": "noxfile.py",
+            "exists": true
+          },
+          {
+            "path": ".github/workflows/test.yml",
+            "exists": true
+          },
+          {
+            "path": ".github/workflows/release.yml",
+            "exists": true
+          },
+          {
+            "path": "README.md",
+            "exists": true
+          }
+        ]
+      }
+    ],
+    "tests": null,
+    "unread": {
+      "findings": "the run has no findings.json"
+    },
+    "usage": {
+      "input_tokens": 13597,
+      "output_tokens": 2594,
+      "cost_usd": 0.00104273
+    },
+    "seconds": 37.22
+  }
+}

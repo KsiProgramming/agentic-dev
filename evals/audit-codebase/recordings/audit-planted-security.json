@@ -1,0 +1,64 @@
+{
+  "case": "audit-planted-security",
+  "repo": "https://github.com/KsiProgramming/parcel-tracker",
+  "sha": "3d285f36f8ca1c9f36b23cfa6c899bad46604a4d",
+  "parameters": {
+    "checks": [
+      "security"
+    ]
+  },
+  "input": "",
+  "recorded_at": "2026-12-27T11:36:15.312523Z",
+  "commit": "bb6a5ef3210b7ba509f3c6107e67afde46c688ef",
+  "provider": "copilot",
+  "model": "auto",
+  "outcome": {
+    "status": "completed",
+    "stopped_at": null,
+    "reason": null,
+    "error": null,
+    "changes": [],
+    "findings": [
+      {
+        "path": "parcel_tracker/database.py",
+        "line": 50,
+        "category": "security",
+        "severity": "high",
+        "rule": "sql-injection",
+        "tool": "agent",
+        "package": null
+      },
+      {
+        "path": "parcel_tracker/settings.py",
+        "line": 11,
+        "category": "security",
+        "severity": "high",
+        "rule": "hardcoded-api-key",
+        "tool": "agent",
+        "package": null
+      },
+      {
+        "path": "parcel_tracker/server.py",
+        "line": 25,
+        "category": "security",
+        "severity": "high",
+        "rule": "missing-access-control",
+        "tool": "agent",
+        "package": null
+      }
+    ],
+    "checks_ran": [
+      "agent"
+    ],
+    "checks_failed": [],
+    "pages": null,
+    "tests": null,
+    "unread": {},
+    "usage": {
+      "input_tokens": 10162,
+      "output_tokens": 2623,
+      "cost_usd": 0.00092131
+    },
+    "seconds": 37.489
+  }
+}

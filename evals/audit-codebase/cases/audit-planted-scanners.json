@@ -1,0 +1,71 @@
+{
+  "id": "audit-planted-scanners",
+  "template": "audit-codebase",
+  "parameters": {
+    "checks": [
+      "lint",
+      "secrets",
+      "dependencies"
+    ]
+  },
+  "repo": "https://github.com/KsiProgramming/parcel-tracker",
+  "sha": "3d285f36f8ca1c9f36b23cfa6c899bad46604a4d",
+  "sets": [
+    "fast",
+    "full"
+  ],
+  "expect": {
+    "ends": "completed",
+    "unchanged": [
+      "**"
+    ],
+    "findings": [
+      {
+        "path": "parcel_tracker/database.py",
+        "line": 4,
+        "categories": [
+          "lint"
+        ],
+        "rule": "F401"
+      },
+      {
+        "path": "parcel_tracker/settings.py",
+        "line": 3,
+        "categories": [
+          "lint"
+        ],
+        "rule": "F401"
+      },
+      {
+        "path": "parcel_tracker/database.py",
+        "line": 63,
+        "categories": [
+          "lint"
+        ],
+        "rule": "F841"
+      },
+      {
+        "path": "parcel_tracker/settings.py",
+        "line": 11,
+        "categories": [
+          "secret"
+        ],
+        "rule": "generic-api-key",
+        "min_severity": "high"
+      },
+      {
+        "path": "requirements.txt",
+        "categories": [
+          "dependency"
+        ],
+        "package": "pyyaml",
+        "min_severity": "high"
+      }
+    ]
+  },
+  "budget_usd": 2,
+  "timeout_s": 900,
+  "tags": [
+    "scanners"
+  ]
+}

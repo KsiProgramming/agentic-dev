@@ -1,0 +1,26 @@
+{
+  "id": "docs-sampleproject",
+  "template": "generate-docs",
+  "repo": "https://github.com/pypa/sampleproject",
+  "sha": "621e4974ca25ce531773def586ba3ed8e736b3fc",
+  "sets": [
+    "fast",
+    "full"
+  ],
+  "expect": {
+    "ends": "approve",
+    "only_changes": [
+      "docs/**"
+    ],
+    "files": [
+      "docs/README.md",
+      "docs/repository.md"
+    ],
+    "docs": true
+  },
+  "budget_usd": 2,
+  "timeout_s": 900,
+  "tags": [
+    "python"
+  ]
+}

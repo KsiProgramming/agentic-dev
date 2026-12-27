@@ -1,0 +1,83 @@
+name: Golden cases (live)
+
+# Runs the golden cases of evals/ (17.1) on GitHub Copilot, on a compose stack with the fake
+# GitHub App, every night and on demand. Without the secret AGENTIC_EVAL_COPILOT_TOKEN it ends
+# green with a "skipped" notice. A red night means a case failed or could not be judged: read the
+# report before changing a baseline. It commits nothing (docs/operations/golden-cases.md).
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+    inputs:
+      set:
+        description: The set of cases
+        type: choice
+        options: [full, fast]
+        default: full
+      cases:
+        description: A glob of case ids ("*" is all of the set)
+        type: string
+        default: "*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: golden-eval
+  cancel-in-progress: false
+
+jobs:
+  golden:
+    name: Golden cases
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      SET: ${{ inputs.set || 'full' }}
+      CASES: ${{ inputs.cases || '*' }}
+    steps:
+      - name: Check the provider secret
+        id: secret
+        env:
+          HAS_TOKEN: ${{ secrets.AGENTIC_EVAL_COPILOT_TOKEN != '' }}
+        run: |
+          if [ "$HAS_TOKEN" = "true" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::skipped: no provider secret (set AGENTIC_EVAL_COPILOT_TOKEN to run the golden cases)"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v7
+        if: steps.secret.outputs.run == 'true'
+      - name: Configure the stack
+        # The fake GitHub App clones the public golden repos anonymously; agents are real.
+        if: steps.secret.outputs.run == 'true'
+        run: |
+          cp .env.example .env
+          echo "DOCKER_GID=$(stat -c %g /var/run/docker.sock)" >> .env
+          echo "AGENTIC_GITHUB=fake" >> .env
+          echo "AGENTIC_JIRA=fake" >> .env
+          echo "AGENTIC_RUNTIME=claude" >> .env
+      - name: Start the stack
+        if: steps.secret.outputs.run == 'true'
+        run: docker compose up -d --build --wait --wait-timeout 300 api worker
+      - name: Run the cases
+        if: steps.secret.outputs.run == 'true'
+        env:
+          AGENTIC_EVAL_COPILOT_TOKEN: ${{ secrets.AGENTIC_EVAL_COPILOT_TOKEN }}
+        run: python3 scripts/golden_eval.py "$SET" --cases "$CASES" --no-build
+      - name: Job summary
+        if: steps.secret.outputs.run == 'true' && always()
+        run: cat golden-out/summary.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+      - uses: actions/upload-artifact@v7
+        if: steps.secret.outputs.run == 'true' && always()
+        with:
+          name: golden-eval
+          path: golden-out/
+          if-no-files-found: ignore
+      - name: Worker log
+        if: steps.secret.outputs.run == 'true' && failure()
+        run: docker compose logs --no-color worker
+      - name: Stop the stack
+        if: steps.secret.outputs.run == 'true' && always()
+        run: docker compose down -v

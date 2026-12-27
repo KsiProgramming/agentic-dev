@@ -1,0 +1,123 @@
+{
+  "case": "docs-gildedrose",
+  "repo": "https://github.com/KsiProgramming/GildedRoseKata",
+  "sha": "e49bc49030367d41e496f2101ab4de1920622fb9",
+  "parameters": {},
+  "input": "",
+  "recorded_at": "2026-12-27T11:38:00.177375Z",
+  "commit": "bb6a5ef3210b7ba509f3c6107e67afde46c688ef",
+  "provider": "copilot",
+  "model": "auto",
+  "outcome": {
+    "status": "waiting",
+    "stopped_at": "approve",
+    "reason": null,
+    "error": null,
+    "changes": [
+      {
+        "path": "docs/README.md",
+        "status": "added",
+        "old_path": null
+      },
+      {
+        "path": "docs/src-Core.md",
+        "status": "added",
+        "old_path": null
+      },
+      {
+        "path": "docs/tests-Core.Tests.md",
+        "status": "added",
+        "old_path": null
+      }
+    ],
+    "findings": null,
+    "checks_ran": [],
+    "checks_failed": [],
+    "pages": [
+      {
+        "path": "docs/README.md",
+        "links": [
+          {
+            "target": "src-Core.md",
+            "resolves": true
+          },
+          {
+            "target": "tests-Core.Tests.md",
+            "resolves": true
+          }
+        ],
+        "cited": []
+      },
+      {
+        "path": "docs/src-Core.md",
+        "links": [],
+        "cited": [
+          {
+            "path": "src/Core",
+            "exists": true
+          },
+          {
+            "path": "GildedRoseKata.Core.csproj",
+            "exists": true
+          },
+          {
+            "path": "tests/Core.Tests",
+            "exists": true
+          }
+        ]
+      },
+      {
+        "path": "docs/tests-Core.Tests.md",
+        "links": [],
+        "cited": [
+          {
+            "path": "tests/Core.Tests",
+            "exists": true
+          },
+          {
+            "path": "src/Core",
+            "exists": true
+          },
+          {
+            "path": "GildedRoseKata.Core.Tests.csproj",
+            "exists": true
+          },
+          {
+            "path": "ProposedCode/ItemMaturationServiceTests.cs",
+            "exists": true
+          },
+          {
+            "path": "ProposedCode/Domain/ItemKindTests.cs",
+            "exists": true
+          },
+          {
+            "path": "ProposedCode/Domain/ItemMaturingPolicyTests.cs",
+            "exists": true
+          },
+          {
+            "path": "ProposedCode/Domain/QualityTests.cs",
+            "exists": true
+          },
+          {
+            "path": "ProposedCode/Domain/SellInTests.cs",
+            "exists": true
+          },
+          {
+            "path": "src/Core/GildedRoseKata.Core.csproj",
+            "exists": true
+          }
+        ]
+      }
+    ],
+    "tests": null,
+    "unread": {
+      "findings": "the run has no findings.json"
+    },
+    "usage": {
+      "input_tokens": 41306,
+      "output_tokens": 5951,
+      "cost_usd": 0.0031296
+    },
+    "seconds": 46.858
+  }
+}

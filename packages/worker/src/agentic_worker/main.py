@@ -1608,6 +1608,12 @@ async def _clone_token(
     works for public repos only)."""
     if target is None or worker.github is None:
         return None
+    if (
+        isinstance(worker.github, FakeGithubApp)
+        and target.full_name.split("/", 1)[0] != FAKE_ACCOUNT
+    ):
+        # The fake App's token is not GitHub's, which refuses it even for a public repo (17.1).
+        return None
     try:
         return await worker.github.installation_token(target.installation_id)
     except (GithubApiError, InstallationNotFoundError) as e:

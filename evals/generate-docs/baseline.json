@@ -1,0 +1,278 @@
+{
+  "version": 1,
+  "kind": "live",
+  "generated_at": "2026-12-27T11:38:42.626897Z",
+  "commit": "bb6a5ef3210b7ba509f3c6107e67afde46c688ef",
+  "dirty": false,
+  "provider": "copilot",
+  "model": "auto",
+  "set": "full",
+  "results": [
+    {
+      "case": "docs-gildedrose",
+      "template": "generate-docs",
+      "status": "passed",
+      "score": 1.0,
+      "items": [
+        {
+          "check": "ends",
+          "what": "ends: approve",
+          "kind": "required",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "only_changes",
+          "what": "only_changes: docs/**",
+          "kind": "required",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "files",
+          "what": "file docs/README.md",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "files",
+          "what": "file docs/src-Core.md",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "files",
+          "what": "file docs/tests-Core.Tests.md",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/README.md: link src-Core.md",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/README.md: link tests-Core.Tests.md",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/src-Core.md: cites src/Core",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/src-Core.md: cites GildedRoseKata.Core.csproj",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/src-Core.md: cites tests/Core.Tests",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/tests-Core.Tests.md: cites tests/Core.Tests",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/tests-Core.Tests.md: cites src/Core",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/tests-Core.Tests.md: cites GildedRoseKata.Core.Tests.csproj",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/tests-Core.Tests.md: cites ProposedCode/ItemMaturationServiceTests.cs",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/tests-Core.Tests.md: cites ProposedCode/Domain/ItemKindTests.cs",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/tests-Core.Tests.md: cites ProposedCode/Domain/ItemMaturingPolicyTests.cs",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/tests-Core.Tests.md: cites ProposedCode/Domain/QualityTests.cs",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/tests-Core.Tests.md: cites ProposedCode/Domain/SellInTests.cs",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/tests-Core.Tests.md: cites src/Core/GildedRoseKata.Core.csproj",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        }
+      ],
+      "error": null,
+      "usage": {
+        "input_tokens": 41306,
+        "output_tokens": 5951,
+        "cost_usd": 0.0031296
+      },
+      "seconds": 46.858,
+      "run_id": null
+    },
+    {
+      "case": "docs-sampleproject",
+      "template": "generate-docs",
+      "status": "passed",
+      "score": 1.0,
+      "items": [
+        {
+          "check": "ends",
+          "what": "ends: approve",
+          "kind": "required",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "only_changes",
+          "what": "only_changes: docs/**",
+          "kind": "required",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "files",
+          "what": "file docs/README.md",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "files",
+          "what": "file docs/repository.md",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/README.md: link repository.md",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/repository.md: cites src/sample/__init__.py",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/repository.md: cites src/sample/simple.py",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/repository.md: cites src/sample/package_data.dat",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/repository.md: cites tests/test_simple.py",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/repository.md: cites pyproject.toml",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/repository.md: cites noxfile.py",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/repository.md: cites .github/workflows/test.yml",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/repository.md: cites .github/workflows/release.yml",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/repository.md: cites README.md",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        }
+      ],
+      "error": null,
+      "usage": {
+        "input_tokens": 13597,
+        "output_tokens": 2594,
+        "cost_usd": 0.00104273
+      },
+      "seconds": 37.22,
+      "run_id": null
+    }
+  ],
+  "passed": 2,
+  "total": 2,
+  "cost_usd": 0.004172
+}
