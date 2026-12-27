@@ -46,7 +46,8 @@ from agentic_worker.architect_eval import (
     seed_eval_workspace,
 )
 from agentic_worker.architect_eval.cli import format_report, main
-from agentic_worker.architect_eval.loader import find_root, write_json
+from agentic_worker.architect_eval.loader import find_root
+from agentic_worker.evaluation import write_json
 
 pytestmark = pytest.mark.integration
 

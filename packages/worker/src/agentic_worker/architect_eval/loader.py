@@ -2,7 +2,6 @@
 recordings and the baseline. Plain files, no database."""
 
 import fnmatch
-import json
 from pathlib import Path
 from typing import Final
 
@@ -81,10 +80,3 @@ def load_recordings(root: Path) -> dict[str, Recording]:
 def load_baseline(root: Path) -> ArchitectEvalReport | None:
     path = root / BASELINE
     return _read(path, ArchitectEvalReport) if path.is_file() else None
-
-
-def write_json(path: Path, model: BaseModel) -> None:
-    """`model` as indented JSON with LF line ends, keys in the model's order."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(json.loads(model.model_dump_json()), indent=2, ensure_ascii=False)
-    path.write_text(text + "\n", encoding="utf-8", newline="\n")

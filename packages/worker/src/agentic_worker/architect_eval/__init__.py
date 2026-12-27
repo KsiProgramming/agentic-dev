@@ -21,10 +21,10 @@ from agentic_worker.architect_eval.runner import (
 )
 from agentic_worker.architect_eval.seed import (
     EvalWorkspace,
-    SeedError,
     draft_base,
     seed_eval_workspace,
 )
+from agentic_worker.evaluation import SeedError
 
 __all__ = [
     "EvalSetError",

@@ -1,0 +1,137 @@
+"""Running golden cases on a stack's worker (17.1): start each pinned at its commit, wait until
+it ends or pauses, read what it produced, then cancel it. There is no code path here that
+approves a gate, so nothing a case writes is ever published (mission principle 3)."""
+
+import asyncio
+import contextlib
+import logging
+from collections.abc import Callable
+from datetime import datetime
+from decimal import Decimal
+from typing import Final
+from uuid import UUID
+
+from redis.asyncio import Redis
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from agentic_engine.golden import GoldenCase, GoldenOutcome, GoldenResult, Recording, judge
+from agentic_engine.templates import get_template
+from agentic_sandbox import RepoSource
+from agentic_store import (
+    RunEndedError,
+    create_run,
+    enqueue_run,
+    get_run_summary,
+    request_cancel,
+    run_ended,
+)
+from agentic_worker.golden_eval.collect import RepoFiles, collect, repo_files
+from agentic_worker.golden_eval.seed import GoldenWorkspace
+
+Sessions = async_sessionmaker[AsyncSession]
+log = logging.getLogger(__name__)
+
+STOPPED: Final = ("waiting", "completed", "failed", "cancelled")
+CANCEL_WAIT_S: Final = 120.0
+
+
+async def start_case(
+    sessions: Sessions, redis: Redis, workspace: GoldenWorkspace, case: GoldenCase
+) -> UUID:
+    template = get_template(case.template)
+    assert template is not None  # the case was validated
+    run_id = await create_run(
+        sessions,
+        template.build_spec(case.parameters),
+        case.input,
+        RepoSource(url=case.repo),
+        workspace_id=workspace.id,
+        template_id=case.template,
+        template_parameters=case.parameters,
+        budget_usd=Decimal(str(case.budget_usd)),
+        trigger="api",
+        copilot_connection=workspace.copilot_connection,
+        provider=workspace.provider,
+        base_sha=case.sha,
+    )
+    await enqueue_run(redis, run_id)
+    return run_id
+
+
+async def wait_for_stop(sessions: Sessions, run_id: UUID, timeout_s: float, poll_s: float) -> bool:
+    """Whether the run ended or paused within `timeout_s`."""
+    with contextlib.suppress(TimeoutError):
+        async with asyncio.timeout(timeout_s):
+            while True:
+                summary = await get_run_summary(sessions, run_id)
+                if summary is not None and summary.status in STOPPED:
+                    return True
+                await asyncio.sleep(poll_s)
+    return False
+
+
+async def stop_run(
+    sessions: Sessions, redis: Redis, run_id: UUID, *, wait_s: float = CANCEL_WAIT_S, poll_s: float
+) -> None:
+    """Cancel the run unless it has ended, and wait until it has."""
+    try:
+        before = await request_cancel(sessions, run_id)
+    except RunEndedError:
+        return
+    if before in ("waiting", "queued"):
+        await enqueue_run(redis, run_id)
+    with contextlib.suppress(TimeoutError):
+        async with asyncio.timeout(wait_s):
+            # The run ends on the worker, so it is polled: there is no event to await.
+            while not await run_ended(sessions, run_id):  # noqa: ASYNC110
+                await asyncio.sleep(poll_s)
+            return
+    log.warning("run %s was not cancelled in %.0f s; cancel it in the console", run_id, wait_s)
+
+
+async def run_case(
+    sessions: Sessions,
+    redis: Redis,
+    workspace: GoldenWorkspace,
+    case: GoldenCase,
+    *,
+    poll_s: float = 1.0,
+    list_files: RepoFiles = repo_files,
+    started: Callable[[UUID], None] = lambda _: None,
+) -> tuple[GoldenOutcome, UUID]:
+    """Run `case` and return what it produced. The outcome is read before the run is cancelled;
+    however this ends (a timeout, an error, an interrupt), the run is not left going."""
+    run_id = await start_case(sessions, redis, workspace, case)
+    started(run_id)
+    try:
+        stopped = await wait_for_stop(sessions, run_id, case.timeout_s, poll_s)
+        outcome = await collect(sessions, run_id, case, list_files)
+        if not stopped:
+            outcome = outcome.model_copy(update={"error": f"timed out after {case.timeout_s} s"})
+    finally:
+        # Shielded, so a second interrupt cannot leave the run behind.
+        await asyncio.shield(stop_run(sessions, redis, run_id, poll_s=poll_s))
+    return outcome, run_id
+
+
+def recording_of(
+    case: GoldenCase,
+    outcome: GoldenOutcome,
+    *,
+    commit: str | None,
+    provider: str | None,
+    model: str | None,
+    at: datetime,
+) -> Recording:
+    return Recording(
+        case=case.id,
+        recorded_at=at,
+        commit=commit,
+        provider=provider,
+        model=model,
+        outcome=outcome,
+    )
+
+
+def replay_case(case: GoldenCase, recording: Recording) -> GoldenResult:
+    return judge(case, recording.outcome)

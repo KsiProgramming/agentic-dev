@@ -10,7 +10,6 @@ measures the model, and the report says which kind it is.
 Neither stores a draft or touches a real workspace.
 """
 
-import subprocess
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -44,22 +43,11 @@ from agentic_worker.architect import (
     outcome_of,
     propose_ops,
 )
-from agentic_worker.architect_eval.loader import write_json
 from agentic_worker.architect_eval.seed import EvalWorkspace
+from agentic_worker.evaluation import git_commit, write_json
 from agentic_worker.main import RunRuntimes
 
 PROPOSE_TOOL: Final = "propose_ops"
-
-
-def git_commit() -> str | None:
-    """The commit of the checkout this runs in, or `None` outside one."""
-    try:
-        out = subprocess.run(
-            ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True, timeout=10
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return out.stdout.strip() or None
 
 
 def template_of(based_on: dict[str, JsonValue] | None) -> str | None:
