@@ -42,7 +42,7 @@ def answer(**levels: int) -> str:
 class Runtime:
     """Answers each request with the next of `turns`: a text, or events."""
 
-    def __init__(self, *turns: str | list[AgentEvent], delay: float = 0) -> None:
+    def __init__(self, *turns: str | Sequence[AgentEvent], delay: float = 0) -> None:
         self.turns = list(turns)
         self.delay = delay
         self.requests: list[AgentRequest] = []
@@ -73,7 +73,7 @@ class Runtime:
 
 
 class Turn:
-    def __init__(self, events: list[AgentEvent], delay: float) -> None:
+    def __init__(self, events: Sequence[AgentEvent], delay: float) -> None:
         self.events, self.delay = events, delay
 
     def cancel(self) -> None:

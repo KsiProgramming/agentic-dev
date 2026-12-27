@@ -1,6 +1,7 @@
 """The golden evaluation on the command line (17.1).
 
     uv run python scripts/golden_eval.py fast
+    uv run python scripts/golden_eval.py judge --case docs-sampleproject --run <run id>
     uv run python -m agentic_worker.golden_eval replay --check
 
 `live` runs the golden cases on the stack's worker, so it runs inside its container
@@ -8,7 +9,8 @@
 real provider (`AGENTIC_RUNTIME=claude`). Each run stays in a workspace of its own and can be read
 in the console; it is cancelled once its outcome is read, so nothing is pushed. `replay` judges
 the recorded outcomes again with today's checks, with no model and no database; `--check` exits 1
-on a regression against each template's `baseline.json`.
+on a regression against each template's `baseline.json`. `judge` asks the rubric judge (17.2)
+about runs already stored, to see how far it can be trusted.
 """
 
 import argparse
@@ -46,8 +48,15 @@ from agentic_engine.golden.rubric import TOP_LEVEL, Rubric, Verdict
 from agentic_engine.templates import get_template
 from agentic_runtime import Provider
 from agentic_secrets import install_redaction, registered
-from agentic_store import DEFAULT_WORKSPACE_ID, delete_github_user_connection
+from agentic_store import (
+    DEFAULT_WORKSPACE_ID,
+    delete_github_user_connection,
+    get_run,
+    get_run_summary,
+    list_run_events,
+)
 from agentic_worker.evaluation import COPILOT_TOKEN_ENV, SeedError, git_commit, write_json
+from agentic_worker.golden_eval.collect import run_models
 from agentic_worker.golden_eval.loader import (
     BASELINE,
     GoldenSetError,
@@ -58,10 +67,12 @@ from agentic_worker.golden_eval.loader import (
     load_recordings,
     load_rubrics,
 )
-from agentic_worker.golden_eval.material import RepoContents, gather, repo_contents
+from agentic_worker.golden_eval.material import Material, RepoContents, gather, repo_contents
 from agentic_worker.golden_eval.rubric_judge import JudgeContext, Judgement, judge_output
 from agentic_worker.golden_eval.runner import recording_of, replay_case, run_case
-from agentic_worker.golden_eval.seed import GoldenWorkspace, seed_golden_workspace
+from agentic_worker.golden_eval.seed import GoldenWorkspace, pick_source, seed_golden_workspace
+from agentic_worker.golden_eval.sheet import scoring_sheet
+from agentic_worker.golden_eval.spoil import KINDS, spoil, spread
 from agentic_worker.main import (
     WorkerSettings,
     build_github_user,
@@ -401,6 +412,124 @@ async def _live(args: argparse.Namespace) -> int:
     return 0 if report.passed == report.total else 1
 
 
+async def stored_material(
+    sessions: async_sessionmaker[AsyncSession], case: GoldenCase, run_id: UUID
+) -> Material:
+    """What the judge reads of a stored run, which must be a run of `case`."""
+    stored = await get_run(sessions, run_id)
+    summary = await get_run_summary(sessions, run_id)
+    if stored is None or summary is None:
+        raise SystemExit(f"no run {run_id}")
+    if (summary.template_id, stored.base_sha) != (case.template, case.sha):
+        raise SystemExit(f"run {run_id} is not a run of the case {case.id}")
+    material = await gather(sessions, run_id, case)
+    if isinstance(material, str):
+        raise SystemExit(f"run {run_id} cannot be judged: {material}")
+    return material
+
+
+def levels_line(verdict: Verdict) -> str:
+    if verdict.not_judged:
+        return f"not judged: {verdict.not_judged}"
+    levels = " ".join(f"{name}={level}" for name, level in verdict.levels.items())
+    return f"{_score(verdict.score)} {levels} ({verdict.model}, {_cost(verdict.usage.cost_usd, 3)})"
+
+
+async def judge_again(
+    sessions: async_sessionmaker[AsyncSession],
+    context: JudgeContext,
+    rubrics: dict[str, Rubric],
+    entries: Sequence[tuple[GoldenCase, UUID]],
+    *,
+    repeat: int,
+    spoiled: list[str],
+    out: Path,
+) -> int:
+    """Judge stored runs `repeat` times each, with their output damaged by `spoiled`, and print
+    the levels and how far apart they are."""
+    code = 0
+    for case, run_id in entries:
+        rubric = rubrics.get(case.template)
+        if rubric is None:
+            raise SystemExit(f"evals/{case.template} has no rubric")
+        material = await stored_material(sessions, case, run_id)
+        try:
+            material = spoil(material, spoiled)
+        except ValueError as e:
+            raise SystemExit(str(e)) from None
+        models = run_models(await list_run_events(sessions, run_id))
+        name = "-".join([case.id, *spoiled])
+        print(f"{name} (run {run_id}), rubric {rubric.hash}", flush=True)
+        verdicts: list[Verdict] = []
+        for number in range(1, repeat + 1):
+            judgement = await judge_output(context, rubric, material, models)
+            verdicts.append(judgement.verdict)
+            write_transcript(out, name if repeat == 1 else f"{name}-{number}", judgement)
+            print(f"  {number}: {levels_line(judgement.verdict)}", flush=True)
+            for criterion, reason in judgement.verdict.reasons.items():
+                print(f"       {criterion}: {reason}", flush=True)
+        if any(v.not_judged for v in verdicts):
+            code = 1
+        if repeat > 1:
+            apart = ", ".join(f"{n} {d}" for n, d in spread(verdicts).items())
+            print(f"  spread (highest less lowest level): {apart}", flush=True)
+    return code
+
+
+async def _judge(args: argparse.Namespace) -> int:
+    root: Path = args.root or find_root()
+    if len(args.case) != len(args.run):
+        raise SystemExit("give one --run for each --case")
+    known = {c.id: c for c in load_cases(root)}
+    if unknown := [c for c in args.case if c not in known]:
+        raise SystemExit(f"no such case: {', '.join(unknown)}")
+    entries = [(known[c], run) for c, run in zip(args.case, args.run, strict=True)]
+    rubrics = load_rubrics(root)
+    settings = WorkerSettings()
+    engine = create_async_engine(settings.database_url)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    github_user = None
+    try:
+        if args.sheet:
+            sheet = [
+                (case, rubrics[case.template], await stored_material(sessions, case, run))
+                for case, run in entries
+            ]
+            args.out.mkdir(parents=True, exist_ok=True)
+            path = args.out / "sheet.md"
+            path.write_text(scoring_sheet(sheet), encoding="utf-8", newline="\n")
+            print(f"scoring sheet: {path}")
+            return 0
+        if settings.runtime != "claude":
+            raise SystemExit("judging needs a real provider: set AGENTIC_RUNTIME=claude")
+        provider = cast(Provider, args.provider)
+        workspace = args.source_workspace or DEFAULT_WORKSPACE_ID
+        # Nothing is stored and no run is created, so the person's own connection is used as
+        # it is: there is nothing to copy or to clean up.
+        github_user = build_github_user(settings)
+        connection = None
+        if provider == "copilot":
+            chosen = args.connection or await pick_source(sessions, workspace)
+            connection = (chosen, "golden judge")
+        open_runtime = run_runtimes(
+            settings, sessions, build_keys(settings), github_user=github_user
+        )
+        context = JudgeContext(workspace, open_runtime, provider, connection)
+        return await judge_again(
+            sessions,
+            context,
+            rubrics,
+            entries,
+            repeat=args.repeat,
+            spoiled=args.spoil,
+            out=args.out,
+        )
+    finally:
+        if github_user is not None:
+            await github_user.aclose()
+        await engine.dispose()
+
+
 def replay(root: Path, pattern: str) -> tuple[GoldenReport, list[str]]:
     """Judge the recordings again, and say what regressed against the baselines."""
     cases = _select(root, pattern, "full")
@@ -480,6 +609,26 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     live.add_argument("--dirty", action="store_true", help="the tree has uncommitted changes")
     live.add_argument("--pid-file", type=Path, help="write the process id here, to interrupt it")
 
+    one = sub.add_parser("judge", help="ask the judge again about stored runs, to test it")
+    one.add_argument("--root", type=Path, help="the golden set, instead of evals/")
+    one.add_argument("--case", action="append", required=True, help="a case id; repeatable")
+    one.add_argument(
+        "--run", type=UUID, action="append", required=True, help="its stored run; repeatable"
+    )
+    one.add_argument("--repeat", type=int, default=1, help="judge each this many times")
+    one.add_argument(
+        "--spoil",
+        action="append",
+        default=[],
+        choices=KINDS,
+        help="damage the output first; repeatable, flattery after another",
+    )
+    one.add_argument("--sheet", action="store_true", help="write a scoring sheet, ask no model")
+    one.add_argument("--provider", choices=["copilot", "claude"], default="copilot")
+    one.add_argument("--connection", type=UUID, help="the personal Copilot connection to use")
+    one.add_argument("--source-workspace", type=UUID, help="default: the Default workspace")
+    one.add_argument("--out", type=Path, default=Path("golden-out"), help="where to write")
+
     again = sub.add_parser("replay", help="judge the recordings again, no model")
     common(again)
     again.add_argument("--check", action="store_true", help="exit 1 on a regression")
@@ -508,9 +657,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     if args.command == "live" and args.pid_file:
         args.pid_file.write_text(str(os.getpid()), encoding="utf-8")
     token = os.environ.get(COPILOT_TOKEN_ENV, "").strip()
+    commands = {"live": _interruptible, "judge": _judge, "replay": _replay}
     try:
         with registered(SecretStr(token)):
-            code = asyncio.run(_interruptible(args) if args.command == "live" else _replay(args))
+            code = asyncio.run(commands[args.command](args))
     except GoldenSetError as e:
         raise SystemExit(f"Golden eval: {e}") from None
     except (KeyboardInterrupt, asyncio.CancelledError):

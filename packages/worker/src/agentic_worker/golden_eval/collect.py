@@ -150,11 +150,11 @@ async def collect(
         ),
         seconds=(active_ms or 0) / 1000,
         trajectory=read_trajectory(events, case.expect.ends),
-        models=_models(events),
+        models=run_models(events),
     )
 
 
-def _models(events: Sequence[RunEvent]) -> list[str]:
+def run_models(events: Sequence[RunEvent]) -> list[str]:
     """The models that served the run's calls: the judge is chosen from another vendor."""
     return sorted(
         {str(e.payload["model"]) for e in events if e.type == "usage" and e.payload.get("model")}

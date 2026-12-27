@@ -3,12 +3,12 @@
 import json
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
 from agentic_engine.golden import GoldenUsage, Usual
-from agentic_engine.golden.trajectory import read_trajectory, score_trajectory
+from agentic_engine.golden.trajectory import Event, read_trajectory, score_trajectory
 
 FIXTURE = Path(__file__).parents[3] / "schemas" / "fixtures" / "golden-trajectory.json"
 SCENARIOS: list[dict[str, Any]] = json.loads(FIXTURE.read_text(encoding="utf-8"))["scenarios"]
@@ -16,7 +16,7 @@ SCENARIOS: list[dict[str, Any]] = json.loads(FIXTURE.read_text(encoding="utf-8")
 
 @pytest.mark.parametrize("scenario", SCENARIOS, ids=[s["name"] for s in SCENARIOS])
 def test_scenario(scenario: dict[str, Any]) -> None:
-    events = [SimpleNamespace(**e) for e in scenario["events"]]
+    events = cast("list[Event]", [SimpleNamespace(**e) for e in scenario["events"]])
     counts = read_trajectory(events, scenario["ends"])
     assert counts.model_dump() == scenario["counts"]
 

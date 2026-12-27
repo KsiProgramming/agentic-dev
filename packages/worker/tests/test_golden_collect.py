@@ -181,7 +181,7 @@ def test_a_provider_that_fails_is_not_the_template_s_failure(failure: str) -> No
 async def test_the_events_give_the_trajectory_and_the_models(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    read = {"name": "repo.read_file", "arguments": {"path": "a"}}
+    read: dict[str, Any] = {"name": "repo.read_file", "arguments": {"path": "a"}}
     events = [
         event("node_started"),
         event("usage", model="b-model"),

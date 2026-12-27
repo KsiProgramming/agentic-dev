@@ -67,7 +67,7 @@ def read_trajectory(events: Sequence[Event], ends: str) -> Trajectory:
     written nothing since. A send-back is a pass of a loop after its first; a features loop goes
     round by design, so its passes are none. A pause anywhere but at `ends`, or of a circuit
     breaker, is unplanned."""
-    features = {e.payload.get("loop") for e in events if e.type == "features_checked"}
+    features = {str(e.payload.get("loop")) for e in events if e.type == "features_checked"}
     seen: dict[_AgentKey, set[str]] = {}
     started: set[_AgentKey] = set()
     agents = 0
