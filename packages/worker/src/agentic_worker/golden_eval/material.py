@@ -4,7 +4,7 @@ pinned commit and what the run produced. All of it, or a reason why not: nothing
 import asyncio
 import subprocess
 import tempfile
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import Final
 from uuid import UUID
@@ -12,8 +12,9 @@ from uuid import UUID
 from pydantic import JsonValue
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from agentic_engine.golden import GoldenCase, short_reason
+from agentic_engine.golden import CaseBase, GoldenCase, short_reason
 from agentic_engine.templates import get_template
+from agentic_runtime.paths import first_match
 from agentic_store import get_run_artifact, saved_changes
 from agentic_worker.golden_eval.collect import FINDINGS, fetch_commit, git_in
 
@@ -66,27 +67,33 @@ def _decoded(data: bytes) -> str | None:
         return None
 
 
+def read_tree(folder: str, ref: str, reads: Sequence[str] = ()) -> list[TextFile]:
+    """The files of the commit `ref` of the repo in `folder`; with `reads`, only those under one
+    of its globs. The size cap applies to what is read."""
+    listed = git_in(folder, "ls-tree", "-r", "-z", "-l", ref).decode("utf-8", "replace")
+    files: list[TextFile] = []
+    size = 0
+    for entry in filter(None, listed.split("\0")):
+        meta, path = entry.split("\t", 1)
+        _mode, kind, blob, _length = meta.split()
+        if reads and first_match(tuple(reads), path) is None:
+            continue
+        if kind != "blob":  # a submodule
+            files.append(TextFile(path, None))
+            continue
+        text = _decoded(git_in(folder, "cat-file", "blob", blob))
+        if text is not None:
+            size += len(text.encode())
+            if size > MAX_REPO_BYTES:
+                raise TooLargeError(f"the repo's text is over {MAX_REPO_BYTES} bytes")
+        files.append(TextFile(path, text))
+    return files
+
+
 def _contents(url: str, sha: str) -> list[TextFile]:
     with tempfile.TemporaryDirectory() as folder:
         fetch_commit(folder, url, sha)
-        listed = git_in(folder, "ls-tree", "-r", "-z", "-l", "FETCH_HEAD").decode(
-            "utf-8", "replace"
-        )
-        files: list[TextFile] = []
-        size = 0
-        for entry in filter(None, listed.split("\0")):
-            meta, path = entry.split("\t", 1)
-            _mode, kind, blob, _length = meta.split()
-            if kind != "blob":  # a submodule
-                files.append(TextFile(path, None))
-                continue
-            text = _decoded(git_in(folder, "cat-file", "blob", blob))
-            if text is not None:
-                size += len(text.encode())
-                if size > MAX_REPO_BYTES:
-                    raise TooLargeError(f"the repo's text is over {MAX_REPO_BYTES} bytes")
-            files.append(TextFile(path, text))
-    return files
+        return read_tree(folder, "FETCH_HEAD")
 
 
 async def repo_contents(url: str, sha: str) -> list[TextFile]:
@@ -136,9 +143,14 @@ async def _output(sessions: Sessions, run_id: UUID) -> list[TextFile] | str:
 
 
 async def gather(
-    sessions: Sessions, run_id: UUID, case: GoldenCase, contents: RepoContents = repo_contents
+    sessions: Sessions,
+    run_id: UUID,
+    case: CaseBase,
+    contents: RepoContents = repo_contents,
+    asked: dict[str, JsonValue] | None = None,
 ) -> Material | str:
-    """The material of one run, or the reason there is none."""
+    """The material of one run, or the reason there is none. `asked` says what the run was asked
+    to do; a template's case builds its own."""
     output = await _output(sessions, run_id)
     if isinstance(output, str):
         return output
@@ -148,4 +160,7 @@ async def gather(
         return str(e)
     except (OSError, subprocess.SubprocessError) as e:
         return short_reason(f"the repo at {case.sha[:7]} could not be read: {e}")
-    return Material(asked=asked_of(case), repo=tuple(repo), output=tuple(output))
+    if asked is None:
+        assert isinstance(case, GoldenCase)
+        asked = asked_of(case)
+    return Material(asked=asked, repo=tuple(repo), output=tuple(output))

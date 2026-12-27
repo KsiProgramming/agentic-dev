@@ -34,7 +34,15 @@ QUESTION_QUEUE = "questions:queue"
 DEFINITION_QUEUE = "definitions:queue"
 """Definitions drafted from a file (15.5): draft ids, announced and swept like questions."""
 
-type JobKind = Literal["run", "draft", "question", "definition"]
+EVALUATION_QUEUE = "evaluations:queue"
+"""Evaluations of a workflow's golden cases (17.3): ids, announced and swept by
+`agentic_store.evaluations.due_evaluations`."""
+
+type JobKind = Literal["run", "draft", "question", "definition", "evaluation"]
+
+
+async def enqueue_evaluation(redis: Redis, evaluation_id: UUID) -> None:
+    await redis.lpush(EVALUATION_QUEUE, str(evaluation_id))  # pyright: ignore[reportUnknownMemberType]
 
 
 async def enqueue_run(redis: Redis, run_id: UUID) -> None:
@@ -87,10 +95,11 @@ async def enqueue_draft(redis: Redis, draft_id: UUID) -> None:
 
 
 async def dequeue_job(redis: Redis, timeout_s: float) -> tuple[JobKind, UUID] | None:
-    """The oldest id on the run, draft, question or definition queue, waiting up to `timeout_s`,
-    and which queue it came from; `None` if all stayed empty. Redis serves the first non-empty
-    key, so while all wait a run id is taken first, then a draft, a question and a definition."""
-    queues = [RUN_QUEUE, ARCHITECT_QUEUE, QUESTION_QUEUE, DEFINITION_QUEUE]
+    """The oldest id on the run, draft, question, definition or evaluation queue, waiting up to
+    `timeout_s`, and which queue it came from; `None` if all stayed empty. Redis serves the first
+    non-empty key, so while all wait a run id is taken first, then a draft, a question, a
+    definition and an evaluation: people's work goes before an evaluation's next step."""
+    queues = [RUN_QUEUE, ARCHITECT_QUEUE, QUESTION_QUEUE, DEFINITION_QUEUE, EVALUATION_QUEUE]
     item: Any = await redis.brpop(queues, timeout=timeout_s)  # pyright: ignore[reportUnknownMemberType]
     if item is None:
         return None
@@ -99,6 +108,7 @@ async def dequeue_job(redis: Redis, timeout_s: float) -> tuple[JobKind, UUID] | 
         ARCHITECT_QUEUE: "draft",
         QUESTION_QUEUE: "question",
         DEFINITION_QUEUE: "definition",
+        EVALUATION_QUEUE: "evaluation",
     }
     kind: JobKind = kinds.get(key, "run")
     return kind, UUID(bytes(item[1]).decode())

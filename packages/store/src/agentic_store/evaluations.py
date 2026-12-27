@@ -54,6 +54,7 @@ type Target = Literal["composite", "template"]
 
 LIVE_STATUSES: Final = ("queued", "running", "waiting")
 FINISHED_STATUSES: Final = ("completed", "failed", "cancelled")
+STOPPED_RUN_STATUSES: Final = ("waiting", "completed", "failed", "cancelled")
 
 
 class EvaluationError(Exception):
@@ -902,7 +903,10 @@ def add_result(
 
 
 def step_done(row: WorkflowEvaluationRow, *, status: str) -> None:
-    """Leave the claim: `queued` for the next step, or `waiting` for the current run."""
+    """Leave the claim: `queued` for the next step, or `waiting` for the current run. A cancel
+    asked for meanwhile does not wait for the run."""
+    if status == "waiting" and row.cancel_requested_at is not None:
+        status = "queued"
     row.status = status
     row.worker_id = None
     row.lease_expires_at = None
@@ -961,7 +965,10 @@ async def due_evaluations(sessions: async_sessionmaker[AsyncSession], stale_s: f
             .with_for_update(skip_locked=True)
         )
         for row in waiting:
-            if await _run_due(session, row):
+            current = _current(row.current)
+            if current is None or await case_run_due(
+                session, current.run_id, timeout_of(row, current.case)
+            ):
                 row.status = "queued"
                 row.enqueued_at = None
         await session.flush()
@@ -982,24 +989,20 @@ async def due_evaluations(sessions: async_sessionmaker[AsyncSession], stale_s: f
     return ids
 
 
-async def _run_due(session: AsyncSession, row: WorkflowEvaluationRow) -> bool:
-    """Whether the run an evaluation waits for has stopped, or has had its time: `timeout_s` from
-    when it started, or from when it was created while it is still queued."""
-    current = _current(row.current)
-    if current is None:
-        return True
-    run = await session.get(Run, current.run_id, populate_existing=True)
-    if run is None or run.status in ("waiting", "completed", "failed", "cancelled"):
-        return True
-    limit = next(
-        (
-            int(str(c["timeout_s"]))
-            for c in row.cases
-            if isinstance(c, dict) and c.get("id") == current.case
-        ),
+def timeout_of(row: WorkflowEvaluationRow, case_id: str) -> int:
+    return next(
+        (int(str(c["timeout_s"])) for c in row.cases if isinstance(c, dict) and c["id"] == case_id),
         0,
     )
+
+
+async def case_run_due(session: AsyncSession, run_id: UUID, timeout_s: int) -> bool:
+    """Whether a case run has stopped, or has had its time: `timeout_s` from when it started, or
+    from when it was created while it is still queued."""
+    run = await session.get(Run, run_id, populate_existing=True)
+    if run is None or run.status in STOPPED_RUN_STATUSES:
+        return True
     since = run.started_at or run.created_at
     now = await session.scalar(select(func.now()))
     assert now is not None
-    return now >= since + timedelta(seconds=limit)
+    return now >= since + timedelta(seconds=timeout_s)
