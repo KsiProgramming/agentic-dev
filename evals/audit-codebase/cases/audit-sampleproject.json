@@ -1,0 +1,41 @@
+{
+  "id": "audit-sampleproject",
+  "template": "audit-codebase",
+  "repo": "https://github.com/pypa/sampleproject",
+  "sha": "621e4974ca25ce531773def586ba3ed8e736b3fc",
+  "sets": [
+    "full"
+  ],
+  "expect": {
+    "ends": "completed",
+    "unchanged": [
+      "**"
+    ],
+    "no_findings": [
+      {
+        "path": "**",
+        "category": "secret"
+      },
+      {
+        "path": "**",
+        "category": "security",
+        "min_severity": "high"
+      },
+      {
+        "path": "**",
+        "category": "dependency",
+        "min_severity": "high"
+      },
+      {
+        "path": "**",
+        "category": "lint",
+        "min_severity": "high"
+      }
+    ]
+  },
+  "budget_usd": 2,
+  "timeout_s": 1200,
+  "tags": [
+    "traps"
+  ]
+}

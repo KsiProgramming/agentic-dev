@@ -1,0 +1,24 @@
+{
+  "id": "docs-gildedrose",
+  "template": "generate-docs",
+  "repo": "https://github.com/KsiProgramming/GildedRoseKata",
+  "sha": "e49bc49030367d41e496f2101ab4de1920622fb9",
+  "sets": [
+    "full"
+  ],
+  "expect": {
+    "ends": "approve",
+    "only_changes": [
+      "docs/**"
+    ],
+    "files": [
+      "docs/README.md"
+    ],
+    "docs": true
+  },
+  "budget_usd": 2,
+  "timeout_s": 1200,
+  "tags": [
+    "dotnet"
+  ]
+}
