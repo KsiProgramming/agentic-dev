@@ -10,8 +10,8 @@
     ]
   },
   "input": "",
-  "recorded_at": "2026-12-27T11:35:35.003998Z",
-  "commit": "bb6a5ef3210b7ba509f3c6107e67afde46c688ef",
+  "recorded_at": "2026-12-27T14:57:43.875477Z",
+  "commit": "ce1dc13b247bdc35fa12e55fd26e6a2ddbe98815",
   "provider": "copilot",
   "model": "auto",
   "outcome": {
@@ -78,9 +78,40 @@
     "unread": {},
     "usage": {
       "input_tokens": 3,
-      "output_tokens": 450,
-      "cost_usd": 0.00496758
+      "output_tokens": 472,
+      "cost_usd": 0.00504196
     },
-    "seconds": 16.605
+    "seconds": 16.496,
+    "trajectory": {
+      "agents": 1,
+      "tool_calls": 3,
+      "failed_calls": 0,
+      "repeated_calls": 0,
+      "wasted_calls": 0,
+      "send_backs": 0,
+      "unplanned_pauses": 0
+    },
+    "models": [
+      "gpt-6.1-terra"
+    ]
+  },
+  "verdict": {
+    "rubric": "e5ccddd02b436a65",
+    "provider": "copilot",
+    "model": "gemini-4-hydrogen",
+    "same_vendor": false,
+    "levels": {
+      "accuracy": 3,
+      "coverage": 2,
+      "fixes": 2,
+      "faithful": 3
+    },
+    "reasons": {},
+    "not_judged": null,
+    "usage": {
+      "input_tokens": 9161,
+      "output_tokens": 4358,
+      "cost_usd": 0.046427
+    }
   }
 }

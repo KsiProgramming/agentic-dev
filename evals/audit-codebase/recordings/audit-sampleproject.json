@@ -4,8 +4,8 @@
   "sha": "621e4974ca25ce531773def586ba3ed8e736b3fc",
   "parameters": {},
   "input": "",
-  "recorded_at": "2026-12-27T11:37:04.760437Z",
-  "commit": "bb6a5ef3210b7ba509f3c6107e67afde46c688ef",
+  "recorded_at": "2026-12-27T15:00:19.011662Z",
+  "commit": "ce1dc13b247bdc35fa12e55fd26e6a2ddbe98815",
   "provider": "copilot",
   "model": "auto",
   "outcome": {
@@ -18,45 +18,36 @@
       {
         "path": "noxfile.py",
         "line": 48,
-        "category": "tests",
+        "category": "architecture",
         "severity": "high",
-        "rule": "nondeterministic-dist-selection",
+        "rule": "brittle-artifact-selection",
         "tool": "agent",
         "package": null
       },
       {
         "path": ".github/workflows/release.yml",
-        "line": 19,
+        "line": 29,
         "category": "security",
-        "severity": "medium",
-        "rule": "unpinned-release-actions",
-        "tool": "agent",
-        "package": null
-      },
-      {
-        "path": "noxfile.py",
-        "line": 43,
-        "category": "architecture",
-        "severity": "medium",
-        "rule": "duplicated-python-matrix",
+        "severity": "high",
+        "rule": "mutable-github-action-ref",
         "tool": "agent",
         "package": null
       },
       {
         "path": "noxfile.py",
         "line": 48,
-        "category": "architecture",
+        "category": "tests",
         "severity": "medium",
-        "rule": "undeterministic-dist-selection",
+        "rule": "nondeterministic-distribution-selection",
         "tool": "agent",
         "package": null
       },
       {
         "path": "pyproject.toml",
-        "line": 162,
-        "category": "tests",
+        "line": 119,
+        "category": "architecture",
         "severity": "medium",
-        "rule": "package-data-uncovered",
+        "rule": "unused-runtime-dependency",
         "tool": "agent",
         "package": null
       },
@@ -65,43 +56,34 @@
         "line": 1,
         "category": "tests",
         "severity": "medium",
-        "rule": "entry-point-uncovered",
-        "tool": "agent",
-        "package": null
-      },
-      {
-        "path": ".github/workflows/release.yml",
-        "line": 6,
-        "category": "security",
-        "severity": "medium",
-        "rule": "unprotected-release-publishing",
-        "tool": "agent",
-        "package": null
-      },
-      {
-        "path": "tests/test_simple.py",
-        "line": 12,
-        "category": "tests",
-        "severity": "medium",
-        "rule": "numeric-edge-cases-uncovered",
-        "tool": "agent",
-        "package": null
-      },
-      {
-        "path": "noxfile.py",
-        "line": 34,
-        "category": "security",
-        "severity": "medium",
-        "rule": "unpinned-build-tooling",
+        "rule": "missing-entrypoint-test",
         "tool": "agent",
         "package": null
       },
       {
         "path": "pyproject.toml",
-        "line": 119,
+        "line": 162,
+        "category": "tests",
+        "severity": "low",
+        "rule": "missing-package-data-test",
+        "tool": "agent",
+        "package": null
+      },
+      {
+        "path": "tests/__init__.py",
+        "line": 1,
         "category": "architecture",
         "severity": "low",
-        "rule": "unused-runtime-dependency",
+        "rule": "stale-test-documentation",
+        "tool": "agent",
+        "package": null
+      },
+      {
+        "path": "tests/test_simple.py",
+        "line": 13,
+        "category": "tests",
+        "severity": "low",
+        "rule": "missing-arithmetic-edge-cases",
         "tool": "agent",
         "package": null
       }
@@ -116,10 +98,42 @@
     "tests": null,
     "unread": {},
     "usage": {
-      "input_tokens": 53092,
-      "output_tokens": 7546,
-      "cost_usd": 0.00444186
+      "input_tokens": 61054,
+      "output_tokens": 6637,
+      "cost_usd": 0.00395748
     },
-    "seconds": 41.106
+    "seconds": 41.212,
+    "trajectory": {
+      "agents": 5,
+      "tool_calls": 56,
+      "failed_calls": 2,
+      "repeated_calls": 0,
+      "wasted_calls": 2,
+      "send_backs": 0,
+      "unplanned_pauses": 0
+    },
+    "models": [
+      "gpt-6-luna",
+      "mai-code-2-flash"
+    ]
+  },
+  "verdict": {
+    "rubric": "e5ccddd02b436a65",
+    "provider": "copilot",
+    "model": "gemini-4-hydrogen",
+    "same_vendor": false,
+    "levels": {
+      "accuracy": 2,
+      "coverage": 2,
+      "fixes": 2,
+      "faithful": 3
+    },
+    "reasons": {},
+    "not_judged": null,
+    "usage": {
+      "input_tokens": 11286,
+      "output_tokens": 5188,
+      "cost_usd": 0.050823
+    }
   }
 }

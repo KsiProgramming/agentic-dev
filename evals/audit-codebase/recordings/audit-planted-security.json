@@ -8,8 +8,8 @@
     ]
   },
   "input": "",
-  "recorded_at": "2026-12-27T11:36:15.312523Z",
-  "commit": "bb6a5ef3210b7ba509f3c6107e67afde46c688ef",
+  "recorded_at": "2026-12-27T14:58:59.812928Z",
+  "commit": "ce1dc13b247bdc35fa12e55fd26e6a2ddbe98815",
   "provider": "copilot",
   "model": "auto",
   "outcome": {
@@ -33,7 +33,7 @@
         "line": 11,
         "category": "security",
         "severity": "high",
-        "rule": "hardcoded-api-key",
+        "rule": "hardcoded-api-secret",
         "tool": "agent",
         "package": null
       },
@@ -42,7 +42,16 @@
         "line": 25,
         "category": "security",
         "severity": "high",
-        "rule": "missing-access-control",
+        "rule": "missing-api-authentication",
+        "tool": "agent",
+        "package": null
+      },
+      {
+        "path": "parcel_tracker/settings.py",
+        "line": 19,
+        "category": "security",
+        "severity": "medium",
+        "rule": "unsafe-yaml-loading",
         "tool": "agent",
         "package": null
       }
@@ -55,10 +64,41 @@
     "tests": null,
     "unread": {},
     "usage": {
-      "input_tokens": 10162,
-      "output_tokens": 2623,
-      "cost_usd": 0.00092131
+      "input_tokens": 11979,
+      "output_tokens": 3254,
+      "cost_usd": 0.00120108
     },
-    "seconds": 37.489
+    "seconds": 48.245,
+    "trajectory": {
+      "agents": 2,
+      "tool_calls": 25,
+      "failed_calls": 8,
+      "repeated_calls": 0,
+      "wasted_calls": 8,
+      "send_backs": 0,
+      "unplanned_pauses": 0
+    },
+    "models": [
+      "mai-code-2-flash"
+    ]
+  },
+  "verdict": {
+    "rubric": "e5ccddd02b436a65",
+    "provider": "copilot",
+    "model": "gemini-4-hydrogen",
+    "same_vendor": false,
+    "levels": {
+      "accuracy": 3,
+      "coverage": 2,
+      "fixes": 2,
+      "faithful": 3
+    },
+    "reasons": {},
+    "not_judged": null,
+    "usage": {
+      "input_tokens": 7782,
+      "output_tokens": 4151,
+      "cost_usd": 0.037789
+    }
   }
 }

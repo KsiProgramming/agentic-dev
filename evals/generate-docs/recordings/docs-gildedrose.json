@@ -4,8 +4,8 @@
   "sha": "e49bc49030367d41e496f2101ab4de1920622fb9",
   "parameters": {},
   "input": "",
-  "recorded_at": "2026-12-27T11:38:00.177375Z",
-  "commit": "bb6a5ef3210b7ba509f3c6107e67afde46c688ef",
+  "recorded_at": "2026-12-27T15:01:42.399131Z",
+  "commit": "ce1dc13b247bdc35fa12e55fd26e6a2ddbe98815",
   "provider": "copilot",
   "model": "auto",
   "outcome": {
@@ -57,7 +57,39 @@
             "exists": true
           },
           {
-            "path": "GildedRoseKata.Core.csproj",
+            "path": "OriginalCode/Item.cs",
+            "exists": true
+          },
+          {
+            "path": "OriginalCode/UpdateQualityService.cs",
+            "exists": true
+          },
+          {
+            "path": "ProposedCode/ItemMaturationService.cs",
+            "exists": true
+          },
+          {
+            "path": "ProposedCode/IMaturingPolicy.cs",
+            "exists": true
+          },
+          {
+            "path": "ProposedCode/Domain/ItemKind.cs",
+            "exists": true
+          },
+          {
+            "path": "ProposedCode/Domain/ItemMaturingPolicy.cs",
+            "exists": true
+          },
+          {
+            "path": "ProposedCode/Domain/ItemState.cs",
+            "exists": true
+          },
+          {
+            "path": "ProposedCode/Domain/Quality.cs",
+            "exists": true
+          },
+          {
+            "path": "ProposedCode/Domain/SellIn.cs",
             "exists": true
           },
           {
@@ -75,15 +107,7 @@
             "exists": true
           },
           {
-            "path": "src/Core",
-            "exists": true
-          },
-          {
-            "path": "GildedRoseKata.Core.Tests.csproj",
-            "exists": true
-          },
-          {
-            "path": "ProposedCode/ItemMaturationServiceTests.cs",
+            "path": "src/Core/GildedRoseKata.Core.csproj",
             "exists": true
           },
           {
@@ -103,7 +127,11 @@
             "exists": true
           },
           {
-            "path": "src/Core/GildedRoseKata.Core.csproj",
+            "path": "ProposedCode/ItemMaturationServiceTests.cs",
+            "exists": true
+          },
+          {
+            "path": "GildedRoseKata.Core.Tests.csproj",
             "exists": true
           }
         ]
@@ -114,10 +142,41 @@
       "findings": "the run has no findings.json"
     },
     "usage": {
-      "input_tokens": 41306,
-      "output_tokens": 5951,
-      "cost_usd": 0.0031296
+      "input_tokens": 41236,
+      "output_tokens": 5852,
+      "cost_usd": 0.00321397
     },
-    "seconds": 46.858
+    "seconds": 52.244,
+    "trajectory": {
+      "agents": 4,
+      "tool_calls": 54,
+      "failed_calls": 1,
+      "repeated_calls": 0,
+      "wasted_calls": 1,
+      "send_backs": 0,
+      "unplanned_pauses": 0
+    },
+    "models": [
+      "gpt-6-luna",
+      "mai-code-2-flash"
+    ]
+  },
+  "verdict": {
+    "rubric": "e931d7b216073b2c",
+    "provider": "copilot",
+    "model": "gemini-4-hydrogen",
+    "same_vendor": false,
+    "levels": {
+      "accuracy": 3,
+      "coverage": 2,
+      "usefulness": 3
+    },
+    "reasons": {},
+    "not_judged": null,
+    "usage": {
+      "input_tokens": 18095,
+      "output_tokens": 2919,
+      "cost_usd": 0.04694
+    }
   }
 }

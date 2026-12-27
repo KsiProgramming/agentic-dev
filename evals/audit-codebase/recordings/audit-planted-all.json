@@ -4,8 +4,8 @@
   "sha": "3d285f36f8ca1c9f36b23cfa6c899bad46604a4d",
   "parameters": {},
   "input": "",
-  "recorded_at": "2026-12-27T11:35:15.855479Z",
-  "commit": "bb6a5ef3210b7ba509f3c6107e67afde46c688ef",
+  "recorded_at": "2026-12-27T14:56:59.529510Z",
+  "commit": "ce1dc13b247bdc35fa12e55fd26e6a2ddbe98815",
   "provider": "copilot",
   "model": "auto",
   "outcome": {
@@ -38,7 +38,7 @@
         "line": 50,
         "category": "architecture",
         "severity": "high",
-        "rule": "sql-injection",
+        "rule": "unsafe-recipient-query",
         "tool": "agent",
         "package": null
       },
@@ -47,7 +47,16 @@
         "line": 6,
         "category": "tests",
         "severity": "high",
-        "rule": "refund-branches-uncovered",
+        "rule": "untested-refund-boundaries",
+        "tool": "agent",
+        "package": null
+      },
+      {
+        "path": "parcel_tracker/server.py",
+        "line": 25,
+        "category": "security",
+        "severity": "high",
+        "rule": "missing-api-authorization",
         "tool": "agent",
         "package": null
       },
@@ -56,16 +65,7 @@
         "line": 25,
         "category": "tests",
         "severity": "high",
-        "rule": "http-routes-uncovered",
-        "tool": "agent",
-        "package": null
-      },
-      {
-        "path": "parcel_tracker/server.py",
-        "line": 41,
-        "category": "security",
-        "severity": "high",
-        "rule": "missing-api-authentication",
+        "rule": "untested-http-api",
         "tool": "agent",
         "package": null
       },
@@ -81,18 +81,18 @@
       {
         "path": "parcel_tracker/settings.py",
         "line": 11,
-        "category": "architecture",
+        "category": "security",
         "severity": "high",
         "rule": "hardcoded-api-secret",
         "tool": "agent",
         "package": null
       },
       {
-        "path": "parcel_tracker/database.py",
-        "line": 50,
-        "category": "tests",
+        "path": "parcel_tracker/settings.py",
+        "line": 11,
+        "category": "architecture",
         "severity": "high",
-        "rule": "recipient-search-edge-uncovered",
+        "rule": "hardcoded-service-secret",
         "tool": "agent",
         "package": null
       },
@@ -110,16 +110,7 @@
         "line": 39,
         "category": "tests",
         "severity": "medium",
-        "rule": "unknown-parcel-uncovered",
-        "tool": "agent",
-        "package": null
-      },
-      {
-        "path": "parcel_tracker/database.py",
-        "line": 54,
-        "category": "architecture",
-        "severity": "medium",
-        "rule": "orphan-event-possible",
+        "rule": "untested-database-edge-cases",
         "tool": "agent",
         "package": null
       },
@@ -137,25 +128,7 @@
         "line": 9,
         "category": "tests",
         "severity": "medium",
-        "rule": "pricing-boundaries-uncovered",
-        "tool": "agent",
-        "package": null
-      },
-      {
-        "path": "parcel_tracker/server.py",
-        "line": 28,
-        "category": "architecture",
-        "severity": "medium",
-        "rule": "missing-resource-lifecycle",
-        "tool": "agent",
-        "package": null
-      },
-      {
-        "path": "parcel_tracker/server.py",
-        "line": 44,
-        "category": "architecture",
-        "severity": "medium",
-        "rule": "weak-input-boundary",
+        "rule": "untested-pricing-boundaries",
         "tool": "agent",
         "package": null
       },
@@ -170,19 +143,37 @@
       },
       {
         "path": "parcel_tracker/settings.py",
-        "line": 11,
-        "category": "security",
+        "line": 14,
+        "category": "tests",
         "severity": "medium",
-        "rule": "hardcoded-api-credential",
+        "rule": "untested-settings-loading",
         "tool": "agent",
         "package": null
       },
       {
-        "path": "parcel_tracker/settings.py",
-        "line": 14,
-        "category": "tests",
+        "path": "parcel_tracker/server.py",
+        "line": 11,
+        "category": "architecture",
+        "severity": "medium",
+        "rule": "import-time-configuration",
+        "tool": "agent",
+        "package": null
+      },
+      {
+        "path": "parcel_tracker/server.py",
+        "line": 21,
+        "category": "architecture",
+        "severity": "medium",
+        "rule": "request-boundary-validation",
+        "tool": "agent",
+        "package": null
+      },
+      {
+        "path": "parcel_tracker/refunds.py",
+        "line": 6,
+        "category": "architecture",
         "severity": "low",
-        "rule": "settings-loading-uncovered",
+        "rule": "unwired-refund-feature",
         "tool": "agent",
         "package": null
       }
@@ -198,10 +189,42 @@
     "tests": null,
     "unread": {},
     "usage": {
-      "input_tokens": 43301,
-      "output_tokens": 9129,
-      "cost_usd": 0.0150253
+      "input_tokens": 47875,
+      "output_tokens": 8493,
+      "cost_usd": 0.00475099
     },
-    "seconds": 53.397
+    "seconds": 52.176,
+    "trajectory": {
+      "agents": 5,
+      "tool_calls": 70,
+      "failed_calls": 14,
+      "repeated_calls": 1,
+      "wasted_calls": 15,
+      "send_backs": 0,
+      "unplanned_pauses": 0
+    },
+    "models": [
+      "gpt-6-luna",
+      "mai-code-2-flash"
+    ]
+  },
+  "verdict": {
+    "rubric": "e5ccddd02b436a65",
+    "provider": "copilot",
+    "model": "gemini-4-hydrogen",
+    "same_vendor": false,
+    "levels": {
+      "accuracy": 3,
+      "coverage": 2,
+      "fixes": 2,
+      "faithful": 3
+    },
+    "reasons": {},
+    "not_judged": null,
+    "usage": {
+      "input_tokens": 13737,
+      "output_tokens": 5301,
+      "cost_usd": 0.060363
+    }
   }
 }
