@@ -97,7 +97,12 @@ def confirm_restart(stack: Stack, assume_yes: bool) -> str | None:
         print(f"  {line}")
     if not sys.stdin.isatty():
         return "not restarting with active runs: pass --no-build, or --yes to restart anyway"
-    if input("Restart anyway? [y/N] ").strip().lower() not in ("y", "yes"):
+    try:
+        answer = input("Restart anyway? [y/N] ")
+    except EOFError:  # NUL on Windows passes for a terminal and has no line to read
+        print()
+        answer = ""
+    if answer.strip().lower() not in ("y", "yes"):
         return "not restarted; pass --no-build to run on the containers as they are"
     return None
 

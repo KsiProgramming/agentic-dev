@@ -93,6 +93,23 @@ def test_active_runs_stop_a_restart_without_a_terminal(
     assert run(FakeStack(active="1234 waiting\n"), "fast", "--yes") == 0
 
 
+def test_no_answer_to_the_question_restarts_nothing(
+    run: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Git Bash on Windows: `</dev/null` is NUL, which counts as a terminal and has no line.
+    def no_line(prompt: str = "") -> str:
+        raise EOFError
+
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", no_line)
+    stack = FakeStack(active="1234 waiting\n")
+
+    assert run(stack, "fast") == 2
+
+    assert not stack.did("build") and stack.started == ()
+    assert "--no-build" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize(
     ("stack", "message"),
     [
