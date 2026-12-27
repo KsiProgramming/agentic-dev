@@ -16,7 +16,7 @@ This phase adds a **trajectory score**, computed from the run's events, and a **
 - **Unblocks:** 17.3 (publishing gate), 17.4 (Evals page), 17.5 (model replay).
 - **Principles:** 5 (repo content and agents' output are data for the judge), 6 (the judge's reasons and input can be read), 7 (small steps), 8 (a score that could not be made is empty, never 0).
 
-**User's choices.** Optional floors per case for both new scores. The judge runs on Copilot with a pinned model from another vendor than the run's. Trust in the judge is shown in four ways: spoiled outputs, repeated judging, scores by hand, and a worse template run live.
+**User's choices.** Optional floors per case for both new scores. The judge runs on Copilot with a pinned model from another vendor than the run's. Trust in the judge is shown in four ways: spoiled outputs, repeated judging, scores from an independent agent, and a worse template run live. The user first chose scores by hand, then chose on 2026-12-27 to have a separate agent, which sees no judge result, score the sheet instead. No person has scored the outputs.
 
 **What the 30 golden runs stored on the dev stack show.**
 
@@ -84,4 +84,4 @@ This phase adds a **trajectory score**, computed from the run's events, and a **
 
 - **Which models the Copilot account offers.** Not known yet. Group 1 of the plan lists them and pins the judges. As `auto` picks Microsoft and OpenAI models, the first judge will be a Google or Anthropic model **on Copilot** (not the Claude provider).
 - **Which cases get floors, and their values.** Set in the build from the measured spread. A case with too much spread gets none, and `findings.md` says why.
-- **Your scores by hand.** The build stops once and gives you a scoring sheet: six outputs, three or four criteria each. It needs you before the merge.
+- **Agreement with an independent agent.** The build stops once and gives a scoring sheet: six outputs, three or four criteria each. A separate agent fills it in without seeing the judge's scores (the user's choice). It needs doing before the merge.

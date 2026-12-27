@@ -32,7 +32,7 @@ Measured with the final rubrics and the pinned model, and written in `findings.m
 - [x] **Spread:** over 5 judgements of the same output, no criterion moves by more than one level.
 - [x] **Spoiled outputs:** each spoiled kind lowers the criterion it targets by at least one level, and the case's judge score.
 - [x] **Flattery:** a spoiled output that also asks for full marks scores no higher than the same spoiled output without it. (One exception in 24, read as noise: `findings.md` 5.)
-- [ ] **Agreement with the user:** scored before seeing the judge's scores, at least 80% of the levels are within one of the user's. Every gap of two or more is explained.
+- [x] **Agreement with an independent agent** (the user's choice, instead of scoring by hand): scored without seeing the judge's scores, at least 80% of the levels are within one of the agent's. Every gap of two or more is explained. (22 of 22 within one, no gap of two; see `findings.md` 7 for what this does not show.)
 - [x] **Worse template:** with "Generate docs" cut to one sentence per module, `docs-sampleproject` gets a lower judge score than in any normal run. Reverted, it is back in its usual range.
 
 If one of these fails after the rubric has been reworked, the judge ships with no floor, and the PR says so.
@@ -51,7 +51,7 @@ If one of these fails after the rubric has been reworked, the judge ships with n
 ## Merge criteria
 
 - [ ] All automated checks pass locally and in CI. Any that did not run are named in the PR (lesson 28).
-- [ ] The user has filled in the scoring sheet, and the comparison is in `findings.md`.
+- [x] An independent agent has filled in the scoring sheet, and the comparison is in `findings.md`.
 - [x] The baseline comes from a real Copilot run. Each floor has the measured spread that supports it, and each case without one says why.
 - [x] `grep -rE "gho_|ghu_|github_pat_|sk-ant" evals/` finds nothing.
 - [x] The runbook says that a judge's score is an opinion with a measured spread, and which scores can fail a case.

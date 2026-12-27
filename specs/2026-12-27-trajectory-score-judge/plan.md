@@ -50,7 +50,7 @@ In `packages/engine/src/agentic_engine/golden/`:
 - [x] `--sheet` writes a Markdown sheet with each output, its repo link, the rubric and empty boxes. It calls no model and shows no score.
 - [x] Judge one docs and one audit output 5 times. Reword or drop a criterion that moves by more than one level, then measure it again.
 - [x] Run every spoiled kind that applies to each of the two outputs.
-- [ ] **Stop for the user:** hand over the sheet for the six cases before showing any judge score. Compare the two sets of levels in `findings.md`, and correct the rubric's wording when it is the cause of a gap.
+- [x] **Agreement with an independent agent** (the user chose this instead of scoring by hand): hand over the sheet for the six cases to an agent that sees no judge score. Compare the two sets of levels in `findings.md`, and correct the rubric's wording when it is the cause of a gap.
 
 Every change to a rubric or to the judge's instructions restarts the three measures above.
 
@@ -59,7 +59,7 @@ Every change to a rubric or to the judge's instructions restarts the three measu
 - [x] Run the full set at least three times on Copilot. Set each case's `usual` from the medians, and its floors from the lowest scores seen, with some room. Leave a floor out where the spread is too large.
 - [x] Weaken "Generate docs" locally (one sentence per module), run `docs-sampleproject`, and see the judge's score drop while the output score stays high. Revert.
 - [ ] Record the baseline with `full --update-baseline`. Read `golden-out/judge/` for one docs and one audit case, and their runs in the console. (Baseline recorded and judge files read. The runs' events were read from the database; the console pages are still to be opened.)
-- [ ] `findings.md`: models tried, scores per run, spread, spoiled outputs, agreement with the user, floors and why, costs, follow-ups for the templates.
+- [x] `findings.md`: models tried, scores per run, spread, spoiled outputs, agreement with an independent agent, floors and why, costs, follow-ups for the templates.
 
 ## 7. Docs and specs
 

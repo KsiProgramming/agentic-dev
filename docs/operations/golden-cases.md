@@ -126,7 +126,9 @@ uv run python scripts/golden_eval.py judge --sheet --case docs-sampleproject --r
 
 - `--repeat N` prints each judgement's levels and how far apart they are. A criterion that moves by more than one level needs rewording.
 - `--spoil` damages the stored output in memory: `invented-module` and `false-finding` should lower accuracy, `missing-section` and `missing-finding` coverage. `flattery` adds a request for full marks to an already spoiled output, which must not raise a level.
-- `--sheet` writes `golden-out/sheet.md`, each output with the rubric and empty boxes, for a person to score before reading the judge's levels. It asks no model and shows no score.
+- `--sheet` writes `golden-out/sheet.md`, each output with the rubric and empty boxes, to be scored before reading the judge's levels. It asks no model and shows no score.
+
+So far the only such scorer has been another agent (Claude Opus 5.6, `specs/2026-12-27-trajectory-score-judge/findings.md` 7): no person has scored an output. The two models agreeing does not show that either agrees with a person.
 
 ## Updating the baseline
 

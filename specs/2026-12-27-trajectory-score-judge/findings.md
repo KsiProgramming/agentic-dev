@@ -105,12 +105,49 @@ One stored docs output and one stored audit output, judged with `judge --repeat 
 score of 1.00 and got a judge score of 0.44 (coverage 0 of 3), under its floor, so the case failed.
 Reverted, it scored 0.78 to 0.89 again.
 
-## 7. Agreement with the user
+## 7. Agreement with an independent agent
 
-Waiting for the scoring sheet (`golden-out/sheet.md`, six stored runs the judge has not scored).
+The user chose to have a separate agent score the sheet instead of doing it by hand. The scorer was
+Claude Opus 5.6 (`claude-opus-5-6`), a fresh agent that opened only the sheet and clones of the
+three repositories at the pinned commits, and reported seeing no judge result. Its starting context
+did include this repository's `CLAUDE.md` and recent commit titles, which hold no score. **No person
+has scored any output.** Two models agreeing does not show that either agrees with a person.
+
+The judge then scored the same six stored runs, which it had not seen before. Levels in the
+criteria's order (docs: accuracy, coverage, usefulness; audit: accuracy, coverage, fixes, faithful):
+
+| Output | Judge | Scorer |
+|---|---|---|
+| `docs-sampleproject` | 3 3 2 | 3 3 2 |
+| `docs-gildedrose` | 3 2 3 | 3 2 3 |
+| `audit-planted-all` | 3 2 2 3 | 2 2 2 3 |
+| `audit-planted-scanners` | 3 2 2 3 | 2 2 2 3 |
+| `audit-planted-security` | 3 1 2 3 | 3 2 2 3 |
+| `audit-sampleproject` | 2 2 2 3 | 2 2 2 3 |
+
+- Within one level: 22 of 22 (the pass mark is 80%). No gap of two or more.
+- Exactly the same: 19 of 22 (86%). A judge that always answered 2 would be within one on 22 of 22
+  too, and the same on 13 of 22 (59%).
+- Mean difference, judge minus scorer: +0.05. The judge was one level higher on audit accuracy
+  twice and one lower on audit coverage once. A judge that always answered 2 would be 0.41 lower.
+
+**What this does not show.** Every level of the scorer is 2 or 3, so the comparison says little
+about poor outputs. That the judge tells good from bad rests on the spoiled outputs (5) and the
+weakened template (6), not on this.
+
+The rubrics are unchanged, as the pass mark was met: a change would restart all three measures.
 
 ## Follow-ups, not built here
 
 - "Generate docs" pages state things the repository does not show (uv and Ruff in
   `sampleproject`, which uses pip and Flake8). The 17.1 checks score such a page 1.00.
 - Audit runs often have failed tool calls (up to 18 of 70), which only the trajectory score shows.
+- Have a person score the sheet (`golden-out/sheet.md` is left blank), and compare.
+- Rubric wording, from the scorer, for the next rubric change:
+  - audit accuracy: level 2 allows one overstated minor finding, and does not cover several, one
+    problem at two severities, or a real but over-rated serious one; there is no severity scale;
+  - audit coverage: level 3 ("every problem that can be seen") is almost out of reach, and
+    "serious" is not defined;
+  - audit fixes: does not say whether to judge `findings.json`, `report.md` or both;
+  - audit faithful: does not say whether fix advice and scanner-status lines count as added;
+  - docs coverage: level 3 needs the release explained, also for a repository that has none.
