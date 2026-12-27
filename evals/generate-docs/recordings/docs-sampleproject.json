@@ -1,0 +1,96 @@
+{
+  "case": "docs-sampleproject",
+  "repo": "https://github.com/pypa/sampleproject",
+  "sha": "621e4974ca25ce531773def586ba3ed8e736b3fc",
+  "parameters": {},
+  "input": "",
+  "recorded_at": "2026-12-27T10:49:38.071448Z",
+  "commit": "e85b63915cacd18d74b45b5113a719ebbe6fbcbc",
+  "provider": "copilot",
+  "model": "auto",
+  "outcome": {
+    "status": "waiting",
+    "stopped_at": "approve",
+    "reason": null,
+    "error": null,
+    "changes": [
+      {
+        "path": "docs/README.md",
+        "status": "added",
+        "old_path": null
+      },
+      {
+        "path": "docs/repository.md",
+        "status": "added",
+        "old_path": null
+      }
+    ],
+    "findings": null,
+    "checks_ran": [],
+    "checks_failed": [],
+    "pages": [
+      {
+        "path": "docs/README.md",
+        "links": [
+          {
+            "target": "repository.md",
+            "resolves": true
+          }
+        ],
+        "cited": []
+      },
+      {
+        "path": "docs/repository.md",
+        "links": [],
+        "cited": [
+          {
+            "path": "pyproject.toml",
+            "exists": true
+          },
+          {
+            "path": "src/sample",
+            "exists": true
+          },
+          {
+            "path": "__init__.py",
+            "exists": true
+          },
+          {
+            "path": "simple.py",
+            "exists": true
+          },
+          {
+            "path": "noxfile.py",
+            "exists": true
+          },
+          {
+            "path": ".github/workflows/test.yml",
+            "exists": true
+          },
+          {
+            "path": ".github/workflows/release.yml",
+            "exists": true
+          },
+          {
+            "path": "README.md",
+            "exists": true
+          },
+          {
+            "path": "LICENSE.txt",
+            "exists": true
+          }
+        ]
+      }
+    ],
+    "tests": null,
+    "unread": {
+      "findings": "the run has no findings.json"
+    },
+    "usage": {
+      "input_tokens": 10962,
+      "output_tokens": 2978,
+      "cost_usd": 0.00174135
+    },
+    "seconds": 41.923
+  }
+}

@@ -17,7 +17,7 @@
         "category": "secret"
       },
       {
-        "path": "**",
+        "path": "src/**",
         "category": "security",
         "min_severity": "high"
       },

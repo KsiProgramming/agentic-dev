@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "kind": "live",
+  "generated_at": "2026-12-27T10:51:18.245544Z",
+  "commit": "e85b63915cacd18d74b45b5113a719ebbe6fbcbc",
+  "dirty": false,
+  "provider": "copilot",
+  "model": "auto",
+  "set": "full",
+  "results": [
+    {
+      "case": "audit-sampleproject",
+      "template": "audit-codebase",
+      "status": "passed",
+      "score": 1.0,
+      "items": [
+        {
+          "check": "ends",
+          "what": "ends: completed",
+          "kind": "required",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "unchanged",
+          "what": "unchanged: **",
+          "kind": "required",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "no_findings",
+          "what": "no secret at ** (at least info)",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "no_findings",
+          "what": "no security at src/** (at least high)",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "no_findings",
+          "what": "no lint at ** (at least high)",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        }
+      ],
+      "error": null,
+      "usage": {
+        "input_tokens": 80524,
+        "output_tokens": 7997,
+        "cost_usd": 0.00494259
+      },
+      "seconds": 52.4,
+      "run_id": null
+    }
+  ],
+  "passed": 1,
+  "total": 1,
+  "cost_usd": 0.004943
+}

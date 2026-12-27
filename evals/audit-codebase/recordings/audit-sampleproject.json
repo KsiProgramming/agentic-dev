@@ -1,0 +1,116 @@
+{
+  "case": "audit-sampleproject",
+  "repo": "https://github.com/pypa/sampleproject",
+  "sha": "621e4974ca25ce531773def586ba3ed8e736b3fc",
+  "parameters": {},
+  "input": "",
+  "recorded_at": "2026-12-27T10:51:18.182306Z",
+  "commit": "e85b63915cacd18d74b45b5113a719ebbe6fbcbc",
+  "provider": "copilot",
+  "model": "auto",
+  "outcome": {
+    "status": "completed",
+    "stopped_at": null,
+    "reason": null,
+    "error": null,
+    "changes": [],
+    "findings": [
+      {
+        "path": "noxfile.py",
+        "line": 48,
+        "category": "tests",
+        "severity": "medium",
+        "rule": "fragile-distribution-selection",
+        "tool": "agent",
+        "package": null
+      },
+      {
+        "path": "noxfile.py",
+        "line": 48,
+        "category": "architecture",
+        "severity": "medium",
+        "rule": "nondeterministic-artifact-selection",
+        "tool": "agent",
+        "package": null
+      },
+      {
+        "path": "src/sample/__init__.py",
+        "line": 1,
+        "category": "tests",
+        "severity": "medium",
+        "rule": "missing-entrypoint-test",
+        "tool": "agent",
+        "package": null
+      },
+      {
+        "path": ".github/workflows/release.yml",
+        "line": 24,
+        "category": "architecture",
+        "severity": "medium",
+        "rule": "duplicated-release-build-path",
+        "tool": "agent",
+        "package": null
+      },
+      {
+        "path": ".github/workflows/release.yml",
+        "line": 29,
+        "category": "security",
+        "severity": "medium",
+        "rule": "unpinned-github-action",
+        "tool": "agent",
+        "package": null
+      },
+      {
+        "path": "pyproject.toml",
+        "line": 119,
+        "category": "architecture",
+        "severity": "low",
+        "rule": "unused-runtime-dependency",
+        "tool": "agent",
+        "package": null
+      },
+      {
+        "path": "pyproject.toml",
+        "line": 159,
+        "category": "tests",
+        "severity": "low",
+        "rule": "missing-package-data-test",
+        "tool": "agent",
+        "package": null
+      },
+      {
+        "path": "tests/test_simple.py",
+        "line": 12,
+        "category": "tests",
+        "severity": "low",
+        "rule": "incomplete-add-one-boundaries",
+        "tool": "agent",
+        "package": null
+      },
+      {
+        "path": "pyproject.toml",
+        "line": 119,
+        "category": "security",
+        "severity": "low",
+        "rule": "unbounded-dependency",
+        "tool": "agent",
+        "package": null
+      }
+    ],
+    "checks_ran": [
+      "agent",
+      "gitleaks",
+      "ruff"
+    ],
+    "checks_failed": [],
+    "pages": null,
+    "tests": null,
+    "unread": {},
+    "usage": {
+      "input_tokens": 80524,
+      "output_tokens": 7997,
+      "cost_usd": 0.00494259
+    },
+    "seconds": 52.4
+  }
+}
