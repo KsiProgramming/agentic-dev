@@ -36,7 +36,7 @@ Each case prints one line with its three scores, the items that did not hold, wh
 
 ```text
 passed output 1.00 trajectory 0.91 judge 0.83 audit-planted-security       $0.00  37s
-         trajectory waste 0.55: 9 failed, 0 repeated calls
+         trajectory parts: waste 0.55 (9 failed, 0 repeated calls), steps 1.00, cost 1.00, time 1.00, gates 1.00
          judged by gemini-4-hydrogen ($0.025)
          accuracy 3/3: every finding is at the line it names ...
          http://localhost:3000/runs/<id>
@@ -115,7 +115,7 @@ Then run it live three times and set `min_score`, `usual` and any floor from wha
 
 ## Testing the judge
 
-`judge` asks the judge again about runs already stored, on the containers as they are (rebuild first if you changed the code or want your edits to the rubric read: `evals/` is mounted, so a rubric needs no rebuild). It creates no run and no workspace.
+`judge` asks the judge again about runs already stored, on the containers as they are (rebuild first if you changed the code; `evals/` is mounted, so a changed rubric is read without one). It creates no run and no workspace.
 
 ```bash
 uv run python scripts/golden_eval.py judge --case docs-sampleproject --run <run id> --repeat 5

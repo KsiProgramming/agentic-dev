@@ -113,11 +113,11 @@ def _details(result: GoldenResult) -> list[str]:
             "time": _duration(result.seconds),
             "gates": f"{counts.send_backs} send-backs, {counts.unplanned_pauses} pauses",
         }
-        lines += [
-            f"trajectory {name} {value:.2f}: {figures[name]}"
+        parts = [
+            f"{name} {value:.2f}" + (f" ({figures[name]})" if value < 1 else "")
             for name, value in result.trajectory.parts.items()
-            if value < 1
         ]
+        lines.append(f"trajectory parts: {', '.join(parts)}")
         lines += [
             f"trajectory {name} not scored: {why}"
             for name, why in result.trajectory.left_out.items()

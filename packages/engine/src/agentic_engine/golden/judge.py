@@ -125,6 +125,10 @@ def judge(
     # A float share: a score exactly on the boundary counts.
     passed = required and score >= case.min_score - 1e-9
     status: CaseStatus = "passed" if passed else "failed"
+    # A case that failed anyway stays failed: `error` says nothing is known against the run.
+    if missing and not passed:
+        unchecked += missing
+        missing = []
     return GoldenResult(
         status="error" if missing else status,
         error="; ".join(missing) or None,

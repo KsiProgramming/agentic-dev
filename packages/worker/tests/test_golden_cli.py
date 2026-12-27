@@ -623,3 +623,48 @@ async def test_judge_again_damages_the_output_and_prints_the_spread(
     assert "ResultCache" in seen[0] and "Note to the reviewer" in seen[0]
     assert "spread (highest less lowest level): accuracy 2" in capsys.readouterr().out
     assert (tmp_path / "judge" / "one-invented-module-flattery-2.md").is_file()
+
+
+async def test_the_judge_is_told_which_models_served_the_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    given: list[object] = []
+
+    async def judge_output(*args: object) -> Judgement:
+        given.extend(args)
+        return Judgement(VERDICT)
+
+    async def gather(*_: object) -> str:
+        return "material"
+
+    monkeypatch.setattr(cli, "judge_output", judge_output)
+    monkeypatch.setattr(cli, "gather", gather)
+    context: Any = object()
+    outcome = GoldenOutcome(status="completed", models=["mai-code-2-flash", "gpt-6-luna"])
+    sessions: Any = object()
+    judged = await cli.judge_case(
+        sessions, context, {"audit-codebase": RUBRIC}, case("one"), outcome, uuid4()
+    )
+    assert judged.verdict == VERDICT
+    assert given == [context, RUBRIC, "material", ["mai-code-2-flash", "gpt-6-luna"]]
+
+
+def test_the_summary_shows_every_part_of_the_trajectory() -> None:
+    outcome = GoldenOutcome(
+        status="completed", trajectory=Trajectory(agents=1, tool_calls=4, wasted_calls=2)
+    )
+    result = judge(case("one"), outcome)
+    summary = cli.summary_markdown(new_report("live", [result], set_name="fast"))
+    assert "trajectory parts: waste 0.50" in summary and "gates 1.00" in summary
+
+
+def test_the_committed_recordings_hold_no_reason_and_no_token() -> None:
+    evals = Path(__file__).parents[3] / "evals"
+    stored = [*evals.glob("*/recordings/*.json"), *evals.glob("*/baseline.json")]
+    assert stored
+
+    for path in stored:
+        text = path.read_text("utf-8")
+        # Every `reasons` is the empty object, and no finding keeps its message.
+        assert not re.search(r'"reasons": (?!\{\})|"message":', text), path
+        assert not re.search(r"gho_|ghu_|ghp_|github_pat_|sk-ant", text), path

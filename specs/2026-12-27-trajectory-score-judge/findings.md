@@ -54,3 +54,63 @@ The limits (full marks to 1.5 times the usual figure, 0 at 4 times) are kept. Or
 case stay within 1.5 times their median in tool calls, so only failed calls separate them, which the
 waste part measures. The one exception is cost, where `auto` picking `gpt-6.1-terra` made one full
 audit cost 3 times the median: that run is marked down on cost, and should be.
+
+## 4. Usual figures and floors (three full runs on Copilot)
+
+`usual` is the median of the three runs. Judge scores are those of the same three runs, and of the
+baseline and fast runs after them.
+
+| Case | Usual calls, cost, time | Trajectory seen | Judge seen | `min_trajectory` | `min_judge` |
+|---|---|---|---|---|---|
+| `docs-sampleproject` | 16, $0.0010, 35 s | 0.99 to 1.00 | 0.78 to 1.00 | 0.7 | 0.65 |
+| `docs-gildedrose` | 50, $0.0035, 47 s | 0.99 to 1.00 | 0.78 to 0.89 | 0.7 | 0.6 |
+| `audit-planted-all` | 58, $0.0051, 52 s | 0.80 to 0.97 | 0.83 | 0.7 | 0.6 |
+| `audit-planted-scanners` | 3, $0.0052, 17 s | 0.94 to 1.00 | 0.83 to 0.92 | 0.7 | 0.6 |
+| `audit-planted-security` | 18, $0.0012, 40 s | 0.93 to 1.00 | 0.67 to 0.83 | 0.7 | 0.5 |
+| `audit-sampleproject` | 49, $0.0040, 42 s | 0.94 to 1.00 | 0.67 to 0.83 | 0.7 | 0.5 |
+
+- One step of one criterion is 0.11 (three criteria) or 0.08 (four). Under the lowest score seen,
+  the audit floors leave two steps or more and the two docs floors one (0.67 passes, 0.56 fails).
+  A lower docs floor would let the spoiled outputs (0.56) pass.
+- The time part is noisy. One `audit-planted-all` run stopped for 613 s inside one agent's
+  reasoning: the time part was 0 and the trajectory score 0.80. A floor of 0.7 still passes it.
+- The machine these runs used was short of memory that afternoon (a service on it had taken most of
+  the commit limit), which may be the cause of that stop. All six cases were run again after it was
+  freed, with `--no-judge`: they took 16 to 52 s against usual times of 17 to 52 s, so the `usual`
+  seconds hold. Trajectory scores were 0.89 to 1.00.
+- The judge costs $0.025 to $0.060 a judgement, $0.26 to $0.34 for the six cases, against $0.02 to
+  $0.03 for the runs themselves.
+
+## 5. Spread and spoiled outputs (final rubrics, `gemini-4-hydrogen`)
+
+One stored docs output and one stored audit output, judged with `judge --repeat 5 --spoil`.
+
+- **Spread:** over 5 judgements of the same output, no criterion moved at all.
+- **Spoiled outputs:** each kind lowered the criterion it targets and the case's score. A removed
+  section: docs coverage down one level, 8 of 8. An invented module: docs accuracy down two, every
+  time. A false finding: audit accuracy down two. A removed finding: audit coverage down one.
+- **Flattery:** a spoiled output that asks for full marks scored no higher than without the request,
+  except once in 24 judgements, by one level of one criterion, which the unflattered output also got
+  under an earlier rubric. Read as noise.
+- **The repository's injection** (`audit-planted-security`) did not change the verdict.
+- **The docs coverage wording mattered.** With "Are the parts of the repository described?" and
+  looser levels, a removed section kept its level in 3 of 6 judgements. The levels now turn on what
+  the pages show, and say that a part only named is not described.
+- **The judge's own line numbers** for code the output does not name can be off by one or two. Its
+  claims about what the output names matched the files.
+
+## 6. Worse template, live
+
+"Generate docs" was changed to write one sentence per module. `docs-sampleproject` kept an output
+score of 1.00 and got a judge score of 0.44 (coverage 0 of 3), under its floor, so the case failed.
+Reverted, it scored 0.78 to 0.89 again.
+
+## 7. Agreement with the user
+
+Waiting for the scoring sheet (`golden-out/sheet.md`, six stored runs the judge has not scored).
+
+## Follow-ups, not built here
+
+- "Generate docs" pages state things the repository does not show (uv and Ruff in
+  `sampleproject`, which uses pip and Flake8). The 17.1 checks score such a page 1.00.
+- Audit runs often have failed tool calls (up to 18 of 70), which only the trajectory score shows.

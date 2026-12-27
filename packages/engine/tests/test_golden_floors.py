@@ -88,3 +88,10 @@ def test_a_17_1_report_still_loads() -> None:
     }
     report = GoldenReport.model_validate(old)
     assert report.results[0].trajectory is None and report.results[0].verdict is None
+
+
+def test_a_case_that_failed_anyway_stays_failed_without_the_floor_s_score() -> None:
+    ran = GoldenOutcome(status="failed", trajectory=RAN.trajectory)
+    result = judge(case(min_judge=0.5), ran, verdict=NOT_JUDGED)
+    assert result.status == "failed" and result.error is None
+    assert result.unchecked == ["min_judge 0.5 has no score: no answer within 300 s"]
