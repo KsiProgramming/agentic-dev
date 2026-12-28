@@ -9717,6 +9717,11 @@ export interface components {
             score?: number | null;
             /** Run Id */
             run_id?: string | null;
+            /**
+             * Unmet
+             * @description The floors the run did not reach. Empty for a sealed case.
+             */
+            unmet?: components["schemas"]["UnmetFloorOut"][];
         };
         /** @enum {string} */
         SelectionErrorCode: "selection_required" | "selection_not_allowed" | "unknown_selection" | "duplicate_selection" | "selection_too_small";
@@ -10854,6 +10859,18 @@ export interface components {
             pending_ops?: {
                 [key: string]: components["schemas"]["JsonValue"];
             }[] | null;
+        };
+        /** UnmetFloorOut */
+        UnmetFloorOut: {
+            /**
+             * Check
+             * @enum {string}
+             */
+            check: "min_judge" | "min_trajectory";
+            /** Floor */
+            floor: number;
+            /** Score */
+            score: number;
         };
         /** UpdateWorkflowRequest */
         UpdateWorkflowRequest: {

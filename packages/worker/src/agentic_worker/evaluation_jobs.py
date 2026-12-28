@@ -242,11 +242,7 @@ async def _record(
             run_id=run_id,
         )
         if step.side == "previous":
-            score = Score(
-                status=result.status,
-                score=result.score,
-                run_id=str(run_id) if run_id else None,
-            )
+            score = Score.of(result, str(run_id) if run_id else None)
             row.before = {**row.before, case.id: score.model_dump(mode="json")}
         if isinstance(step, CurrentRun):
             stored = CurrentRun(step.case, step.side, step.attempt, step.run_id, stored=True)

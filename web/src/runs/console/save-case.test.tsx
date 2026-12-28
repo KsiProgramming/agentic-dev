@@ -16,6 +16,14 @@ afterEach(() => vi.unstubAllGlobals());
 
 const WS = `workspace_id=${DEFAULT_WORKSPACE_ID}`;
 
+/** The body of the request that saved the case. */
+async function sentCase(fetch: ReturnType<typeof stubApi>) {
+  const save = () =>
+    fetch.mock.calls.find(([r]) => r.method === "POST" && !r.url.includes("/from-run"));
+  await waitFor(() => expect(save()).toBeDefined());
+  return save()![0].json();
+}
+
 const PROPOSAL = {
   case: {
     id: "run-1a2b3c4d",
@@ -35,6 +43,7 @@ test("nothing the run produced is expected unless it is ticked", async () => {
   const fetch = stubApi({
     [`POST /workflows/flow/cases/from-run?${WS}`]: () => json(200, PROPOSAL),
     [`POST /workflows/flow/cases?${WS}`]: () => json(201, { id: "run-1a2b3c4d" }),
+    [`GET /workflows/flow/rubric?${WS}`]: () => json(200, { rubric: null }),
   });
   renderWithQueries(
     <SaveCaseButton
@@ -53,8 +62,8 @@ test("nothing the run produced is expected unless it is ticked", async () => {
 
   fireEvent.click(file);
   fireEvent.click(screen.getByRole("button", { name: "Save case" }));
-  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
-  const body = await fetch.mock.calls[1][0].json();
+  const body = await sentCase(fetch);
+  expect(body.case.min_judge).toBeNull();
   expect(body.sealed).toBeNull();
   expect(body.case.expect).toEqual({
     ends: "review",
@@ -62,4 +71,42 @@ test("nothing the run produced is expected unless it is ticked", async () => {
     files: ["docs/api.md"],
     findings: [],
   });
+});
+
+test.each([
+  ["0.6", 0.6],
+  ["0.8", 0.8],
+  ["", null],
+])("with a rubric a judge floor is offered, and %j is saved", async (typed, saved) => {
+  const fetch = stubApi({
+    [`POST /workflows/flow/cases/from-run?${WS}`]: () => json(200, PROPOSAL),
+    [`POST /workflows/flow/cases?${WS}`]: () => json(201, { id: "run-1a2b3c4d" }),
+    [`GET /workflows/flow/rubric?${WS}`]: () => json(200, { rubric: { criteria: [] } }),
+  });
+  renderWithQueries(
+    <SaveCaseButton workspaceId={DEFAULT_WORKSPACE_ID} workflowId="flow" runId="r1" gates={[]} />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Save as golden case" }));
+  const floor = await screen.findByLabelText<HTMLInputElement>("Judge floor (optional, 0 to 1)");
+  expect(floor.value).toBe("0.6");
+  expect(screen.queryByTestId("no-rubric")).toBeNull();
+  fireEvent.change(floor, { target: { value: typed } });
+
+  fireEvent.click(screen.getByRole("button", { name: "Save case" }));
+
+  expect((await sentCase(fetch)).case.min_judge).toBe(saved);
+});
+
+test("without a rubric it says that one is needed to judge the content", async () => {
+  stubApi({
+    [`POST /workflows/flow/cases/from-run?${WS}`]: () => json(200, PROPOSAL),
+    [`GET /workflows/flow/rubric?${WS}`]: () => json(200, { rubric: null }),
+  });
+  renderWithQueries(
+    <SaveCaseButton workspaceId={DEFAULT_WORKSPACE_ID} workflowId="flow" runId="r1" gates={[]} />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Save as golden case" }));
+
+  expect((await screen.findByTestId("no-rubric")).textContent).toContain("Add a rubric");
+  expect(screen.queryByLabelText("Judge floor (optional, 0 to 1)")).toBeNull();
 });

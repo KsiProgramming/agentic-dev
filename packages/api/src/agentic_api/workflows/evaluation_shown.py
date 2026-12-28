@@ -14,6 +14,7 @@ from agentic_api.workflows.evaluation_models import (
     GateCaseOut,
     GateRecordOut,
     ScoreOut,
+    UnmetFloorOut,
 )
 from agentic_engine.golden import CaseDecision, Score, WorkflowCase, confirmed, is_worse
 from agentic_store import FINISHED_STATUSES, StoredCase, StoredEvaluation, StoredResult
@@ -26,13 +27,16 @@ def sealed_ids(*case_lists: Iterable[WorkflowCase]) -> set[str]:
     return {c.id for cases in case_lists for c in cases if c.sealed}
 
 
-def score_out(score: Score | None) -> ScoreOut | None:
+def score_out(score: Score | None, sealed: bool) -> ScoreOut | None:
     if score is None:
         return None
     return ScoreOut(
         status=score.status,
         score=score.score,
         run_id=UUID(score.run_id) if score.run_id else None,
+        unmet=[]
+        if sealed
+        else [UnmetFloorOut(check=u.check, floor=u.floor, score=u.score) for u in score.unmet],
     )
 
 
@@ -79,8 +83,8 @@ def decisions_out(cases: Sequence[CaseDecision], sealed: set[str]) -> list[GateC
             case=c.case,
             sealed=c.case in sealed,
             verdict=c.verdict,
-            before=score_out(c.before),
-            after=score_out(c.after),
+            before=score_out(c.before, c.case in sealed),
+            after=score_out(c.after, c.case in sealed),
         )
         for c in cases
     ]

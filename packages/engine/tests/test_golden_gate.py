@@ -7,14 +7,17 @@ from typing import Any
 import pytest
 
 from agentic_engine.golden import (
+    GoldenResult,
+    JudgedItem,
     Score,
+    UnmetFloor,
     WorkflowCase,
     check_case,
     decide,
     next_step,
     typical,
 )
-from agentic_engine.golden.rubric import Rubric
+from agentic_engine.golden.rubric import Rubric, Verdict
 from agentic_engine.spec import GateNode, WorkflowInput, WorkflowSpec, iter_nodes
 from agentic_engine.templates import get_template
 
@@ -129,3 +132,22 @@ def test_a_rubric_of_a_workflow_needs_no_template_and_old_hashes_stand() -> None
 
     assert rubric.hash == recorded
     Rubric.model_validate({"criteria": rubric.model_dump()["criteria"]})
+
+
+def test_a_score_keeps_the_floors_the_run_did_not_reach() -> None:
+    verdict = Verdict(rubric="r", levels={"a": 1, "b": 2})
+    missed = JudgedItem(
+        check="min_judge", what="min_judge: 0.6", kind="required", held=False, reason="low"
+    )
+    check = JudgedItem(check="files", what="README.md", kind="scored", held=False, reason="no")
+    result = GoldenResult(
+        case="c", template="t", status="failed", score=1.0, items=[check, missed], verdict=verdict
+    )
+
+    score = Score.of(result, "run")
+
+    assert score.unmet == [UnmetFloor(check="min_judge", floor=0.6, score=0.5)]
+    held = missed.model_copy(update={"held": True, "reason": ""})
+    assert Score.of(result.model_copy(update={"items": [held]}), None).unmet == []
+    # A result stored before the floors were kept still loads.
+    assert Score.model_validate({"status": "failed", "score": 1.0}).unmet == []

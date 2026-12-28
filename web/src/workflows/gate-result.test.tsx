@@ -179,3 +179,40 @@ test("a reason typed for one version is not carried to the next", async () => {
   expect(button("Publish anyway").disabled).toBe(true);
   expect(requested(fetch).length).toBeGreaterThan(0);
 });
+
+test("a floor that was not reached is shown with its value, and missing floors are said", async () => {
+  const score = { status: "passed", score: 1, run_id: null } as const;
+  show({
+    [GATE]: () =>
+      json(
+        200,
+        gate({
+          code: "scored_worse",
+          overridable: true,
+          results: [
+            {
+              case: "api-docs",
+              sealed: false,
+              verdict: "worse",
+              before: score,
+              after: {
+                ...score,
+                status: "failed",
+                unmet: [{ check: "min_judge", floor: 0.6, score: 0.44 }],
+              },
+            },
+          ],
+        }),
+      ),
+    [`GET /workflows/flow/cases?${WS}`]: () =>
+      json(200, {
+        items: [{ id: "api-docs", sealed: false, definition: { min_judge: null } }],
+        max_cases: 20,
+      }),
+  });
+  const item = await screen.findByTestId("gate-case-api-docs");
+  expect(item.textContent).toContain("Judge floor not met: 44%, floor 60%");
+  expect((await screen.findByTestId("judge-floor-note")).textContent).toContain(
+    "No case sets a judge floor",
+  );
+});

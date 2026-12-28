@@ -181,9 +181,11 @@ In the builder, "Golden cases" lists a workflow's cases (at most 20). Add one fr
 
 **Sealed** cases show their name, result and run only. Seal the cases that decide a publication, so that nobody writes instructions to fit them.
 
+**Set a judge floor where the content matters.** Without `min_judge`, only the fixed checks are compared, and a thinner answer can pass: in the 17.3 measurement a prompt cut to one sentence passed every case but the one with a floor. A floor needs a rubric on the workflow. "Save as golden case" proposes 0.6 when there is one (change it or clear it); set it under the lowest score seen over several runs. "Golden cases" and the publish dialog say how many cases set one. Sealed cases are not counted, as they do not show it.
+
 ## The publishing gate (17.3)
 
-Once a workflow has a case, a version is published only after its cases ran on it. "Run cases" in the publish dialog runs them on your workspace's provider and costs what runs cost; the dialog says how many and the limit. A case is refused when it passed before and fails now, or scores lower, in 2 of 3 runs. To read a refusal, open the two runs it links: the previous version's and this one's.
+Once a workflow has a case, a version is published only after its cases ran on it. "Run cases" in the publish dialog runs them on your workspace's provider and costs what runs cost; the dialog says how many and the limit. A case is refused when it passed before and fails now, or scores lower, in 2 of 3 runs. To read a refusal, open the two runs it links: the previous version's and this one's. A case can fail with every check holding: a floor it did not reach is shown with the run's score, except for a sealed case.
 
 **Overriding.** "Publish anyway" needs a reason; it is in the audit log and shown on the version. A case that is simply wrong is better fixed or deleted: both are audited and listed in the next publish dialog.
 

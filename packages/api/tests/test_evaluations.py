@@ -125,6 +125,7 @@ async def finish(
     *,
     previous: str | None = "passed",
     leak: str = "",
+    floor: float | None = None,
 ) -> None:
     """End a queued evaluation as a worker does, with each case's runs of the new version."""
     claimed = await claim_evaluation(sessions, UUID(evaluation_id), "w", 60)
@@ -147,8 +148,16 @@ async def finish(
                     items=[
                         JudgedItem(check="files", what=leak, kind="scored", held=False, reason=leak)
                     ],
-                    verdict=Verdict(rubric="r", levels={"a": 3}, reasons={"a": leak}),
+                    verdict=Verdict(rubric="r", levels={"a": 1}, reasons={"a": leak}),
                 )
+                if floor is not None and side == "new" and status == "failed":
+                    missed = JudgedItem(
+                        check="min_judge",
+                        what=f"min_judge: {floor:g}",
+                        kind="required",
+                        held=False,
+                    )
+                    result = result.model_copy(update={"items": [*result.items, missed]})
                 add_result(
                     session,
                     claimed,
@@ -380,6 +389,26 @@ async def test_what_a_sealed_case_expects_is_in_no_response(
         assert MARKER not in response.text, response.request.url
     assert responses[6].json()["evaluation"]["case"] == "docs"
     assert str(run_id) not in responses[7].text
+
+
+@pytest.mark.parametrize("sealed", [False, True])
+async def test_a_floor_not_reached_is_shown_with_the_score_unless_the_case_is_sealed(
+    client: AsyncClient, workspace: UUID, sessions: Sessions, sealed: bool
+) -> None:
+    team = Team(client, workspace)
+    await team.create()
+    await team.add(sealed=sealed)
+    await team.call("POST", "/publish", json={"version": 1})
+    await team.version_2()
+    await evaluate(sessions, team, 2, ["failed", "failed"], "composite", floor=0.6)
+
+    gate = await team.call("GET", "/gate", params={"version": 2, "target": "composite"})
+    refused = await team.call("POST", "/publish", json={"version": 2})
+
+    unmet = [] if sealed else [{"check": "min_judge", "floor": 0.6, "score": 1 / 3}]
+    assert gate.json()["results"][0]["after"]["unmet"] == unmet
+    assert refused.json()["detail"]["cases"][0]["after"]["unmet"] == unmet
+    assert gate.json()["results"][0]["before"]["unmet"] == []
 
 
 async def test_a_case_is_proposed_from_a_stopped_run_with_nothing_expected_or_stored(

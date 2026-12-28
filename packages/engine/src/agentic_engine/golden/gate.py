@@ -10,7 +10,7 @@ from typing import Final, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict
 
-from agentic_engine.golden.judge import CaseStatus
+from agentic_engine.golden.judge import CaseStatus, GoldenResult
 
 RUNS_TO_CONFIRM: Final = 3
 """The runs of the new version on a case that was worse once."""
@@ -35,10 +35,37 @@ class _Model(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+class UnmetFloor(_Model):
+    """A floor of the case the run did not reach: the floor and the score it got."""
+
+    check: Literal["min_judge", "min_trajectory"]
+    floor: float
+    score: float
+
+
 class Score(_Model):
     status: CaseStatus
     score: float | None = None
     run_id: str | None = None
+    unmet: list[UnmetFloor] = []
+    """Why a run can fail with every output check holding. Never shown for a sealed case."""
+
+    @classmethod
+    def of(cls, result: GoldenResult, run_id: str | None) -> "Score":
+        scores = {
+            "min_judge": result.verdict.score if result.verdict else None,
+            "min_trajectory": result.trajectory.score if result.trajectory else None,
+        }
+        unmet: list[UnmetFloor] = []
+        for item in result.items:
+            if item.held or (item.check != "min_judge" and item.check != "min_trajectory"):
+                continue
+            score = scores[item.check]
+            if score is not None:
+                # `what` is `"<check>: <floor>"`, as `judge` writes it.
+                floor = float(item.what.partition(": ")[2])
+                unmet.append(UnmetFloor(check=item.check, floor=floor, score=score))
+        return cls(status=result.status, score=result.score, run_id=run_id, unmet=unmet)
 
 
 class CaseDecision(_Model):

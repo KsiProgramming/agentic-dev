@@ -26772,6 +26772,14 @@
               }
             ],
             "title": "Run Id"
+          },
+          "unmet": {
+            "items": {
+              "$ref": "#/components/schemas/UnmetFloorOut"
+            },
+            "type": "array",
+            "title": "Unmet",
+            "description": "The floors the run did not reach. Empty for a sealed case."
           }
         },
         "type": "object",
@@ -29374,6 +29382,33 @@
         ],
         "title": "TurnBaseIn",
         "description": "What a chat turn starts from: the version of the workflow on the canvas plus its unsaved\nedits, as ops."
+      },
+      "UnmetFloorOut": {
+        "properties": {
+          "check": {
+            "type": "string",
+            "enum": [
+              "min_judge",
+              "min_trajectory"
+            ],
+            "title": "Check"
+          },
+          "floor": {
+            "type": "number",
+            "title": "Floor"
+          },
+          "score": {
+            "type": "number",
+            "title": "Score"
+          }
+        },
+        "type": "object",
+        "required": [
+          "check",
+          "floor",
+          "score"
+        ],
+        "title": "UnmetFloorOut"
       },
       "UpdateWorkflowRequest": {
         "properties": {

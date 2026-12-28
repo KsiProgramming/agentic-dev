@@ -41,6 +41,7 @@ import {
   type GateRecord,
   type PublishTarget,
 } from "./evaluation-api";
+import { JudgeFloorNote } from "./floor-note";
 
 /** What the gate said when a version was published or offered. No record: not evaluated. */
 export function gateRecordText(record: GateRecord | null | undefined): string {
@@ -138,6 +139,8 @@ const VERDICT: Record<GateCase["verdict"], { status: RunStatus; label: string }>
 
 const RESULT = { passed: "Passed", failed: "Failed", error: "Not judged" } as const;
 
+const FLOOR = { min_judge: "Judge", min_trajectory: "Trajectory" } as const;
+
 function ScoreLine({ label, score }: { label: string; score: GateCase["before"] }) {
   return (
     <>
@@ -150,6 +153,12 @@ function ScoreLine({ label, score }: { label: string; score: GateCase["before"] 
             {score.run_id ? (
               <IdChip id={score.run_id} label="run" href={`/runs/${score.run_id}`} />
             ) : null}
+            {(score.unmet ?? []).map((u) => (
+              <span key={u.check} className="basis-full">
+                {FLOOR[u.check]} floor not met: <Percent value={u.score} />, floor{" "}
+                <Percent value={u.floor} />
+              </span>
+            ))}
           </>
         ) : (
           <span className="text-foreground-secondary">No result</span>
@@ -255,7 +264,12 @@ export function GateResult({ choice }: { choice: GateChoice }) {
           )}
           <span>{headline(data)}</span>
         </p>
-        {data.cases > 0 ? <Run choice={choice} data={data} /> : null}
+        {data.cases > 0 ? (
+          <>
+            <JudgeFloorNote workspaceId={choice.workspaceId} workflowId={choice.workflowId} />
+            <Run choice={choice} data={data} />
+          </>
+        ) : null}
         {data.results.length > 0 ? <CaseVerdicts results={data.results} /> : null}
         <Changes changes={data.changes} />
         {choice.overriding ? (

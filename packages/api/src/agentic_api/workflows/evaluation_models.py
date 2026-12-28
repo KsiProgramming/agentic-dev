@@ -43,10 +43,20 @@ class GateOverride(BaseModel):
     )
 
 
+class UnmetFloorOut(BaseModel):
+    check: Literal["min_judge", "min_trajectory"]
+    floor: float
+    score: float
+
+
 class ScoreOut(BaseModel):
     status: CaseResultStatus
     score: float | None = None
     run_id: UUID | None = None
+    unmet: list[UnmetFloorOut] = Field(
+        default_factory=list[UnmetFloorOut],
+        description="The floors the run did not reach. Empty for a sealed case.",
+    )
 
 
 class GateCaseOut(BaseModel):

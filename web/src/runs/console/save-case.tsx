@@ -22,7 +22,12 @@ import { Textarea } from "@/components/ui/textarea";
 import type { components } from "@/api/schema";
 import { MD_UP, useMediaQuery } from "@/lib/use-media-query";
 import { repoLabel } from "@/runs/summaries";
-import { useCaseProposal, useSaveCase, type CaseProposal } from "@/workflows/evaluation-api";
+import {
+  useCaseProposal,
+  useRubric,
+  useSaveCase,
+  type CaseProposal,
+} from "@/workflows/evaluation-api";
 import { ProblemsAlert } from "@/workflows/gate-result";
 import { SEALED_HELP } from "@/workflows/golden-cases-sheet";
 
@@ -73,22 +78,33 @@ export function SaveCaseButton(props: Props) {
 
 function Proposal({ onDone, ...props }: Props & { onDone: () => void }) {
   const proposal = useCaseProposal(props.workspaceId, props.workflowId, props.runId);
-  if (proposal.isError) {
+  const rubric = useRubric(props.workspaceId, props.workflowId);
+  const failed = proposal.isError ? proposal : rubric.isError ? rubric : null;
+  if (failed) {
     return (
       <div className="p-4">
-        <ErrorState message={proposal.error.message} onRetry={() => void proposal.refetch()} />
+        <ErrorState message={failed.error.message} onRetry={() => void failed.refetch()} />
       </div>
     );
   }
-  if (!proposal.data) {
+  if (!proposal.data || !rubric.data) {
     return (
       <div className="p-4">
         <LoadingState rows={5} label="Reading the run…" />
       </div>
     );
   }
-  return <CaseForm {...props} proposal={proposal.data} onDone={onDone} />;
+  return (
+    <CaseForm
+      {...props}
+      proposal={proposal.data}
+      judged={rubric.data.rubric != null}
+      onDone={onDone}
+    />
+  );
 }
+
+const PROPOSED_FLOOR = "0.6";
 
 type Finding = components["schemas"]["ExpectedFinding"];
 
@@ -143,8 +159,9 @@ function CaseForm({
   workflowId,
   gates,
   proposal,
+  judged,
   onDone,
-}: Props & { proposal: CaseProposal; onDone: () => void }) {
+}: Props & { proposal: CaseProposal; judged: boolean; onDone: () => void }) {
   const formId = useId();
   const save = useSaveCase(workspaceId, workflowId);
   const proposed = proposal.case as unknown as Proposed;
@@ -156,6 +173,7 @@ function CaseForm({
   const [budget, setBudget] = useState(String(proposed.budget_usd));
   const [timeout, setTimeoutS] = useState(String(proposed.timeout_s));
   const [sealed, setSealed] = useState(false);
+  const [floor, setFloor] = useState(PROPOSED_FLOOR);
   const stops = [...new Set([proposed.expect.ends, ...gates, "completed"])];
   const usual = proposed.usual;
 
@@ -170,6 +188,7 @@ function CaseForm({
       id: name.trim(),
       budget_usd: Number(budget),
       timeout_s: Number(timeout),
+      min_judge: judged && floor.trim() !== "" ? Number(floor) : null,
       expect: {
         ...(proposal.case.expect as Record<string, unknown>),
         ends,
@@ -301,6 +320,30 @@ function CaseForm({
           />
         </Field>
       </div>
+      {judged ? (
+        <Field>
+          <FieldLabel htmlFor={`${formId}-floor`}>Judge floor (optional, 0 to 1)</FieldLabel>
+          <Input
+            id={`${formId}-floor`}
+            type="number"
+            min="0"
+            max="1"
+            step="0.05"
+            value={floor}
+            onChange={(e) => setFloor(e.target.value)}
+          />
+          <FieldDescription>
+            The case fails when the judge scores the answer lower. Cleared, only the fixed checks
+            are compared, and a thinner answer can pass.
+          </FieldDescription>
+        </Field>
+      ) : (
+        <p className="text-meta text-foreground-secondary" data-testid="no-rubric">
+          This workflow has no rubric, so the content is not judged: only the fixed checks are
+          compared, and a thinner answer can pass. Add a rubric under Golden cases to set a judge
+          floor.
+        </p>
+      )}
       {usual ? (
         <p className="text-meta text-foreground-secondary" data-testid="usual-figures">
           Usual figures, from this one run:

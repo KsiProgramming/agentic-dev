@@ -175,11 +175,7 @@ class StoredResult:
 
     @property
     def score(self) -> Score:
-        return Score(
-            status=self.result.status,
-            score=self.result.score,
-            run_id=str(self.run_id) if self.run_id else None,
-        )
+        return Score.of(self.result, str(self.run_id) if self.run_id else None)
 
 
 @dataclass(frozen=True)

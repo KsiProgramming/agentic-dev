@@ -103,3 +103,11 @@ test("replacing a case asks before it overwrites", async () => {
   fireEvent.click(dialog.getByRole("button", { name: "Replace" }));
   await waitFor(() => expect(requested(fetch)).toContain(PUT));
 });
+
+test("says that without a judge floor a thinner answer can pass", async () => {
+  show({}, [{ ...SEALED, id: "open", sealed: false, definition: {}, last_result: null }]);
+  expect((await screen.findByTestId("judge-floor-note")).textContent).toContain(
+    "No case sets a judge floor (min_judge). Without one, only the fixed checks are compared",
+  );
+  expect(screen.getByText(/and needs a rubric/)).toBeTruthy();
+});

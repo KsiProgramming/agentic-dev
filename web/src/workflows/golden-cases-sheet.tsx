@@ -43,6 +43,7 @@ import {
   type CaseResult,
   type GoldenCase,
 } from "./evaluation-api";
+import { JudgeFloorNote } from "./floor-note";
 import { ProblemsAlert } from "./gate-result";
 
 /**
@@ -125,6 +126,7 @@ function Body({ workspaceId, workflowId }: Props) {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-4">
       {list}
+      <JudgeFloorNote workspaceId={workspaceId} workflowId={workflowId} />
       {remove.error ? <ProblemsAlert error={remove.error} /> : null}
       {full ? (
         <p className="text-meta text-foreground-secondary">
@@ -390,6 +392,11 @@ function CaseForm({
           setInvalid(false);
         }}
       />
+      <p className="text-meta text-foreground-secondary">
+        <span className="font-mono">min_judge</span> (0 to 1) sets a floor on the judge&apos;s score
+        and needs a rubric. Without one the content is not judged: only the fixed checks are
+        compared, and a thinner answer can pass.
+      </p>
       <Field>
         <div className="flex items-center gap-2">
           <Checkbox
