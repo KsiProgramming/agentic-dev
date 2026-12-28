@@ -58,7 +58,8 @@ Use these headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Secur
   - **Console:** each saved version records its commits (`run_branches.commit_log`, migration 0056, `commit_log` on `GET /runs/{id}/changes`); the changes sheet has a Commits list; `⌘K` opens a run from a pasted `Agentic-Run:` line or trailer block.
 
 ### Fixed
-- Copilot agents get each tool's answer whole: the SDK wrote results over 20 KB to a file the agent could not read. ([#308](https://github.com/KsiProgramming/agentic-dev/pull/308))
+-- The Runs table no longer makes the page scroll sideways at 1024 and 1280 px when a run has a long name, a repository, a wait and someone's Copilot: those are cut with their full value in a title, and the waited time goes under the duration on narrower screens.
+ Copilot agents get each tool's answer whole: the SDK wrote results over 20 KB to a file the agent could not read. ([#308](https://github.com/KsiProgramming/agentic-dev/pull/308))
 - `skill_loaded` named the orchestrator instead of the agent that loaded the skill, for a task's writer and for a reader after an orchestrator's work, so the console could not join it to its call (15.6). ([#306](https://github.com/KsiProgramming/agentic-dev/pull/306))
 - Parameters changed in "Rerun from here" were not sent when the run's stored spec had unset fields: the new run started unchanged (15.6). ([#306](https://github.com/KsiProgramming/agentic-dev/pull/306))
 - A rerun from a step now checks an edit of the step's skills or tools against the workspace's skills: a change that left a skill without a tool it needs was accepted before (15.6). ([#306](https://github.com/KsiProgramming/agentic-dev/pull/306))
@@ -802,8 +803,3 @@ Use these headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Secur
 - A run's `usage` now adds up every node run (the new `RunState.usage`, with `Usage` allowed in checkpoints). Before, it counted only each node's latest result, which undercounted loops. `run_resumed`'s `completed_nodes` lists each node once.
 
 [Unreleased]: https://github.com/KsiProgramming/agentic-dev/commits/main
-
-### Fixed
-
-- The Runs table no longer makes the page scroll sideways at 1024 and 1280 px when a run has a long name, a repository, a wait and someone's Copilot: those are cut with their full value in a title, and the waited time goes under the duration on narrower screens.
-
