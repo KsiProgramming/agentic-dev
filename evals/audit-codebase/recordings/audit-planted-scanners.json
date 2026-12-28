@@ -10,8 +10,9 @@
     ]
   },
   "input": "",
-  "recorded_at": "2026-12-27T14:57:43.875477Z",
-  "commit": "ce1dc13b247bdc35fa12e55fd26e6a2ddbe98815",
+  "workflow_hash": "b9eda63734d6c3c2",
+  "recorded_at": "2026-12-28T09:45:12.828234Z",
+  "commit": "e4a80f74187bc5ec7c097e023793bb5490ae8cae",
   "provider": "copilot",
   "model": "auto",
   "outcome": {
@@ -78,10 +79,10 @@
     "unread": {},
     "usage": {
       "input_tokens": 3,
-      "output_tokens": 472,
-      "cost_usd": 0.00504196
+      "output_tokens": 395,
+      "cost_usd": 0.00476896
     },
-    "seconds": 16.496,
+    "seconds": 15.267,
     "trajectory": {
       "agents": 1,
       "tool_calls": 3,
@@ -109,9 +110,9 @@
     "reasons": {},
     "not_judged": null,
     "usage": {
-      "input_tokens": 9161,
-      "output_tokens": 4358,
-      "cost_usd": 0.046427
+      "input_tokens": 9083,
+      "output_tokens": 4189,
+      "cost_usd": 0.045042
     }
   }
 }

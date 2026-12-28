@@ -2311,6 +2311,12 @@
                   "type": "array",
                   "items": {
                     "enum": [
+                      "workflow.case_added",
+                      "workflow.case_replaced",
+                      "workflow.case_deleted",
+                      "workflow.rubric_changed",
+                      "workflow.evaluation_started",
+                      "workflow.evaluation_ended",
                       "run.created",
                       "run.rerun",
                       "run.cancel_requested",
@@ -4795,7 +4801,7 @@
           "workflows"
         ],
         "summary": "Publish",
-        "description": "Publish a version (6.6): the workflow becomes a composite, listed in the palette and\ncalled by its published versions; its other versions are drafts, which no workflow may call.\nA version that could not run now is refused with its issues. Publishing changes no caller.",
+        "description": "Publish a version (6.6): the workflow becomes a composite, listed in the palette and\ncalled by its published versions; its other versions are drafts, which no workflow may call.\nA version that could not run now is refused with its issues. Publishing changes no caller.\nA workflow with golden cases must be evaluated and no worse than its latest published\nversion, unless `override` says why it is published all the same (17.3).",
         "operationId": "publishWorkflow",
         "parameters": [
           {
@@ -4852,11 +4858,19 @@
             "description": "No such workspace, workflow or version"
           },
           "409": {
-            "description": "`already_published`",
+            "description": "`already_published`, or the golden cases refuse the version (`not_evaluated`, `evaluation_incomplete`, `scored_worse`, with the cases; 17.3)",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WorkflowErrorDetail"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/WorkflowErrorDetail"
+                    },
+                    {
+                      "$ref": "#/components/schemas/GateRefusedDetail"
+                    }
+                  ],
+                  "title": "Response 409 Publishworkflow"
                 }
               }
             }
@@ -4935,6 +4949,16 @@
           },
           "404": {
             "description": "No such workspace, workflow or version"
+          },
+          "409": {
+            "description": "The golden cases refuse the version (17.3)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GateRefusedDetail"
+                }
+              }
+            }
           },
           "422": {
             "description": "`cannot_publish` (the version could not run, with its issues) or `invalid_parameters` (with the reason for each)",
@@ -5227,6 +5251,933 @@
           },
           "422": {
             "description": "The request itself is malformed (e.g. `workflow` is not an object)"
+          }
+        }
+      }
+    },
+    "/workflows/{workflow_id}/cases": {
+      "get": {
+        "tags": [
+          "evaluations"
+        ],
+        "summary": "Cases",
+        "description": "The workflow's golden cases with their last result. A sealed case has its name, result and\nrun only.",
+        "operationId": "listWorkflowCases",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workflow Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CasesResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace or workflow"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "evaluations"
+        ],
+        "summary": "Add",
+        "description": "Add a golden case. Audited with its id and hash only.",
+        "operationId": "addWorkflowCase",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workflow Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace or workflow"
+          },
+          "409": {
+            "description": "`case_exists` or `case_limit`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_case` or `case_does_not_fit`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workflows/{workflow_id}/cases/from-run": {
+      "post": {
+        "tags": [
+          "evaluations"
+        ],
+        "summary": "Case From Run",
+        "description": "A golden case proposed from a stopped run of the workflow. Nothing is stored: the person\nsaves it with `POST /cases`.",
+        "operationId": "proposeWorkflowCase",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workflow Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseFromRunRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseProposalOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workflow, or no such run of it"
+          },
+          "409": {
+            "description": "`run_not_usable`"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workflows/{workflow_id}/cases/{case_id}": {
+      "put": {
+        "tags": [
+          "evaluations"
+        ],
+        "summary": "Replace",
+        "description": "Replace a golden case. A sealed one stays sealed, and a `sealed` left unset keeps what the\ncase was. Audited.",
+        "operationId": "replaceWorkflowCase",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workflow Id"
+            }
+          },
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Case Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace, workflow or case"
+          },
+          "409": {
+            "description": "`case_sealed`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`invalid_case` or `case_does_not_fit`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "evaluations"
+        ],
+        "summary": "Delete",
+        "description": "Delete a golden case. The way around the gate, and audited as such: the publish dialog\nlists the changes since the last publication.",
+        "operationId": "deleteWorkflowCase",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workflow Id"
+            }
+          },
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Case Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such workspace, workflow or case"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workflows/{workflow_id}/rubric": {
+      "get": {
+        "tags": [
+          "evaluations"
+        ],
+        "summary": "Rubric",
+        "operationId": "getWorkflowRubric",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workflow Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RubricOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace or workflow"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "evaluations"
+        ],
+        "summary": "Put Rubric",
+        "description": "Set the rubric the judge scores the workflow's cases against (17.2's format).",
+        "operationId": "setWorkflowRubric",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workflow Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RubricRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RubricOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace or workflow"
+          },
+          "422": {
+            "description": "`invalid_case`: not a rubric",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "evaluations"
+        ],
+        "summary": "Remove Rubric",
+        "operationId": "deleteWorkflowRubric",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workflow Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No such workspace or workflow"
+          },
+          "409": {
+            "description": "`case_does_not_fit`: a case needs it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseProblemDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workflows/{workflow_id}/evaluations": {
+      "post": {
+        "tags": [
+          "evaluations"
+        ],
+        "summary": "Start",
+        "description": "Run the workflow's golden cases on a version, one by one, and the previous published\nversion on any case it has no usable result for. A case that writes stops at its first write\ngate and its run is cancelled: nothing is approved.",
+        "operationId": "startWorkflowEvaluation",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workflow Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartEvaluationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace, workflow or version"
+          },
+          "409": {
+            "description": "`evaluation_running`, `no_cases` or `copilot_connection_required`"
+          },
+          "422": {
+            "description": "`case_does_not_fit` this version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseProblemDetail"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workflows/{workflow_id}/evaluations/{evaluation_id}": {
+      "get": {
+        "tags": [
+          "evaluations"
+        ],
+        "summary": "Evaluation",
+        "operationId": "getWorkflowEvaluation",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workflow Id"
+            }
+          },
+          {
+            "name": "evaluation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Evaluation Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace, workflow or evaluation"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workflows/{workflow_id}/evaluations/{evaluation_id}/cancel": {
+      "post": {
+        "tags": [
+          "evaluations"
+        ],
+        "summary": "Cancel",
+        "description": "Stop an evaluation; its current run is cancelled.",
+        "operationId": "cancelWorkflowEvaluation",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workflow Id"
+            }
+          },
+          {
+            "name": "evaluation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Evaluation Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace, workflow or evaluation"
+          },
+          "409": {
+            "description": "`evaluation_ended`"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workflows/{workflow_id}/gate": {
+      "get": {
+        "tags": [
+          "evaluations"
+        ],
+        "summary": "Gate",
+        "description": "Whether the version may be published, what each golden case says, what would be run and\nwhat changed in the cases since the last publication.",
+        "operationId": "getWorkflowGate",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workflow Id"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "title": "Version"
+            }
+          },
+          {
+            "name": "target",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "composite",
+                "template"
+              ],
+              "type": "string",
+              "title": "Target"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "claude",
+                    "copilot"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "For `planned`; default: the workspace's.",
+              "title": "Provider"
+            },
+            "description": "For `planned`; default: the workspace's."
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GateOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace, workflow or version"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
         }
       }
@@ -10776,6 +11727,12 @@
           "action": {
             "type": "string",
             "enum": [
+              "workflow.case_added",
+              "workflow.case_replaced",
+              "workflow.case_deleted",
+              "workflow.rubric_changed",
+              "workflow.evaluation_started",
+              "workflow.evaluation_ended",
               "run.created",
               "run.rerun",
               "run.cancel_requested",
@@ -11419,6 +12376,386 @@
           "status"
         ],
         "title": "CapturedArgumentOut"
+      },
+      "CaseChangeOut": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "workflow.case_added",
+              "workflow.case_replaced",
+              "workflow.case_deleted",
+              "workflow.rubric_changed"
+            ],
+            "title": "Action"
+          },
+          "case": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "action",
+          "at"
+        ],
+        "title": "CaseChangeOut"
+      },
+      "CaseFromRunRequest": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run_id"
+        ],
+        "title": "CaseFromRunRequest"
+      },
+      "CaseItemOut": {
+        "properties": {
+          "what": {
+            "type": "string",
+            "title": "What"
+          },
+          "held": {
+            "type": "boolean",
+            "title": "Held"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "what",
+          "held"
+        ],
+        "title": "CaseItemOut",
+        "description": "One check of a case on a run."
+      },
+      "CaseOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "sealed": {
+            "type": "boolean",
+            "title": "Sealed"
+          },
+          "definition": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Definition",
+            "description": "The case as saved (`WorkflowCase`); unset for a sealed case, whose expectations are never returned."
+          },
+          "last_result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CaseResultOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "sealed",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "CaseOut"
+      },
+      "CaseProblemDetail": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "invalid_case",
+              "case_does_not_fit",
+              "case_exists",
+              "case_limit",
+              "case_sealed",
+              "run_not_usable"
+            ],
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "problems": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Problems"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "CaseProblemDetail",
+        "description": "The `detail` of a refused case."
+      },
+      "CaseProposalOut": {
+        "properties": {
+          "case": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Case"
+          },
+          "found_files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Found Files",
+            "description": "The files the run added or changed."
+          },
+          "found_findings": {
+            "items": {
+              "$ref": "#/components/schemas/ExpectedFinding"
+            },
+            "type": "array",
+            "title": "Found Findings",
+            "description": "The findings the run reported."
+          }
+        },
+        "type": "object",
+        "required": [
+          "case",
+          "found_files",
+          "found_findings"
+        ],
+        "title": "CaseProposalOut",
+        "description": "A case proposed from a run. What the run produced is beside it, not in what it expects."
+      },
+      "CaseRequest": {
+        "properties": {
+          "case": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Case",
+            "description": "A golden case as a JSON object (`WorkflowCase`): `id`, `repo`, `sha`, `input`, `expect`, `budget_usd`, `timeout_s` and what else it sets."
+          },
+          "sealed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sealed",
+            "description": "Chooses `sealed` over the file's. A sealed case stays sealed."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "case"
+        ],
+        "title": "CaseRequest"
+      },
+      "CaseResultOut": {
+        "properties": {
+          "case": {
+            "type": "string",
+            "title": "Case"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "previous",
+              "new"
+            ],
+            "title": "Side"
+          },
+          "attempt": {
+            "type": "integer",
+            "title": "Attempt"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "passed",
+              "failed",
+              "error"
+            ],
+            "title": "Status"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "items": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CaseItemOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Items",
+            "description": "Unset for a sealed case."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error",
+            "description": "Unset for a sealed case."
+          },
+          "judge_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Judge Score"
+          },
+          "judge_reasons": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Judge Reasons",
+            "description": "Unset when sealed."
+          },
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd"
+          }
+        },
+        "type": "object",
+        "required": [
+          "case",
+          "version",
+          "side",
+          "attempt",
+          "status"
+        ],
+        "title": "CaseResultOut",
+        "description": "One run of one case. A sealed case's has its name, result and run only."
+      },
+      "CasesResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CaseOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "max_cases": {
+            "type": "integer",
+            "title": "Max Cases"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "max_cases"
+        ],
+        "title": "CasesResponse"
       },
       "ChangeStatus": {
         "type": "string",
@@ -12091,6 +13428,34 @@
         "additionalProperties": false,
         "type": "object",
         "title": "CreateWorkflowRequest"
+      },
+      "CurrentCaseOut": {
+        "properties": {
+          "case": {
+            "type": "string",
+            "title": "Case"
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "previous",
+              "new"
+            ],
+            "title": "Side"
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "case",
+          "side",
+          "run_id"
+        ],
+        "title": "CurrentCaseOut"
       },
       "CustomToolRef": {
         "properties": {
@@ -14544,6 +15909,137 @@
         "title": "Estimate",
         "description": "What one run of a workflow is expected to cost and take.\n\n`cost_usd` is a lower bound when `unpriced_nodes` is not empty. `active_ms` is active time\nonly. `basis` says where the figures come from: `past_runs` (every agent-like node had a\nbaseline), `list_prices` (none did) or `mixed`; `runs_used` is the most past runs any one\nbaseline rests on, and `based_on` the template or workflow they came from."
       },
+      "EvaluationOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "previous_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Version"
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "composite",
+              "template"
+            ],
+            "title": "Target"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "claude",
+              "copilot"
+            ],
+            "title": "Provider"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "waiting",
+              "completed",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status"
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure"
+          },
+          "cancel_requested": {
+            "type": "boolean",
+            "title": "Cancel Requested"
+          },
+          "cases": {
+            "type": "integer",
+            "title": "Cases"
+          },
+          "done": {
+            "type": "integer",
+            "title": "Done",
+            "description": "The case runs stored so far."
+          },
+          "planned": {
+            "type": "integer",
+            "title": "Planned",
+            "description": "The case runs known to be needed so far."
+          },
+          "current": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CurrentCaseOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/CaseResultOut"
+            },
+            "type": "array",
+            "title": "Results"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "previous_version",
+          "target",
+          "provider",
+          "status",
+          "cancel_requested",
+          "cases",
+          "done",
+          "planned",
+          "results",
+          "created_at"
+        ],
+        "title": "EvaluationOut"
+      },
       "EvidenceCheck": {
         "properties": {
           "kind": {
@@ -14785,6 +16281,80 @@
           "error"
         ],
         "type": "string"
+      },
+      "ExpectedFinding": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Path"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line",
+            "description": "Unset: anywhere in the file."
+          },
+          "tolerance": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Tolerance",
+            "description": "How far off the line may be.",
+            "default": 3
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/agentic_runtime__findings__Category"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Categories",
+            "description": "Any one of them."
+          },
+          "min_severity": {
+            "$ref": "#/components/schemas/Severity",
+            "default": "info"
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule",
+            "description": "Scanners only: the engine's rule id."
+          },
+          "package": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Package",
+            "description": "Dependency findings only."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path",
+          "categories"
+        ],
+        "title": "ExpectedFinding",
+        "description": "A defect the run must report: scored, one item each."
       },
       "ExplorerArgument": {
         "properties": {
@@ -15785,6 +17355,58 @@
         "title": "GateBreaker",
         "description": "The circuit breaker that paused a run (13.7), as the engine recorded it\n(`breaker_tripped`). `details` is what was seen (the tool, its arguments cut short, its\nerror, the path or the cost): model and repo output, so data, never instructions."
       },
+      "GateCaseOut": {
+        "properties": {
+          "case": {
+            "type": "string",
+            "title": "Case"
+          },
+          "sealed": {
+            "type": "boolean",
+            "title": "Sealed"
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "worse",
+              "not_judged",
+              "not_run"
+            ],
+            "title": "Verdict"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScoreOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "On the previous version."
+          },
+          "after": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScoreOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "On this version."
+          }
+        },
+        "type": "object",
+        "required": [
+          "case",
+          "sealed",
+          "verdict"
+        ],
+        "title": "GateCaseOut",
+        "description": "What the gate says of one case."
+      },
       "GateComment": {
         "properties": {
           "item": {
@@ -16033,6 +17655,140 @@
         "title": "GateNode",
         "description": "A human decision point: the run pauses here until someone approves or rejects. Its input\n(the previous node's output) is shown to the approver and passes through unchanged, unless\nit selects (6.7): then its output is the artifact's items the approver chose."
       },
+      "GateOut": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "composite",
+              "template"
+            ],
+            "title": "Target"
+          },
+          "previous_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Version"
+          },
+          "cases": {
+            "type": "integer",
+            "title": "Cases"
+          },
+          "allowed": {
+            "type": "boolean",
+            "title": "Allowed"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "not_evaluated",
+                  "evaluation_incomplete",
+                  "scored_worse"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code",
+            "description": "Why it is refused, when it is."
+          },
+          "overridable": {
+            "type": "boolean",
+            "title": "Overridable"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "not_evaluated",
+                  "passed",
+                  "no_worse",
+                  "override"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State",
+            "description": "What a publication now would be recorded as; unset when it is refused."
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/GateCaseOut"
+            },
+            "type": "array",
+            "title": "Results"
+          },
+          "evaluation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvaluationOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest evaluation of this version."
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/CaseChangeOut"
+            },
+            "type": "array",
+            "title": "Changes",
+            "description": "Case and rubric changes since the last publication."
+          },
+          "planned": {
+            "$ref": "#/components/schemas/PlannedRunsOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "target",
+          "previous_version",
+          "cases",
+          "allowed",
+          "overridable",
+          "results",
+          "changes",
+          "planned"
+        ],
+        "title": "GateOut",
+        "description": "Whether `version` may be published to `target` now, and what a person can do."
+      },
+      "GateOverride": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "description": "Why the version is published although the gate refuses it. Kept in the audit log and shown on the version."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "GateOverride"
+      },
       "GateProtectedAttempt": {
         "properties": {
           "node_id": {
@@ -16069,6 +17825,110 @@
         ],
         "title": "GateProtectedAttempt",
         "description": "A writer's refused tries to change one protected path (13.5): `path` is a name, never\ncontent; `rule` says where the protection comes from."
+      },
+      "GateRecordOut": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "not_evaluated",
+              "passed",
+              "no_worse",
+              "override"
+            ],
+            "title": "State"
+          },
+          "cases": {
+            "type": "integer",
+            "title": "Cases",
+            "description": "The workflow's golden cases then."
+          },
+          "passed": {
+            "type": "integer",
+            "title": "Passed",
+            "description": "Those that passed."
+          },
+          "previous_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Version"
+          },
+          "evaluation_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evaluation Id"
+          },
+          "override_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override Reason",
+            "description": "Why a person published a version the gate refused."
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "cases",
+          "passed"
+        ],
+        "title": "GateRecordOut",
+        "description": "What the gate said when a version was published or offered (17.3)."
+      },
+      "GateRefusedDetail": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "not_evaluated",
+              "evaluation_incomplete",
+              "scored_worse"
+            ],
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "cases": {
+            "items": {
+              "$ref": "#/components/schemas/GateCaseOut"
+            },
+            "type": "array",
+            "title": "Cases"
+          },
+          "overridable": {
+            "type": "boolean",
+            "title": "Overridable"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "cases",
+          "overridable"
+        ],
+        "title": "GateRefusedDetail",
+        "description": "The `detail` of a publication the gate refuses."
       },
       "GateReview": {
         "properties": {
@@ -16392,6 +18252,30 @@
         },
         "type": "object",
         "title": "Health"
+      },
+      "HeldVersionOut": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "not_evaluated",
+              "evaluation_incomplete",
+              "scored_worse"
+            ],
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "code"
+        ],
+        "title": "HeldVersionOut",
+        "description": "A highly rated version the gate keeps from replacing the offered template."
       },
       "HideIn": {
         "properties": {
@@ -18928,6 +20812,31 @@
         "title": "PlanTarget",
         "description": "What the write acts on."
       },
+      "PlannedRunsOut": {
+        "properties": {
+          "runs": {
+            "type": "integer",
+            "title": "Runs"
+          },
+          "cost_limit_usd": {
+            "type": "number",
+            "title": "Cost Limit Usd"
+          },
+          "reused": {
+            "type": "integer",
+            "title": "Reused",
+            "description": "Cases whose previous result is still usable."
+          }
+        },
+        "type": "object",
+        "required": [
+          "runs",
+          "cost_limit_usd",
+          "reused"
+        ],
+        "title": "PlannedRunsOut",
+        "description": "What \"Run cases\" would run before any case is found worse; each worse case adds up to two\nruns."
+      },
       "PolicyLimit": {
         "type": "string",
         "enum": [
@@ -19833,6 +21742,17 @@
             "title": "Parameters",
             "description": "What a person fills in when they start it, each bound by path to the version's spec (`setParam`'s addressing). Refused with `invalid_parameters`."
           },
+          "override": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GateOverride"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Publish although the golden cases refuse it (17.3). Only after an evaluation."
+          },
           "from_draft": {
             "anyOf": [
               {
@@ -19878,6 +21798,17 @@
             "minimum": 1.0,
             "title": "Version",
             "description": "The version to publish; it must be able to run."
+          },
+          "override": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GateOverride"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Publish although the golden cases refuse it (17.3). Only after an evaluation."
           }
         },
         "additionalProperties": false,
@@ -22080,6 +24011,60 @@
         "title": "RouterNode",
         "description": "Runs exactly one of its routes, on the router's input, and outputs what that route outputs.\n\nIn rule mode every route has `when`, a CEL condition over `last` (the router's input),\n`results` and `artifacts` (as for a loop's `until`); the first route whose condition is true\nruns, else `default`. In classifier mode no route has `when`: one agent (`classifier`)\nchooses a route id, `default` included when there is one, and says why. A router with no\nmatching route and no `default` fails, unless `otherwise` is `\"skip\"` (7.5): then it runs\nnothing and passes its input on. The routes not taken never start. A route is one `agent`,\n`tool` or `sequence` node, and it may hold what the router's own place allows."
       },
+      "RubricOut": {
+        "properties": {
+          "rubric": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rubric",
+            "description": "`Rubric`, or null when none."
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rubric"
+        ],
+        "title": "RubricOut"
+      },
+      "RubricRequest": {
+        "properties": {
+          "rubric": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Rubric",
+            "description": "3 to 5 `criteria`, each with an `id`, a `question` and four `levels`."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "rubric"
+        ],
+        "title": "RubricRequest"
+      },
       "RuleFileOut": {
         "properties": {
           "path": {
@@ -22705,6 +24690,17 @@
             "description": "The revision of `spec`: 1 is the spec the run was created with.",
             "default": 1
           },
+          "evaluation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunEvaluationRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The golden case an `evaluation` run runs (17.3)."
+          },
           "adaptations": {
             "type": "integer",
             "title": "Adaptations",
@@ -22844,6 +24840,36 @@
           "duration_ms"
         ],
         "title": "RunDetail"
+      },
+      "RunEvaluationRef": {
+        "properties": {
+          "workflow_id": {
+            "type": "string",
+            "title": "Workflow Id"
+          },
+          "evaluation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Evaluation Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "case": {
+            "type": "string",
+            "title": "Case"
+          }
+        },
+        "type": "object",
+        "required": [
+          "workflow_id",
+          "evaluation_id",
+          "version",
+          "case"
+        ],
+        "title": "RunEvaluationRef",
+        "description": "The golden case an evaluation's run runs (17.3)."
       },
       "RunEvent": {
         "additionalProperties": false,
@@ -24405,7 +26431,8 @@
           "rerun",
           "jira",
           "github",
-          "architect"
+          "architect",
+          "evaluation"
         ]
       },
       "RunTurn": {
@@ -24711,6 +26738,55 @@
         ],
         "title": "SavedItem",
         "description": "What a person's save made of a drafted item."
+      },
+      "ScoreOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "passed",
+              "failed",
+              "error"
+            ],
+            "title": "Status"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "unmet": {
+            "items": {
+              "$ref": "#/components/schemas/UnmetFloorOut"
+            },
+            "type": "array",
+            "title": "Unmet",
+            "description": "The floors the run did not reach. Empty for a sealed case."
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "ScoreOut"
       },
       "SelectionErrorCode": {
         "type": "string",
@@ -25493,6 +27569,59 @@
         "type": "object",
         "title": "StartAuthorize"
       },
+      "StartEvaluationRequest": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version"
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "composite",
+              "template"
+            ],
+            "title": "Target"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "claude",
+                  "copilot"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider",
+            "description": "Default: the workspace's."
+          },
+          "copilot_connection_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Copilot Connection Id",
+            "description": "With `provider` `copilot`; default: the only usable one."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version",
+          "target"
+        ],
+        "title": "StartEvaluationRequest"
+      },
       "StartGithubUserAuthorize": {
         "properties": {
           "return_to": {
@@ -25732,6 +27861,17 @@
             ],
             "title": "Replaced By",
             "description": "The template version that replaced it."
+          },
+          "gate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GateRecordOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The golden cases' say (17.3)."
           }
         },
         "type": "object",
@@ -27243,6 +29383,33 @@
         "title": "TurnBaseIn",
         "description": "What a chat turn starts from: the version of the workflow on the canvas plus its unsaved\nedits, as ops."
       },
+      "UnmetFloorOut": {
+        "properties": {
+          "check": {
+            "type": "string",
+            "enum": [
+              "min_judge",
+              "min_trajectory"
+            ],
+            "title": "Check"
+          },
+          "floor": {
+            "type": "number",
+            "title": "Floor"
+          },
+          "score": {
+            "type": "number",
+            "title": "Score"
+          }
+        },
+        "type": "object",
+        "required": [
+          "check",
+          "floor",
+          "score"
+        ],
+        "title": "UnmetFloorOut"
+      },
       "UpdateWorkflowRequest": {
         "properties": {
           "base_version": {
@@ -28714,6 +30881,17 @@
               }
             ],
             "description": "With `?version=`: that version's counted runs."
+          },
+          "held": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HeldVersionOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A highly rated version the golden cases keep from replacing the offered template (17.3)."
           }
         },
         "type": "object",
@@ -28775,6 +30953,17 @@
             ],
             "title": "Published At",
             "description": "When it was published (6.6); unset for a draft."
+          },
+          "gate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GateRecordOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the golden cases said when it was published (17.3); unset when the workflow had none."
           }
         },
         "type": "object",

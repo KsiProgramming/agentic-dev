@@ -28,6 +28,10 @@ class Recording(_Model):
     sha: str
     parameters: dict[str, JsonValue] = Field(default_factory=dict[str, JsonValue])
     input: str = ""
+    workflow_hash: str | None = Field(
+        default=None,
+        description="`workflow_hash` of the template's workflow as it ran (17.3).",
+    )
     recorded_at: datetime
     commit: str | None = None
     provider: str | None = None

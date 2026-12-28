@@ -310,6 +310,7 @@ async def test_applying_ops_produces_a_new_immutable_version(
             "op_count": 2,
             "restored_from": None,
             "published_at": None,
+            "gate": None,
         },
         {
             "version": 1,
@@ -318,6 +319,7 @@ async def test_applying_ops_produces_a_new_immutable_version(
             "op_count": 0,
             "restored_from": None,
             "published_at": None,
+            "gate": None,
         },
     ]
 

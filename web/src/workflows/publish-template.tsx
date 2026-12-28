@@ -68,6 +68,7 @@ import {
   type PublishedTemplate,
   type TemplateIconName,
 } from "./api";
+import { GateResult, useGateChoice } from "./gate-result";
 import type { NodeManifest } from "./node-types";
 import { usePromptArguments } from "./prompt-arguments";
 
@@ -278,6 +279,13 @@ function PublishForm({
   const nameId = useId();
   const descriptionId = useId();
   const publish = usePublishTemplate(workspaceId, workflowId);
+  const choice = useGateChoice({
+    workspaceId,
+    workflowId,
+    version,
+    target: "template",
+    enabled: true,
+  });
   const [name, setName] = useState(live?.name ?? spec.name);
   const [description, setDescription] = useState(live?.description ?? spec.description ?? "");
   const [icon, setIcon] = useState<string>(live?.icon ?? "workflow");
@@ -391,7 +399,7 @@ function PublishForm({
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!valid || publish.isPending) return;
+    if (!valid || publish.isPending || choice.blocked) return;
     const sent = params;
     try {
       const out = await publish.mutateAsync({
@@ -407,6 +415,7 @@ function PublishForm({
           targets: p.targets.map(asTarget),
         })),
         from_draft: fromDraft ? { draft_id: fromDraft, item: "template" } : undefined,
+        override: choice.override,
       });
       // Its details are published now, or were not wanted: a later opening starts clean.
       if (draftId) onDraftId(null);
@@ -504,6 +513,7 @@ function PublishForm({
             </Button>
           </div>
         </section>
+        <GateResult choice={choice} />
         {showFailure ? (
           <Alert variant="destructive">
             <CircleAlertIcon aria-hidden="true" />
@@ -529,7 +539,7 @@ function PublishForm({
         <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
           Cancel
         </Button>
-        <Button type="submit" disabled={!valid || publish.isPending}>
+        <Button type="submit" disabled={!valid || publish.isPending || choice.blocked}>
           {publish.isPending ? (
             <LoaderCircleIcon
               aria-hidden="true"
@@ -537,7 +547,11 @@ function PublishForm({
               className="animate-spin"
             />
           ) : null}
-          {publish.isPending ? "Publishing…" : "Publish template"}
+          {publish.isPending
+            ? "Publishing…"
+            : choice.overriding
+              ? "Publish anyway"
+              : "Publish template"}
         </Button>
       </SheetFooter>
     </form>

@@ -513,7 +513,16 @@ class CancelResponse(BaseModel):
 
 type RunStatus = Literal["queued", "running", "waiting", "completed", "failed", "cancelled"]
 
-type RunTrigger = Literal["manual", "api", "rerun", "jira", "github", "architect"]
+type RunTrigger = Literal["manual", "api", "rerun", "jira", "github", "architect", "evaluation"]
+
+
+class RunEvaluationRef(BaseModel):
+    """The golden case an evaluation's run runs (17.3)."""
+
+    workflow_id: str
+    evaluation_id: UUID
+    version: int
+    case: str
 
 
 class PrReviewRef(BaseModel):
@@ -1149,6 +1158,9 @@ class RunDetail(RunSummary):
     )
     spec_revision: int = Field(
         default=1, description="The revision of `spec`: 1 is the spec the run was created with."
+    )
+    evaluation: RunEvaluationRef | None = Field(
+        default=None, description="The golden case an `evaluation` run runs (17.3)."
     )
     adaptations: int = Field(
         default=0, description="How many times the run's spec was adapted at a checkpoint (9.8)."

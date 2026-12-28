@@ -59,6 +59,7 @@ import { RunSandboxLine } from "./run-sandbox-line";
 import { RunQuestionsSheet, anchorQuestion } from "../questions/ask-sheet";
 import { RunHeader, type HeaderFacts } from "./run-header";
 import { RunRating } from "./run-rating";
+import { SaveCaseButton } from "./save-case";
 import { stepsProgress } from "./run-stats";
 import { RunTiles } from "./run-tiles";
 import { adaptationRows } from "../adaptation";
@@ -140,6 +141,18 @@ export function headerFacts(
     // Added up live from the events; the summary's totals until they arrive.
     usage: stepsUsage(timeline.steps) ?? (run?.usage.input_tokens ? usageOfRun(run.usage) : null),
   };
+}
+
+/** A stopped run of a stored workflow on a repository can be made into a golden case (17.3);
+ * an evaluation's own run cannot. */
+function canSaveCase(run: RunDetail, status: RunStatus): boolean {
+  return (
+    status !== "queued" &&
+    status !== "running" &&
+    run.workflow.version != null &&
+    run.repo != null &&
+    !run.evaluation
+  );
 }
 
 /** A run can be cancelled until it has ended. */
@@ -421,21 +434,33 @@ function Console({
         events={events}
         onAsk={run ? () => update({ ask: "1" }) : undefined}
         actions={
-          canCancel(facts.status.status) ? (
-            <CancelRunButton runId={runId} baseUrl={baseUrl} />
-          ) : ended ? (
-            <>
-              {run ? (
-                <RunRating
-                  runId={runId}
-                  workspaceId={run.workspace_id}
-                  rating={run.rating}
-                  baseUrl={baseUrl}
-                />
-              ) : null}
-              <RerunButton runId={runId} status={facts.status.status} baseUrl={baseUrl} />
-            </>
-          ) : null
+          <>
+            {run && spec && canSaveCase(run, facts.status.status) ? (
+              <SaveCaseButton
+                workspaceId={run.workspace_id}
+                workflowId={run.workflow.id}
+                runId={runId}
+                gates={allSpecNodes(spec)
+                  .filter((n) => n.type === "gate")
+                  .map((n) => n.id)}
+              />
+            ) : null}
+            {canCancel(facts.status.status) ? (
+              <CancelRunButton runId={runId} baseUrl={baseUrl} />
+            ) : ended ? (
+              <>
+                {run ? (
+                  <RunRating
+                    runId={runId}
+                    workspaceId={run.workspace_id}
+                    rating={run.rating}
+                    baseUrl={baseUrl}
+                  />
+                ) : null}
+                <RerunButton runId={runId} status={facts.status.status} baseUrl={baseUrl} />
+              </>
+            ) : null}
+          </>
         }
       />
 

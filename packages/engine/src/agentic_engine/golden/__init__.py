@@ -2,14 +2,29 @@
 
 from agentic_engine.golden.cases import (
     COMPLETED,
+    CaseBase,
     CaseSet,
     ExpectedFinding,
     GoldenCase,
     GoldenExpect,
     Trap,
     Usual,
+    WorkflowCase,
+    check_case,
 )
-from agentic_engine.golden.judge import GoldenResult, JudgedItem, judge
+from agentic_engine.golden.gate import (
+    CaseDecision,
+    GateDecision,
+    Score,
+    Step,
+    UnmetFloor,
+    confirmed,
+    decide,
+    is_worse,
+    next_step,
+    typical,
+)
+from agentic_engine.golden.judge import Accepted, GoldenResult, JudgedItem, judge
 from agentic_engine.golden.outcome import (
     ChangedPath,
     CitedPath,
@@ -33,13 +48,18 @@ from agentic_engine.golden.report import (
     regressions,
 )
 from agentic_engine.golden.trajectory import TrajectoryScore, read_trajectory, score_trajectory
+from agentic_engine.golden.workflow import workflow_hash
 
 __all__ = [
     "COMPLETED",
+    "Accepted",
+    "CaseBase",
+    "CaseDecision",
     "CaseSet",
     "ChangedPath",
     "CitedPath",
     "ExpectedFinding",
+    "GateDecision",
     "GoldenCase",
     "GoldenExpect",
     "GoldenOutcome",
@@ -54,16 +74,27 @@ __all__ = [
     "Recording",
     "ReportKind",
     "RunStatus",
+    "Score",
+    "Step",
     "TestsStatus",
     "Trajectory",
     "TrajectoryScore",
     "Trap",
+    "UnmetFloor",
     "Usual",
+    "WorkflowCase",
+    "check_case",
+    "confirmed",
+    "decide",
+    "is_worse",
     "judge",
     "new_report",
+    "next_step",
     "read_page",
     "read_trajectory",
     "regressions",
     "score_trajectory",
     "short_reason",
+    "typical",
+    "workflow_hash",
 ]

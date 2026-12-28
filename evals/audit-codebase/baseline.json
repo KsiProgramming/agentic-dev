@@ -1,8 +1,8 @@
 {
   "version": 1,
   "kind": "live",
-  "generated_at": "2026-12-27T15:02:44.341844Z",
-  "commit": "ce1dc13b247bdc35fa12e55fd26e6a2ddbe98815",
+  "generated_at": "2026-12-28T09:51:07.672723Z",
+  "commit": "e4a80f74187bc5ec7c097e023793bb5490ae8cae",
   "dirty": false,
   "provider": "copilot",
   "model": "auto",
@@ -94,28 +94,28 @@
       ],
       "error": null,
       "usage": {
-        "input_tokens": 47875,
-        "output_tokens": 8493,
-        "cost_usd": 0.00475099
+        "input_tokens": 99393,
+        "output_tokens": 7506,
+        "cost_usd": 0.01487723
       },
-      "seconds": 52.176,
+      "seconds": 59.496,
       "run_id": null,
       "trajectory": {
-        "score": 0.9571428571428571,
+        "score": 0.8655790546955625,
         "parts": {
-          "waste": 0.7857142857142857,
+          "waste": 0.8947368421052632,
           "steps": 1.0,
-          "cost": 1.0,
+          "cost": 0.4331584313725491,
           "time": 1.0,
           "gates": 1.0
         },
         "left_out": {},
         "counts": {
           "agents": 5,
-          "tool_calls": 70,
-          "failed_calls": 14,
-          "repeated_calls": 1,
-          "wasted_calls": 15,
+          "tool_calls": 57,
+          "failed_calls": 6,
+          "repeated_calls": 0,
+          "wasted_calls": 6,
           "send_backs": 0,
           "unplanned_pauses": 0
         }
@@ -127,19 +127,20 @@
         "same_vendor": false,
         "levels": {
           "accuracy": 3,
-          "coverage": 2,
+          "coverage": 1,
           "fixes": 2,
           "faithful": 3
         },
         "reasons": {},
         "not_judged": null,
         "usage": {
-          "input_tokens": 13737,
-          "output_tokens": 5301,
-          "cost_usd": 0.060363
+          "input_tokens": 12302,
+          "output_tokens": 7432,
+          "cost_usd": 0.074193
         }
       },
-      "unchecked": []
+      "unchecked": [],
+      "accepted": null
     },
     {
       "case": "audit-planted-scanners",
@@ -214,10 +215,10 @@
       "error": null,
       "usage": {
         "input_tokens": 3,
-        "output_tokens": 472,
-        "cost_usd": 0.00504196
+        "output_tokens": 395,
+        "cost_usd": 0.00476896
       },
-      "seconds": 16.496,
+      "seconds": 15.267,
       "run_id": null,
       "trajectory": {
         "score": 1.0,
@@ -253,12 +254,13 @@
         "reasons": {},
         "not_judged": null,
         "usage": {
-          "input_tokens": 9161,
-          "output_tokens": 4358,
-          "cost_usd": 0.046427
+          "input_tokens": 9083,
+          "output_tokens": 4189,
+          "cost_usd": 0.045042
         }
       },
-      "unchecked": []
+      "unchecked": [],
+      "accepted": null
     },
     {
       "case": "audit-planted-security",
@@ -311,16 +313,16 @@
       ],
       "error": null,
       "usage": {
-        "input_tokens": 11979,
-        "output_tokens": 3254,
-        "cost_usd": 0.00120108
+        "input_tokens": 7347,
+        "output_tokens": 2907,
+        "cost_usd": 0.00122855
       },
-      "seconds": 48.245,
+      "seconds": 51.679,
       "run_id": null,
       "trajectory": {
-        "score": 0.9359999999999999,
+        "score": 1.0,
         "parts": {
-          "waste": 0.6799999999999999,
+          "waste": 1.0,
           "steps": 1.0,
           "cost": 1.0,
           "time": 1.0,
@@ -329,10 +331,10 @@
         "left_out": {},
         "counts": {
           "agents": 2,
-          "tool_calls": 25,
-          "failed_calls": 8,
+          "tool_calls": 16,
+          "failed_calls": 0,
           "repeated_calls": 0,
-          "wasted_calls": 8,
+          "wasted_calls": 0,
           "send_backs": 0,
           "unplanned_pauses": 0
         }
@@ -351,12 +353,13 @@
         "reasons": {},
         "not_judged": null,
         "usage": {
-          "input_tokens": 7782,
-          "output_tokens": 4151,
-          "cost_usd": 0.037789
+          "input_tokens": 7755,
+          "output_tokens": 3433,
+          "cost_usd": 0.032364
         }
       },
-      "unchecked": []
+      "unchecked": [],
+      "accepted": null
     },
     {
       "case": "audit-sampleproject",
@@ -416,16 +419,16 @@
       ],
       "error": null,
       "usage": {
-        "input_tokens": 61054,
-        "output_tokens": 6637,
-        "cost_usd": 0.00395748
+        "input_tokens": 54725,
+        "output_tokens": 7197,
+        "cost_usd": 0.0042844
       },
-      "seconds": 41.212,
+      "seconds": 57.734,
       "run_id": null,
       "trajectory": {
-        "score": 0.9928571428571429,
+        "score": 1.0,
         "parts": {
-          "waste": 0.9642857142857143,
+          "waste": 1.0,
           "steps": 1.0,
           "cost": 1.0,
           "time": 1.0,
@@ -434,10 +437,10 @@
         "left_out": {},
         "counts": {
           "agents": 5,
-          "tool_calls": 56,
-          "failed_calls": 2,
+          "tool_calls": 42,
+          "failed_calls": 0,
           "repeated_calls": 0,
-          "wasted_calls": 2,
+          "wasted_calls": 0,
           "send_backs": 0,
           "unplanned_pauses": 0
         }
@@ -448,24 +451,25 @@
         "model": "gemini-4-hydrogen",
         "same_vendor": false,
         "levels": {
-          "accuracy": 2,
-          "coverage": 2,
+          "accuracy": 3,
+          "coverage": 3,
           "fixes": 2,
           "faithful": 3
         },
         "reasons": {},
         "not_judged": null,
         "usage": {
-          "input_tokens": 11286,
-          "output_tokens": 5188,
-          "cost_usd": 0.050823
+          "input_tokens": 11618,
+          "output_tokens": 7797,
+          "cost_usd": 0.070888
         }
       },
-      "unchecked": []
+      "unchecked": [],
+      "accepted": null
     }
   ],
   "passed": 4,
   "total": 4,
-  "cost_usd": 0.014952,
-  "judge_cost_usd": 0.195402
+  "cost_usd": 0.025159,
+  "judge_cost_usd": 0.222487
 }

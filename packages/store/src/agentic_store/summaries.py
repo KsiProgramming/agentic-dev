@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from agentic_engine.events import FEATURES_CHECKED
 from agentic_engine.policy import FEATURE_PASSES
 from agentic_sandbox import RepoSource
-from agentic_store.models import Run, RunEventRow
+from agentic_store.models import EVALUATION_TRIGGER, Run, RunEventRow
 from agentic_store.sandboxes import SandboxInfo, sandbox_info
 
 
@@ -298,7 +298,7 @@ def _filtered(
     search: str | None = None,
     provider: str | None = None,
 ) -> Select[*tuple[Any, ...]]:
-    query = query.where(Run.workspace_id == workspace_id)
+    query = query.where(Run.workspace_id == workspace_id, Run.trigger != EVALUATION_TRIGGER)
     if provider is not None:
         # A run matches when any of its agents used the provider (8.3).
         query = query.where(Run.providers.contains([provider]))
@@ -416,7 +416,11 @@ async def list_changed_run_summaries(
     query = (
         _select()
         .add_columns(Run.updated_at)
-        .where(Run.workspace_id == workspace_id, Run.updated_at > since)
+        .where(
+            Run.workspace_id == workspace_id,
+            Run.updated_at > since,
+            Run.trigger != EVALUATION_TRIGGER,
+        )
         .order_by(Run.updated_at, Run.id)
     )
     async with sessions() as session:

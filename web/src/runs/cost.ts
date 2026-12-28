@@ -142,8 +142,8 @@ export function formatTokens(n: number): string {
 }
 
 /** A share from 0 to 1 as a whole percentage ("67%"). */
-export function formatPercent(share: number): string {
-  return numberFormat({ style: "percent", maximumFractionDigits: 0 }).format(share);
+export function formatPercent(share: number, digits = 0): string {
+  return numberFormat({ style: "percent", maximumFractionDigits: digits }).format(share);
 }
 
 /** A count in full ("12,345"). */

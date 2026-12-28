@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from agentic_engine.spec import GraphOp, apply_graph_ops, skill_uses, subflow_refs
 from agentic_store.audit import audit
 from agentic_store.connections import WorkspaceNotFoundError
+from agentic_store.evaluations import check_publish, gate_details
 from agentic_store.models import Workflow, WorkflowPublication, WorkflowVersion, Workspace
 
 
@@ -326,10 +327,13 @@ async def publish_workflow(
     workspace_id: UUID,
     workflow_id: str,
     version: int,
+    override: str | None = None,
 ) -> StoredWorkflowVersion:
     """Publish version `version` (6.6): the workflow becomes a composite, which other workflows
     call by this version. Whether the version can run is the caller's to check first. Raises
-    `WorkflowNotFoundError` for an unknown workflow or version and `AlreadyPublishedError`."""
+    `WorkflowNotFoundError` for an unknown workflow or version and `AlreadyPublishedError`. The
+    quality gate is checked in the same transaction (17.3): `GateRefusedError` unless it allows the
+    version or `override` says why a person publishes it all the same."""
     async with sessions.begin() as session:
         workflow = await session.get(Workflow, (workspace_id, workflow_id), with_for_update=True)
         if workflow is None:
@@ -340,14 +344,19 @@ async def publish_workflow(
         key = (workspace_id, workflow_id, version)
         if await session.get(WorkflowPublication, key) is not None:
             raise AlreadyPublishedError(version)
+        gate = await check_publish(
+            session, workspace_id, workflow_id, version, "composite", override
+        )
         session.add(
-            WorkflowPublication(workspace_id=workspace_id, workflow_id=workflow_id, version=version)
+            WorkflowPublication(
+                workspace_id=workspace_id, workflow_id=workflow_id, version=version, gate=gate
+            )
         )
         audit(
             session,
             workspace_id,
             "workflow.published",
-            details={"workflow_id": workflow_id, "version": version},
+            details={"workflow_id": workflow_id, "version": version, **gate_details(gate)},
         )
         await session.flush()
         return _stored(row, await _publications(session, workspace_id, workflow_id))
@@ -585,6 +594,20 @@ async def latest_publications(session: AsyncSession, workspace_id: UUID) -> dict
         .group_by(WorkflowPublication.workflow_id)
     )
     return {workflow_id: version for workflow_id, version in rows.all()}
+
+
+async def publication_gates(
+    session: AsyncSession, workspace_id: UUID, workflow_id: str
+) -> dict[int, dict[str, JsonValue]]:
+    """What the gate said of each published version that had golden cases (17.3)."""
+    rows = await session.execute(
+        select(WorkflowPublication.version, WorkflowPublication.gate).where(
+            WorkflowPublication.workspace_id == workspace_id,
+            WorkflowPublication.workflow_id == workflow_id,
+            WorkflowPublication.gate.is_not(None),
+        )
+    )
+    return {version: gate for version, gate in rows.all() if gate is not None}
 
 
 async def _publications(

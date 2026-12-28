@@ -4,8 +4,9 @@
   "sha": "621e4974ca25ce531773def586ba3ed8e736b3fc",
   "parameters": {},
   "input": "",
-  "recorded_at": "2026-12-27T15:02:44.231667Z",
-  "commit": "ce1dc13b247bdc35fa12e55fd26e6a2ddbe98815",
+  "workflow_hash": "cd2fc1262481cad5",
+  "recorded_at": "2026-12-28T13:47:32.535946Z",
+  "commit": "8d5bb71b0990d07374e55223e28295743eead699",
   "provider": "copilot",
   "model": "auto",
   "outcome": {
@@ -44,19 +45,27 @@
         "links": [],
         "cited": [
           {
-            "path": "pyproject.toml",
-            "exists": true
-          },
-          {
             "path": "src/sample",
             "exists": true
           },
           {
-            "path": "__init__.py",
+            "path": "pyproject.toml",
             "exists": true
           },
           {
-            "path": "simple.py",
+            "path": "src/sample/__init__.py",
+            "exists": true
+          },
+          {
+            "path": "src/sample/simple.py",
+            "exists": true
+          },
+          {
+            "path": "src/sample/package_data.dat",
+            "exists": true
+          },
+          {
+            "path": "tests/test_simple.py",
             "exists": true
           },
           {
@@ -78,10 +87,6 @@
           {
             "path": ".github/workflows/release.yml",
             "exists": true
-          },
-          {
-            "path": "src/sample/__init__.py",
-            "exists": true
           }
         ]
       }
@@ -91,21 +96,22 @@
       "findings": "the run has no findings.json"
     },
     "usage": {
-      "input_tokens": 16583,
-      "output_tokens": 2844,
-      "cost_usd": 0.00121073
+      "input_tokens": 20903,
+      "output_tokens": 2463,
+      "cost_usd": 0.00156443
     },
-    "seconds": 39.223,
+    "seconds": 50.763,
     "trajectory": {
-      "agents": 2,
+      "agents": 3,
       "tool_calls": 19,
-      "failed_calls": 0,
+      "failed_calls": 2,
       "repeated_calls": 0,
-      "wasted_calls": 0,
+      "wasted_calls": 2,
       "send_backs": 0,
       "unplanned_pauses": 0
     },
     "models": [
+      "gpt-6-luna",
       "mai-code-2-flash"
     ]
   },
@@ -115,16 +121,16 @@
     "model": "gemini-4-hydrogen",
     "same_vendor": false,
     "levels": {
-      "accuracy": 2,
+      "accuracy": 3,
       "coverage": 3,
-      "usefulness": 3
+      "usefulness": 2
     },
     "reasons": {},
     "not_judged": null,
     "usage": {
-      "input_tokens": 8678,
-      "output_tokens": 2279,
-      "cost_usd": 0.026712
+      "input_tokens": 8416,
+      "output_tokens": 2467,
+      "cost_usd": 0.031127
     }
   }
 }

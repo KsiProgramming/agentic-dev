@@ -43,6 +43,8 @@ import { MD_UP, useMediaQuery } from "@/lib/use-media-query";
 import type { WorkflowSpec } from "@/runs/graph/spec-graph";
 
 import type { WorkflowCaller } from "./api";
+import type { GateOverride } from "./evaluation-api";
+import { GateResult, useGateChoice } from "./gate-result";
 import {
   blockReason,
   extractNodes,
@@ -312,6 +314,8 @@ export interface Callers {
 /** Publish version `version`: who calls the composite keeps the version it calls. */
 export function PublishDialog({
   open,
+  workspaceId,
+  workflowId,
   version,
   callers,
   error,
@@ -320,16 +324,25 @@ export function PublishDialog({
   onPublish,
 }: {
   open: boolean;
+  workspaceId: string;
+  workflowId: string;
   version: number;
   callers: Callers;
   error: string | null;
   pending: boolean;
   onOpenChange: (open: boolean) => void;
-  onPublish: () => void;
+  onPublish: (override?: GateOverride) => void;
 }) {
+  const choice = useGateChoice({
+    workspaceId,
+    workflowId,
+    version,
+    target: "composite",
+    enabled: open,
+  });
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
+      <AlertDialogContent className="max-h-[90svh] max-w-lg overflow-y-auto [&>*]:min-w-0">
         <AlertDialogHeader>
           <AlertDialogTitle>Publish version {version}?</AlertDialogTitle>
           <AlertDialogDescription>
@@ -338,6 +351,7 @@ export function PublishDialog({
           </AlertDialogDescription>
         </AlertDialogHeader>
         <CallerList callers={callers} intro="Workflows that call it keep the version they call:" />
+        <GateResult choice={choice} />
         {error ? (
           <p role="alert" className="flex items-start gap-1 text-meta text-status-failed">
             <CircleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
@@ -347,13 +361,13 @@ export function PublishDialog({
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
           <AlertDialogAction
-            disabled={pending}
+            disabled={pending || choice.blocked}
             onClick={(event) => {
               event.preventDefault();
-              onPublish();
+              onPublish(choice.override);
             }}
           >
-            {pending ? "Publishing…" : "Publish"}
+            {pending ? "Publishing…" : choice.overriding ? "Publish anyway" : "Publish"}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

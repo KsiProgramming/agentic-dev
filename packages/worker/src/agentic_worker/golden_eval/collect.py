@@ -16,8 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from agentic_engine.events import RunEvent
 from agentic_engine.evidence import EvidencePack
 from agentic_engine.golden import (
+    CaseBase,
     ChangedPath,
-    GoldenCase,
     GoldenOutcome,
     GoldenUsage,
     OutcomeFinding,
@@ -81,7 +81,7 @@ async def repo_files(url: str, sha: str) -> list[str]:
 
 
 async def collect(
-    sessions: Sessions, run_id: UUID, case: GoldenCase, list_files: RepoFiles = repo_files
+    sessions: Sessions, run_id: UUID, case: CaseBase, list_files: RepoFiles = repo_files
 ) -> GoldenOutcome:
     summary = await get_run_summary(sessions, run_id)
     assert summary is not None
@@ -172,7 +172,7 @@ def _changes(rows: Sequence[SavedChanges]) -> list[ChangedPath]:
 
 
 async def _pages(
-    case: GoldenCase,
+    case: CaseBase,
     rows: Sequence[SavedChanges],
     changes: list[ChangedPath] | None,
     list_files: RepoFiles,
@@ -239,7 +239,7 @@ async def _findings(
 
 
 async def _tests(
-    sessions: Sessions, run_id: UUID, case: GoldenCase, unread: dict[Part, str]
+    sessions: Sessions, run_id: UUID, case: CaseBase, unread: dict[Part, str]
 ) -> TestsStatus | None:
     name = f"{case.expect.ends[:40]}.evidence.json"
     found = await get_run_artifact(sessions, run_id, name)

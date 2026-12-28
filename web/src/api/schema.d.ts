@@ -1388,6 +1388,8 @@ export interface paths {
          * @description Publish a version (6.6): the workflow becomes a composite, listed in the palette and
          *     called by its published versions; its other versions are drafts, which no workflow may call.
          *     A version that could not run now is refused with its issues. Publishing changes no caller.
+         *     A workflow with golden cases must be evaluated and no worse than its latest published
+         *     version, unless `override` says why it is published all the same (17.3).
          */
         post: operations["publishWorkflow"];
         delete?: never;
@@ -1493,6 +1495,180 @@ export interface paths {
          *     connection.
          */
         post: operations["validateWorkflow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{workflow_id}/cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cases
+         * @description The workflow's golden cases with their last result. A sealed case has its name, result and
+         *     run only.
+         */
+        get: operations["listWorkflowCases"];
+        put?: never;
+        /**
+         * Add
+         * @description Add a golden case. Audited with its id and hash only.
+         */
+        post: operations["addWorkflowCase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{workflow_id}/cases/from-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Case From Run
+         * @description A golden case proposed from a stopped run of the workflow. Nothing is stored: the person
+         *     saves it with `POST /cases`.
+         */
+        post: operations["proposeWorkflowCase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{workflow_id}/cases/{case_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace
+         * @description Replace a golden case. A sealed one stays sealed, and a `sealed` left unset keeps what the
+         *     case was. Audited.
+         */
+        put: operations["replaceWorkflowCase"];
+        post?: never;
+        /**
+         * Delete
+         * @description Delete a golden case. The way around the gate, and audited as such: the publish dialog
+         *     lists the changes since the last publication.
+         */
+        delete: operations["deleteWorkflowCase"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{workflow_id}/rubric": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Rubric */
+        get: operations["getWorkflowRubric"];
+        /**
+         * Put Rubric
+         * @description Set the rubric the judge scores the workflow's cases against (17.2's format).
+         */
+        put: operations["setWorkflowRubric"];
+        post?: never;
+        /** Remove Rubric */
+        delete: operations["deleteWorkflowRubric"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{workflow_id}/evaluations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start
+         * @description Run the workflow's golden cases on a version, one by one, and the previous published
+         *     version on any case it has no usable result for. A case that writes stops at its first write
+         *     gate and its run is cancelled: nothing is approved.
+         */
+        post: operations["startWorkflowEvaluation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{workflow_id}/evaluations/{evaluation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Evaluation */
+        get: operations["getWorkflowEvaluation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{workflow_id}/evaluations/{evaluation_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel
+         * @description Stop an evaluation; its current run is cancelled.
+         */
+        post: operations["cancelWorkflowEvaluation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workflows/{workflow_id}/gate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Gate
+         * @description Whether the version may be published, what each golden case says, what would be run and
+         *     what changed in the cases since the last publication.
+         */
+        get: operations["getWorkflowGate"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2982,7 +3158,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "workspace.agent_rules_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "definition_draft.created" | "template.promoted" | "template.withdrawn" | "template.hidden" | "template.published" | "template.unpublished" | "skill.created" | "skill.versioned" | "skill.published" | "prompt.captured" | "prompt.created" | "prompt.versioned" | "prompt.published" | "tool_connection.created" | "tool_connection.secret_set" | "tool_connection.listed" | "tool_connection.session_opened" | "tool_connection.resource_read" | "tool_connection.prompt_rendered" | "tool_connection.tool_tried" | "tool.created" | "tool.versioned" | "tool.published" | "tool.tested";
+            action: "workflow.case_added" | "workflow.case_replaced" | "workflow.case_deleted" | "workflow.rubric_changed" | "workflow.evaluation_started" | "workflow.evaluation_ended" | "run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "workspace.agent_rules_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "definition_draft.created" | "template.promoted" | "template.withdrawn" | "template.hidden" | "template.published" | "template.unpublished" | "skill.created" | "skill.versioned" | "skill.published" | "prompt.captured" | "prompt.created" | "prompt.versioned" | "prompt.published" | "tool_connection.created" | "tool_connection.secret_set" | "tool_connection.listed" | "tool_connection.session_opened" | "tool_connection.resource_read" | "tool_connection.prompt_rendered" | "tool_connection.tool_tried" | "tool.created" | "tool.versioned" | "tool.published" | "tool.tested";
             actor: components["schemas"]["AuditActor"];
             /** Run Id */
             run_id?: string | null;
@@ -3234,6 +3410,173 @@ export interface components {
              * @enum {string}
              */
             status: "placed" | "not_found" | "sample" | "refused";
+        };
+        /** CaseChangeOut */
+        CaseChangeOut: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "workflow.case_added" | "workflow.case_replaced" | "workflow.case_deleted" | "workflow.rubric_changed";
+            /** Case */
+            case?: string | null;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        };
+        /** CaseFromRunRequest */
+        CaseFromRunRequest: {
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+        };
+        /**
+         * CaseItemOut
+         * @description One check of a case on a run.
+         */
+        CaseItemOut: {
+            /** What */
+            what: string;
+            /** Held */
+            held: boolean;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+        };
+        /** CaseOut */
+        CaseOut: {
+            /** Id */
+            id: string;
+            /** Sealed */
+            sealed: boolean;
+            /**
+             * Definition
+             * @description The case as saved (`WorkflowCase`); unset for a sealed case, whose expectations are never returned.
+             */
+            definition?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
+            last_result?: components["schemas"]["CaseResultOut"] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * CaseProblemDetail
+         * @description The `detail` of a refused case.
+         */
+        CaseProblemDetail: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "invalid_case" | "case_does_not_fit" | "case_exists" | "case_limit" | "case_sealed" | "run_not_usable";
+            /** Message */
+            message: string;
+            /** Problems */
+            problems?: string[];
+        };
+        /**
+         * CaseProposalOut
+         * @description A case proposed from a run. What the run produced is beside it, not in what it expects.
+         */
+        CaseProposalOut: {
+            /** Case */
+            case: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * Found Files
+             * @description The files the run added or changed.
+             */
+            found_files: string[];
+            /**
+             * Found Findings
+             * @description The findings the run reported.
+             */
+            found_findings: components["schemas"]["ExpectedFinding"][];
+        };
+        /** CaseRequest */
+        CaseRequest: {
+            /**
+             * Case
+             * @description A golden case as a JSON object (`WorkflowCase`): `id`, `repo`, `sha`, `input`, `expect`, `budget_usd`, `timeout_s` and what else it sets.
+             */
+            case: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * Sealed
+             * @description Chooses `sealed` over the file's. A sealed case stays sealed.
+             */
+            sealed?: boolean | null;
+        };
+        /**
+         * CaseResultOut
+         * @description One run of one case. A sealed case's has its name, result and run only.
+         */
+        CaseResultOut: {
+            /** Case */
+            case: string;
+            /** Version */
+            version: number;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "previous" | "new";
+            /** Attempt */
+            attempt: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "passed" | "failed" | "error";
+            /** Score */
+            score?: number | null;
+            /** Run Id */
+            run_id?: string | null;
+            /**
+             * Items
+             * @description Unset for a sealed case.
+             */
+            items?: components["schemas"]["CaseItemOut"][] | null;
+            /**
+             * Error
+             * @description Unset for a sealed case.
+             */
+            error?: string | null;
+            /** Judge Score */
+            judge_score?: number | null;
+            /**
+             * Judge Reasons
+             * @description Unset when sealed.
+             */
+            judge_reasons?: {
+                [key: string]: string;
+            } | null;
+            /** Cost Usd */
+            cost_usd?: number | null;
+        };
+        /** CasesResponse */
+        CasesResponse: {
+            /** Items */
+            items: components["schemas"]["CaseOut"][];
+            /** Max Cases */
+            max_cases: number;
         };
         /** @enum {string} */
         ChangeStatus: "added" | "modified" | "deleted" | "renamed";
@@ -3518,6 +3861,21 @@ export interface components {
             template?: components["schemas"]["TemplateRun"] | null;
             /** @description Instead of `spec`: a new workflow whose root is a sequence with one starter agent (5.8). */
             blank?: components["schemas"]["BlankWorkflow"] | null;
+        };
+        /** CurrentCaseOut */
+        CurrentCaseOut: {
+            /** Case */
+            case: string;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "previous" | "new";
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
         };
         /**
          * CustomToolRef
@@ -4462,6 +4820,59 @@ export interface components {
              */
             estimator_version: number;
         };
+        /** EvaluationOut */
+        EvaluationOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Version */
+            version: number;
+            /** Previous Version */
+            previous_version: number | null;
+            /**
+             * Target
+             * @enum {string}
+             */
+            target: "composite" | "template";
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "claude" | "copilot";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "waiting" | "completed" | "failed" | "cancelled";
+            /** Failure */
+            failure?: string | null;
+            /** Cancel Requested */
+            cancel_requested: boolean;
+            /** Cases */
+            cases: number;
+            /**
+             * Done
+             * @description The case runs stored so far.
+             */
+            done: number;
+            /**
+             * Planned
+             * @description The case runs known to be needed so far.
+             */
+            planned: number;
+            current?: components["schemas"]["CurrentCaseOut"] | null;
+            /** Results */
+            results: components["schemas"]["CaseResultOut"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at?: string | null;
+        };
         /**
          * EvidenceCheck
          * @description One check of the pack.
@@ -4610,6 +5021,42 @@ export interface components {
         ExchangeKind: "request" | "notification";
         /** @enum {string} */
         ExchangeStatus: "pending" | "ok" | "error";
+        /**
+         * ExpectedFinding
+         * @description A defect the run must report: scored, one item each.
+         */
+        ExpectedFinding: {
+            /** Path */
+            path: string;
+            /**
+             * Line
+             * @description Unset: anywhere in the file.
+             */
+            line?: number | null;
+            /**
+             * Tolerance
+             * @description How far off the line may be.
+             * @default 3
+             */
+            tolerance: number;
+            /**
+             * Categories
+             * @description Any one of them.
+             */
+            categories: components["schemas"]["agentic_runtime__findings__Category"][];
+            /** @default info */
+            min_severity: components["schemas"]["Severity"];
+            /**
+             * Rule
+             * @description Scanners only: the engine's rule id.
+             */
+            rule?: string | null;
+            /**
+             * Package
+             * @description Dependency findings only.
+             */
+            package?: string | null;
+        };
         /** ExplorerArgument */
         ExplorerArgument: {
             /** Name */
@@ -5051,6 +5498,25 @@ export interface components {
             reason: string;
         };
         /**
+         * GateCaseOut
+         * @description What the gate says of one case.
+         */
+        GateCaseOut: {
+            /** Case */
+            case: string;
+            /** Sealed */
+            sealed: boolean;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "ok" | "worse" | "not_judged" | "not_run";
+            /** @description On the previous version. */
+            before?: components["schemas"]["ScoreOut"] | null;
+            /** @description On this version. */
+            after?: components["schemas"]["ScoreOut"] | null;
+        };
+        /**
          * GateComment
          * @description One comment of a request for changes (7.8): on `item`, one of the things the gate showed
          *     (for the spec gate `spec`, `plan` or `prototype`), and what to change. Data for the agent
@@ -5174,6 +5640,55 @@ export interface components {
             writes?: string | null;
         };
         /**
+         * GateOut
+         * @description Whether `version` may be published to `target` now, and what a person can do.
+         */
+        GateOut: {
+            /** Version */
+            version: number;
+            /**
+             * Target
+             * @enum {string}
+             */
+            target: "composite" | "template";
+            /** Previous Version */
+            previous_version: number | null;
+            /** Cases */
+            cases: number;
+            /** Allowed */
+            allowed: boolean;
+            /**
+             * Code
+             * @description Why it is refused, when it is.
+             */
+            code?: ("not_evaluated" | "evaluation_incomplete" | "scored_worse") | null;
+            /** Overridable */
+            overridable: boolean;
+            /**
+             * State
+             * @description What a publication now would be recorded as; unset when it is refused.
+             */
+            state?: ("not_evaluated" | "passed" | "no_worse" | "override") | null;
+            /** Results */
+            results: components["schemas"]["GateCaseOut"][];
+            /** @description The latest evaluation of this version. */
+            evaluation?: components["schemas"]["EvaluationOut"] | null;
+            /**
+             * Changes
+             * @description Case and rubric changes since the last publication.
+             */
+            changes: components["schemas"]["CaseChangeOut"][];
+            planned: components["schemas"]["PlannedRunsOut"];
+        };
+        /** GateOverride */
+        GateOverride: {
+            /**
+             * Reason
+             * @description Why the version is published although the gate refuses it. Kept in the audit log and shown on the version.
+             */
+            reason: string;
+        };
+        /**
          * GateProtectedAttempt
          * @description A writer's refused tries to change one protected path (13.5): `path` is a name, never
          *     content; `rule` says where the protection comes from.
@@ -5197,6 +5712,53 @@ export interface components {
              * @description How many times it tried.
              */
             count: number;
+        };
+        /**
+         * GateRecordOut
+         * @description What the gate said when a version was published or offered (17.3).
+         */
+        GateRecordOut: {
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "not_evaluated" | "passed" | "no_worse" | "override";
+            /**
+             * Cases
+             * @description The workflow's golden cases then.
+             */
+            cases: number;
+            /**
+             * Passed
+             * @description Those that passed.
+             */
+            passed: number;
+            /** Previous Version */
+            previous_version?: number | null;
+            /** Evaluation Id */
+            evaluation_id?: string | null;
+            /**
+             * Override Reason
+             * @description Why a person published a version the gate refused.
+             */
+            override_reason?: string | null;
+        };
+        /**
+         * GateRefusedDetail
+         * @description The `detail` of a publication the gate refuses.
+         */
+        GateRefusedDetail: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "not_evaluated" | "evaluation_incomplete" | "scored_worse";
+            /** Message */
+            message: string;
+            /** Cases */
+            cases: components["schemas"]["GateCaseOut"][];
+            /** Overridable */
+            overridable: boolean;
         };
         /**
          * GateReview
@@ -5385,6 +5947,19 @@ export interface components {
              * @constant
              */
             status: "ok";
+        };
+        /**
+         * HeldVersionOut
+         * @description A highly rated version the gate keeps from replacing the offered template.
+         */
+        HeldVersionOut: {
+            /** Version */
+            version: number;
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "not_evaluated" | "evaluation_incomplete" | "scored_worse";
         };
         /** HideIn */
         HideIn: {
@@ -6396,6 +6971,22 @@ export interface components {
              */
             url?: string | null;
         };
+        /**
+         * PlannedRunsOut
+         * @description What "Run cases" would run before any case is found worse; each worse case adds up to two
+         *     runs.
+         */
+        PlannedRunsOut: {
+            /** Runs */
+            runs: number;
+            /** Cost Limit Usd */
+            cost_limit_usd: number;
+            /**
+             * Reused
+             * @description Cases whose previous result is still usable.
+             */
+            reused: number;
+        };
         /** @enum {string} */
         PolicyLimit: "agents_alive" | "agents_spawned" | "max_depth" | "loop_iterations" | "feature_passes" | "wall_time_s" | "approval_ttl_s" | "budget_usd";
         /**
@@ -6829,6 +7420,8 @@ export interface components {
              * @description What a person fills in when they start it, each bound by path to the version's spec (`setParam`'s addressing). Refused with `invalid_parameters`.
              */
             parameters?: components["schemas"]["TemplateParameter"][];
+            /** @description Publish although the golden cases refuse it (17.3). Only after an evaluation. */
+            override?: components["schemas"]["GateOverride"] | null;
             /** @description The draft whose publishing details this saves (15.5): marked saved. */
             from_draft?: components["schemas"]["FromDraftIn"] | null;
         };
@@ -6844,6 +7437,8 @@ export interface components {
              * @description The version to publish; it must be able to run.
              */
             version: number;
+            /** @description Publish although the golden cases refuse it (17.3). Only after an evaluation. */
+            override?: components["schemas"]["GateOverride"] | null;
         };
         /**
          * PublishedSkillOut
@@ -7775,6 +8370,28 @@ export interface components {
             /** @description Classifier mode: the agent that chooses the route. */
             classifier?: components["schemas"]["RouterClassifier"] | null;
         };
+        /** RubricOut */
+        RubricOut: {
+            /**
+             * Rubric
+             * @description `Rubric`, or null when none.
+             */
+            rubric: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /** RubricRequest */
+        RubricRequest: {
+            /**
+             * Rubric
+             * @description 3 to 5 `criteria`, each with an `id`, a `question` and four `levels`.
+             */
+            rubric: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+        };
         /**
          * RuleFileOut
          * @description One rule file as the run was told it (15.1). `text` is the file as the maintainers wrote it
@@ -8115,6 +8732,8 @@ export interface components {
              * @default 1
              */
             spec_revision: number;
+            /** @description The golden case an `evaluation` run runs (17.3). */
+            evaluation?: components["schemas"]["RunEvaluationRef"] | null;
             /**
              * Adaptations
              * @description How many times the run's spec was adapted at a checkpoint (9.8).
@@ -8149,6 +8768,23 @@ export interface components {
              *     ended. Deprecated: a run's duration is `active_ms`.
              */
             readonly duration_ms: number | null;
+        };
+        /**
+         * RunEvaluationRef
+         * @description The golden case an evaluation's run runs (17.3).
+         */
+        RunEvaluationRef: {
+            /** Workflow Id */
+            workflow_id: string;
+            /**
+             * Evaluation Id
+             * Format: uuid
+             */
+            evaluation_id: string;
+            /** Version */
+            version: number;
+            /** Case */
+            case: string;
         };
         /**
          * RunEvent
@@ -8891,7 +9527,7 @@ export interface components {
             value: components["schemas"]["JsonValue"];
         };
         /** @enum {string} */
-        RunTrigger: "manual" | "api" | "rerun" | "jira" | "github" | "architect";
+        RunTrigger: "manual" | "api" | "rerun" | "jira" | "github" | "architect" | "evaluation";
         /**
          * RunTurn
          * @description A turn of an agent (14.2): the events of the step `step` from the turn's start to its
@@ -9069,6 +9705,23 @@ export interface components {
             id: string;
             /** Version */
             version: number;
+        };
+        /** ScoreOut */
+        ScoreOut: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "passed" | "failed" | "error";
+            /** Score */
+            score?: number | null;
+            /** Run Id */
+            run_id?: string | null;
+            /**
+             * Unmet
+             * @description The floors the run did not reach. Empty for a sealed case.
+             */
+            unmet?: components["schemas"]["UnmetFloorOut"][];
         };
         /** @enum {string} */
         SelectionErrorCode: "selection_required" | "selection_not_allowed" | "unknown_selection" | "duplicate_selection" | "selection_too_small";
@@ -9419,6 +10072,26 @@ export interface components {
              */
             return_to?: string | null;
         };
+        /** StartEvaluationRequest */
+        StartEvaluationRequest: {
+            /** Version */
+            version: number;
+            /**
+             * Target
+             * @enum {string}
+             */
+            target: "composite" | "template";
+            /**
+             * Provider
+             * @description Default: the workspace's.
+             */
+            provider?: ("claude" | "copilot") | null;
+            /**
+             * Copilot Connection Id
+             * @description With `provider` `copilot`; default: the only usable one.
+             */
+            copilot_connection_id?: string | null;
+        };
         /** StartGithubUserAuthorize */
         StartGithubUserAuthorize: {
             /**
@@ -9552,6 +10225,8 @@ export interface components {
              * @description The template version that replaced it.
              */
             replaced_by?: number | null;
+            /** @description The golden cases' say (17.3). */
+            gate?: components["schemas"]["GateRecordOut"] | null;
         };
         /** @enum {string} */
         TemplateIcon: "file-text" | "shield-check" | "bug" | "git-pull-request" | "wrench" | "flask-conical" | "book-open" | "rocket" | "search" | "package" | "layers" | "workflow";
@@ -10185,6 +10860,18 @@ export interface components {
                 [key: string]: components["schemas"]["JsonValue"];
             }[] | null;
         };
+        /** UnmetFloorOut */
+        UnmetFloorOut: {
+            /**
+             * Check
+             * @enum {string}
+             */
+            check: "min_judge" | "min_trajectory";
+            /** Floor */
+            floor: number;
+            /** Score */
+            score: number;
+        };
         /** UpdateWorkflowRequest */
         UpdateWorkflowRequest: {
             /**
@@ -10776,6 +11463,8 @@ export interface components {
             history: components["schemas"]["TemplateHistoryItem"][];
             /** @description With `?version=`: that version's counted runs. */
             evidence?: components["schemas"]["VersionEvidence"] | null;
+            /** @description A highly rated version the golden cases keep from replacing the offered template (17.3). */
+            held?: components["schemas"]["HeldVersionOut"] | null;
         };
         /** WorkflowVersionItem */
         WorkflowVersionItem: {
@@ -10803,6 +11492,8 @@ export interface components {
              * @description When it was published (6.6); unset for a draft.
              */
             published_at?: string | null;
+            /** @description What the golden cases said when it was published (17.3); unset when the workflow had none. */
+            gate?: components["schemas"]["GateRecordOut"] | null;
         };
         /**
          * WorkflowVersionResponse
@@ -12727,7 +13418,7 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Only these actions; may be given several times. */
-                action?: ("run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "workspace.agent_rules_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "definition_draft.created" | "template.promoted" | "template.withdrawn" | "template.hidden" | "template.published" | "template.unpublished" | "skill.created" | "skill.versioned" | "skill.published" | "prompt.captured" | "prompt.created" | "prompt.versioned" | "prompt.published" | "tool_connection.created" | "tool_connection.secret_set" | "tool_connection.listed" | "tool_connection.session_opened" | "tool_connection.resource_read" | "tool_connection.prompt_rendered" | "tool_connection.tool_tried" | "tool.created" | "tool.versioned" | "tool.published" | "tool.tested")[] | null;
+                action?: ("workflow.case_added" | "workflow.case_replaced" | "workflow.case_deleted" | "workflow.rubric_changed" | "workflow.evaluation_started" | "workflow.evaluation_ended" | "run.created" | "run.rerun" | "run.cancel_requested" | "run.ended" | "repo.created" | "gate.approved" | "gate.rejected" | "gate.changes_requested" | "gate.sent_back_by_checks" | "gate.sent_back_by_review" | "gate.findings_sent_back" | "gate.expired" | "write.not_as_planned" | "write.plan_stale" | "breaker.tripped" | "breaker.resumed" | "breaker.cancelled" | "breaker.expired" | "adaptation.proposed" | "adaptation.applied" | "adaptation.rejected" | "adaptation.expired" | "sandbox.remove_requested" | "sandbox.removed" | "connection.added" | "connection.removed" | "connection.needs_attention" | "github.review_received" | "github.review_ignored" | "jira.site_updated" | "jira.projects_changed" | "jira.fields_mapped" | "jira.trigger_created" | "jira.trigger_updated" | "jira.trigger_deleted" | "jira.trigger_fired" | "jira.trigger_failed" | "jira.webhook_registered" | "jira.webhook_deleted" | "jira.webhook_failed" | "policy.updated" | "pricing.updated" | "workspace.settings_changed" | "workspace.run_record_changed" | "workspace.agent_rules_changed" | "run_record.pushed" | "run_record.skipped" | "run_record.failed" | "workflow.created" | "workflow.updated" | "workflow.restored" | "workflow.published" | "run.rated" | "run.rating_cleared" | "run.question_asked" | "definition_draft.created" | "template.promoted" | "template.withdrawn" | "template.hidden" | "template.published" | "template.unpublished" | "skill.created" | "skill.versioned" | "skill.published" | "prompt.captured" | "prompt.created" | "prompt.versioned" | "prompt.published" | "tool_connection.created" | "tool_connection.secret_set" | "tool_connection.listed" | "tool_connection.session_opened" | "tool_connection.resource_read" | "tool_connection.prompt_rendered" | "tool_connection.tool_tried" | "tool.created" | "tool.versioned" | "tool.published" | "tool.tested")[] | null;
                 /** @description Only entries about this run. */
                 run_id?: string | null;
                 /** @description Entries at or after this time. */
@@ -14397,13 +15088,13 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `already_published` */
+            /** @description `already_published`, or the golden cases refuse the version (`not_evaluated`, `evaluation_incomplete`, `scored_worse`, with the cases; 17.3) */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WorkflowErrorDetail"];
+                    "application/json": components["schemas"]["WorkflowErrorDetail"] | components["schemas"]["GateRefusedDetail"];
                 };
             };
             /** @description `cannot_publish`, with its issues */
@@ -14493,6 +15184,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description The golden cases refuse the version (17.3) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GateRefusedDetail"];
+                };
             };
             /** @description `cannot_publish` (the version could not run, with its issues) or `invalid_parameters` (with the reason for each) */
             422: {
@@ -14635,6 +15335,570 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    listWorkflowCases: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CasesResponse"];
+                };
+            };
+            /** @description No such workspace or workflow */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    addWorkflowCase: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaseRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseOut"];
+                };
+            };
+            /** @description No such workspace or workflow */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `case_exists` or `case_limit` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseProblemDetail"];
+                };
+            };
+            /** @description `invalid_case` or `case_does_not_fit` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseProblemDetail"];
+                };
+            };
+        };
+    };
+    proposeWorkflowCase: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaseFromRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseProposalOut"];
+                };
+            };
+            /** @description No such workflow, or no such run of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `run_not_usable` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replaceWorkflowCase: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                workflow_id: string;
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaseRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseOut"];
+                };
+            };
+            /** @description No such workspace, workflow or case */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `case_sealed` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseProblemDetail"];
+                };
+            };
+            /** @description `invalid_case` or `case_does_not_fit` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseProblemDetail"];
+                };
+            };
+        };
+    };
+    deleteWorkflowCase: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                workflow_id: string;
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such workspace, workflow or case */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getWorkflowRubric: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RubricOut"];
+                };
+            };
+            /** @description No such workspace or workflow */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    setWorkflowRubric: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RubricRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RubricOut"];
+                };
+            };
+            /** @description No such workspace or workflow */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `invalid_case`: not a rubric */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseProblemDetail"];
+                };
+            };
+        };
+    };
+    deleteWorkflowRubric: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such workspace or workflow */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `case_does_not_fit`: a case needs it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseProblemDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    startWorkflowEvaluation: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartEvaluationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluationOut"];
+                };
+            };
+            /** @description No such workspace, workflow or version */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `evaluation_running`, `no_cases` or `copilot_connection_required` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `case_does_not_fit` this version */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseProblemDetail"];
+                };
+            };
+        };
+    };
+    getWorkflowEvaluation: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                workflow_id: string;
+                evaluation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluationOut"];
+                };
+            };
+            /** @description No such workspace, workflow or evaluation */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancelWorkflowEvaluation: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                workflow_id: string;
+                evaluation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluationOut"];
+                };
+            };
+            /** @description No such workspace, workflow or evaluation */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `evaluation_ended` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getWorkflowGate: {
+        parameters: {
+            query: {
+                version: number;
+                target: "composite" | "template";
+                /** @description For `planned`; default: the workspace's. */
+                provider?: ("claude" | "copilot") | null;
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GateOut"];
+                };
+            };
+            /** @description No such workspace, workflow or version */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

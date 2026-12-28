@@ -132,6 +132,28 @@ const ACTIONS: Record<AuditAction, ActionInfo> = {
     icon: BadgeCheckIcon,
     category: "workflows",
   },
+  "workflow.case_added": { label: "Golden case added", icon: FilePlusIcon, category: "workflows" },
+  "workflow.case_replaced": {
+    label: "Golden case replaced",
+    icon: FilePenIcon,
+    category: "workflows",
+  },
+  "workflow.case_deleted": {
+    label: "Golden case deleted",
+    icon: Trash2Icon,
+    category: "workflows",
+  },
+  "workflow.rubric_changed": { label: "Rubric changed", icon: FilePenIcon, category: "workflows" },
+  "workflow.evaluation_started": {
+    label: "Evaluation started",
+    icon: PlayIcon,
+    category: "workflows",
+  },
+  "workflow.evaluation_ended": {
+    label: "Evaluation ended",
+    icon: ListChecksIcon,
+    category: "workflows",
+  },
   "run.rated": { label: "Run rated", icon: ThumbsUpIcon, category: "runs" },
   "run.rating_cleared": { label: "Rating removed", icon: EraserIcon, category: "runs" },
   "run.question_asked": {
@@ -414,6 +436,12 @@ const WITHDRAWN: Record<string, string> = {
 };
 
 /** One line saying what an entry did, as plain text (never HTML). */
+/** " with an override: <reason>" of a publication the golden cases refused (17.3). */
+function overrideNote(d: Details): string {
+  const reason = text(record(d, "gate"), "override_reason");
+  return reason ? ` with an override: ${reason}` : "";
+}
+
 export function describe(event: AuditEvent): string {
   const d = event.details;
   switch (event.action) {
@@ -589,7 +617,9 @@ export function describe(event: AuditEvent): string {
       const workflow = text(d, "workflow_id") ?? "A workflow";
       const version = count(d, "version");
       const at = version > 0 ? ` v${version}` : "";
-      if (event.action === "workflow.published") return `Published ${workflow}${at}`;
+      if (event.action === "workflow.published") {
+        return `Published ${workflow}${at}${overrideNote(d)}`;
+      }
       if (event.action === "workflow.created") {
         const source = record(d, "extracted_from");
         const from = typeof source.workflow_id === "string" ? source.workflow_id : null;
@@ -633,6 +663,31 @@ export function describe(event: AuditEvent): string {
       const replaces = count(d, "replaces");
       return `${which} is now offered as a template${replaces > 0 ? ` in place of v${replaces}` : ""}`;
     }
+    case "workflow.case_added":
+    case "workflow.case_replaced":
+    case "workflow.case_deleted": {
+      const workflow = text(d, "workflow_id") ?? "a workflow";
+      const verb = {
+        "workflow.case_added": "Added",
+        "workflow.case_replaced": "Replaced",
+        "workflow.case_deleted": "Deleted",
+      }[event.action];
+      const sealed = d.sealed === true ? "sealed " : "";
+      return `${verb} ${sealed}golden case ${text(d, "case") ?? ""} of ${workflow}`;
+    }
+    case "workflow.rubric_changed": {
+      const workflow = text(d, "workflow_id") ?? "a workflow";
+      return `${d.hash === null ? "Removed" : "Set"} the rubric of ${workflow}`;
+    }
+    case "workflow.evaluation_started":
+    case "workflow.evaluation_ended": {
+      const workflow = text(d, "workflow_id") ?? "A workflow";
+      const version = count(d, "version");
+      const which = `${workflow}${version > 0 ? ` v${version}` : ""}`;
+      if (event.action === "workflow.evaluation_started") return `Started evaluating ${which}`;
+      const status = text(d, "status");
+      return join(`Evaluation of ${which} ended`, status);
+    }
     case "template.published":
     case "template.unpublished": {
       const workflow = text(d, "workflow_id") ?? "A workflow";
@@ -648,6 +703,7 @@ export function describe(event: AuditEvent): string {
         `Published ${which} as a template${templateVersion > 0 ? ` (version ${templateVersion})` : ""}`,
         parameters > 0 ? `${parameters} parameter${parameters === 1 ? "" : "s"}` : "no parameters",
         replaces > 0 ? `replaces v${replaces}` : null,
+        overrideNote(d).replace(/^ /, "") || null,
       );
     }
     case "definition_draft.created": {

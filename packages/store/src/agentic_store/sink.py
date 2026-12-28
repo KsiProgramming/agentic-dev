@@ -47,7 +47,7 @@ from agentic_engine.events import (
 from agentic_runtime import Usage
 from agentic_store.audit import AuditAction, audit, usd
 from agentic_store.learning import status_of, write_record
-from agentic_store.models import AuditEvent, Run, RunEventRow
+from agentic_store.models import EVALUATION_TRIGGER, AuditEvent, Run, RunEventRow
 from agentic_store.record_setting import RecordStatus, apply_outcome
 from agentic_store.workspace_templates import refresh
 
@@ -319,7 +319,8 @@ async def _audit_end(session: AsyncSession, event: RunEvent) -> None:
 async def _write_learning(session: AsyncSession, event: RunEvent) -> None:
     """The run's learning record (9.9), in the transaction of its end event."""
     run = await session.get(Run, event.run_id, populate_existing=True)
-    if run is None:
+    if run is None or run.trigger == EVALUATION_TRIGGER:
+        # An evaluation run says nothing about how people's runs go (17.3).
         return
     # In a savepoint: learning must never stop a run from ending. If it fails, the record and the
     # template refresh of this run are lost (logged), and the end event is still written.

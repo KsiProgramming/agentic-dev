@@ -11,6 +11,10 @@ in the console; it is cancelled once its outcome is read, so nothing is pushed. 
 the recorded outcomes again with today's checks, with no model and no database; `--check` exits 1
 on a regression against each template's `baseline.json`. `judge` asks the rubric judge (17.2)
 about runs already stored, to see how far it can be trusted.
+
+A case that got worse than its baseline entry is written only with `--accept "<reason>"`, and
+`replay --check --against <ref>` fails on a case worse than in the baseline at `ref` unless such
+a reason was written for it (17.3).
 """
 
 import argparse
@@ -21,6 +25,7 @@ import logging
 import os
 import re
 import signal
+import subprocess
 import sys
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -33,12 +38,14 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from agentic_engine.golden import (
+    Accepted,
     CaseSet,
     GoldenCase,
     GoldenOutcome,
     GoldenReport,
     GoldenResult,
     Recording,
+    is_worse,
     judge,
     new_report,
     regressions,
@@ -202,11 +209,12 @@ def write_baseline(
     provider: str | None,
     model: str | None,
     dirty: bool = False,
+    accept: str | None = None,
 ) -> tuple[list[str], list[str]]:
     """Write `<out>/<template>/recordings/<case>.json` and `baseline.json`, laid out as `evals/`.
     A run that could not be judged replaces nothing, and a partial set keeps the other cases'
-    entries. Returns the cases left as they were, and those whose passing entry is replaced by a
-    failing one, which the person who commits it must mean."""
+    entries. Returns the cases not judged, and those worse than their entry (17.3), which are
+    written only with `accept`, the reason kept beside them."""
     everything = {c.id: c for c in load_cases(root)}
     held = {
         r.case
@@ -222,18 +230,34 @@ def write_baseline(
         # A judge that failed this time would drop the levels replay guards the case with.
         and not (r.case in held and not (r.verdict and r.verdict.levels))
     }
+    left = sorted({c.id for c in cases} - set(judged))
+    entries = {
+        r.case: r
+        for template in {c.template for c in cases}
+        if (before := load_baseline(root, template))
+        for r in before.results
+    }
+    worse: list[str] = []
+    for name, result in list(judged.items()):
+        before_entry = entries.get(name)
+        if before_entry is None:
+            continue
+        accepted = before_entry.accepted
+        if is_worse(before_entry, result):
+            worse.append(name)
+            if accept is None:
+                del judged[name]
+                continue
+            accepted = Accepted(reason=accept, status=before_entry.status, score=before_entry.score)
+        elif accepted and not is_worse(accepted, result):
+            accepted = None  # it recovered
+        judged[name] = result.model_copy(update={"accepted": accepted})
     for recording in recordings:
         if recording.case in judged:
             case = everything[recording.case]
             write_json(out / case.template / "recordings" / f"{case.id}.json", recording)
-    worse: list[str] = []
     for template in sorted({everything[c].template for c in judged}):
         before = load_baseline(root, template)
-        worse += [
-            r.case
-            for r in (before.results if before else [])
-            if r.status == "passed" and r.case in judged and judged[r.case].status != "passed"
-        ]
         merged = {r.case: r for r in before.results} if before else {}
         merged |= {
             name: r.model_copy(
@@ -256,7 +280,7 @@ def write_baseline(
             model=model,
         )
         write_json(out / template / BASELINE, report)
-    return sorted({c.id for c in cases} - set(judged)), sorted(worse)
+    return left, sorted(worse)
 
 
 async def judge_case(
@@ -418,18 +442,22 @@ async def _live(args: argparse.Namespace) -> int:
             provider=provider,
             model=model,
             dirty=args.dirty,
+            accept=args.accept,
         )
         if left:
             print(
                 f"not recorded, as the run or the judge did not judge them: {', '.join(left)}",
                 file=sys.stderr,
             )
-        if worse:
+        if worse and args.accept:
+            print(f"recorded as accepted drops: {', '.join(worse)}", file=sys.stderr)
+        elif worse:
             print(
-                f"these passed in the baseline and now fail: {', '.join(worse)}. Read their runs "
-                "before committing the new baseline",
+                f"not recorded, as they are worse than in the baseline: {', '.join(worse)}. Read "
+                'their runs, then run them again with --accept "<reason>" if it is meant',
                 file=sys.stderr,
             )
+            return 1
     return 0 if report.passed == report.total else 1
 
 
@@ -555,8 +583,67 @@ async def _judge(args: argparse.Namespace) -> int:
         await engine.dispose()
 
 
-def replay(root: Path, pattern: str) -> tuple[GoldenReport, list[str]]:
-    """Judge the recordings again, and say what regressed against the baselines."""
+def _git(root: Path, *args: str) -> str:
+    done = subprocess.run(
+        ["git", "-C", str(root), *args], capture_output=True, encoding="utf-8", check=False
+    )
+    if done.returncode != 0:
+        raise SystemExit(f"Golden eval: git {' '.join(args)} failed: {done.stderr.strip()}")
+    return done.stdout
+
+
+def baselines_at(root: Path, ref: str, templates: Sequence[str]) -> dict[str, GoldenReport]:
+    """The baseline of each template as it is at `ref`; a template with none there is left out."""
+    _git(root, "rev-parse", "--verify", f"{ref}^{{commit}}")
+    found: dict[str, GoldenReport] = {}
+    for template in templates:
+        path = f"{template}/{BASELINE}"
+        if not _git(root, "ls-tree", "--name-only", ref, "--", path).strip():
+            continue
+        text = _git(root, "show", f"{ref}:./{path}")
+        try:
+            found[template] = GoldenReport.model_validate_json(text)
+        except ValueError as e:
+            raise SystemExit(f"Golden eval: {path} at {ref} cannot be read: {e}") from None
+    return found
+
+
+def worse_than(
+    report: GoldenReport,
+    accepted_in: dict[str, GoldenReport],
+    earlier: dict[str, GoldenReport],
+    ref: str,
+) -> list[str]:
+    """One line per case worse in `report` than in `earlier` (the baselines at `ref`), unless the
+    baseline here accepts it: with a reason `ref` does not have yet, and no worse than written."""
+    now = {r.case: r for r in report.results}
+    lines: list[str] = []
+    for template, baseline in earlier.items():
+        here = accepted_in.get(template)
+        entries = {r.case: r for r in here.results} if here else {}
+        for before in baseline.results:
+            after = now.get(before.case)
+            if after is None or not is_worse(before, after):
+                continue
+            entry = entries.get(before.case)
+            if (
+                entry
+                and entry.accepted
+                and entry.accepted != before.accepted
+                and not is_worse(entry, after)
+            ):
+                continue
+            lines.append(
+                f"{before.case}: worse than in {ref} ({before.status} {_score(before.score)}, "
+                f"now {after.status} {_score(after.score)}); if it is meant, record it with "
+                '--update-baseline --accept "<reason>"'
+            )
+    return lines
+
+
+def replay(root: Path, pattern: str, against: str | None = None) -> tuple[GoldenReport, list[str]]:
+    """Judge the recordings again, and say what regressed against the baselines here and, with
+    `against`, against those of that git ref."""
     cases = _select(root, pattern, "full")
     recordings = load_recordings(root, cases)
     rubrics = load_rubrics(root)
@@ -584,12 +671,16 @@ def replay(root: Path, pattern: str) -> tuple[GoldenReport, list[str]]:
             found.append(f"{case.id}: has no recording")
         elif case.id not in {r.case for r in entries}:
             found.append(f"{case.id}: is not in its template's baseline")
+    if against:
+        templates = sorted({c.template for c in cases})
+        earlier = baselines_at(root, against, templates)
+        found += worse_than(report, baselines, earlier, against)
     return report, found
 
 
 async def _replay(args: argparse.Namespace) -> int:
     root: Path = args.root or find_root()
-    report, found = replay(root, args.cases)
+    report, found = replay(root, args.cases, args.against)
     for result in report.results:
         print("\n".join(format_result(result)))
     print(f"{report.passed} of {report.total} recorded cases passed")
@@ -630,6 +721,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         "--judge-provider", choices=["copilot", "claude"], help="default: the runs' provider"
     )
     live.add_argument("--update-baseline", action="store_true")
+    live.add_argument("--accept", help="why a worse case is written to the baseline anyway")
     live.add_argument("--commit", help="the commit being evaluated, where there is no checkout")
     live.add_argument("--dirty", action="store_true", help="the tree has uncommitted changes")
     live.add_argument("--pid-file", type=Path, help="write the process id here, to interrupt it")
@@ -657,11 +749,16 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     again = sub.add_parser("replay", help="judge the recordings again, no model")
     common(again)
     again.add_argument("--check", action="store_true", help="exit 1 on a regression")
+    again.add_argument("--against", help="a git ref whose baselines no case may be worse than")
     again.add_argument("--out", type=Path, help="write the report as JSON")
     args = parser.parse_args(argv)
     if args.command == "live" and args.no_judge and args.update_baseline:
         # A baseline with no levels would no longer hold the judge's score.
         parser.error("--update-baseline needs the judge: drop --no-judge")
+    if args.command == "live" and args.accept is not None:
+        args.accept = args.accept.strip()
+        if not args.accept or not args.update_baseline:
+            parser.error("--accept takes a reason and goes with --update-baseline")
     return args
 
 

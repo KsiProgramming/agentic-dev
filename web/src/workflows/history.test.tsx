@@ -109,3 +109,22 @@ test("a withdrawal for another reason is just withdrawn", () => {
     templateOutcome(row({ withdrawn_at: "2026-12-02T10:00:00Z", withdrawn_reason: "low_rating" })),
   ).toBe("Withdrawn");
 });
+
+test("a held version says why, and each template version what the gate said", () => {
+  show({
+    error: null,
+    retry: () => {},
+    held: { version: 4, code: "scored_worse" },
+    data: [
+      row({
+        template_version: 3,
+        version: 3,
+        gate: { state: "override", cases: 2, passed: 1, override_reason: "Wrong case" },
+      }),
+    ],
+  });
+  expect(screen.getByTestId("template-held").textContent).toContain(
+    "Version 4 is held back: it does worse on the golden cases.",
+  );
+  expect(screen.getByText("Published with an override: Wrong case")).toBeDefined();
+});

@@ -40,7 +40,7 @@ async def test_upgrade_head_creates_run_tables(postgres_url: str) -> None:
         table_names = list(tables)
     await engine.dispose()
 
-    assert version == "0065_mcp_resources_prompts"
+    assert version == "0066_workflow_evaluations"
     assert {
         "runs",
         "run_events",
@@ -72,6 +72,10 @@ async def test_upgrade_head_creates_run_tables(postgres_url: str) -> None:
         "custom_tool_publications",
         "definition_drafts",
         "definition_draft_events",
+        "workflow_cases",
+        "workflow_rubrics",
+        "workflow_evaluations",
+        "evaluation_results",
     } | CHECKPOINT_TABLES <= set(table_names)
     # The migrations match the `agentic_store` models.
     await asyncio.to_thread(command.check, config)
@@ -982,6 +986,19 @@ async def test_the_branch_commit_log_revision_downgrades_and_upgrades(postgres_u
     assert "commit_log" not in await branch_columns(postgres_url)
     await asyncio.to_thread(command.upgrade, config, "head")
     assert "commit_log" in await branch_columns(postgres_url)
+
+
+async def test_the_evaluations_revision_downgrades_and_upgrades(postgres_url: str) -> None:
+    config = Config(str(ALEMBIC_INI))
+    config.set_main_option("sqlalchemy.url", postgres_url)
+    await asyncio.to_thread(command.upgrade, config, "head")
+
+    await asyncio.to_thread(command.downgrade, config, "0065_mcp_resources_prompts")
+    assert "evaluation_results" not in await table_names(postgres_url)
+    assert "evaluation" not in await run_columns(postgres_url)
+    await asyncio.to_thread(command.upgrade, config, "head")
+    assert "evaluation_results" in await table_names(postgres_url)
+    assert "evaluation" in await run_columns(postgres_url)
 
 
 async def branch_columns(postgres_url: str) -> set[str]:

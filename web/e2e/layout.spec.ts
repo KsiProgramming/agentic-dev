@@ -32,6 +32,7 @@ import { ensureShownSkill } from "./skills";
 import { readyDraft } from "./definitions";
 import { ensureShownTool } from "./tools";
 import { createWorkflow, publishedTemplate, workflowFromTemplate } from "./workflows";
+import { gatedWorkflow } from "./gate";
 import { mockEditShare } from "./edit-share-mock";
 import { mockWhyGate, WHY_RUN } from "./why-mock";
 
@@ -127,6 +128,55 @@ test("runs", async ({ page }) => {
   await expect(page.getByRole("navigation", { name: "Views" })).toBeVisible();
   await expect(page.getByRole("status")).toHaveCount(0); // the list has loaded
   await checkPage(page, "runs");
+});
+
+/** A run that fills every column: a long name, a repo and branch, a wait, someone's Copilot and
+ * a pull request. Served in place of the list, so it holds whatever the database has. */
+const WIDE_RUN = {
+  id: "0f8fad5b-d9cb-469f-a165-70867728950e",
+  workspace_id: "00000000-0000-0000-0000-000000000001",
+  status: "waiting",
+  workflow: {
+    id: "wide",
+    name: "Audit and document every service of the platform 1798467703096",
+    version: 1,
+  },
+  repo: { url: "https://github.com/a-long-organisation-name/a-long-repository-name" },
+  branch: "agent/release-candidate-2027-first-quarter",
+  created_at: new Date().toISOString(),
+  started_at: new Date().toISOString(),
+  trigger: "manual",
+  provider: "copilot",
+  providers: ["claude", "copilot"],
+  copilot_login: "a-rather-long-github-login",
+  pr_url: "https://github.com/a-long-organisation-name/a-long-repository-name/pull/12345",
+  usage: {
+    input_tokens: 9_000_000,
+    output_tokens: 900_000,
+    cache_read_tokens: 0,
+    cache_write_tokens: 0,
+    estimated_usd: 1234.56,
+    cost_complete: false,
+  },
+  active_ms: 45_296_000,
+  waiting_ms: 266_400_000,
+  measured_at: new Date().toISOString(),
+};
+
+test("runs, with a row that fills every column", async ({ page }) => {
+  await page.route(
+    (url) => url.origin === new URL(apiURL).origin && url.pathname === "/runs",
+    async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { items: [WIDE_RUN], next_cursor: null } });
+    },
+  );
+  await page.goto("/runs");
+  const row = page.locator(`[data-run-id="${WIDE_RUN.id}"]`).filter({ visible: true });
+  await expect(row).toContainText("a-rather-long-github-login");
+  await checkPage(page, "runs-wide-row");
+  // What is cut keeps its full value.
+  await expect(row.getByTitle(WIDE_RUN.workflow.name)).toBeVisible();
 });
 
 test("inbox, with a gate under review", async ({ page, request }) => {
@@ -364,6 +414,24 @@ test("published templates: the gallery card, the run sheet and the publish sheet
     .getByRole("button", { name: "Fill from a file" })
     .click();
   await checkSheetOpen(page, "publish-template-fill");
+});
+
+test("golden cases, the publishing gate and a case saved from a run", async ({ page, request }) => {
+  test.slow();
+  const { id, runId } = await gatedWorkflow(request, "layout");
+  await page.goto(`/workflows/${id}`);
+  await page.getByRole("button", { name: "Golden cases" }).click();
+  await expect(page.getByTestId("case-writes-notes")).toBeVisible();
+  await checkSheetOpen(page, "golden-cases-sheet");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Publish version 2" }).click();
+  await expect(page.getByTestId("planned-runs")).toBeVisible();
+  await expectNoHorizontalScroll(page);
+  await screenshot(page, "publish-gate");
+  await page.goto(`/runs/${runId}`);
+  await page.getByRole("button", { name: "Save as golden case" }).click();
+  await expect(page.getByTestId("usual-figures")).toBeVisible();
+  await checkSheetOpen(page, "save-case-sheet");
 });
 
 test("workflows", async ({ page, request }) => {

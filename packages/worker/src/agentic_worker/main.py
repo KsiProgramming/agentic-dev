@@ -225,6 +225,7 @@ from agentic_store import (
     RerunBranchesError,
     StoredDefinitionDraft,
     StoredDraft,
+    StoredEvaluation,
     StoredQuestion,
     StoredRun,
     UnloadableRun,
@@ -233,14 +234,18 @@ from agentic_store import (
     cancel_requested,
     claim_definition_draft,
     claim_draft,
+    claim_evaluation,
     claim_question,
     claim_run,
     connection_secret,
     copy_run_artifacts,
     dequeue_job,
     drop_old_bundles,
+    due_evaluations,
+    enqueue_evaluation,
     enqueue_run,
     expire_gates,
+    forget_case_run,
     get_github_installation,
     get_provider_settings,
     kept_sandbox_run_ids,
@@ -370,6 +375,8 @@ class WorkerSettings(BaseSettings):
     queue_stale_s: float = Field(default=60.0, gt=0)
     # How often the worker looks for such runs (and once when it starts).
     queue_sweep_s: float = Field(default=15.0, gt=0)
+    # How often evaluations are checked for a case run that has stopped or run out of time (17.3).
+    evaluation_sweep_s: float = Field(default=2.0, gt=0)
     # How often kept sandboxes past their time to live are removed, and saved bundles past their
     # run's retention dropped (12.3).
     sandbox_sweep_s: float = Field(default=60.0, gt=0)
@@ -930,6 +937,28 @@ async def _sweep_gates(worker: Worker, redis: Redis) -> None:
         except Exception:
             log.warning("could not expire waiting gates", exc_info=True)
         await asyncio.sleep(worker.settings.gate_sweep_s)
+
+
+async def _sweep_evaluations(worker: Worker, redis: Redis) -> None:
+    """Every `evaluation_sweep_s`, queue the evaluations whose next step can be taken (17.3): one
+    whose case run has stopped or run out of time, or whose step was left behind. It stops the case
+    runs past their time and those of ended evaluations: it runs beside the job loop, which may
+    be busy with that very run."""
+    from agentic_worker.evaluation_jobs import stop_case_run
+
+    while True:
+        try:
+            due = await due_evaluations(worker.sessions, worker.settings.queue_stale_s)
+            for run_id in due.overrun:
+                await stop_case_run(worker, redis, run_id)
+            for evaluation_id, run_id in due.orphaned:
+                await stop_case_run(worker, redis, run_id)
+                await forget_case_run(worker.sessions, evaluation_id)
+            for evaluation_id in due.evaluations:
+                await enqueue_evaluation(redis, evaluation_id)
+        except Exception:
+            log.warning("the evaluation sweep failed", exc_info=True)
+        await asyncio.sleep(worker.settings.evaluation_sweep_s)
 
 
 async def _sweep_queue(worker: Worker, redis: Redis) -> None:
@@ -1606,18 +1635,24 @@ async def _clone_token(
     """An installation token to clone the run's repo with (private repos need one), or `None`
     to clone anonymously: the repo is not on GitHub, or no token could be had (the clone then
     works for public repos only)."""
-    if target is None or worker.github is None:
+    if target is None:
         return None
-    if (
-        isinstance(worker.github, FakeGithubApp)
-        and target.full_name.split("/", 1)[0] != FAKE_ACCOUNT
-    ):
+    return await installation_token_for(worker, run_id, target.installation_id, target.full_name)
+
+
+async def installation_token_for(
+    worker: Worker, subject: UUID, installation_id: int, full_name: str
+) -> SecretStr | None:
+    """An installation token to read `full_name` with, or `None` to read it anonymously."""
+    if worker.github is None:
+        return None
+    if isinstance(worker.github, FakeGithubApp) and full_name.split("/", 1)[0] != FAKE_ACCOUNT:
         # The fake App's token is not GitHub's, which refuses it even for a public repo (17.1).
         return None
     try:
-        return await worker.github.installation_token(target.installation_id)
+        return await worker.github.installation_token(installation_id)
     except (GithubApiError, InstallationNotFoundError) as e:
-        log.warning("run %s: no GitHub token for the clone (%s); cloning anonymously", run_id, e)
+        log.warning("%s: no GitHub token for the clone (%s); cloning anonymously", subject, e)
         return None
 
 
@@ -1914,7 +1949,15 @@ async def _fail(run: StoredRun, sink: EventSink, last_seq: int, error: str) -> N
 
 async def _next_job(
     worker: Worker, redis: Redis
-) -> StoredRun | UnloadableRun | StoredDraft | StoredQuestion | StoredDefinitionDraft | None:
+) -> (
+    StoredRun
+    | UnloadableRun
+    | StoredDraft
+    | StoredQuestion
+    | StoredDefinitionDraft
+    | StoredEvaluation
+    | None
+):
     """An abandoned run to resume if there is one, else the next job from the run queue or the
     Architect's draft queue (waiting up to `queue_poll_s` on both); `None` if there is none. A
     run may be one this worker cannot load. An abandoned draft is queued again by the sweep, not
@@ -1928,6 +1971,13 @@ async def _next_job(
     if job is None:
         return None
     kind, job_id = job
+    if kind == "evaluation":
+        evaluation = await claim_evaluation(
+            worker.sessions, job_id, settings.worker_id, settings.lease_ttl_s
+        )
+        if evaluation is None:
+            log.warning("evaluation %s is not queued and free to claim; skipped", job_id)
+        return evaluation
     if kind == "definition":
         definition = await claim_definition_draft(
             worker.sessions, job_id, settings.worker_id, settings.lease_ttl_s
@@ -2039,6 +2089,8 @@ async def run(
             stack.push_async_callback(_stop_task, webhooks)
             answers = asyncio.create_task(_sweep_answers(worker, redis))
             stack.push_async_callback(_stop_task, answers)
+            evaluations = asyncio.create_task(_sweep_evaluations(worker, redis))
+            stack.push_async_callback(_stop_task, evaluations)
             while not stop.is_set():
                 job = await _next_job(worker, redis)
                 if isinstance(job, UnloadableRun):
@@ -2052,6 +2104,10 @@ async def run(
                     from agentic_worker.question_jobs import process_question
 
                     await _until_stopped(process_question(worker, job, stop), stop)
+                elif isinstance(job, StoredEvaluation):
+                    from agentic_worker.evaluation_jobs import process_evaluation
+
+                    await _until_stopped(process_evaluation(worker, job, redis), stop)
                 elif isinstance(job, StoredDefinitionDraft):
                     from agentic_worker.definition_jobs import process_definition
 

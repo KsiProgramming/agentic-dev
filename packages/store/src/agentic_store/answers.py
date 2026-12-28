@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_store.approvals import _approval, _last_gate_waiting, _now, _pass  # pyright: ignore
 from agentic_store.audit import audit
-from agentic_store.models import Approval, Run
+from agentic_store.models import EVALUATION_TRIGGER, Approval, Run
 
 ANSWER_DECIDER: Final = "jira:comment"
 """`decided_by` of the approval that continues a wait."""
@@ -64,6 +64,7 @@ async def waiting_runs(
     workspace or the run."""
     query = select(Run).where(
         Run.status == "waiting",
+        Run.trigger != EVALUATION_TRIGGER,
         Run.waiting_gate["wait_for"].is_not(None),
         (Run.gate_expires_at.is_(None)) | (Run.gate_expires_at > func.now()),
     )

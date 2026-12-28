@@ -80,18 +80,22 @@ function RunStatusBadge({ run }: { run: RunSummary }) {
 function RunName({ run, className }: { run: RunSummary; className?: string }) {
   return (
     <div className={cn("flex min-w-0 flex-col", className)}>
-      <Link href={`/runs/${run.id}`} className={cn(STRETCHED, "truncate")}>
+      <Link
+        href={`/runs/${run.id}`}
+        title={run.workflow.name}
+        className={cn(STRETCHED, "truncate")}
+      >
         {run.workflow.name}
       </Link>
-      <span className="flex items-center gap-1.5 text-caption text-muted-foreground">
+      <span className="flex flex-wrap items-center gap-x-1.5 text-caption text-muted-foreground">
         <IdChip id={run.id} label="run id" focusable={false} className={IN_ROW} />
         <span aria-hidden="true">·</span>
         <RunTrigger run={run} />
         {run.providers.includes("copilot") || run.copilot_login ? (
-          <>
+          <span className="flex max-w-full min-w-0 items-center gap-1.5">
             <span aria-hidden="true">·</span>
             <ProvidersFact run={run} />
-          </>
+          </span>
         ) : null}
       </span>
     </div>
@@ -148,15 +152,22 @@ function Started({ run, now }: { run: RunSummary; now: number }) {
 
 /** The run's duration, the time it worked, then the time it waited at gates on its own:
  * "2m 00s · waited 1h 00m". */
-function RunTime({ run, now }: { run: RunSummary; now: number }) {
+function RunTime({ run, now, inTable }: { run: RunSummary; now: number; inTable?: boolean }) {
   const { activeMs, waitingMs } = runTimes(run, now);
   const waiting = run.status === "waiting";
   return (
-    <span data-testid="run-time" className="text-foreground-secondary tabular-nums">
+    // In a table narrower than `2xl` the wait goes under the duration, so the page fits.
+    <span
+      data-testid="run-time"
+      className={cn(
+        "text-foreground-secondary tabular-nums",
+        inTable && "max-2xl:flex max-2xl:flex-col",
+      )}
+    >
       <Duration ms={activeMs} />
       {waitingMs > 0 || waiting ? (
         <span className={waiting ? "text-status-waiting" : "text-foreground-secondary"}>
-          {" · "}
+          <span className={cn(inTable && "max-2xl:hidden")}>{" · "}</span>
           <WaitingTime ms={waitingMs} live={waiting} />
         </span>
       ) : null}
@@ -189,10 +200,10 @@ function Cost({ run }: { run: RunSummary }) {
 }
 
 /** The repo (mono), with the branch the run works on under it when it is not the default. */
-function Repo({ run }: { run: RunSummary }) {
+function Repo({ run, className }: { run: RunSummary; className?: string }) {
   if (!run.repo) return <span className="text-placeholder">—</span>;
   return (
-    <div className="flex max-w-64 min-w-0 flex-col">
+    <div className={cn("flex max-w-64 min-w-0 flex-col", className)}>
       <span
         title={run.repo.url}
         className="truncate font-mono text-caption text-foreground-secondary"
@@ -200,7 +211,10 @@ function Repo({ run }: { run: RunSummary }) {
         {repoLabel(run.repo.url)}
       </span>
       {run.branch ? (
-        <span className="flex min-w-0 items-center gap-1 text-caption text-muted-foreground">
+        <span
+          title={run.branch}
+          className="flex min-w-0 items-center gap-1 text-caption text-muted-foreground"
+        >
           <GitBranchIcon aria-hidden="true" className="size-3 shrink-0" />
           <span className="sr-only">Branch </span>
           <span className="truncate font-mono">{run.branch}</span>
@@ -209,6 +223,11 @@ function Repo({ run }: { run: RunSummary }) {
     </div>
   );
 }
+
+/** The two columns with text of any length are cut at these widths, so that from `lg`, where the
+ * table has no scroll box of its own, it never makes the page wider than the screen. */
+const NAME_WIDTH = "max-w-48 min-[1440px]:max-w-64 2xl:max-w-72";
+const REPO_WIDTH = "max-w-32 min-[1440px]:max-w-44 2xl:max-w-56";
 
 /** A date header sticks under the top bar (`h-14`) while its rows scroll by. */
 const DATE_HEADER =
@@ -228,7 +247,11 @@ export function RunsTable({
   baseUrl?: string;
 }) {
   return (
-    <Table aria-label={label} containerClassName="lg:overflow-x-visible">
+    <Table
+      aria-label={label}
+      containerClassName="lg:overflow-x-visible"
+      className="lg:max-xl:[&_td]:px-2 lg:max-xl:[&_th]:px-2"
+    >
       <TableHeader>
         <TableRow>
           <TableHead>Status</TableHead>
@@ -255,17 +278,17 @@ export function RunsTable({
               <TableCell>
                 <RunStatusBadge run={run} />
               </TableCell>
-              <TableCell className="max-w-72">
-                <RunName run={run} />
+              <TableCell>
+                <RunName run={run} className={NAME_WIDTH} />
               </TableCell>
               <TableCell>
-                <Repo run={run} />
+                <Repo run={run} className={REPO_WIDTH} />
               </TableCell>
               <TableCell>
                 <Started run={run} now={now} />
               </TableCell>
               <TableCell>
-                <RunTime run={run} now={now} />
+                <RunTime run={run} now={now} inTable />
               </TableCell>
               <TableCell className="text-right">
                 <Cost run={run} />

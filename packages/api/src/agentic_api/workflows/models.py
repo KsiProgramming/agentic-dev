@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator, m
 
 from agentic_api.definitions.from_draft import FromDraftIn
 from agentic_api.runs.models import TemplateRun
+from agentic_api.workflows.evaluation_models import GateOverride, GateRecordOut, HeldVersionOut
 from agentic_api.workspaces.models import RunLimits, budget_field
 from agentic_engine.nodes import blank_spec
 from agentic_engine.spec import MAX_OPS, GraphOp, NodeId, OpErrorCode, ValidationIssue
@@ -124,6 +125,10 @@ class PublishWorkflowRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     version: int = Field(ge=1, description="The version to publish; it must be able to run.")
+    override: GateOverride | None = Field(
+        default=None,
+        description="Publish although the golden cases refuse it (17.3). Only after an evaluation.",
+    )
 
 
 class ExtractedWorkflowRef(BaseModel):
@@ -185,6 +190,11 @@ class WorkflowVersionItem(BaseModel):
     restored_from: int | None = Field(description="The version a restore copied, if one did.")
     published_at: datetime | None = Field(
         default=None, description="When it was published (6.6); unset for a draft."
+    )
+    gate: GateRecordOut | None = Field(
+        default=None,
+        description="What the golden cases said when it was published (17.3); unset when the "
+        "workflow had none.",
     )
 
 
@@ -289,6 +299,10 @@ class PublishTemplateRequest(BaseModel):
         "version's spec (`setParam`'s addressing). Refused with `invalid_parameters`.",
     )
 
+    override: GateOverride | None = Field(
+        default=None,
+        description="Publish although the golden cases refuse it (17.3). Only after an evaluation.",
+    )
     from_draft: FromDraftIn | None = Field(
         default=None,
         description="The draft whose publishing details this saves (15.5): marked saved.",
@@ -346,6 +360,7 @@ class TemplateHistoryItem(BaseModel):
     replaced_by: int | None = Field(
         default=None, description="The template version that replaced it."
     )
+    gate: GateRecordOut | None = Field(default=None, description="The golden cases' say (17.3).")
 
 
 class VersionEvidence(BaseModel):
@@ -363,4 +378,9 @@ class WorkflowTemplateResponse(BaseModel):
     history: list[TemplateHistoryItem] = Field(description="Every published version, newest first.")
     evidence: VersionEvidence | None = Field(
         default=None, description="With `?version=`: that version's counted runs."
+    )
+    held: HeldVersionOut | None = Field(
+        default=None,
+        description="A highly rated version the golden cases keep from replacing the offered "
+        "template (17.3).",
     )

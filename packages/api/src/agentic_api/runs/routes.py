@@ -41,6 +41,7 @@ from agentic_api.runs.models import (
     RunCall,
     RunCounts,
     RunDetail,
+    RunEvaluationRef,
     RunFeature,
     RunFeatures,
     RunGate,
@@ -161,6 +162,7 @@ from agentic_store import (
     request_cancel,
     request_sandbox_removal,
     resolve_workflow,
+    run_evaluation_of,
     run_spec,
     saved_changes,
     set_rating,
@@ -434,8 +436,11 @@ async def get(run_id: UUID, request: Request) -> RunDetail:
     row = await get_run_summary(_sessions(request), run_id)
     if row is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"run {run_id} not found")
+    async with _sessions(request)() as session:
+        evaluation = await run_evaluation_of(session, run_id)
     return RunDetail(
         **_summary_fields(request, row),
+        evaluation=RunEvaluationRef.model_validate(evaluation) if evaluation else None,
         input=row.input,
         failure_reason=row.failure_reason,
         sandbox=_sandbox(row.sandbox),
