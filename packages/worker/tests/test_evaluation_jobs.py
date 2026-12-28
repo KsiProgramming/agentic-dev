@@ -459,3 +459,20 @@ async def test_a_private_repos_token_goes_to_git_by_its_environment_only(
     ((url, env),) = seen
     assert token not in url and token not in str(failed.value)
     assert "Authorization" in env or "AUTHORIZATION" in env
+
+
+async def test_a_case_run_past_its_time_is_stopped_by_the_only_worker(
+    sessions: Sessions, postgres_url: str, redis_url: str, tmp_path: Path
+) -> None:
+    demo, agents = Demo(tmp_path), Agents()
+    agents.slow = True
+    team = await new_team(sessions, demo)
+    await team.add(sessions, team.case(timeout_s=1))
+    async with stack(demo, postgres_url, redis_url, agents, lease_heartbeat_s=0.2) as redis:
+        done = await team.evaluate(sessions, redis, 1)
+
+    async with sessions() as session:
+        (result,) = await results_of(session, done.id)
+    assert (result.result.status, result.result.error) == ("error", "timed out after 1 s")
+    (run,) = await evaluation_runs(sessions, team.workspace)
+    assert run.status == "cancelled"

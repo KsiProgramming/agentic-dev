@@ -16,7 +16,7 @@ from agentic_api.workflows.evaluation_models import (
     ScoreOut,
 )
 from agentic_engine.golden import CaseDecision, Score, WorkflowCase, confirmed, is_worse
-from agentic_store import StoredCase, StoredEvaluation, StoredResult
+from agentic_store import FINISHED_STATUSES, StoredCase, StoredEvaluation, StoredResult
 
 # A sealed case's `sealed` flag may be set after an evaluation froze it, so the current flag and
 # the frozen one are both looked at.
@@ -125,7 +125,7 @@ def evaluation_out(
             side="previous" if current.side == "previous" else "new",
             run_id=current.run_id,
         )
-        if current and not current.stored
+        if current and not current.stored and evaluation.status not in FINISHED_STATUSES
         else None,
         results=[
             result_out(

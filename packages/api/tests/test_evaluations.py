@@ -226,7 +226,7 @@ async def test_both_publications_refuse_and_allow_by_the_gate(
     team = Team(client, workspace)
     await team.create()
     path = "/publish" if target == "composite" else "/template"
-    body = {} if target == "composite" else {**META, "parameters": []}
+    body: dict[str, Any] = {} if target == "composite" else {**META, "parameters": []}
 
     async def publish(version: int, reason: str | None = None):
         more = {"override": {"reason": reason}} if reason is not None else {}
@@ -305,6 +305,24 @@ async def test_an_evaluation_is_started_once_and_cancelled(
     async with sessions() as session:
         stored = await get_evaluation(session, workspace, team.id, UUID(started.json()["id"]))
     assert stored.cancel_requested_at is not None
+
+
+async def test_a_case_added_again_unsealed_does_not_show_what_the_sealed_one_found(
+    client: AsyncClient, workspace: UUID, sessions: Sessions
+) -> None:
+    team = Team(client, workspace)
+    await team.create()
+    await team.add(sealed=True, expect={"ends": "completed", "files": [MARKER]})
+    await team.call("POST", "/publish", json={"version": 1})
+    await team.version_2()
+    await evaluate(sessions, team, 2, ["failed", "failed"], "composite", leak=MARKER)
+    assert (await team.call("DELETE", "/cases/docs")).status_code == 204
+
+    await team.add()
+    listed = await team.call("GET", "/cases")
+
+    assert MARKER not in listed.text
+    assert listed.json()["items"][0]["last_result"] is None
 
 
 async def test_what_a_sealed_case_expects_is_in_no_response(

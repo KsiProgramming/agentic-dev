@@ -19,7 +19,6 @@ from uuid import UUID
 
 from pydantic import JsonValue, SecretStr
 from redis.asyncio import Redis
-from sqlalchemy import select
 
 from agentic_engine.golden import (
     GoldenOutcome,
@@ -163,7 +162,7 @@ async def _connection(worker: "Worker", evaluation: StoredEvaluation) -> tuple[U
     raise StepError("the Copilot connection the evaluation uses is gone or needs attention")
 
 
-async def _stop(worker: "Worker", redis: Redis, run_id: UUID) -> None:
+async def stop_case_run(worker: "Worker", redis: Redis, run_id: UUID) -> None:
     """Cancel a case run unless it has ended. It is not waited for: this worker may be the one
     that ends it."""
     try:
@@ -387,7 +386,13 @@ async def _read(worker: "Worker", redis: Redis, evaluation: StoredEvaluation) ->
         if not due:
             step_done(row, status="waiting")
             return
-        status = await session.scalar(select(Run.status).where(Run.id == current.run_id))
+        run = await session.get(Run, current.run_id, populate_existing=True)
+        # Not stopped in time: still going, stopped by the sweep, or it worked for too long.
+        late = run is not None and (
+            current.overran
+            or run.status not in ("waiting", "completed", "failed", "cancelled")
+            or (run.active_ms or 0) >= case.timeout_s * 1000
+        )
     repo = _Repo(worker, evaluation)
     try:
         outcome = await collect(worker.sessions, current.run_id, case, repo.files)
@@ -396,7 +401,7 @@ async def _read(worker: "Worker", redis: Redis, evaluation: StoredEvaluation) ->
         outcome = GoldenOutcome(
             error=short_reason(f"the run could not be read: {type(e).__name__}")
         )
-    if status not in ("waiting", "completed", "failed", "cancelled"):
+    if late:
         outcome = outcome.model_copy(update={"error": f"timed out after {case.timeout_s} s"})
     version = evaluation.version
     if current.side == "previous" and evaluation.previous_version is not None:
@@ -410,7 +415,7 @@ async def _read(worker: "Worker", redis: Redis, evaluation: StoredEvaluation) ->
 async def _close_run(
     worker: "Worker", redis: Redis, evaluation: StoredEvaluation, current: CurrentRun
 ) -> None:
-    await _stop(worker, redis, current.run_id)
+    await stop_case_run(worker, redis, current.run_id)
     async with worker.sessions.begin() as session:
         row = await held_evaluation(session, evaluation.id, worker.settings.worker_id)
         if row is None:
@@ -424,7 +429,7 @@ async def _step(worker: "Worker", redis: Redis, evaluation: StoredEvaluation) ->
     current = evaluation.current
     if evaluation.cancel_requested_at is not None:
         if current is not None:
-            await _stop(worker, redis, current.run_id)
+            await stop_case_run(worker, redis, current.run_id)
         await _finish(worker, evaluation, "cancelled")
     elif current is None:
         await _start(worker, redis, evaluation)

@@ -186,7 +186,7 @@ async def cases(workflow_id: str, request: Request, workspace_id: Workspace) -> 
     await _spec(request, workspace_id, workflow_id, None)
     async with _sessions(request)() as session:
         stored = await list_cases(session, workspace_id, workflow_id)
-        last = await latest_results(session, workspace_id, workflow_id)
+        last = await latest_results(session, workspace_id, workflow_id, [c.case for c in stored])
     return CasesResponse(
         items=[case_out(c, last.get(c.case.id)) for c in stored], max_cases=MAX_CASES
     )

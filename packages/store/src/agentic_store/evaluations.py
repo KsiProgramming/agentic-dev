@@ -10,7 +10,7 @@ completed evaluation of the version against the current cases and hands both ver
 `agentic_engine.golden.decide`."""
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Final, Literal
 from uuid import UUID, uuid4
@@ -123,14 +123,15 @@ class StoredRubric:
 
 @dataclass(frozen=True)
 class CurrentRun:
-    """The case run an evaluation waits for. `result` is set once it is stored and the run only
-    has to be cancelled."""
+    """The case run an evaluation waits for. `stored` is set once its result is kept and the run
+    only has to be cancelled; `overran` once the sweep stops it for passing its time limit."""
 
     case: str
     side: str
     attempt: int
     run_id: UUID
     stored: bool = False
+    overran: bool = False
 
 
 @dataclass(frozen=True)
@@ -464,11 +465,14 @@ async def reusable_results(
     provider: str,
 ) -> dict[str, Score]:
     """The result of each case that `version` already has: the same case, rubric and provider, no
-    older than `REUSE_DAYS`, and judged. The newest evaluation's runs of a case count."""
+    older than `REUSE_DAYS`, and judged. The newest evaluation's runs of a case count. Only a
+    completed evaluation's: one that was cancelled or failed is no bar."""
     hashes = [c.hash for c in cases]
     rows = await session.scalars(
         select(EvaluationResultRow)
+        .join(WorkflowEvaluationRow, WorkflowEvaluationRow.id == EvaluationResultRow.evaluation_id)
         .where(
+            WorkflowEvaluationRow.status == "completed",
             EvaluationResultRow.workspace_id == workspace_id,
             EvaluationResultRow.workflow_id == workflow_id,
             EvaluationResultRow.version == version,
@@ -627,6 +631,7 @@ def _current(raw: dict[str, JsonValue] | None) -> CurrentRun | None:
         attempt=int(str(raw["attempt"])),
         run_id=UUID(str(raw["run_id"])),
         stored=bool(raw.get("stored")),
+        overran=bool(raw.get("overran")),
     )
 
 
@@ -639,6 +644,7 @@ def current_json(current: CurrentRun | None) -> dict[str, JsonValue] | None:
         "attempt": current.attempt,
         "run_id": str(current.run_id),
         "stored": current.stored,
+        "overran": current.overran,
     }
 
 
@@ -768,20 +774,23 @@ async def latest_evaluation(
 
 
 async def latest_results(
-    session: AsyncSession, workspace_id: UUID, workflow_id: str
+    session: AsyncSession, workspace_id: UUID, workflow_id: str, cases: Sequence[WorkflowCase]
 ) -> dict[str, tuple[int, StoredResult]]:
-    """The newest result of each case on any version: `(version, result)`."""
+    """The newest result of each case on any version: `(version, result)`. Only of the case as it
+    is now: an earlier case of the same id may have been sealed."""
     rows = await session.scalars(
         select(EvaluationResultRow)
         .where(
             EvaluationResultRow.workspace_id == workspace_id,
             EvaluationResultRow.workflow_id == workflow_id,
             EvaluationResultRow.side == "new",
+            EvaluationResultRow.case_hash.in_([c.hash for c in cases]),
         )
         .distinct(EvaluationResultRow.case_id)
         .order_by(EvaluationResultRow.case_id, EvaluationResultRow.id.desc())
     )
-    return {r.case_id: (r.version, _result(r)) for r in rows}
+    now = {(c.id, c.hash) for c in cases}
+    return {r.case_id: (r.version, _result(r)) for r in rows if (r.case_id, r.case_hash) in now}
 
 
 async def request_evaluation_cancel(
@@ -924,7 +933,6 @@ def finish_evaluation(
     session: AsyncSession, row: WorkflowEvaluationRow, status: str, failure: str | None = None
 ) -> None:
     step_done(row, status=status)
-    row.current = None
     row.failure = failure
     row.finished_at = func.now()
     audit(
@@ -942,11 +950,37 @@ def finish_evaluation(
     )
 
 
-async def due_evaluations(sessions: async_sessionmaker[AsyncSession], stale_s: float) -> list[UUID]:
-    """The evaluations to announce on the queue now: a waiting one whose run has stopped or passed
-    its time limit, a running one whose lease lapsed, and a queued one not announced for
-    `stale_s`. A step claimed `MAX_STEP_ATTEMPTS` times ends the evaluation."""
+@dataclass(frozen=True)
+class Due:
+    """What the sweep has to do: evaluations to announce on the queue, case runs past their time
+    to stop, and `(evaluation, run)` of ended evaluations whose run may still be alive."""
+
+    evaluations: list[UUID]
+    overrun: list[UUID]
+    orphaned: list[tuple[UUID, UUID]]
+
+
+async def forget_case_run(sessions: async_sessionmaker[AsyncSession], evaluation_id: UUID) -> None:
+    """Drop the current run of an ended evaluation, once it has been stopped."""
+    async with sessions.begin() as session:
+        await session.execute(
+            update(WorkflowEvaluationRow)
+            .where(
+                WorkflowEvaluationRow.id == evaluation_id,
+                WorkflowEvaluationRow.status.in_(FINISHED_STATUSES),
+            )
+            .values(current=None)
+        )
+
+
+async def due_evaluations(sessions: async_sessionmaker[AsyncSession], stale_s: float) -> Due:
+    """Queue a waiting evaluation whose run has stopped or passed its time limit, a running one
+    whose lease lapsed, and a queued one not announced for `stale_s`. A step claimed
+    `MAX_STEP_ATTEMPTS` times ends the evaluation. A case run past its limit is stopped by the
+    caller: the worker that would read the evaluation may be the one running it."""
     ids: list[UUID] = []
+    overrun: list[UUID] = []
+    orphaned: list[tuple[UUID, UUID]] = []
     async with sessions.begin() as session:
         lapsed = await session.scalars(
             select(WorkflowEvaluationRow)
@@ -977,6 +1011,13 @@ async def due_evaluations(sessions: async_sessionmaker[AsyncSession], stale_s: f
             ):
                 row.status = "queued"
                 row.enqueued_at = None
+                if current is not None:
+                    status = await session.scalar(
+                        select(Run.status).where(Run.id == current.run_id)
+                    )
+                    if status not in (None, *STOPPED_RUN_STATUSES):
+                        overrun.append(current.run_id)
+                        row.current = current_json(replace(current, overran=True))
         await session.flush()
         queued = await session.scalars(
             select(WorkflowEvaluationRow)
@@ -992,7 +1033,16 @@ async def due_evaluations(sessions: async_sessionmaker[AsyncSession], stale_s: f
         for row in queued:
             row.enqueued_at = func.now()
             ids.append(row.id)
-    return ids
+        ended = await session.scalars(
+            select(WorkflowEvaluationRow).where(
+                WorkflowEvaluationRow.status.in_(FINISHED_STATUSES),
+                WorkflowEvaluationRow.current.is_not(None),
+            )
+        )
+        for row in ended:
+            if current := _current(row.current):
+                orphaned.append((row.id, current.run_id))
+    return Due(ids, overrun, orphaned)
 
 
 def timeout_of(row: WorkflowEvaluationRow, case_id: str) -> int:

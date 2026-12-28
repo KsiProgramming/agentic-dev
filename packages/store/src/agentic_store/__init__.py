@@ -215,6 +215,7 @@ from agentic_store.edit_share import (
     edit_share_history,
 )
 from agentic_store.evaluations import (
+    FINISHED_STATUSES,
     MAX_CASES,
     MAX_REASON,
     CaseChange,
@@ -246,6 +247,7 @@ from agentic_store.evaluations import (
     delete_rubric,
     due_evaluations,
     finish_evaluation,
+    forget_case_run,
     gate_for,
     get_case,
     get_evaluation,
@@ -655,6 +657,7 @@ __all__ = [
     "FINISHED_DEFINITION_STATUSES",
     "FINISHED_DRAFT_STATUSES",
     "FINISHED_QUESTION_STATUSES",
+    "FINISHED_STATUSES",
     "GITHUB",
     "GITHUB_USER",
     "JIRA",
@@ -991,6 +994,7 @@ __all__ = [
     "finish_draft",
     "finish_evaluation",
     "finish_question",
+    "forget_case_run",
     "frozen_run_record",
     "gate_for",
     "get_agent_rules",

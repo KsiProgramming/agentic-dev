@@ -245,6 +245,7 @@ from agentic_store import (
     enqueue_evaluation,
     enqueue_run,
     expire_gates,
+    forget_case_run,
     get_github_installation,
     get_provider_settings,
     kept_sandbox_run_ids,
@@ -940,12 +941,20 @@ async def _sweep_gates(worker: Worker, redis: Redis) -> None:
 
 async def _sweep_evaluations(worker: Worker, redis: Redis) -> None:
     """Every `evaluation_sweep_s`, queue the evaluations whose next step can be taken (17.3): one
-    whose case run has stopped or run out of time, or whose step was left behind."""
+    whose case run has stopped or run out of time, or whose step was left behind. It stops the case
+    runs past their time and those of ended evaluations: it runs beside the job loop, which may
+    be busy with that very run."""
+    from agentic_worker.evaluation_jobs import stop_case_run
+
     while True:
         try:
-            for evaluation_id in await due_evaluations(
-                worker.sessions, worker.settings.queue_stale_s
-            ):
+            due = await due_evaluations(worker.sessions, worker.settings.queue_stale_s)
+            for run_id in due.overrun:
+                await stop_case_run(worker, redis, run_id)
+            for evaluation_id, run_id in due.orphaned:
+                await stop_case_run(worker, redis, run_id)
+                await forget_case_run(worker.sessions, evaluation_id)
+            for evaluation_id in due.evaluations:
                 await enqueue_evaluation(redis, evaluation_id)
         except Exception:
             log.warning("the evaluation sweep failed", exc_info=True)

@@ -11,6 +11,7 @@ from pydantic import JsonValue
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from agentic_engine.edit_share import sum_counts
 from agentic_engine.events import RunEvent
 from agentic_engine.gate import GateDecision
 from agentic_engine.golden import GoldenResult, WorkflowCase
@@ -21,6 +22,7 @@ from agentic_store import (
     CaseExistsError,
     CaseLimitError,
     CaseSealedError,
+    CurrentRun,
     EvaluationRunError,
     EvaluationRunningError,
     GateRefusedError,
@@ -30,15 +32,19 @@ from agentic_store import (
     StoredEvaluation,
     add_case,
     add_result,
+    baselines,
     claim_evaluation,
     count_runs,
     create_evaluation,
     create_run,
     create_workflow,
+    current_json,
     delete_case,
     delete_rubric,
+    due_evaluations,
     evaluations,
     finish_evaluation,
+    forget_case_run,
     gate_for,
     get_offered,
     held_evaluation,
@@ -57,18 +63,25 @@ from agentic_store import (
     set_rubric,
     unpublish_template,
 )
-from agentic_store.baselines import baselines_in
+from agentic_store.answers import waiting_runs
+from agentic_store.architect_metrics import plan_samples
+from agentic_store.baselines import baselines_in, plan_baselines_in
 from agentic_store.edit_share import edit_share_history
 from agentic_store.evaluations import reusable_results
 from agentic_store.models import (
     DEFAULT_WORKSPACE_ID,
     AuditEvent,
     Run,
+    RunEventRow,
     RunLearning,
     Workflow,
+    WorkflowEvaluationRow,
     WorkflowPublication,
     WorkflowVersion,
 )
+from agentic_store.pr_review import latest_pr_run
+from agentic_store.record_setting import RunRecordSetting, put_run_record_setting
+from agentic_store.run_search import run_stats_by_source
 
 pytestmark = pytest.mark.integration
 
@@ -543,50 +556,179 @@ async def test_a_newer_version_is_promoted_only_when_the_gate_allows_it(
     assert await offered(sessions, workflow_id) == 2
 
 
+async def test_a_cancelled_evaluation_is_no_bar(sessions: Sessions) -> None:
+    workflow_id = await a_workflow(sessions, versions=2)
+    await with_case(sessions, workflow_id)
+    await evaluate(sessions, workflow_id, 1, {"docs": ["passed"]}, None)
+    stopped = await evaluate(sessions, workflow_id, 1, {"docs": ["failed"]}, None)
+    async with sessions.begin() as session:
+        await session.execute(
+            update(WorkflowEvaluationRow)
+            .where(WorkflowEvaluationRow.id == stopped.id)
+            .values(status="cancelled")
+        )
+
+    async with sessions() as session:
+        held = await reusable_results(session, W, workflow_id, 1, [case()], "", "claude")
+
+    assert held["docs"].status == "passed"
+
+
+async def test_the_sweep_stops_a_case_run_that_outlives_its_time_or_its_evaluation(
+    sessions: Sessions,
+) -> None:
+    workflow_id = await a_workflow(sessions)
+    await with_case(sessions, workflow_id)
+    spec = parse_spec(flow_spec(workflow_id))
+    run_id = await create_run(sessions, spec, "go", trigger="evaluation")
+    async with sessions.begin() as session:
+        started = await create_evaluation(
+            session,
+            W,
+            workflow_id,
+            version=1,
+            target="composite",
+            provider="claude",
+            copilot_connection=None,
+        )
+    current = current_json(CurrentRun("docs", "new", 1, run_id))
+    mine = update(WorkflowEvaluationRow).where(WorkflowEvaluationRow.id == started.id)
+    long_ago = func.now() - timedelta(hours=1)
+    async with sessions.begin() as session:
+        await session.execute(mine.values(status="waiting", current=current))
+        await session.execute(
+            update(Run).where(Run.id == run_id).values(status="running", started_at=long_ago)
+        )
+
+    due = await due_evaluations(sessions, 60)
+    assert run_id in due.overrun and started.id in due.evaluations
+
+    # The step that reads it keeps dying: the evaluation ends and its run is still to be stopped.
+    async with sessions.begin() as session:
+        await session.execute(mine.values(status="running", lease_expires_at=long_ago, attempt=3))
+    due = await due_evaluations(sessions, 60)
+    assert (started.id, run_id) in due.orphaned
+    await forget_case_run(sessions, started.id)
+    assert (started.id, run_id) not in (await due_evaluations(sessions, 60)).orphaned
+
+
 # --- evaluation runs stay out ------------------------------------------------------------------
 
 
 async def test_an_evaluations_run_is_left_out_of_everything_people_count(
+    sessions: Sessions, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The same run is read by every reader as a person's, and by none as an evaluation's."""
+    monkeypatch.setattr(baselines, "MIN_RUNS", 1)
+    workflow_id = await a_workflow(sessions)
+    spec = parse_spec(flow_spec(workflow_id))
+    run_id = await create_run(sessions, spec, "go", workflow_version=(workflow_id, 1))
+    pr_url = f"https://github.com/acme/demo/pull/{uuid4().int % 10**9}"
+    now = datetime.now(UTC)
+    mine = update(Run).where(Run.id == run_id)
+    events: list[tuple[str, str | None, dict[str, JsonValue]]] = [
+        ("node_started", "a", {}),
+        ("usage", "a", {"estimated_usd": "0.5"}),
+        ("plan_made", "a", {"round": 1, "tasks": [{}, {}]}),
+        ("pr_opened", "a", {"head": "b", "commit": "c" * 40}),
+    ]
+    async with sessions.begin() as session:
+        for seq, (kind, node, payload) in enumerate(events, 1):
+            session.add(
+                RunEventRow(
+                    run_id=run_id,
+                    seq=seq,
+                    type=kind,
+                    node_id=node,
+                    payload=payload,
+                    created_at=now,
+                )
+            )
+        await session.execute(
+            mine.values(
+                status="completed",
+                finished_at=now,
+                pr_url=pr_url,
+                edit_counts=sum_counts([]).model_dump(mode="json"),
+                estimated_usd=1,
+                jira_issue={"cloud_id": "site", "key": "AB-1"},
+            )
+        )
+
+    async def seen_by() -> dict[str, bool]:
+        async with sessions() as session:
+            found = {
+                "cost baselines": await baselines_in(session, W, workflow_id, {"a"}, min_runs=1)
+                is not None,
+                "plan baselines": await plan_baselines_in(session, W, workflow_id, {"a"})
+                is not None,
+                "edit share": bool(
+                    (await edit_share_history(session, W, workflow_id=workflow_id)).by_version
+                ),
+                "plan samples": any(
+                    p.run_id == str(run_id) for p in await plan_samples(session, W)
+                ),
+            }
+        listed, _ = await list_run_summaries(sessions, W, limit=200)
+        changed = await list_changed_run_summaries(sessions, W, since=now - timedelta(1))
+        hits = await search_runs(sessions, W, workflow_id=workflow_id)
+        stats = await run_stats_by_source(sessions, W, sources=[workflow_id])
+        found["runs list"] = run_id in [r.id for r in listed]
+        found["changes feed"] = run_id in [r.id for _, r in changed]
+        found["search"] = run_id in [h.id for h in hits]
+        found["stats"] = bool(stats)
+        found["pull request"] = await latest_pr_run(sessions, [W], pr_url) is not None
+        async with sessions.begin() as session:
+            await session.execute(
+                mine.values(
+                    status="waiting",
+                    waiting_gate={
+                        "node_id": "a",
+                        "wait_for": {"after_comment_id": "1", "issue": {"key": "AB-1"}},
+                    },
+                )
+            )
+        found["waiting for an answer"] = bool(await waiting_runs(sessions, run_id=run_id))
+        async with sessions.begin() as session:
+            await session.execute(mine.values(status="completed", waiting_gate=None))
+        return found
+
+    before = await seen_by()
+    assert all(before.values()), before
+    counted = await count_runs(sessions, W)
+    async with sessions.begin() as session:
+        await session.execute(mine.values(trigger="evaluation"))
+    after = await seen_by()
+    assert not any(after.values()), after
+    assert await count_runs(sessions, W) != counted
+
+
+async def test_an_evaluations_run_has_no_record_learning_approval_or_rating(
     sessions: Sessions,
 ) -> None:
     workflow_id = await a_workflow(sessions)
+    await put_run_record_setting(sessions, W, RunRecordSetting(enabled=True))
     spec = parse_spec(flow_spec(workflow_id))
-    run_id = await create_run(
-        sessions,
-        spec,
-        "go",
-        workflow_version=(workflow_id, 1),
-        trigger="evaluation",
-        evaluation={"evaluation_id": str(uuid4()), "case": "docs", "workflow_id": workflow_id},
-    )
-    listed, _ = await list_run_summaries(sessions, W, limit=200)
-    before_counts = await count_runs(sessions, W)
-    other = await create_run(sessions, spec, "go")
-    after_counts = await count_runs(sessions, W)
-    assert after_counts != before_counts and other
-    before_counts = after_counts
-    sink = PostgresEventSink(sessions)
-    async with sessions() as session:
-        start = await session.scalar(select(func.now()))
-        run = await session.get_one(Run, run_id)
-    assert start is not None
-    assert run.run_record == {**(run.run_record or {}), "enabled": False}
+    try:
+        run_id = await create_run(
+            sessions,
+            spec,
+            "go",
+            workflow_version=(workflow_id, 1),
+            trigger="evaluation",
+            evaluation={"evaluation_id": str(uuid4()), "case": "docs", "workflow_id": workflow_id},
+        )
+        async with sessions() as session:
+            run = await session.get_one(Run, run_id)
+    finally:
+        await put_run_record_setting(sessions, W, RunRecordSetting())
+    assert run.run_record is not None and run.run_record["enabled"] is False
     assert run.policy["sandbox_ttl_s"] == 1
+    sink = PostgresEventSink(sessions)
     for seq, event in enumerate(["run_started", "run_completed"], 1):
-        await sink.emit(RunEvent(run_id=run_id, seq=seq, type=event, created_at=start))
-
-    assert run_id not in [r.id for r in listed]
-    assert run_id not in [r.id for r in (await list_run_summaries(sessions, W, limit=200))[0]]
-    changed = await list_changed_run_summaries(sessions, W, since=run.created_at - timedelta(1))
-    assert run_id not in [r.id for _, r in changed]
-    assert await count_runs(sessions, W) == before_counts
-    assert run_id not in [h.id for h in await search_runs(sessions, W, workflow_id=workflow_id)]
+        await sink.emit(RunEvent(run_id=run_id, seq=seq, type=event, created_at=datetime.now(UTC)))
     async with sessions() as session:
         assert await session.get(RunLearning, run_id) is None
-        assert await baselines_in(session, W, workflow_id, {"a"}) is None
-    async with sessions() as session:
-        history = await edit_share_history(session, W, workflow_id=workflow_id)
-    assert history.by_version == []
     with pytest.raises(RunNotRatableError):
         async with sessions.begin() as session:
             await set_rating(session, W, run_id, "up")
