@@ -14,7 +14,14 @@ from uuid import UUID
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from agentic_engine.golden import GoldenCase, GoldenOutcome, GoldenResult, Recording, judge
+from agentic_engine.golden import (
+    GoldenCase,
+    GoldenOutcome,
+    GoldenResult,
+    Recording,
+    judge,
+    workflow_hash,
+)
 from agentic_engine.golden.rubric import Rubric, Verdict
 from agentic_engine.templates import get_template
 from agentic_sandbox import RepoSource
@@ -34,6 +41,12 @@ log = logging.getLogger(__name__)
 
 STOPPED: Final = ("waiting", "completed", "failed", "cancelled")
 CANCEL_WAIT_S: Final = 120.0
+
+
+def _workflow_of(case: GoldenCase) -> str:
+    template = get_template(case.template)
+    assert template is not None  # the case was validated
+    return workflow_hash(template.build_spec(case.parameters))
 
 
 async def create_case_run(sessions: Sessions, workspace: GoldenWorkspace, case: GoldenCase) -> UUID:
@@ -136,6 +149,7 @@ def recording_of(
         sha=case.sha,
         parameters=case.parameters,
         input=case.input,
+        workflow_hash=_workflow_of(case),
         recorded_at=at,
         commit=commit,
         provider=provider,
@@ -149,10 +163,17 @@ def replay_case(
     case: GoldenCase, recording: Recording, rubric: Rubric | None = None
 ) -> GoldenResult:
     """Judge the recording; one of another repo, commit, options or input cannot be judged, nor
-    one whose judge's levels were given under another rubric than `rubric`."""
+    one of another workflow (17.3) or whose judge's levels were given under another rubric than
+    `rubric`."""
     ran = (recording.repo, recording.sha, recording.parameters, recording.input)
     if ran != (case.repo, case.sha, case.parameters, case.input):
         stale = GoldenOutcome(error="the recording is of another version of the case: record anew")
+        return judge(case, stale)
+    if recording.workflow_hash != _workflow_of(case):
+        stale = GoldenOutcome(
+            error="the template's workflow changed since the recording: record anew with "
+            f"`uv run python scripts/golden_eval.py full --cases {case.id} --update-baseline`"
+        )
         return judge(case, stale)
     verdict = recording.verdict
     # Only levels can go stale: a verdict that says why there are none holds under any rubric.

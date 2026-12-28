@@ -42,6 +42,15 @@ class JudgedItem(_Model):
     reason: str = ""
 
 
+class Accepted(_Model):
+    """A drop a person accepted when the baseline was written (17.3): why, and the entry it was
+    worse than."""
+
+    reason: str = Field(min_length=1)
+    status: CaseStatus
+    score: float | None = None
+
+
 class GoldenResult(_Model):
     """How one case went."""
 
@@ -58,6 +67,9 @@ class GoldenResult(_Model):
     verdict: Verdict | None = None
     unchecked: list[str] = Field(
         default_factory=list[str], description="The floors that were not looked at, and why."
+    )
+    accepted: Accepted | None = Field(
+        default=None, description="In a baseline: why this case is allowed to be worse (17.3)."
     )
 
 

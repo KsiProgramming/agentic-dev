@@ -3,6 +3,7 @@
 import argparse
 import logging
 import re
+import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -15,6 +16,7 @@ from agentic_engine.golden import (
     GoldenCase,
     GoldenOutcome,
     GoldenReport,
+    GoldenResult,
     GoldenUsage,
     Recording,
     Trajectory,
@@ -163,6 +165,7 @@ def test_a_partial_update_keeps_the_other_entries_and_an_error_replaces_nothing(
         commit="d",
         provider="copilot",
         model="auto",
+        accept="the finding is gone",
     )
 
     assert left == [two.id]
@@ -668,3 +671,108 @@ def test_the_committed_recordings_hold_no_reason_and_no_token() -> None:
         # Every `reasons` is the empty object, and no finding keeps its message.
         assert not re.search(r'"reasons": (?!\{\})|"message":', text), path
         assert not re.search(r"gho_|ghu_|ghp_|github_pat_|sk-ant", text), path
+
+
+def test_replay_fails_on_a_recording_of_another_workflow(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    baseline_of(tmp_path, golden_set(tmp_path, "one"))
+    path = tmp_path / "audit-codebase" / "recordings" / "one.json"
+    for old in ("0" * 16, None):
+        made = recording("one", FINDING).model_copy(update={"workflow_hash": old})
+        write_json(path, made)
+
+        assert run_replay(tmp_path) == 1
+        error = capsys.readouterr().err
+        assert "regression: one" in error and "workflow changed" in error
+        assert "golden_eval.py full --cases one --update-baseline" in error
+
+
+def update(root: Path, record: Recording, accept: str | None = None) -> tuple[list[str], list[str]]:
+    cases = load_cases(root)
+    return cli.write_baseline(
+        root,
+        root,
+        cases,
+        [judge(cases[0], record.outcome)],
+        [record],
+        commit="d",
+        provider="copilot",
+        model="auto",
+        accept=accept,
+    )
+
+
+def entry(root: Path) -> GoldenResult:
+    baseline = load_baseline(root, "audit-codebase")
+    assert baseline is not None
+    return baseline.results[0]
+
+
+def test_a_worse_case_is_written_only_with_a_reason(tmp_path: Path) -> None:
+    baseline_of(tmp_path, golden_set(tmp_path, "one"))
+    path = tmp_path / "audit-codebase" / "recordings" / "one.json"
+    before = path.read_bytes()
+
+    assert update(tmp_path, recording("one")) == ([], ["one"])
+    assert entry(tmp_path).status == "passed" and path.read_bytes() == before
+
+    assert update(tmp_path, recording("one"), "the finding moved") == ([], ["one"])
+    accepted = entry(tmp_path).accepted
+    assert entry(tmp_path).status == "failed" and accepted is not None
+    assert (accepted.reason, accepted.status, accepted.score) == ("the finding moved", "passed", 1)
+    # Recorded again and no worse, the reason stays; recovered, it goes.
+    assert update(tmp_path, recording("one")) == ([], [])
+    assert entry(tmp_path).accepted == accepted
+    assert update(tmp_path, recording("one", FINDING)) == ([], [])
+    assert entry(tmp_path).accepted is None
+
+
+def git(root: Path, *args: str) -> None:
+    who = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+    subprocess.run(["git", "-C", str(root), *who, *args], check=True, capture_output=True)
+
+
+def test_replay_against_a_ref_fails_on_a_worse_case_until_it_is_accepted(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = tmp_path / "evals"
+    baseline_of(root, golden_set(root, "one"))
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-q", "-m", "main")
+    against = ("--against", "HEAD")
+    assert run_replay(root, *against) == 0
+
+    # A baseline rewritten with no reason hides the drop from the plain check, not from this one.
+    worse = recording("one")
+    write_json(root / "audit-codebase" / "recordings" / "one.json", worse)
+    report = load_baseline(root, "audit-codebase")
+    assert report is not None
+    edited = report.model_copy(update={"results": [judge(load_cases(root)[0], worse.outcome)]})
+    write_json(root / "audit-codebase" / "baseline.json", edited)
+    assert run_replay(root) == 0
+    assert run_replay(root, *against) == 1
+    assert "one: worse than in HEAD" in capsys.readouterr().err
+
+    write_json(root / "audit-codebase" / "baseline.json", report)
+    update(root, worse, "the finding moved")
+    assert run_replay(root, *against) == 0
+
+    # Once that is main, a further drop needs a reason of its own.
+    git(tmp_path, "commit", "-q", "-am", "accepted")
+    assert run_replay(root, *against) == 0
+
+
+def test_replay_against_an_unknown_ref_does_not_pass(tmp_path: Path) -> None:
+    baseline_of(tmp_path, golden_set(tmp_path, "one"))
+    with pytest.raises(SystemExit, match="no-such-ref"):
+        cli.main(["replay", "--check", "--root", str(tmp_path), "--against", "no-such-ref"])
+
+
+@pytest.mark.parametrize(
+    "args", [["--accept", "why"], ["--update-baseline", "--accept", "  "]], ids=["alone", "blank"]
+)
+def test_accept_needs_a_reason_and_an_update(args: list[str]) -> None:
+    with pytest.raises(SystemExit):
+        cli.parse_args(["live", *args])

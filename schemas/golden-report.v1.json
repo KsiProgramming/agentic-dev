@@ -1,5 +1,37 @@
 {
   "$defs": {
+    "Accepted": {
+      "additionalProperties": false,
+      "description": "A drop a person accepted when the baseline was written (17.3): why, and the entry it was\nworse than.",
+      "properties": {
+        "reason": {
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Score"
+        },
+        "status": {
+          "$ref": "#/$defs/CaseStatus"
+        }
+      },
+      "required": [
+        "reason",
+        "status"
+      ],
+      "title": "Accepted",
+      "type": "object"
+    },
     "CaseStatus": {
       "enum": [
         "passed",
@@ -12,6 +44,18 @@
       "additionalProperties": false,
       "description": "How one case went.",
       "properties": {
+        "accepted": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Accepted"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "In a baseline: why this case is allowed to be worse (17.3)."
+        },
         "case": {
           "title": "Case",
           "type": "string"

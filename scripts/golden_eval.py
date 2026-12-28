@@ -139,6 +139,8 @@ def exec_args(args: argparse.Namespace) -> list[str]:
         command += ["--source-workspace", args.source_workspace]
     if args.update_baseline:
         command.append("--update-baseline")
+    if args.accept:
+        command += ["--accept", args.accept]
     return command
 
 
@@ -233,6 +235,7 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--no-build", action="store_true", help="do not rebuild api and worker")
     parser.add_argument("--yes", action="store_true", help="restart even with active runs")
     parser.add_argument("--update-baseline", action="store_true")
+    parser.add_argument("--accept", help="why a worse case is written anyway")
     parser.add_argument("--no-judge", action="store_true", help="do not ask the judge")
     parser.add_argument("--judge-provider", choices=["copilot", "claude"])
     parser.add_argument("--provider", choices=["copilot", "claude"], default="copilot")
