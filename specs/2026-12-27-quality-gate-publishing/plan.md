@@ -54,7 +54,7 @@ Read `web/AGENTS.md` and `specs/design-language.md` first.
 - [x] `gate-result.tsx`, used by `PublishDialog` and `PublishTemplateSheet`: the state, "Run cases" with the number of runs and the cost limit, live progress, the worse cases with before and after and a link to each run, the case changes since the last publish, and "Publish anyway" with a required reason.
 - [x] The history shows "Not evaluated", "Passed its cases" or "Published with an override" with its reason, as plain text or `StatusBadge`. The Template section says why a promotion is held.
 - [x] The run page of an evaluation run says "Evaluation · <case>" and links back to the workflow.
-- [x] **Real refusal:** do the manual check of `validation.md` here, before going on.
+- [ ] **Real refusal:** do the manual check of `validation.md` here, before going on.
 
 ## 6. Case from a run
 

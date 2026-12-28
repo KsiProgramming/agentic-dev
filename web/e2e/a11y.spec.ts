@@ -32,6 +32,7 @@ import { mockCapture, shownWorkflow, ensureShownPrompt } from "./prompts";
 import { ensureShownSkill } from "./skills";
 import { readyDraft } from "./definitions";
 import { ensureShownTool } from "./tools";
+import { gatedWorkflow } from "./gate";
 import { createWorkflow, publishedTemplate, workflowFromTemplate } from "./workflows";
 import { mockEditShare } from "./edit-share-mock";
 import { mockWhyGate, WHY_RUN } from "./why-mock";
@@ -279,6 +280,26 @@ for (const colorScheme of ["light", "dark"] as const) {
       await expectNoSeriousIssues(page);
       await sheet.getByRole("button", { name: "Fill from a file" }).click();
       await expect(sheet.getByLabel("Markdown file: Markdown file")).toBeVisible();
+      await expectNoSeriousIssues(page);
+    });
+
+    test("golden cases, the publishing gate and a case saved from a run have no serious a11y issues", async ({
+      page,
+      request,
+    }) => {
+      test.slow();
+      const { id, runId } = await gatedWorkflow(request, `a11y-${colorScheme}`);
+      await open(page, `/workflows/${id}`);
+      await page.getByRole("button", { name: "Golden cases" }).click();
+      await expect(page.getByTestId("case-writes-notes")).toBeVisible();
+      await expectNoSeriousIssues(page);
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "Publish version 2" }).click();
+      await expect(page.getByTestId("planned-runs")).toBeVisible();
+      await expectNoSeriousIssues(page);
+      await open(page, `/runs/${runId}`);
+      await page.getByRole("button", { name: "Save as golden case" }).click();
+      await expect(page.getByTestId("usual-figures")).toBeVisible();
       await expectNoSeriousIssues(page);
     });
 

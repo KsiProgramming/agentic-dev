@@ -18,7 +18,7 @@ A case is `passed` or `failed` on the output score and the required checks. The 
 
 **The check that runs on every pull request does not measure prompt quality.** It replays the recorded outcomes, the judge's levels among them, through today's checks, with no model. It catches a change that breaks the cases, the checks or the recordings, and nothing else. A change to a template's instructions, tools or model passes it even if it makes the template much worse.
 
-**Before you merge a template change, run the fast set live** (below) and compare the scores with the baseline.
+**Before you merge a template change, record it live** (below). Since 17.3 the check also fails when a template's workflow changed and its cases were not recorded again, and when a case is worse than in `main`'s baseline. A change of model or of a tool's behaviour still passes it.
 
 ## One command
 
@@ -162,3 +162,28 @@ It needs the repository secret `AGENTIC_EVAL_COPILOT_TOKEN`, a Copilot token tha
 **Choose that token with care.** Anyone who can push a branch can run a workflow that reads the secret. Do not use the token of your connection on the stack without looking at its scopes: a GitHub OAuth token with `repo` reads and writes every repository you can reach. Use an account that can reach nothing else.
 
 **A red night** means a case failed or could not be judged. Download the report, look at which items did not hold, and run that case on your stack to read it. Models vary: run it again before changing a template, and change the baseline only when the new behaviour is what you want.
+
+## The template guard (17.3)
+
+Each recording keeps a hash of the workflow it ran (not its name, descriptions, rationales or defaults). `replay --check` fails when the hash differs and names the command that records the case anew. CI runs `replay --check --against origin/main`, which also fails a case that passed on `main` and fails now, or has a lower output score.
+
+`scripts/golden_eval.py full --update-baseline` does not write such a case. Read its run first; to accept the drop, record why:
+
+```bash
+uv run python scripts/golden_eval.py full --cases <id> --update-baseline --accept "<reason>"
+```
+
+The reason is written beside the case in `baseline.json` and is reviewed with the PR.
+
+## A team workflow's cases (17.3)
+
+In the builder, "Golden cases" lists a workflow's cases (at most 20). Add one from a JSON file (the fields above without `template` and `parameters`), or open a stopped run of the workflow and use "Save as golden case". Nothing the run produced is expected until you tick it: check it is right first. `judge_reads` (globs) limits what the judge reads in a large repo.
+
+**Sealed** cases show their name, result and run only. Seal the cases that decide a publication, so that nobody writes instructions to fit them.
+
+## The publishing gate (17.3)
+
+Once a workflow has a case, a version is published only after its cases ran on it. "Run cases" in the publish dialog runs them on your workspace's provider and costs what runs cost; the dialog says how many and the limit. A case is refused when it passed before and fails now, or scores lower, in 2 of 3 runs. To read a refusal, open the two runs it links: the previous version's and this one's.
+
+**Overriding.** "Publish anyway" needs a reason; it is in the audit log and shown on the version. A case that is simply wrong is better fixed or deleted: both are audited and listed in the next publish dialog.
+

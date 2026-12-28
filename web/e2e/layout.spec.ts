@@ -32,6 +32,7 @@ import { ensureShownSkill } from "./skills";
 import { readyDraft } from "./definitions";
 import { ensureShownTool } from "./tools";
 import { createWorkflow, publishedTemplate, workflowFromTemplate } from "./workflows";
+import { gatedWorkflow } from "./gate";
 import { mockEditShare } from "./edit-share-mock";
 import { mockWhyGate, WHY_RUN } from "./why-mock";
 
@@ -364,6 +365,24 @@ test("published templates: the gallery card, the run sheet and the publish sheet
     .getByRole("button", { name: "Fill from a file" })
     .click();
   await checkSheetOpen(page, "publish-template-fill");
+});
+
+test("golden cases, the publishing gate and a case saved from a run", async ({ page, request }) => {
+  test.slow();
+  const { id, runId } = await gatedWorkflow(request, "layout");
+  await page.goto(`/workflows/${id}`);
+  await page.getByRole("button", { name: "Golden cases" }).click();
+  await expect(page.getByTestId("case-writes-notes")).toBeVisible();
+  await checkSheetOpen(page, "golden-cases-sheet");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Publish version 2" }).click();
+  await expect(page.getByTestId("planned-runs")).toBeVisible();
+  await expectNoHorizontalScroll(page);
+  await screenshot(page, "publish-gate");
+  await page.goto(`/runs/${runId}`);
+  await page.getByRole("button", { name: "Save as golden case" }).click();
+  await expect(page.getByTestId("usual-figures")).toBeVisible();
+  await checkSheetOpen(page, "save-case-sheet");
 });
 
 test("workflows", async ({ page, request }) => {

@@ -764,96 +764,99 @@ function Editor({
         }
         description={spec.description ?? "No description."}
         actions={
-          readOnly ? (
-            <>
-              <Button type="button" variant="ghost" onClick={() => setHistoryOpen(true)}>
-                <HistoryIcon aria-hidden="true" data-icon="inline-start" />
-                History
-              </Button>
-              <Button asChild variant="outline">
-                <Link href={versionHref(version.workflow_id, null)}>
-                  <ArrowLeftIcon aria-hidden="true" data-icon="inline-start" />
-                  Back to latest
-                </Link>
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setRestoreError(null);
-                  setRestoreOpen(true);
-                }}
-              >
-                <RotateCcwIcon aria-hidden="true" data-icon="inline-start" />
-                Restore this version
-              </Button>
-              <RunButton
-                label="Run this version"
-                reason={runReason}
-                reasonId={runReasonId}
-                onRun={() => setRunOpen(true)}
-              />
-            </>
-          ) : (
-            <>
-              <Button type="button" variant="ghost" onClick={() => select(null)}>
-                <PencilIcon aria-hidden="true" data-icon="inline-start" />
-                Edit details
-              </Button>
-              <Button type="button" variant="ghost" onClick={() => setHistoryOpen(true)}>
-                <HistoryIcon aria-hidden="true" data-icon="inline-start" />
-                History
-              </Button>
-              <Button type="button" variant="ghost" onClick={() => setCasesOpen(true)}>
-                <ListChecksIcon aria-hidden="true" data-icon="inline-start" />
-                Golden cases
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={!dirty || save.isPending || previewing}
-                onClick={undo}
-                aria-label={dirty ? `Undo: ${edits[edits.length - 1].label}` : "Undo"}
-              >
-                <Undo2Icon aria-hidden="true" data-icon="inline-start" />
-                Undo
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={!dirty || save.isPending || previewing}
-                onClick={() => setDiscarding(true)}
-              >
-                Discard
-              </Button>
-              <Button
-                type="button"
-                variant={dirty ? "default" : "outline"}
-                disabled={!dirty || save.isPending || previewing}
-                onClick={() => void onSave()}
-              >
-                {save.isPending ? "Saving…" : "Save"}
-              </Button>
-              {version.published_at == null ? (
-                <PublishButton
-                  version={version.version}
-                  reason={runReason}
-                  onPublish={() => {
-                    setPublishError(null);
-                    setPublishOpen(true);
+          // Wraps instead of pushing the page wider: the header does not shrink its actions.
+          <div className="flex flex-wrap items-center gap-2 md:max-w-sm md:justify-end lg:max-w-xl xl:max-w-3xl">
+            {readOnly ? (
+              <>
+                <Button type="button" variant="ghost" onClick={() => setHistoryOpen(true)}>
+                  <HistoryIcon aria-hidden="true" data-icon="inline-start" />
+                  History
+                </Button>
+                <Button asChild variant="outline">
+                  <Link href={versionHref(version.workflow_id, null)}>
+                    <ArrowLeftIcon aria-hidden="true" data-icon="inline-start" />
+                    Back to latest
+                  </Link>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setRestoreError(null);
+                    setRestoreOpen(true);
                   }}
+                >
+                  <RotateCcwIcon aria-hidden="true" data-icon="inline-start" />
+                  Restore this version
+                </Button>
+                <RunButton
+                  label="Run this version"
+                  reason={runReason}
+                  reasonId={runReasonId}
+                  onRun={() => setRunOpen(true)}
                 />
-              ) : null}
-              <TemplateButton reason={runReason} onPublish={() => setTemplateOpen(true)} />
-              <RunButton
-                label="Run"
-                reason={runReason}
-                reasonId={runReasonId}
-                primary={!dirty}
-                onRun={() => setRunOpen(true)}
-              />
-            </>
-          )
+              </>
+            ) : (
+              <>
+                <Button type="button" variant="ghost" onClick={() => select(null)}>
+                  <PencilIcon aria-hidden="true" data-icon="inline-start" />
+                  Edit details
+                </Button>
+                <Button type="button" variant="ghost" onClick={() => setHistoryOpen(true)}>
+                  <HistoryIcon aria-hidden="true" data-icon="inline-start" />
+                  History
+                </Button>
+                <Button type="button" variant="ghost" onClick={() => setCasesOpen(true)}>
+                  <ListChecksIcon aria-hidden="true" data-icon="inline-start" />
+                  Golden cases
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!dirty || save.isPending || previewing}
+                  onClick={undo}
+                  aria-label={dirty ? `Undo: ${edits[edits.length - 1].label}` : "Undo"}
+                >
+                  <Undo2Icon aria-hidden="true" data-icon="inline-start" />
+                  Undo
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!dirty || save.isPending || previewing}
+                  onClick={() => setDiscarding(true)}
+                >
+                  Discard
+                </Button>
+                <Button
+                  type="button"
+                  variant={dirty ? "default" : "outline"}
+                  disabled={!dirty || save.isPending || previewing}
+                  onClick={() => void onSave()}
+                >
+                  {save.isPending ? "Saving…" : "Save"}
+                </Button>
+                {version.published_at == null ? (
+                  <PublishButton
+                    version={version.version}
+                    reason={runReason}
+                    onPublish={() => {
+                      setPublishError(null);
+                      setPublishOpen(true);
+                    }}
+                  />
+                ) : null}
+                <TemplateButton reason={runReason} onPublish={() => setTemplateOpen(true)} />
+                <RunButton
+                  label="Run"
+                  reason={runReason}
+                  reasonId={runReasonId}
+                  primary={!dirty}
+                  onRun={() => setRunOpen(true)}
+                />
+              </>
+            )}
+          </div>
         }
       />
       <div
