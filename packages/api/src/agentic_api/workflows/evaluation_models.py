@@ -207,7 +207,10 @@ class GateOut(BaseModel):
     allowed: bool
     code: GateCode | None = Field(default=None, description="Why it is refused, when it is.")
     overridable: bool
-    state: GateState
+    state: GateState | None = Field(
+        default=None,
+        description="What a publication now would be recorded as; unset when it is refused.",
+    )
     results: list[GateCaseOut]
     evaluation: EvaluationOut | None = Field(
         default=None, description="The latest evaluation of this version."

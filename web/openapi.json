@@ -17710,14 +17710,22 @@
             "title": "Overridable"
           },
           "state": {
-            "type": "string",
-            "enum": [
-              "not_evaluated",
-              "passed",
-              "no_worse",
-              "override"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "not_evaluated",
+                  "passed",
+                  "no_worse",
+                  "override"
+                ]
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "State"
+            "title": "State",
+            "description": "What a publication now would be recorded as; unset when it is refused."
           },
           "results": {
             "items": {
@@ -17757,7 +17765,6 @@
           "cases",
           "allowed",
           "overridable",
-          "state",
           "results",
           "changes",
           "planned"

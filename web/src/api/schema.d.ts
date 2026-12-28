@@ -5666,9 +5666,9 @@ export interface components {
             overridable: boolean;
             /**
              * State
-             * @enum {string}
+             * @description What a publication now would be recorded as; unset when it is refused.
              */
-            state: "not_evaluated" | "passed" | "no_worse" | "override";
+            state?: ("not_evaluated" | "passed" | "no_worse" | "override") | null;
             /** Results */
             results: components["schemas"]["GateCaseOut"][];
             /** @description The latest evaluation of this version. */

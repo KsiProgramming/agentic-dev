@@ -539,7 +539,7 @@ async def gate(
         allowed=report.allowed,
         code=None if report.allowed else report.code,  # pyright: ignore[reportArgumentType]
         overridable=report.overridable,
-        state=report.state,  # pyright: ignore[reportArgumentType]
+        state=report.state if report.allowed else None,  # pyright: ignore[reportArgumentType]
         results=decisions_out(report.decision.cases, sealed_ids(current)),
         evaluation=shown,
         changes=[

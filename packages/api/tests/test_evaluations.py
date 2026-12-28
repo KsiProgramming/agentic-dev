@@ -260,7 +260,7 @@ async def test_both_publications_refuse_and_allow_by_the_gate(
         "failed",
     )
     gate = (await team.call("GET", "/gate", params={"version": 2, "target": target})).json()
-    assert (gate["allowed"], gate["code"]) == (False, "scored_worse")
+    assert (gate["allowed"], gate["code"], gate["state"]) == (False, "scored_worse", None)
     assert gate["evaluation"]["status"] == "completed"
 
     assert (await publish(2, "The case is wrong")).status_code in (200, 201)
@@ -290,7 +290,7 @@ async def test_the_gate_says_what_would_run_and_what_changed(
 
     assert (gate["planned"]["runs"], gate["planned"]["cost_limit_usd"]) == (4, 4.0)
     assert [(c["action"], c["case"]) for c in gate["changes"]] == [("workflow.case_added", "more")]
-    assert gate["state"] == "not_evaluated" and gate["evaluation"] is None
+    assert gate["code"] == "not_evaluated" and gate["evaluation"] is None
 
 
 async def test_an_evaluation_is_started_once_and_cancelled(

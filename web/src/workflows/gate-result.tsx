@@ -232,7 +232,7 @@ function headline(data: Gate): string {
   if (data.code === "scored_worse") {
     return `Version ${data.version} does worse on the golden cases than version ${data.previous_version}.`;
   }
-  return gateRecordText({ state: data.state, cases: data.cases, passed: 0 });
+  return gateRecordText({ state: data.state ?? "not_evaluated", cases: data.cases, passed: 0 });
 }
 
 /** The gate in a publish dialog: its state, "Run cases" with what it costs, the live progress,
