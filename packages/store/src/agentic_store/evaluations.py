@@ -17,6 +17,7 @@ from uuid import UUID, uuid4
 
 from pydantic import JsonValue
 from sqlalchemy import Update, func, or_, select, update
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_engine.golden import (
@@ -789,7 +790,7 @@ async def latest_results(
             EvaluationResultRow.side == "new",
             EvaluationResultRow.case_hash.in_([c.hash for c in cases]),
         )
-        .distinct(EvaluationResultRow.case_id)
+        .ext(distinct_on(EvaluationResultRow.case_id))
         .order_by(EvaluationResultRow.case_id, EvaluationResultRow.id.desc())
     )
     now = {(c.id, c.hash) for c in cases}
