@@ -54,7 +54,7 @@ Read `web/AGENTS.md` and `specs/design-language.md` first.
 - [x] `gate-result.tsx`, used by `PublishDialog` and `PublishTemplateSheet`: the state, "Run cases" with the number of runs and the cost limit, live progress, the worse cases with before and after and a link to each run, the case changes since the last publish, and "Publish anyway" with a required reason.
 - [x] The history shows "Not evaluated", "Passed its cases" or "Published with an override" with its reason, as plain text or `StatusBadge`. The Template section says why a promotion is held.
 - [x] The run page of an evaluation run says "Evaluation · <case>" and links back to the workflow.
-- [ ] **Real refusal:** do the manual check of `validation.md` here, before going on.
+- [x] **Real refusal:** do the manual check of `validation.md` here, before going on.
 
 ## 6. Case from a run
 
@@ -71,14 +71,19 @@ Read `web/AGENTS.md` and `specs/design-language.md` first.
 
 ## 8. Measures and end-to-end test
 
-- [ ] `web/e2e/publish-gate.spec.ts` on the fake stack: save a case from a run, publish, remove the step that writes the file, see the refusal with the case's name, restore the step, evaluate, publish. Add the new screens to `a11y.spec.ts` and `layout.spec.ts`.
-- [ ] False refusals: evaluate an unchanged version 10 times on Copilot, on three cases, one with a judge floor. Apply the rule in "Open questions" if more than one is refused.
-- [ ] `findings.md`: the refusal, the false refusals, times, costs and follow-ups.
+- [x] `web/e2e/publish-gate.spec.ts` on the fake stack: save a case from a run, publish, remove the step that writes the file, see the refusal with the case's name, restore the step, evaluate, publish. Add the new screens to `a11y.spec.ts` and `layout.spec.ts`.
+- [x] False refusals: evaluate an unchanged version 10 times on Copilot, on three cases, one with a judge floor. Apply the rule in "Open questions" if more than one is refused.
+- [x] `findings.md`: the refusal, the false refusals, times, costs and follow-ups.
 
 ## 9. Docs and specs
 
-- [ ] tech-stack: a "Publishing gate (17.3, API contract)" section, the two publish contracts, the promotion rule, "Golden cases", the UI section and decisions-log rows.
-- [ ] roadmap: link this plan in the 17.3 row, and reword it to "cannot be published, unless a person overrides it with a reason". The "Next up" line still names Milestones 9 and 14, which are done. That line asks for its own PR, so correct it there and close #263, which is out of date too.
-- [ ] `docs/operations/golden-cases.md`: cases of a team's workflow, sealed cases, reading a refusal, overriding, and "What the PR check does not do", which is no longer true for templates.
-- [ ] `docs/security/security-model.md`: what a sealed case protects from, and what it does not (a person with database access).
-- [ ] `CHANGELOG.md` under `[Unreleased]`, and a lesson if a real run goes wrong in a way the tests missed.
+- [x] tech-stack: a "Publishing gate (17.3, API contract)" section, the two publish contracts, the promotion rule, "Golden cases", the UI section and decisions-log rows.
+- [x] roadmap: link this plan in the 17.3 row, and reword it to "cannot be published, unless a person overrides it with a reason". The "Next up" line still names Milestones 9 and 14, which are done. That line asks for its own PR, so correct it there and close #263, which is out of date too (not part of this branch; left open).
+- [x] `docs/operations/golden-cases.md`: cases of a team's workflow, sealed cases, reading a refusal, overriding, and "What the PR check does not do", which is no longer true for templates.
+- [x] `docs/security/security-model.md`: what a sealed case protects from, and what it does not (a person with database access).
+- [x] `CHANGELOG.md` under `[Unreleased]`, and a lesson if a real run goes wrong in a way the tests missed.
+
+## 10. After the real runs
+
+- [x] "Generate docs" asks for full paths; measured on `docs-gildedrose`, both docs cases recorded again.
+- [x] Judge floors: the line in the cases sheet and the gate, the floor proposed from a run, the unmet floor on a refused case (never for a sealed one), runbook and tests.

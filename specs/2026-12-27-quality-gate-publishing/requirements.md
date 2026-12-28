@@ -79,6 +79,8 @@ Branch: plan/17.3-quality-gate-publishing
 | Checked where | Inside the publish transaction, with the workflow locked | A case cannot change between the check and the publish. |
 | Expectations from a run | Never ticked by default | The runbook's rule: a case copied from an answer only proves that the answer does not change. |
 | Changing or deleting cases | Allowed and audited; the publish dialog lists the changes since the last publish | User's choice. It is the visible way around the gate. |
+| Judge floors (added after the real refusal) | The console says how many cases set one, "Save as golden case" proposes 0.6 when there is a rubric, and a refused case shows the floor it did not reach. A sealed case's floor is neither counted nor shown | User's request. Only the case with a floor caught the weak prompt. It informs and does not block. |
+| Citing files in "Generate docs" (added after the measure) | The instructions ask for the full path from the repository root | User's request. It was the cause of the sealed case's first-run failures; measured in findings.md. |
 
 ## Open questions
 
