@@ -9,10 +9,13 @@ from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_api.runs.routes import existing_workspace
+from agentic_api.workflows.case_from_run import RunNotUsableError, propose_case
 from agentic_api.workflows.evaluation_models import (
     CaseChangeOut,
+    CaseFromRunRequest,
     CaseOut,
     CaseProblemDetail,
+    CaseProposalOut,
     CaseRequest,
     CasesResponse,
     EvaluationOut,
@@ -190,6 +193,28 @@ async def cases(workflow_id: str, request: Request, workspace_id: Workspace) -> 
     return CasesResponse(
         items=[case_out(c, last.get(c.case.id)) for c in stored], max_cases=MAX_CASES
     )
+
+
+@router.post(
+    "/{workflow_id}/cases/from-run",
+    operation_id="proposeWorkflowCase",
+    responses={
+        404: {"description": "No such workflow, or no such run of it"},
+        409: {"description": "`run_not_usable`"},
+    },
+)
+async def case_from_run(
+    workflow_id: str, body: CaseFromRunRequest, request: Request, workspace_id: Workspace
+) -> CaseProposalOut:
+    """A golden case proposed from a stopped run of the workflow. Nothing is stored: the person
+    saves it with `POST /cases`."""
+    try:
+        proposal = await propose_case(_sessions(request), workspace_id, workflow_id, body.run_id)
+    except RunNotUsableError as e:
+        raise _refused("run_not_usable", str(e), status.HTTP_409_CONFLICT) from None
+    if proposal is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such run of this workflow")
+    return proposal
 
 
 @router.post(

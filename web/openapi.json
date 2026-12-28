@@ -5403,6 +5403,84 @@
         }
       }
     },
+    "/workflows/{workflow_id}/cases/from-run": {
+      "post": {
+        "tags": [
+          "evaluations"
+        ],
+        "summary": "Case From Run",
+        "description": "A golden case proposed from a stopped run of the workflow. Nothing is stored: the person\nsaves it with `POST /cases`.",
+        "operationId": "proposeWorkflowCase",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workflow Id"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseFromRunRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseProposalOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workflow, or no such run of it"
+          },
+          "409": {
+            "description": "`run_not_usable`"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/workflows/{workflow_id}/cases/{case_id}": {
       "put": {
         "tags": [
@@ -12335,6 +12413,21 @@
         ],
         "title": "CaseChangeOut"
       },
+      "CaseFromRunRequest": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Run Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run_id"
+        ],
+        "title": "CaseFromRunRequest"
+      },
       "CaseItemOut": {
         "properties": {
           "what": {
@@ -12423,7 +12516,8 @@
               "case_does_not_fit",
               "case_exists",
               "case_limit",
-              "case_sealed"
+              "case_sealed",
+              "run_not_usable"
             ],
             "title": "Code"
           },
@@ -12446,6 +12540,41 @@
         ],
         "title": "CaseProblemDetail",
         "description": "The `detail` of a refused case."
+      },
+      "CaseProposalOut": {
+        "properties": {
+          "case": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "type": "object",
+            "title": "Case"
+          },
+          "found_files": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Found Files",
+            "description": "The files the run added or changed."
+          },
+          "found_findings": {
+            "items": {
+              "$ref": "#/components/schemas/ExpectedFinding"
+            },
+            "type": "array",
+            "title": "Found Findings",
+            "description": "The findings the run reported."
+          }
+        },
+        "type": "object",
+        "required": [
+          "case",
+          "found_files",
+          "found_findings"
+        ],
+        "title": "CaseProposalOut",
+        "description": "A case proposed from a run. What the run produced is beside it, not in what it expects."
       },
       "CaseRequest": {
         "properties": {
@@ -16152,6 +16281,80 @@
           "error"
         ],
         "type": "string"
+      },
+      "ExpectedFinding": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Path"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line",
+            "description": "Unset: anywhere in the file."
+          },
+          "tolerance": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Tolerance",
+            "description": "How far off the line may be.",
+            "default": 3
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/agentic_runtime__findings__Category"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Categories",
+            "description": "Any one of them."
+          },
+          "min_severity": {
+            "$ref": "#/components/schemas/Severity",
+            "default": "info"
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule",
+            "description": "Scanners only: the engine's rule id."
+          },
+          "package": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Package",
+            "description": "Dependency findings only."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path",
+          "categories"
+        ],
+        "title": "ExpectedFinding",
+        "description": "A defect the run must report: scored, one item each."
       },
       "ExplorerArgument": {
         "properties": {

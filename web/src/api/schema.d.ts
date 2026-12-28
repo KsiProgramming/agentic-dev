@@ -1526,6 +1526,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workflows/{workflow_id}/cases/from-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Case From Run
+         * @description A golden case proposed from a stopped run of the workflow. Nothing is stored: the person
+         *     saves it with `POST /cases`.
+         */
+        post: operations["proposeWorkflowCase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/workflows/{workflow_id}/cases/{case_id}": {
         parameters: {
             query?: never;
@@ -3405,6 +3426,14 @@ export interface components {
              */
             at: string;
         };
+        /** CaseFromRunRequest */
+        CaseFromRunRequest: {
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+        };
         /**
          * CaseItemOut
          * @description One check of a case on a run.
@@ -3454,11 +3483,31 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "invalid_case" | "case_does_not_fit" | "case_exists" | "case_limit" | "case_sealed";
+            code: "invalid_case" | "case_does_not_fit" | "case_exists" | "case_limit" | "case_sealed" | "run_not_usable";
             /** Message */
             message: string;
             /** Problems */
             problems?: string[];
+        };
+        /**
+         * CaseProposalOut
+         * @description A case proposed from a run. What the run produced is beside it, not in what it expects.
+         */
+        CaseProposalOut: {
+            /** Case */
+            case: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * Found Files
+             * @description The files the run added or changed.
+             */
+            found_files: string[];
+            /**
+             * Found Findings
+             * @description The findings the run reported.
+             */
+            found_findings: components["schemas"]["ExpectedFinding"][];
         };
         /** CaseRequest */
         CaseRequest: {
@@ -4972,6 +5021,42 @@ export interface components {
         ExchangeKind: "request" | "notification";
         /** @enum {string} */
         ExchangeStatus: "pending" | "ok" | "error";
+        /**
+         * ExpectedFinding
+         * @description A defect the run must report: scored, one item each.
+         */
+        ExpectedFinding: {
+            /** Path */
+            path: string;
+            /**
+             * Line
+             * @description Unset: anywhere in the file.
+             */
+            line?: number | null;
+            /**
+             * Tolerance
+             * @description How far off the line may be.
+             * @default 3
+             */
+            tolerance: number;
+            /**
+             * Categories
+             * @description Any one of them.
+             */
+            categories: components["schemas"]["agentic_runtime__findings__Category"][];
+            /** @default info */
+            min_severity: components["schemas"]["Severity"];
+            /**
+             * Rule
+             * @description Scanners only: the engine's rule id.
+             */
+            rule?: string | null;
+            /**
+             * Package
+             * @description Dependency findings only.
+             */
+            package?: string | null;
+        };
         /** ExplorerArgument */
         ExplorerArgument: {
             /** Name */
@@ -15327,6 +15412,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CaseProblemDetail"];
+                };
+            };
+        };
+    };
+    proposeWorkflowCase: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaseFromRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseProposalOut"];
+                };
+            };
+            /** @description No such workflow, or no such run of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `run_not_usable` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

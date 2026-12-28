@@ -3,19 +3,26 @@ case's expectations are in no response."""
 
 import json
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from pydantic import JsonValue
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_api import create_app
 from agentic_api.settings import Settings
+from agentic_engine.events import RunEvent
 from agentic_engine.golden import GoldenResult, JudgedItem
 from agentic_engine.golden.rubric import Verdict
 from agentic_engine.spec import parse_spec
+from agentic_sandbox import RepoSource
 from agentic_store import (
+    PostgresEventSink,
+    Run,
     Workspace,
     add_result,
     claim_evaluation,
@@ -373,3 +380,69 @@ async def test_what_a_sealed_case_expects_is_in_no_response(
         assert MARKER not in response.text, response.request.url
     assert responses[6].json()["evaluation"]["case"] == "docs"
     assert str(run_id) not in responses[7].text
+
+
+async def test_a_case_is_proposed_from_a_stopped_run_with_nothing_expected_or_stored(
+    client: AsyncClient, workspace: UUID, sessions: Sessions
+) -> None:
+    team = Team(client, workspace)
+    await team.create()
+    repo = RepoSource(url="https://github.com/acme/demo")
+
+    async def a_run(**more: Any) -> UUID:
+        return await create_run(
+            sessions,
+            parse_spec(flow(team.id)),
+            "Write the docs",
+            repo,
+            workspace_id=workspace,
+            workflow_version=(team.id, 1),
+            **more,
+        )
+
+    async def propose(run_id: UUID):
+        return await team.call("POST", "/cases/from-run", json={"run_id": str(run_id)})
+
+    async def ended(run_id: UUID, sha: str | None) -> None:
+        sink = PostgresEventSink(sessions)
+        now = datetime.now(UTC)
+        events: list[tuple[str, str | None, dict[str, JsonValue]]] = [
+            ("run_started", None, {}),
+            ("tool_call", "a", {"call_id": "1", "tool": "repo.read_file"}),
+            ("gate_waiting", "review", {}),
+        ]
+        for seq, (kind, node, payload) in enumerate(events, 1):
+            await sink.emit(
+                RunEvent(
+                    run_id=run_id,
+                    seq=seq,
+                    type=kind,  # pyright: ignore[reportArgumentType]
+                    node_id=node,
+                    payload=payload,
+                    created_at=now,
+                )
+            )
+        async with sessions.begin() as session:
+            await session.execute(
+                update(Run).where(Run.id == run_id).values(status="waiting", base_sha=sha)
+            )
+
+    going = await a_run()
+    assert (await propose(going)).json()["detail"]["code"] == "run_not_usable"
+    unpinned = await a_run()
+    await ended(unpinned, None)
+    assert (await propose(unpinned)).status_code == 409
+    assert (await propose(uuid4())).status_code == 404
+
+    run_id = await a_run()
+    await ended(run_id, "b" * 40)
+    proposed = await propose(run_id)
+
+    assert proposed.status_code == 200, proposed.text
+    case = proposed.json()["case"]
+    assert (case["input"], case["sha"], case["repo"]) == ("Write the docs", "b" * 40, repo.url)
+    expect = case["expect"]
+    assert expect["ends"] == "review"
+    assert not expect["files"] and not expect["findings"] and expect["only_changes"] is None
+    assert case["usual"]["tool_calls"] == 1
+    assert (await team.call("GET", "/cases")).json()["items"] == []

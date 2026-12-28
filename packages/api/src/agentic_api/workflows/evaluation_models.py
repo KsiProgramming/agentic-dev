@@ -9,6 +9,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
+from agentic_engine.golden import ExpectedFinding
 from agentic_runtime import Provider
 
 GateState = Literal["not_evaluated", "passed", "no_worse", "override"]
@@ -116,7 +117,14 @@ class CaseRequest(BaseModel):
 class CaseProblemDetail(BaseModel):
     """The `detail` of a refused case."""
 
-    code: Literal["invalid_case", "case_does_not_fit", "case_exists", "case_limit", "case_sealed"]
+    code: Literal[
+        "invalid_case",
+        "case_does_not_fit",
+        "case_exists",
+        "case_limit",
+        "case_sealed",
+        "run_not_usable",
+    ]
     message: str
     problems: list[str] = Field(default_factory=list[str])
 
@@ -224,3 +232,17 @@ class HeldVersionOut(BaseModel):
 
     version: int
     code: GateCode
+
+
+class CaseFromRunRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    run_id: UUID
+
+
+class CaseProposalOut(BaseModel):
+    """A case proposed from a run. What the run produced is beside it, not in what it expects."""
+
+    case: dict[str, JsonValue]
+    found_files: list[str] = Field(description="The files the run added or changed.")
+    found_findings: list[ExpectedFinding] = Field(description="The findings the run reported.")
