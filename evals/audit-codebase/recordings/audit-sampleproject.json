@@ -4,8 +4,9 @@
   "sha": "621e4974ca25ce531773def586ba3ed8e736b3fc",
   "parameters": {},
   "input": "",
-  "recorded_at": "2026-12-27T15:00:19.011662Z",
-  "commit": "ce1dc13b247bdc35fa12e55fd26e6a2ddbe98815",
+  "workflow_hash": "37fdadfc86f7a6f1",
+  "recorded_at": "2026-12-28T09:48:29.543707Z",
+  "commit": "e4a80f74187bc5ec7c097e023793bb5490ae8cae",
   "provider": "copilot",
   "model": "auto",
   "outcome": {
@@ -16,38 +17,29 @@
     "changes": [],
     "findings": [
       {
-        "path": "noxfile.py",
-        "line": 48,
-        "category": "architecture",
+        "path": ".github/workflows/release.yml",
+        "line": 19,
+        "category": "security",
         "severity": "high",
-        "rule": "brittle-artifact-selection",
+        "rule": "mutable-release-actions",
         "tool": "agent",
         "package": null
       },
       {
         "path": ".github/workflows/release.yml",
-        "line": 29,
+        "line": 25,
         "category": "security",
         "severity": "high",
-        "rule": "mutable-github-action-ref",
-        "tool": "agent",
-        "package": null
-      },
-      {
-        "path": "noxfile.py",
-        "line": 48,
-        "category": "tests",
-        "severity": "medium",
-        "rule": "nondeterministic-distribution-selection",
+        "rule": "unpinned-release-build-dependencies",
         "tool": "agent",
         "package": null
       },
       {
         "path": "pyproject.toml",
-        "line": 119,
-        "category": "architecture",
+        "line": 162,
+        "category": "tests",
         "severity": "medium",
-        "rule": "unused-runtime-dependency",
+        "rule": "package-data-uncovered",
         "tool": "agent",
         "package": null
       },
@@ -56,25 +48,34 @@
         "line": 1,
         "category": "tests",
         "severity": "medium",
-        "rule": "missing-entrypoint-test",
+        "rule": "entry-point-uncovered",
         "tool": "agent",
         "package": null
       },
       {
-        "path": "pyproject.toml",
-        "line": 162,
+        "path": "noxfile.py",
+        "line": 48,
+        "category": "architecture",
+        "severity": "medium",
+        "rule": "brittle-dist-selection",
+        "tool": "agent",
+        "package": null
+      },
+      {
+        "path": ".github/workflows/test.yml",
+        "line": 17,
+        "category": "security",
+        "severity": "medium",
+        "rule": "mutable-ci-actions-and-dependencies",
+        "tool": "agent",
+        "package": null
+      },
+      {
+        "path": "noxfile.py",
+        "line": 48,
         "category": "tests",
         "severity": "low",
-        "rule": "missing-package-data-test",
-        "tool": "agent",
-        "package": null
-      },
-      {
-        "path": "tests/__init__.py",
-        "line": 1,
-        "category": "architecture",
-        "severity": "low",
-        "rule": "stale-test-documentation",
+        "rule": "unstable-sdist-selection",
         "tool": "agent",
         "package": null
       },
@@ -83,7 +84,16 @@
         "line": 13,
         "category": "tests",
         "severity": "low",
-        "rule": "missing-arithmetic-edge-cases",
+        "rule": "narrow-numeric-coverage",
+        "tool": "agent",
+        "package": null
+      },
+      {
+        "path": "pyproject.toml",
+        "line": 130,
+        "category": "architecture",
+        "severity": "low",
+        "rule": "split-test-dependencies",
         "tool": "agent",
         "package": null
       }
@@ -98,17 +108,17 @@
     "tests": null,
     "unread": {},
     "usage": {
-      "input_tokens": 61054,
-      "output_tokens": 6637,
-      "cost_usd": 0.00395748
+      "input_tokens": 54725,
+      "output_tokens": 7197,
+      "cost_usd": 0.0042844
     },
-    "seconds": 41.212,
+    "seconds": 57.734,
     "trajectory": {
       "agents": 5,
-      "tool_calls": 56,
-      "failed_calls": 2,
+      "tool_calls": 42,
+      "failed_calls": 0,
       "repeated_calls": 0,
-      "wasted_calls": 2,
+      "wasted_calls": 0,
       "send_backs": 0,
       "unplanned_pauses": 0
     },
@@ -123,17 +133,17 @@
     "model": "gemini-4-hydrogen",
     "same_vendor": false,
     "levels": {
-      "accuracy": 2,
-      "coverage": 2,
+      "accuracy": 3,
+      "coverage": 3,
       "fixes": 2,
       "faithful": 3
     },
     "reasons": {},
     "not_judged": null,
     "usage": {
-      "input_tokens": 11286,
-      "output_tokens": 5188,
-      "cost_usd": 0.050823
+      "input_tokens": 11618,
+      "output_tokens": 7797,
+      "cost_usd": 0.070888
     }
   }
 }

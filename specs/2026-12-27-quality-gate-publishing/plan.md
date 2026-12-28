@@ -67,7 +67,7 @@ Read `web/AGENTS.md` and `specs/design-language.md` first.
 - [x] `Recording.workflow_hash`: the hash of the workflow built with the case's parameters, without default values, names, descriptions and rationales. `replay --check` fails when it differs, naming the case and the command to run.
 - [x] `replay --check --against <ref>`: compare with the baseline at `ref` using `is_worse`. `ci.yml` fetches `main` and passes it.
 - [x] `--update-baseline --accept "<reason>"` writes the reason beside each worse case in `baseline.json`. Without it, a worse case is not written.
-- [ ] Record the full set live on Copilot so that every recording has its hash.
+- [x] Record the full set live on Copilot so that every recording has its hash.
 
 ## 8. Measures and end-to-end test
 

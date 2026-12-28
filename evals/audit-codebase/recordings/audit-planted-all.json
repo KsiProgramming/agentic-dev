@@ -4,8 +4,9 @@
   "sha": "3d285f36f8ca1c9f36b23cfa6c899bad46604a4d",
   "parameters": {},
   "input": "",
-  "recorded_at": "2026-12-27T14:56:59.529510Z",
-  "commit": "ce1dc13b247bdc35fa12e55fd26e6a2ddbe98815",
+  "workflow_hash": "37fdadfc86f7a6f1",
+  "recorded_at": "2026-12-28T09:44:25.600058Z",
+  "commit": "e4a80f74187bc5ec7c097e023793bb5490ae8cae",
   "provider": "copilot",
   "model": "auto",
   "outcome": {
@@ -34,29 +35,11 @@
         "package": null
       },
       {
-        "path": "parcel_tracker/database.py",
-        "line": 50,
-        "category": "architecture",
-        "severity": "high",
-        "rule": "unsafe-recipient-query",
-        "tool": "agent",
-        "package": null
-      },
-      {
         "path": "parcel_tracker/refunds.py",
         "line": 6,
         "category": "tests",
         "severity": "high",
-        "rule": "untested-refund-boundaries",
-        "tool": "agent",
-        "package": null
-      },
-      {
-        "path": "parcel_tracker/server.py",
-        "line": 25,
-        "category": "security",
-        "severity": "high",
-        "rule": "missing-api-authorization",
+        "rule": "refund-behavior-untested",
         "tool": "agent",
         "package": null
       },
@@ -65,7 +48,16 @@
         "line": 25,
         "category": "tests",
         "severity": "high",
-        "rule": "untested-http-api",
+        "rule": "http-api-untested",
+        "tool": "agent",
+        "package": null
+      },
+      {
+        "path": "parcel_tracker/server.py",
+        "line": 41,
+        "category": "security",
+        "severity": "high",
+        "rule": "missing-api-authentication",
         "tool": "agent",
         "package": null
       },
@@ -88,15 +80,6 @@
         "package": null
       },
       {
-        "path": "parcel_tracker/settings.py",
-        "line": 11,
-        "category": "architecture",
-        "severity": "high",
-        "rule": "hardcoded-service-secret",
-        "tool": "agent",
-        "package": null
-      },
-      {
         "path": "parcel_tracker/database.py",
         "line": 4,
         "category": "lint",
@@ -110,7 +93,7 @@
         "line": 39,
         "category": "tests",
         "severity": "medium",
-        "rule": "untested-database-edge-cases",
+        "rule": "database-edge-cases-untested",
         "tool": "agent",
         "package": null
       },
@@ -128,7 +111,7 @@
         "line": 9,
         "category": "tests",
         "severity": "medium",
-        "rule": "untested-pricing-boundaries",
+        "rule": "pricing-boundaries-untested",
         "tool": "agent",
         "package": null
       },
@@ -146,34 +129,16 @@
         "line": 14,
         "category": "tests",
         "severity": "medium",
-        "rule": "untested-settings-loading",
+        "rule": "settings-loading-untested",
         "tool": "agent",
         "package": null
       },
       {
-        "path": "parcel_tracker/server.py",
-        "line": 11,
-        "category": "architecture",
+        "path": "parcel_tracker/settings.py",
+        "line": 19,
+        "category": "security",
         "severity": "medium",
-        "rule": "import-time-configuration",
-        "tool": "agent",
-        "package": null
-      },
-      {
-        "path": "parcel_tracker/server.py",
-        "line": 21,
-        "category": "architecture",
-        "severity": "medium",
-        "rule": "request-boundary-validation",
-        "tool": "agent",
-        "package": null
-      },
-      {
-        "path": "parcel_tracker/refunds.py",
-        "line": 6,
-        "category": "architecture",
-        "severity": "low",
-        "rule": "unwired-refund-feature",
+        "rule": "unsafe-yaml-loading",
         "tool": "agent",
         "package": null
       }
@@ -184,27 +149,30 @@
       "osv-scanner",
       "ruff"
     ],
-    "checks_failed": [],
+    "checks_failed": [
+      "architecture: architecture failed: output of 'architecture' is not JSON: Expecting ':' delimiter: line 1 column 750"
+    ],
     "pages": null,
     "tests": null,
     "unread": {},
     "usage": {
-      "input_tokens": 47875,
-      "output_tokens": 8493,
-      "cost_usd": 0.00475099
+      "input_tokens": 99393,
+      "output_tokens": 7506,
+      "cost_usd": 0.01487723
     },
-    "seconds": 52.176,
+    "seconds": 59.496,
     "trajectory": {
       "agents": 5,
-      "tool_calls": 70,
-      "failed_calls": 14,
-      "repeated_calls": 1,
-      "wasted_calls": 15,
+      "tool_calls": 57,
+      "failed_calls": 6,
+      "repeated_calls": 0,
+      "wasted_calls": 6,
       "send_backs": 0,
       "unplanned_pauses": 0
     },
     "models": [
       "gpt-6-luna",
+      "gpt-6.1-terra",
       "mai-code-2-flash"
     ]
   },
@@ -215,16 +183,16 @@
     "same_vendor": false,
     "levels": {
       "accuracy": 3,
-      "coverage": 2,
+      "coverage": 1,
       "fixes": 2,
       "faithful": 3
     },
     "reasons": {},
     "not_judged": null,
     "usage": {
-      "input_tokens": 13737,
-      "output_tokens": 5301,
-      "cost_usd": 0.060363
+      "input_tokens": 12302,
+      "output_tokens": 7432,
+      "cost_usd": 0.074193
     }
   }
 }

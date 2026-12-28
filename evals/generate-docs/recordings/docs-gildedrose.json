@@ -4,8 +4,9 @@
   "sha": "e49bc49030367d41e496f2101ab4de1920622fb9",
   "parameters": {},
   "input": "",
-  "recorded_at": "2026-12-27T15:01:42.399131Z",
-  "commit": "ce1dc13b247bdc35fa12e55fd26e6a2ddbe98815",
+  "workflow_hash": "38ae34777695a94c",
+  "recorded_at": "2026-12-28T09:49:54.169271Z",
+  "commit": "e4a80f74187bc5ec7c097e023793bb5490ae8cae",
   "provider": "copilot",
   "model": "auto",
   "outcome": {
@@ -57,39 +58,43 @@
             "exists": true
           },
           {
-            "path": "OriginalCode/Item.cs",
+            "path": "GildedRoseKata.Core.csproj",
             "exists": true
           },
           {
-            "path": "OriginalCode/UpdateQualityService.cs",
+            "path": "Item.cs",
             "exists": true
           },
           {
-            "path": "ProposedCode/ItemMaturationService.cs",
+            "path": "UpdateQualityService.cs",
             "exists": true
           },
           {
-            "path": "ProposedCode/IMaturingPolicy.cs",
+            "path": "ItemMaturationService.cs",
             "exists": true
           },
           {
-            "path": "ProposedCode/Domain/ItemKind.cs",
+            "path": "IMaturingPolicy.cs",
             "exists": true
           },
           {
-            "path": "ProposedCode/Domain/ItemMaturingPolicy.cs",
+            "path": "Domain/ItemKind.cs",
             "exists": true
           },
           {
-            "path": "ProposedCode/Domain/ItemState.cs",
+            "path": "Domain/ItemState.cs",
             "exists": true
           },
           {
-            "path": "ProposedCode/Domain/Quality.cs",
+            "path": "Domain/Quality.cs",
             "exists": true
           },
           {
-            "path": "ProposedCode/Domain/SellIn.cs",
+            "path": "Domain/SellIn.cs",
+            "exists": true
+          },
+          {
+            "path": "Domain/ItemMaturingPolicy.cs",
             "exists": true
           },
           {
@@ -111,6 +116,18 @@
             "exists": true
           },
           {
+            "path": "GildedRoseKata.sln",
+            "exists": true
+          },
+          {
+            "path": "GildedRoseKata.Core.Tests.csproj",
+            "exists": true
+          },
+          {
+            "path": "ProposedCode/ItemMaturationServiceTests.cs",
+            "exists": true
+          },
+          {
             "path": "ProposedCode/Domain/ItemKindTests.cs",
             "exists": true
           },
@@ -127,11 +144,7 @@
             "exists": true
           },
           {
-            "path": "ProposedCode/ItemMaturationServiceTests.cs",
-            "exists": true
-          },
-          {
-            "path": "GildedRoseKata.Core.Tests.csproj",
+            "path": "src/Core/ProposedCode",
             "exists": true
           }
         ]
@@ -142,14 +155,14 @@
       "findings": "the run has no findings.json"
     },
     "usage": {
-      "input_tokens": 41236,
-      "output_tokens": 5852,
-      "cost_usd": 0.00321397
+      "input_tokens": 70001,
+      "output_tokens": 5442,
+      "cost_usd": 0.00399088
     },
-    "seconds": 52.244,
+    "seconds": 56.551,
     "trajectory": {
       "agents": 4,
-      "tool_calls": 54,
+      "tool_calls": 55,
       "failed_calls": 1,
       "repeated_calls": 0,
       "wasted_calls": 1,
@@ -174,9 +187,9 @@
     "reasons": {},
     "not_judged": null,
     "usage": {
-      "input_tokens": 18095,
-      "output_tokens": 2919,
-      "cost_usd": 0.04694
+      "input_tokens": 18032,
+      "output_tokens": 2323,
+      "cost_usd": 0.042376
     }
   }
 }
