@@ -1,5 +1,8 @@
 """Test-only scripts for the stack's fake agents (13.7, 9.4, e2e).
 
+An agent whose instructions start with `[fake:write-notes]` writes `NOTES.md` and commits it
+(17.3, e2e): a stored workflow whose run changes a file.
+
 An agent whose instructions start with `[fake:repeat-failing-call]` reads a file that does not
 exist, again and again, until a circuit breaker stops it. Once a person resumed the run, the
 agent has been told why it was paused ("# Paused before" in its context), and it answers instead:
@@ -39,6 +42,8 @@ from agentic_runtime.tools import ToolExecutor
 from agentic_worker.repo_profile import SUMMARY_NODE_ID
 
 REPEAT_FAILING_CALL: Final = "[fake:repeat-failing-call]"
+WRITE_NOTES: Final = "[fake:write-notes]"
+NOTES_PATH: Final = "NOTES.md"
 MISSING_PATH: Final = "docs/does-not-exist.md"
 REPAIR_GOAL: Final = "[fake:repair]"
 PROPOSE_OPS: Final = "architect.propose_ops"
@@ -66,6 +71,18 @@ class RepeatingFakeRuntime:
             text = "A repository profile, summarised by the stack's fake agent."
             return FakeRun(
                 [Message(text=text), ECHO_USAGE, Completed()], self._tools, node_id=request.node_id
+            )
+        if request.instructions.startswith(WRITE_NOTES):
+            return FakeRun(
+                [
+                    CallTool("repo.write_file", {"path": NOTES_PATH, "content": "# Notes\n"}),
+                    CallTool("repo.commit", {"message": "notes"}),
+                    Message(text=f"Wrote {NOTES_PATH}."),
+                    ECHO_USAGE,
+                    Completed(),
+                ],
+                self._tools,
+                node_id=request.node_id,
             )
         if not request.instructions.startswith(REPEAT_FAILING_CALL):
             return self._inner.start(request)
