@@ -10,6 +10,8 @@ from agentic_engine.golden import (
     GoldenResult,
     JudgedItem,
     Score,
+    Trajectory,
+    TrajectoryScore,
     UnmetFloor,
     WorkflowCase,
     check_case,
@@ -151,3 +153,21 @@ def test_a_score_keeps_the_floors_the_run_did_not_reach() -> None:
     assert Score.of(result.model_copy(update={"items": [held]}), None).unmet == []
     # A result stored before the floors were kept still loads.
     assert Score.model_validate({"status": "failed", "score": 1.0}).unmet == []
+
+
+def test_a_score_keeps_a_trajectory_floor_too() -> None:
+    missed = JudgedItem(
+        check="min_trajectory", what="min_trajectory: 0.9", kind="required", held=False, reason="x"
+    )
+    result = GoldenResult(
+        case="c",
+        template="t",
+        status="failed",
+        score=1.0,
+        items=[missed],
+        trajectory=TrajectoryScore(score=0.5, counts=Trajectory()),
+    )
+
+    assert Score.of(result, None).unmet == [
+        UnmetFloor(check="min_trajectory", floor=0.9, score=0.5)
+    ]

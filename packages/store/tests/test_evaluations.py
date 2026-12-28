@@ -333,6 +333,26 @@ async def test_a_rubric_a_case_needs_cannot_be_removed(sessions: Sessions) -> No
             await delete_rubric(session, W, workflow_id)
 
 
+@pytest.mark.parametrize("floor", [None, 0.5])
+async def test_a_sealed_case_keeps_the_rubric_whether_or_not_it_sets_a_floor(
+    sessions: Sessions, floor: float | None
+) -> None:
+    workflow_id = await a_workflow(sessions)
+    levels = ["0", "1", "2", "3"]
+    rubric = Rubric.model_validate(
+        {"criteria": [{"id": i, "question": "?", "levels": levels} for i in ("a", "b", "c")]}
+    )
+    async with sessions.begin() as session:
+        await set_rubric(session, W, workflow_id, rubric)
+    await with_case(sessions, workflow_id, case(sealed=True, min_judge=floor))
+
+    with pytest.raises(RubricNeededError) as refused:
+        async with sessions.begin() as session:
+            await delete_rubric(session, W, workflow_id)
+
+    assert str(refused.value) == "the rubric stays while the workflow has sealed cases"
+
+
 # --- the gate ----------------------------------------------------------------------------------
 
 

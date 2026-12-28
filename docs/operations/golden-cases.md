@@ -181,7 +181,7 @@ In the builder, "Golden cases" lists a workflow's cases (at most 20). Add one fr
 
 **Sealed** cases show their name, result and run only. Seal the cases that decide a publication, so that nobody writes instructions to fit them.
 
-**Set a judge floor where the content matters.** Without `min_judge`, only the fixed checks are compared, and a thinner answer can pass: in the 17.3 measurement a prompt cut to one sentence passed every case but the one with a floor. A floor needs a rubric on the workflow. "Save as golden case" proposes 0.6 when there is one (change it or clear it); set it under the lowest score seen over several runs. "Golden cases" and the publish dialog say how many cases set one. Sealed cases are not counted, as they do not show it.
+**Set a judge floor where the content matters.** Without `min_judge`, only the fixed checks are compared, and a thinner answer can pass: in the 17.3 measurement a prompt cut to one sentence passed every case but the one with a floor. A floor needs a rubric on the workflow. "Save as golden case" proposes 0.6 when there is one (change it or clear it); set it under the lowest score seen over several runs. "Golden cases" and the publish dialog say how many cases set one. Sealed cases are not counted, as they do not show it. For the same reason the rubric cannot be removed while the workflow has a sealed case; delete the case first.
 
 ## The publishing gate (17.3)
 

@@ -411,6 +411,26 @@ async def test_a_floor_not_reached_is_shown_with_the_score_unless_the_case_is_se
     assert gate.json()["results"][0]["before"]["unmet"] == []
 
 
+async def test_a_case_sealed_after_its_evaluation_no_longer_shows_the_floor(
+    client: AsyncClient, workspace: UUID, sessions: Sessions
+) -> None:
+    team = Team(client, workspace)
+    await team.create()
+    await team.add()
+    await team.call("POST", "/publish", json={"version": 1})
+    await team.version_2()
+    done = await evaluate(sessions, team, 2, ["failed", "failed"], "composite", floor=0.6)
+    case = (await team.call("GET", "/cases")).json()["items"][0]["definition"]
+    replaced = await team.call("PUT", "/cases/docs", json={"case": case, "sealed": True})
+    assert replaced.status_code == 200, replaced.text
+
+    gate = await team.call("GET", "/gate", params={"version": 2, "target": "composite"})
+    shown = await team.call("GET", f"/evaluations/{done['id']}")
+
+    assert gate.json()["results"][0]["after"]["unmet"] == []
+    assert "min_judge" not in gate.text + shown.text
+
+
 async def test_a_case_is_proposed_from_a_stopped_run_with_nothing_expected_or_stored(
     client: AsyncClient, workspace: UUID, sessions: Sessions
 ) -> None:

@@ -8,7 +8,7 @@ import { Duration, Money } from "@/components/display";
 import { ErrorState, LoadingState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import {
@@ -177,6 +177,11 @@ function CaseForm({
   const stops = [...new Set([proposed.expect.ends, ...gates, "completed"])];
   const usual = proposed.usual;
 
+  // Text, not a number input: that one reads what it cannot parse as empty, and an empty floor
+  // is no floor.
+  const judgeFloor = judged && floor.trim() !== "" ? Number(floor.trim().replace(",", ".")) : null;
+  const badFloor = judgeFloor !== null && !(judgeFloor >= 0 && judgeFloor <= 1);
+
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     const globs = only
@@ -188,7 +193,7 @@ function CaseForm({
       id: name.trim(),
       budget_usd: Number(budget),
       timeout_s: Number(timeout),
-      min_judge: judged && floor.trim() !== "" ? Number(floor) : null,
+      min_judge: judgeFloor,
       expect: {
         ...(proposal.case.expect as Record<string, unknown>),
         ends,
@@ -325,13 +330,12 @@ function CaseForm({
           <FieldLabel htmlFor={`${formId}-floor`}>Judge floor (optional, 0 to 1)</FieldLabel>
           <Input
             id={`${formId}-floor`}
-            type="number"
-            min="0"
-            max="1"
-            step="0.05"
+            inputMode="decimal"
+            aria-invalid={badFloor}
             value={floor}
             onChange={(e) => setFloor(e.target.value)}
           />
+          {badFloor ? <FieldError>Enter a number from 0 to 1, or clear it.</FieldError> : null}
           <FieldDescription>
             The case fails when the judge scores the answer lower. Cleared, only the fixed checks
             are compared, and a thinner answer can pass.
@@ -380,7 +384,7 @@ function CaseForm({
         <Button type="button" variant="ghost" onClick={onDone}>
           Cancel
         </Button>
-        <Button type="submit" disabled={name.trim() === "" || save.isPending}>
+        <Button type="submit" disabled={name.trim() === "" || badFloor || save.isPending}>
           {save.isPending ? "Saving…" : "Save case"}
         </Button>
       </div>

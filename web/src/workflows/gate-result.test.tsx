@@ -216,3 +216,19 @@ test("a floor that was not reached is shown with its value, and missing floors a
     "No case sets a judge floor",
   );
 });
+
+test("a score that rounds to its floor is shown with decimals", async () => {
+  const score = { status: "failed", score: 1, run_id: null } as const;
+  const unmet = [{ check: "min_judge" as const, floor: 0.67, score: 2 / 3 }];
+  show({
+    [GATE]: () =>
+      json(
+        200,
+        gate({
+          results: [{ case: "a", sealed: false, verdict: "worse", after: { ...score, unmet } }],
+        }),
+      ),
+  });
+  const item = await screen.findByTestId("gate-case-a");
+  expect(item.textContent).toContain("Judge floor not met: 66.67%, floor 67%");
+});

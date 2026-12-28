@@ -371,16 +371,13 @@ async def delete_rubric(session: AsyncSession, workspace_id: UUID, workflow_id: 
     row = await session.get(WorkflowRubricRow, (workspace_id, workflow_id))
     if row is None:
         return
-    needing = [
-        c.case
-        for c in await list_cases(session, workspace_id, workflow_id)
-        if c.case.min_judge is not None
-    ]
-    if needing:
-        # A sealed case is not named: that would say it sets a floor.
-        named = [c.id for c in needing if not c.sealed]
-        which = f": {', '.join(named)}" if named else ""
-        raise RubricNeededError(f"cases with `min_judge` need the rubric{which}")
+    cases = [c.case for c in await list_cases(session, workspace_id, workflow_id)]
+    named = [c.id for c in cases if not c.sealed and c.min_judge is not None]
+    if named:
+        raise RubricNeededError(f"cases with `min_judge` need the rubric: {', '.join(named)}")
+    # Whether a sealed case sets a floor is not to be told, so any sealed case keeps the rubric.
+    if any(c.sealed for c in cases):
+        raise RubricNeededError("the rubric stays while the workflow has sealed cases")
     await session.delete(row)
     audit(
         session,

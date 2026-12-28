@@ -76,6 +76,7 @@ test("nothing the run produced is expected unless it is ticked", async () => {
 test.each([
   ["0.6", 0.6],
   ["0.8", 0.8],
+  ["0,7", 0.7],
   ["", null],
 ])("with a rubric a judge floor is offered, and %j is saved", async (typed, saved) => {
   const fetch = stubApi({
@@ -109,4 +110,35 @@ test("without a rubric it says that one is needed to judge the content", async (
 
   expect((await screen.findByTestId("no-rubric")).textContent).toContain("Add a rubric");
   expect(screen.queryByLabelText("Judge floor (optional, 0 to 1)")).toBeNull();
+});
+
+test.each(["0.6e", "2", "-"])("a floor of %j is not saved as no floor", async (typed) => {
+  stubApi({
+    [`POST /workflows/flow/cases/from-run?${WS}`]: () => json(200, PROPOSAL),
+    [`GET /workflows/flow/rubric?${WS}`]: () => json(200, { rubric: { criteria: [] } }),
+  });
+  renderWithQueries(
+    <SaveCaseButton workspaceId={DEFAULT_WORKSPACE_ID} workflowId="flow" runId="r1" gates={[]} />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Save as golden case" }));
+  fireEvent.change(await screen.findByLabelText("Judge floor (optional, 0 to 1)"), {
+    target: { value: typed },
+  });
+
+  expect(screen.getByRole("alert").textContent).toContain("Enter a number from 0 to 1");
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Save case" }).disabled).toBe(true);
+});
+
+test("a rubric that cannot be loaded stops the form, with a retry", async () => {
+  stubApi({
+    [`POST /workflows/flow/cases/from-run?${WS}`]: () => json(200, PROPOSAL),
+    [`GET /workflows/flow/rubric?${WS}`]: () => json(500, { detail: "broken" }),
+  });
+  renderWithQueries(
+    <SaveCaseButton workspaceId={DEFAULT_WORKSPACE_ID} workflowId="flow" runId="r1" gates={[]} />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Save as golden case" }));
+
+  expect(await screen.findByRole("button", { name: "Retry" }, { timeout: 10_000 })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Save case" })).toBeNull();
 });

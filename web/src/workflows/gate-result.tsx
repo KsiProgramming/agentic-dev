@@ -153,12 +153,16 @@ function ScoreLine({ label, score }: { label: string; score: GateCase["before"] 
             {score.run_id ? (
               <IdChip id={score.run_id} label="run" href={`/runs/${score.run_id}`} />
             ) : null}
-            {(score.unmet ?? []).map((u) => (
-              <span key={u.check} className="basis-full">
-                {FLOOR[u.check]} floor not met: <Percent value={u.score} />, floor{" "}
-                <Percent value={u.floor} />
-              </span>
-            ))}
+            {(score.unmet ?? []).map((u) => {
+              // 66.7% under a floor of 67% must not read "67%, floor 67%".
+              const digits = Math.round(u.score * 100) === Math.round(u.floor * 100) ? 2 : 0;
+              return (
+                <span key={u.check} className="basis-full">
+                  {FLOOR[u.check]} floor not met: <Percent value={u.score} digits={digits} />, floor{" "}
+                  <Percent value={u.floor} digits={digits} />
+                </span>
+              );
+            })}
           </>
         ) : (
           <span className="text-foreground-secondary">No result</span>
