@@ -1,9 +1,9 @@
 {
   "version": 1,
   "kind": "live",
-  "generated_at": "2026-12-28T09:51:07.676500Z",
-  "commit": "e4a80f74187bc5ec7c097e023793bb5490ae8cae",
-  "dirty": false,
+  "generated_at": "2026-12-28T13:47:32.619162Z",
+  "commit": "8d5bb71b0990d07374e55223e28295743eead699",
+  "dirty": true,
   "provider": "copilot",
   "model": "auto",
   "set": "full",
@@ -72,77 +72,91 @@
         },
         {
           "check": "docs",
-          "what": "docs/src-Core.md: cites GildedRoseKata.Core.csproj",
-          "kind": "scored",
-          "held": true,
-          "reason": ""
-        },
-        {
-          "check": "docs",
-          "what": "docs/src-Core.md: cites Item.cs",
-          "kind": "scored",
-          "held": true,
-          "reason": ""
-        },
-        {
-          "check": "docs",
-          "what": "docs/src-Core.md: cites UpdateQualityService.cs",
-          "kind": "scored",
-          "held": true,
-          "reason": ""
-        },
-        {
-          "check": "docs",
-          "what": "docs/src-Core.md: cites ItemMaturationService.cs",
-          "kind": "scored",
-          "held": true,
-          "reason": ""
-        },
-        {
-          "check": "docs",
-          "what": "docs/src-Core.md: cites IMaturingPolicy.cs",
-          "kind": "scored",
-          "held": true,
-          "reason": ""
-        },
-        {
-          "check": "docs",
-          "what": "docs/src-Core.md: cites Domain/ItemKind.cs",
-          "kind": "scored",
-          "held": true,
-          "reason": ""
-        },
-        {
-          "check": "docs",
-          "what": "docs/src-Core.md: cites Domain/ItemState.cs",
-          "kind": "scored",
-          "held": true,
-          "reason": ""
-        },
-        {
-          "check": "docs",
-          "what": "docs/src-Core.md: cites Domain/Quality.cs",
-          "kind": "scored",
-          "held": true,
-          "reason": ""
-        },
-        {
-          "check": "docs",
-          "what": "docs/src-Core.md: cites Domain/SellIn.cs",
-          "kind": "scored",
-          "held": true,
-          "reason": ""
-        },
-        {
-          "check": "docs",
-          "what": "docs/src-Core.md: cites Domain/ItemMaturingPolicy.cs",
-          "kind": "scored",
-          "held": true,
-          "reason": ""
-        },
-        {
-          "check": "docs",
           "what": "docs/src-Core.md: cites tests/Core.Tests",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/src-Core.md: cites src/Core/OriginalCode/Item.cs",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/src-Core.md: cites src/Core/OriginalCode/UpdateQualityService.cs",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/src-Core.md: cites src/Core/ProposedCode/ItemMaturationService.cs",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/src-Core.md: cites src/Core/ProposedCode/IMaturingPolicy.cs",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/src-Core.md: cites src/Core/ProposedCode/Domain/ItemKind.cs",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/src-Core.md: cites src/Core/ProposedCode/Domain/ItemMaturingPolicy.cs",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/src-Core.md: cites src/Core/ProposedCode/Domain/ItemState.cs",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/src-Core.md: cites src/Core/ProposedCode/Domain/Quality.cs",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/src-Core.md: cites src/Core/ProposedCode/Domain/SellIn.cs",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/src-Core.md: cites GildedRoseKata.sln",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/src-Core.md: cites .github/workflows/build.yml",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/src-Core.md: cites src/Core/GildedRoseKata.Core.csproj",
           "kind": "scored",
           "held": true,
           "reason": ""
@@ -156,6 +170,20 @@
         },
         {
           "check": "docs",
+          "what": "docs/tests-Core.Tests.md: cites src/Core",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/tests-Core.Tests.md: cites tests/Core.Tests/GildedRoseKata.Core.Tests.csproj",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
           "what": "docs/tests-Core.Tests.md: cites src/Core/GildedRoseKata.Core.csproj",
           "kind": "scored",
           "held": true,
@@ -163,56 +191,42 @@
         },
         {
           "check": "docs",
-          "what": "docs/tests-Core.Tests.md: cites GildedRoseKata.sln",
+          "what": "docs/tests-Core.Tests.md: cites tests/Core.Tests/ProposedCode/Domain/ItemKindTests.cs",
           "kind": "scored",
           "held": true,
           "reason": ""
         },
         {
           "check": "docs",
-          "what": "docs/tests-Core.Tests.md: cites GildedRoseKata.Core.Tests.csproj",
+          "what": "docs/tests-Core.Tests.md: cites tests/Core.Tests/ProposedCode/Domain/ItemMaturingPolicyTests.cs",
           "kind": "scored",
           "held": true,
           "reason": ""
         },
         {
           "check": "docs",
-          "what": "docs/tests-Core.Tests.md: cites ProposedCode/ItemMaturationServiceTests.cs",
+          "what": "docs/tests-Core.Tests.md: cites tests/Core.Tests/ProposedCode/Domain/QualityTests.cs",
           "kind": "scored",
           "held": true,
           "reason": ""
         },
         {
           "check": "docs",
-          "what": "docs/tests-Core.Tests.md: cites ProposedCode/Domain/ItemKindTests.cs",
+          "what": "docs/tests-Core.Tests.md: cites tests/Core.Tests/ProposedCode/Domain/SellInTests.cs",
           "kind": "scored",
           "held": true,
           "reason": ""
         },
         {
           "check": "docs",
-          "what": "docs/tests-Core.Tests.md: cites ProposedCode/Domain/ItemMaturingPolicyTests.cs",
+          "what": "docs/tests-Core.Tests.md: cites tests/Core.Tests/ProposedCode/ItemMaturationServiceTests.cs",
           "kind": "scored",
           "held": true,
           "reason": ""
         },
         {
           "check": "docs",
-          "what": "docs/tests-Core.Tests.md: cites ProposedCode/Domain/QualityTests.cs",
-          "kind": "scored",
-          "held": true,
-          "reason": ""
-        },
-        {
-          "check": "docs",
-          "what": "docs/tests-Core.Tests.md: cites ProposedCode/Domain/SellInTests.cs",
-          "kind": "scored",
-          "held": true,
-          "reason": ""
-        },
-        {
-          "check": "docs",
-          "what": "docs/tests-Core.Tests.md: cites src/Core/ProposedCode",
+          "what": "docs/tests-Core.Tests.md: cites .github/workflows/build.yml",
           "kind": "scored",
           "held": true,
           "reason": ""
@@ -234,16 +248,16 @@
       ],
       "error": null,
       "usage": {
-        "input_tokens": 70001,
-        "output_tokens": 5442,
-        "cost_usd": 0.00399088
+        "input_tokens": 52158,
+        "output_tokens": 5795,
+        "cost_usd": 0.00346955
       },
-      "seconds": 56.551,
+      "seconds": 53.963,
       "run_id": null,
       "trajectory": {
-        "score": 0.9963636363636363,
+        "score": 0.9894736842105264,
         "parts": {
-          "waste": 0.9818181818181818,
+          "waste": 0.9473684210526316,
           "steps": 1.0,
           "cost": 1.0,
           "time": 1.0,
@@ -252,10 +266,10 @@
         "left_out": {},
         "counts": {
           "agents": 4,
-          "tool_calls": 55,
-          "failed_calls": 1,
+          "tool_calls": 57,
+          "failed_calls": 3,
           "repeated_calls": 0,
-          "wasted_calls": 1,
+          "wasted_calls": 3,
           "send_backs": 0,
           "unplanned_pauses": 0
         }
@@ -273,9 +287,9 @@
         "reasons": {},
         "not_judged": null,
         "usage": {
-          "input_tokens": 18032,
-          "output_tokens": 2323,
-          "cost_usd": 0.042376
+          "input_tokens": 18044,
+          "output_tokens": 3182,
+          "cost_usd": 0.050931
         }
       },
       "unchecked": [],
@@ -324,6 +338,20 @@
         },
         {
           "check": "docs",
+          "what": "docs/repository.md: cites src/sample",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/repository.md: cites pyproject.toml",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
           "what": "docs/repository.md: cites src/sample/__init__.py",
           "kind": "scored",
           "held": true,
@@ -352,14 +380,21 @@
         },
         {
           "check": "docs",
-          "what": "docs/repository.md: cites pyproject.toml",
+          "what": "docs/repository.md: cites noxfile.py",
           "kind": "scored",
           "held": true,
           "reason": ""
         },
         {
           "check": "docs",
-          "what": "docs/repository.md: cites noxfile.py",
+          "what": "docs/repository.md: cites README.md",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/repository.md: cites LICENSE.txt",
           "kind": "scored",
           "held": true,
           "reason": ""
@@ -374,20 +409,6 @@
         {
           "check": "docs",
           "what": "docs/repository.md: cites .github/workflows/release.yml",
-          "kind": "scored",
-          "held": true,
-          "reason": ""
-        },
-        {
-          "check": "docs",
-          "what": "docs/repository.md: cites README.md",
-          "kind": "scored",
-          "held": true,
-          "reason": ""
-        },
-        {
-          "check": "docs",
-          "what": "docs/repository.md: cites src/sample",
           "kind": "scored",
           "held": true,
           "reason": ""
@@ -409,28 +430,28 @@
       ],
       "error": null,
       "usage": {
-        "input_tokens": 18734,
-        "output_tokens": 2420,
-        "cost_usd": 0.00119567
+        "input_tokens": 20903,
+        "output_tokens": 2463,
+        "cost_usd": 0.00156443
       },
-      "seconds": 44.664,
+      "seconds": 50.763,
       "run_id": null,
       "trajectory": {
-        "score": 0.9888888888888889,
+        "score": 0.9737929684210526,
         "parts": {
-          "waste": 0.9444444444444444,
+          "waste": 0.8947368421052632,
           "steps": 1.0,
-          "cost": 1.0,
+          "cost": 0.9742280000000001,
           "time": 1.0,
           "gates": 1.0
         },
         "left_out": {},
         "counts": {
-          "agents": 2,
-          "tool_calls": 18,
-          "failed_calls": 1,
+          "agents": 3,
+          "tool_calls": 19,
+          "failed_calls": 2,
           "repeated_calls": 0,
-          "wasted_calls": 1,
+          "wasted_calls": 2,
           "send_backs": 0,
           "unplanned_pauses": 0
         }
@@ -442,15 +463,15 @@
         "same_vendor": false,
         "levels": {
           "accuracy": 3,
-          "coverage": 2,
+          "coverage": 3,
           "usefulness": 2
         },
         "reasons": {},
         "not_judged": null,
         "usage": {
-          "input_tokens": 8474,
-          "output_tokens": 3194,
-          "cost_usd": 0.033269
+          "input_tokens": 8416,
+          "output_tokens": 2467,
+          "cost_usd": 0.031127
         }
       },
       "unchecked": [],
@@ -459,6 +480,6 @@
   ],
   "passed": 2,
   "total": 2,
-  "cost_usd": 0.005187,
-  "judge_cost_usd": 0.075645
+  "cost_usd": 0.005034,
+  "judge_cost_usd": 0.082058
 }

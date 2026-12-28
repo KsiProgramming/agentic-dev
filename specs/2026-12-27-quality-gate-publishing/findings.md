@@ -36,8 +36,39 @@ version 3: **0 of 10 refused**. The rule in "Open questions" (more than 1 in 10)
 - `docs-sealed` failed its first attempt in 3 of the 10 evaluations (score 0.95 to 0.96, under its
   minimum of 1.0) and passed both repeats, so the confirmation in 2 of 3 is what kept these three
   from refusing the version. A rule that refused on one failed run would have refused 3 of 10.
+  The cause is in the template, not in the case or the check: see "The sealed case's first-run
+  failures" below.
 - The three cases are one repository family and one template. The number says little about a
   large repository or a review workflow.
+
+## The sealed case's first-run failures
+
+All three failures were one item: `docs/src-Core.md` cited
+`ProposedCode/ItemMaturingPolicy.cs`, while the file is
+`src/Core/ProposedCode/Domain/ItemMaturingPolicy.cs`. The check is right. The instructions of
+`document_module` did not say how to cite a file, so they now ask for the full path from the
+repository root, as the tools return it, never shortened.
+
+Measured with `docs-gildedrose` (the same repository, commit and checks), on Copilot, no judge:
+
+| | Runs | Failed |
+|---|---|---|
+| Before (the sealed case's runs on version 4) | 16 | 3 |
+| After the new instruction | 16 | 1 |
+
+**The new instruction did not remove the failure.** The one that remained is the same kind: it
+cites `src/Core/ProposedCode/ItemMaturingPolicy.cs`, now from the root but still without
+`Domain/`. The tools had returned the right path, and the file's namespace
+(`GildedRoseKata.ProposedCode`) has no `Domain`, so the model seems to build the path from the
+namespace. 1 against 3 of 16 is too few runs to say the rate went down. The wording was not
+tuned further.
+
+So a case of this repository can still fail its first run, and the confirmation in 2 of 3 is
+what keeps that from refusing a version.
+
+Both docs cases were recorded live again with the new instruction: both passed with an output
+score of 1.00. The judge gave 0.89 to each, against 0.89 (`docs-gildedrose`) and 0.78
+(`docs-sampleproject`) in the recording before.
 
 ## Override, case from a run, built-in guard
 

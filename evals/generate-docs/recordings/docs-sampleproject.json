@@ -4,9 +4,9 @@
   "sha": "621e4974ca25ce531773def586ba3ed8e736b3fc",
   "parameters": {},
   "input": "",
-  "workflow_hash": "38ae34777695a94c",
-  "recorded_at": "2026-12-28T09:51:07.563633Z",
-  "commit": "e4a80f74187bc5ec7c097e023793bb5490ae8cae",
+  "workflow_hash": "cd2fc1262481cad5",
+  "recorded_at": "2026-12-28T13:47:32.535946Z",
+  "commit": "8d5bb71b0990d07374e55223e28295743eead699",
   "provider": "copilot",
   "model": "auto",
   "outcome": {
@@ -45,6 +45,14 @@
         "links": [],
         "cited": [
           {
+            "path": "src/sample",
+            "exists": true
+          },
+          {
+            "path": "pyproject.toml",
+            "exists": true
+          },
+          {
             "path": "src/sample/__init__.py",
             "exists": true
           },
@@ -61,11 +69,15 @@
             "exists": true
           },
           {
-            "path": "pyproject.toml",
+            "path": "noxfile.py",
             "exists": true
           },
           {
-            "path": "noxfile.py",
+            "path": "README.md",
+            "exists": true
+          },
+          {
+            "path": "LICENSE.txt",
             "exists": true
           },
           {
@@ -74,14 +86,6 @@
           },
           {
             "path": ".github/workflows/release.yml",
-            "exists": true
-          },
-          {
-            "path": "README.md",
-            "exists": true
-          },
-          {
-            "path": "src/sample",
             "exists": true
           }
         ]
@@ -92,21 +96,22 @@
       "findings": "the run has no findings.json"
     },
     "usage": {
-      "input_tokens": 18734,
-      "output_tokens": 2420,
-      "cost_usd": 0.00119567
+      "input_tokens": 20903,
+      "output_tokens": 2463,
+      "cost_usd": 0.00156443
     },
-    "seconds": 44.664,
+    "seconds": 50.763,
     "trajectory": {
-      "agents": 2,
-      "tool_calls": 18,
-      "failed_calls": 1,
+      "agents": 3,
+      "tool_calls": 19,
+      "failed_calls": 2,
       "repeated_calls": 0,
-      "wasted_calls": 1,
+      "wasted_calls": 2,
       "send_backs": 0,
       "unplanned_pauses": 0
     },
     "models": [
+      "gpt-6-luna",
       "mai-code-2-flash"
     ]
   },
@@ -117,15 +122,15 @@
     "same_vendor": false,
     "levels": {
       "accuracy": 3,
-      "coverage": 2,
+      "coverage": 3,
       "usefulness": 2
     },
     "reasons": {},
     "not_judged": null,
     "usage": {
-      "input_tokens": 8474,
-      "output_tokens": 3194,
-      "cost_usd": 0.033269
+      "input_tokens": 8416,
+      "output_tokens": 2467,
+      "cost_usd": 0.031127
     }
   }
 }
