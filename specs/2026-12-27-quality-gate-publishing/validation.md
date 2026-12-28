@@ -53,7 +53,7 @@ In checkable terms, on a workflow published as a template with golden cases:
   - never `packages/sandbox/tests` as a whole: its sweep test deletes the dev stack's sandboxes;
   - `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, and the schema export with no diff;
   - in `web/`: `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm test:e2e`.
-  All pass except: 4 worker tests and 1 error that were red before the branch, one load-flaky worker test, and `pnpm test:e2e` locally (563 passed after a rerun with one worker, 17 failed: most also fail in CI on `main`; 2 are the runs table at 1024 px on this database).
+  All pass except: 4 worker tests and 1 error that were red before the branch, one load-flaky worker test, and `pnpm test:e2e` locally (563 passed after a rerun with one worker, 17 failed: most also fail in CI on `main`; 2 were the runs table at 1024 px: an older layout bug that the long run names and repository of this branch's own tests (`web/e2e/gate.ts`) triggered, fixed since. The e2e suites have not been run again after that fix.)
 
 ## Manual / demo checks
 

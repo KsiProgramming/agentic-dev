@@ -802,3 +802,8 @@ Use these headings: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Secur
 - A run's `usage` now adds up every node run (the new `RunState.usage`, with `Usage` allowed in checkpoints). Before, it counted only each node's latest result, which undercounted loops. `run_resumed`'s `completed_nodes` lists each node once.
 
 [Unreleased]: https://github.com/KsiProgramming/agentic-dev/commits/main
+
+### Fixed
+
+- The Runs table no longer makes the page scroll sideways at 1024 and 1280 px when a run has a long name, a repository, a wait and someone's Copilot: those are cut with their full value in a title, and the waited time goes under the duration on narrower screens.
+

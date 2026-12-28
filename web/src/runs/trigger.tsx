@@ -23,7 +23,9 @@ export function CopilotFact({ login, mixed = false }: { login?: string | null; m
     <span className="inline-flex min-w-0 items-center gap-1.5" data-testid="copilot-login">
       <FolderGit2Icon aria-hidden="true" className="size-3.5 shrink-0" />
       <span>{mixed ? "Claude + Copilot of" : "Copilot of"}</span>{" "}
-      <span className="truncate font-mono">{login}</span>
+      <span title={login} className="truncate font-mono">
+        {login}
+      </span>
     </span>
   );
 }
