@@ -375,12 +375,15 @@ async def delete_rubric(session: AsyncSession, workspace_id: UUID, workflow_id: 
     if row is None:
         return
     needing = [
-        c.case.id
+        c.case
         for c in await list_cases(session, workspace_id, workflow_id)
         if c.case.min_judge is not None
     ]
     if needing:
-        raise RubricNeededError(f"cases with `min_judge` need the rubric: {', '.join(needing)}")
+        # A sealed case is not named: that would say it sets a floor.
+        named = [c.id for c in needing if not c.sealed]
+        which = f": {', '.join(named)}" if named else ""
+        raise RubricNeededError(f"cases with `min_judge` need the rubric{which}")
     await session.delete(row)
     audit(
         session,

@@ -146,3 +146,36 @@ test("a gate record is worded, and none is Not evaluated", () => {
     gateRecordText({ state: "override", cases: 1, passed: 0, override_reason: "Wrong case" }),
   ).toBe("Published with an override: Wrong case");
 });
+
+test("a reason typed for one version is not carried to the next", async () => {
+  const fetch = stubApi({
+    [GATE]: () => json(200, WORSE),
+    [`GET /workflows/flow/gate?${WS}&version=4&target=composite`]: () =>
+      json(200, { ...WORSE, version: 4 }),
+  });
+  const dialog = (version: number) => (
+    <PublishDialog
+      open
+      workspaceId={DEFAULT_WORKSPACE_ID}
+      workflowId="flow"
+      version={version}
+      callers={{ data: [], error: null, retry: () => {} }}
+      error={null}
+      pending={false}
+      onOpenChange={() => {}}
+      onPublish={() => {}}
+    />
+  );
+  const { rerender } = renderWithQueries(dialog(3));
+  fireEvent.change(await screen.findByLabelText("Reason to publish anyway"), {
+    target: { value: "for version 3" },
+  });
+  expect(button("Publish anyway").disabled).toBe(false);
+
+  rerender(dialog(4));
+
+  const reason = await screen.findByLabelText<HTMLTextAreaElement>("Reason to publish anyway");
+  await waitFor(() => expect(reason.value).toBe(""));
+  expect(button("Publish anyway").disabled).toBe(true);
+  expect(requested(fetch).length).toBeGreaterThan(0);
+});

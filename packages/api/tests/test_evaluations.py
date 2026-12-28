@@ -409,6 +409,7 @@ async def test_a_case_is_proposed_from_a_stopped_run_with_nothing_expected_or_st
         events: list[tuple[str, str | None, dict[str, JsonValue]]] = [
             ("run_started", None, {}),
             ("tool_call", "a", {"call_id": "1", "tool": "repo.read_file"}),
+            ("gate_waiting", "run_record.gate", {}),
             ("gate_waiting", "review", {}),
         ]
         for seq, (kind, node, payload) in enumerate(events, 1):

@@ -165,7 +165,7 @@ It needs the repository secret `AGENTIC_EVAL_COPILOT_TOKEN`, a Copilot token tha
 
 ## The template guard (17.3)
 
-Each recording keeps a hash of the workflow it ran (not its name, descriptions, rationales or defaults). `replay --check` fails when the hash differs and names the command that records the case anew. CI runs `replay --check --against origin/main`, which also fails a case that passed on `main` and fails now, or has a lower output score.
+Each recording keeps a hash of the workflow it ran (not its name, descriptions, rationales or defaults, so a changed default, a platform prompt or a tool description does not move it: record live after such a change too). Removing a case is not flagged: it shows in the PR diff. `replay --check` fails when the hash differs and names the command that records the case anew. CI runs `replay --check --against origin/main`, which also fails a case that passed on `main` and fails now, or has a lower output score.
 
 `scripts/golden_eval.py full --update-baseline` does not write such a case. Read its run first; to accept the drop, record why:
 

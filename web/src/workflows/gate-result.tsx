@@ -8,6 +8,16 @@ import { IdChip, Money, Percent, RelativeTime } from "@/components/display";
 import { ErrorState, LoadingState } from "@/components/states";
 import { StatusBadge, type RunStatus } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -81,6 +91,14 @@ interface Choice {
 export function useGateChoice({ enabled, ...of }: Choice & { enabled: boolean }) {
   const [reason, setReason] = useState("");
   const [chosen, setChosen] = useState<string | null>(null);
+  // A reason belongs to one opening of one version's dialog: never carry it to the next.
+  const opening = `${of.version}:${of.target}:${enabled}`;
+  const [shown, setShown] = useState(opening);
+  if (shown !== opening) {
+    setShown(opening);
+    setReason("");
+    setChosen(null);
+  }
   const [provider, connectionId] = chosen?.split(":") ?? [];
   const gate = useGate({
     ...of,
@@ -283,6 +301,7 @@ function Run({ choice, data }: { choice: GateChoice; data: Gate }) {
   const github = useGithubUser({ workspaceId });
   const accounts = copilotOptions(github.data, github.isError).usable;
   const evaluation = data.evaluation;
+  const [cancelling, setCancelling] = useState(false);
 
   if (evaluation && isActive(evaluation)) {
     const current = evaluation.current;
@@ -309,10 +328,26 @@ function Run({ choice, data }: { choice: GateChoice; data: Gate }) {
           variant="outline"
           size="sm"
           disabled={cancel.isPending || evaluation.cancel_requested}
-          onClick={() => cancel.mutate(evaluation.id)}
+          onClick={() => setCancelling(true)}
         >
           {evaluation.cancel_requested ? "Cancelling…" : "Cancel evaluation"}
         </Button>
+        <AlertDialog open={cancelling} onOpenChange={setCancelling}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Cancel the evaluation?</AlertDialogTitle>
+              <AlertDialogDescription>
+                The run in progress is stopped. Finished runs are kept and may be reused.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Keep running</AlertDialogCancel>
+              <AlertDialogAction variant="destructive" onClick={() => cancel.mutate(evaluation.id)}>
+                Cancel evaluation
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
         {cancel.error ? <ProblemsAlert error={cancel.error} /> : null}
       </div>
     );

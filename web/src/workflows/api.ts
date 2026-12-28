@@ -447,6 +447,12 @@ export function usePublishTemplate(
       return data;
     },
     onSuccess: () => refreshTemplates(queryClient, workspaceId, workflowId),
+    // A refusal by the golden cases (17.3): ask the gate again, to show which.
+    onError: () => {
+      void queryClient.invalidateQueries({
+        queryKey: [...workflowKey(workspaceId, workflowId), "gate"],
+      });
+    },
   });
 }
 

@@ -345,6 +345,10 @@ function CaseForm({
   const [text, setText] = useState("");
   const [sealed, setSealed] = useState(replacing?.sealed ?? false);
   const [invalid, setInvalid] = useState(false);
+  const [overwriting, setOverwriting] = useState<{
+    definition: CaseDefinition;
+    form: HTMLFormElement;
+  } | null>(null);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -352,6 +356,12 @@ function CaseForm({
     const definition = parseObject(text);
     setInvalid(definition === null);
     if (!definition) return;
+    // Replacing overwrites the case, and a sealed one cannot be read back.
+    if (replacing) setOverwriting({ definition, form });
+    else await store(definition, form);
+  }
+
+  async function store(definition: CaseDefinition, form: HTMLFormElement) {
     try {
       const saved = await save.mutateAsync({ caseId: replacing?.id, definition, sealed });
       toast.success(`${replacing ? "Replaced" : "Added"} case ${saved.id}`);
@@ -396,6 +406,17 @@ function CaseForm({
         <FieldDescription id={`${id}-sealed-help`}>{SEALED_HELP}</FieldDescription>
       </Field>
       {error ? <ProblemsAlert error={error} /> : null}
+      <Confirm
+        open={overwriting !== null}
+        title={`Replace case ${replacing?.id}?`}
+        description="What it expected is overwritten. The replacement is kept in the audit log and listed when you next publish."
+        action="Replace"
+        onCancel={() => setOverwriting(null)}
+        onConfirm={() => {
+          if (overwriting) void store(overwriting.definition, overwriting.form);
+          setOverwriting(null);
+        }}
+      />
       <div className="flex gap-2">
         <Button type="submit" disabled={text.trim() === "" || save.isPending}>
           {save.isPending ? "Saving…" : replacing ? "Replace case" : "Add case"}

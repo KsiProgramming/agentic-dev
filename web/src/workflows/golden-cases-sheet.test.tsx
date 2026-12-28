@@ -90,3 +90,16 @@ test("a case is added from JSON, and the server's problems are listed", async ()
   const sent = fetch.mock.calls.find(([r]) => r.method === "POST")![0];
   expect(await sent.json()).toEqual({ case: { id: "a" }, sealed: true });
 });
+
+test("replacing a case asks before it overwrites", async () => {
+  const PUT = `PUT /workflows/flow/cases/secret?${WS}`;
+  const { fetch } = show({ [PUT]: () => json(200, SEALED) });
+  fireEvent.click(await screen.findByRole("button", { name: "Replace case secret" }));
+  fireEvent.change(screen.getByLabelText("Case JSON"), { target: { value: '{"id":"secret"}' } });
+  fireEvent.click(screen.getByRole("button", { name: "Replace case" }));
+
+  const dialog = within(await screen.findByRole("alertdialog"));
+  expect(requested(fetch)).not.toContain(PUT);
+  fireEvent.click(dialog.getByRole("button", { name: "Replace" }));
+  await waitFor(() => expect(requested(fetch)).toContain(PUT));
+});

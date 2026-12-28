@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_engine.events import RunEvent
 from agentic_engine.golden import ExpectedFinding, WorkflowCase, read_trajectory
+from agentic_engine.run_record import RECORD_GATE
 from agentic_runtime.findings import FindingsReport
 from agentic_store import (
     EVALUATION_TRIGGER,
@@ -41,7 +42,12 @@ def _ends(events: list[RunEvent]) -> str:
         payload = event.payload
         if event.type != "gate_waiting" or not event.node_id:
             continue
-        if not payload.get("breaker") and not payload.get("wait_for"):
+        # Not the run record's own gate either: an evaluation run keeps no record.
+        if (
+            event.node_id != RECORD_GATE
+            and not payload.get("breaker")
+            and not payload.get("wait_for")
+        ):
             return event.node_id
     return "completed"
 
