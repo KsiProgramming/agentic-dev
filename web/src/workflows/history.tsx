@@ -20,9 +20,10 @@ import { MD_UP, useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 import { isKnownKind, kindLabel } from "@/runs/graph/node-kinds";
 
-import type { TemplateHistoryItem, WorkflowVersionItem } from "./api";
+import type { HeldVersion, TemplateHistoryItem, WorkflowVersionItem } from "./api";
 import { summarizeDiff, type NodeChange, type SpecDiff, type ValueChange } from "./diff";
 import { PublishedBadge } from "./composites";
+import { gateRecordText } from "./gate-result";
 import { EditShareSection, VersionShareLine, type EditShareState } from "./edit-share-view";
 import { TemplateBadge } from "./template-badge";
 
@@ -115,6 +116,11 @@ export function HistorySheet({
                   <span aria-hidden="true">·</span>
                   <RelativeTime iso={item.created_at} focusable={false} />
                 </span>
+                {item.published_at != null ? (
+                  <span className="text-meta break-words text-foreground-secondary">
+                    {gateRecordText(item.gate)}
+                  </span>
+                ) : null}
                 <VersionShareLine
                   bucket={editShare?.data?.by_version.find((v) => v.version === item.version)}
                 />
@@ -153,7 +159,15 @@ export interface TemplateState {
   data: TemplateHistoryItem[] | undefined;
   error: string | null;
   retry: () => void;
+  /** A newer version the golden cases keep from replacing the offered one (17.3). */
+  held?: HeldVersion | null;
 }
+
+const HELD: Record<HeldVersion["code"], string> = {
+  not_evaluated: "it has not been run on the golden cases",
+  evaluation_incomplete: "a golden case could not be judged",
+  scored_worse: "it does worse on the golden cases",
+};
 
 /** What became of a template version: live, replaced by a newer one, or withdrawn. */
 export function templateOutcome(item: TemplateHistoryItem): string {
@@ -191,6 +205,9 @@ function TemplateSection({ state }: { state: TemplateState }) {
               <span aria-hidden="true">·</span>
               <span>{templateOutcome(item)}</span>
             </span>
+            <span className="text-meta break-words text-foreground-secondary">
+              {gateRecordText(item.gate)}
+            </span>
           </li>
         ))}
       </ol>
@@ -201,6 +218,12 @@ function TemplateSection({ state }: { state: TemplateState }) {
       <h3 id="history-template" className="text-caption font-medium text-muted-foreground">
         Template
       </h3>
+      {state.held ? (
+        <p className="text-meta text-foreground" data-testid="template-held">
+          Version {state.held.version} is held back: {HELD[state.held.code]}. The template offered
+          now stays.
+        </p>
+      ) : null}
       {body}
     </section>
   );

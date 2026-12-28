@@ -286,6 +286,26 @@ describe("describe", () => {
       "Published review v2",
     ],
     [
+      "a version published with an override",
+      {
+        action: "workflow.published",
+        details: {
+          workflow_id: "review",
+          version: 3,
+          gate: { state: "override", override_reason: "The case is wrong" },
+        },
+      },
+      "Published review v3 with an override: The case is wrong",
+    ],
+    [
+      "a sealed golden case added",
+      {
+        action: "workflow.case_added",
+        details: { workflow_id: "docs", case: "api", hash: "ab", sealed: true },
+      },
+      "Added sealed golden case api of docs",
+    ],
+    [
       "a run rated useful",
       { action: "run.rated", details: { value: "up" } },
       "Rated the run useful",
@@ -516,6 +536,12 @@ test("each category has its actions", () => {
     "workflow.updated",
     "workflow.restored",
     "workflow.published",
+    "workflow.case_added",
+    "workflow.case_replaced",
+    "workflow.case_deleted",
+    "workflow.rubric_changed",
+    "workflow.evaluation_started",
+    "workflow.evaluation_ended",
     "template.promoted",
     "template.withdrawn",
     "template.hidden",

@@ -12,6 +12,7 @@ interface Triggered {
   jira_issue?: { site: string; key: string; url: string } | null;
   pr_review?: { number: number; comment_url: string } | null;
   architect_draft_id?: string | null;
+  evaluation?: { workflow_id: string; case: string } | null;
 }
 
 /** Whose Copilot a run used (8.2, 8.3): "Copilot of <login>", or "Claude + Copilot of <login>"
@@ -61,6 +62,9 @@ export function triggerText(run: Triggered): string {
       ? `Architect · draft ${run.architect_draft_id.slice(0, 8)}`
       : "Architect";
   }
+  if (run.trigger === "evaluation") {
+    return run.evaluation ? `Evaluation · ${run.evaluation.case}` : "Evaluation";
+  }
   return "Rerun";
 }
 
@@ -76,6 +80,20 @@ export function RunTrigger({ run }: { run: Triggered }) {
   if (run.trigger === "architect") return <ArchitectTrigger run={run} />;
   if (run.rerun_of) {
     return <RerunOf runId={run.rerun_of} fromStep={run.rerun_from?.node_id} />;
+  }
+  if (run.trigger === "evaluation" && run.evaluation) {
+    return (
+      <span>
+        Evaluation ·{" "}
+        <Link
+          href={`/workflows/${encodeURIComponent(run.evaluation.workflow_id)}`}
+          className={`${LINK} font-mono`}
+        >
+          {run.evaluation.case}
+          <span className="sr-only"> (opens the workflow)</span>
+        </Link>
+      </span>
+    );
   }
   const issue = run.jira_issue;
   if (run.trigger === "jira" && issue) {

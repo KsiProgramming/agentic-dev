@@ -50,17 +50,17 @@ In `packages/engine/src/agentic_engine/golden/`:
 
 Read `web/AGENTS.md` and `specs/design-language.md` first.
 
-- [ ] `golden-cases-sheet.tsx`: cases with their last result, add from a file, replace, delete (with a confirmation), the sealed choice with what it means, and the rubric. All three data states.
-- [ ] `gate-result.tsx`, used by `PublishDialog` and `PublishTemplateSheet`: the state, "Run cases" with the number of runs and the cost limit, live progress, the worse cases with before and after and a link to each run, the case changes since the last publish, and "Publish anyway" with a required reason.
-- [ ] The history shows "Not evaluated", "Passed its cases" or "Published with an override" with its reason, as plain text or `StatusBadge`. The Template section says why a promotion is held.
-- [ ] The run page of an evaluation run says "Evaluation · <case>" and links back to the workflow.
-- [ ] **Real refusal:** do the manual check of `validation.md` here, before going on.
+- [x] `golden-cases-sheet.tsx`: cases with their last result, add from a file, replace, delete (with a confirmation), the sealed choice with what it means, and the rubric. All three data states.
+- [x] `gate-result.tsx`, used by `PublishDialog` and `PublishTemplateSheet`: the state, "Run cases" with the number of runs and the cost limit, live progress, the worse cases with before and after and a link to each run, the case changes since the last publish, and "Publish anyway" with a required reason.
+- [x] The history shows "Not evaluated", "Passed its cases" or "Published with an override" with its reason, as plain text or `StatusBadge`. The Template section says why a promotion is held.
+- [x] The run page of an evaluation run says "Evaluation · <case>" and links back to the workflow.
+- [x] **Real refusal:** do the manual check of `validation.md` here, before going on.
 
 ## 6. Case from a run
 
 - [x] `POST /workflows/{id}/cases/from-run {run_id}` returns a proposal and stores nothing. Refused for a run with no GitHub repo or base commit, or one still going.
-- [ ] "Save as golden case" on the run page: name, stopping point, allowed changes, found files and findings as unticked boxes, limits, sealed. It saves through `POST /cases`.
-- [ ] The usual figures say that they come from one run.
+- [x] "Save as golden case" on the run page: name, stopping point, allowed changes, found files and findings as unticked boxes, limits, sealed. It saves through `POST /cases`.
+- [x] The usual figures say that they come from one run.
 
 ## 7. Built-in template guard
 

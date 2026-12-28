@@ -61,3 +61,11 @@ test("an issue URL that is not https is shown as text, not a link", () => {
   expect(screen.queryByRole("link")).toBeNull();
   expect(screen.getByText("API-12")).toBeDefined();
 });
+
+test("an evaluation's run names its case and links to the workflow", () => {
+  const run = { trigger: "evaluation", evaluation: { workflow_id: "docs", case: "api" } };
+  expect(triggerText(run)).toBe("Evaluation · api");
+  render(<RunTrigger run={run} />);
+  const link = screen.getByRole("link", { name: /api/ });
+  expect(link.getAttribute("href")).toBe("/workflows/docs");
+});

@@ -30,7 +30,7 @@ function versionsKey(workspaceId: string, workflowId: string) {
 export type WorkflowVersionItem = components["schemas"]["WorkflowVersionItem"];
 
 /** Fetch errors become "Could not reach the API." instead of the browser's TypeError. */
-async function call<T>(request: () => Promise<T>): Promise<T> {
+export async function call<T>(request: () => Promise<T>): Promise<T> {
   try {
     return await request();
   } catch (err) {
@@ -204,11 +204,18 @@ export function usePublishWorkflow(
 ) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (version: number) => {
+    mutationFn: async ({
+      version,
+      override,
+    }: {
+      version: number;
+      /** Publishes a version the golden cases refuse (17.3). */
+      override?: components["schemas"]["GateOverride"];
+    }) => {
       const { data, error, response } = await call(() =>
         createApiClient(baseUrl).POST("/workflows/{workflow_id}/publish", {
           params: { path: { workflow_id: workflowId }, query: { workspace_id: workspaceId } },
-          body: { version },
+          body: { version, override },
         }),
       );
       if (!data) throw new ApiError(response.status, error, "Could not publish the version");
@@ -218,6 +225,12 @@ export function usePublishWorkflow(
       void queryClient.invalidateQueries({ queryKey: workflowKey(workspaceId, workflowId) });
       void queryClient.invalidateQueries({ queryKey: workflowsKey(workspaceId) });
       void queryClient.invalidateQueries({ queryKey: nodeTypesKey(workspaceId) });
+    },
+    // A refusal by the golden cases (17.3): ask the gate again, to show which.
+    onError: () => {
+      void queryClient.invalidateQueries({
+        queryKey: [...workflowKey(workspaceId, workflowId), "gate"],
+      });
     },
   });
 }
@@ -361,6 +374,7 @@ export function useCreateBlankWorkflow(workspaceId: string, baseUrl = apiBaseUrl
 export type WorkflowTemplate = components["schemas"]["WorkflowTemplateResponse"];
 export type PublishedTemplate = components["schemas"]["PublishedTemplateOut"];
 export type TemplateHistoryItem = components["schemas"]["TemplateHistoryItem"];
+export type HeldVersion = components["schemas"]["HeldVersionOut"];
 export type TemplateParameter = components["schemas"]["TemplateParameter"];
 export type PublishTemplateRequest = components["schemas"]["PublishTemplateRequest"];
 export type TemplateIconName = components["schemas"]["TemplateIcon"];
