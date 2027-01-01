@@ -33,18 +33,18 @@ Work stays on the local `agentic-dev` stack. Each group leaves the project worki
 
 ## 5. Specs for the screens first
 
-- [ ] tech-stack → UI design system: an "Evals (17.4)" section, and Evals in the app shell's sidebar list.
-- [ ] design-language: the trend chart. One `foreground` line with dots on `border` gridlines, a gap where versions are not comparable, `text-caption` labels, no status colour, no animation.
+- [x] tech-stack → UI design system: an "Evals (17.4)" section, and Evals in the app shell's sidebar list.
+- [x] design-language: the trend chart. One `foreground` line with dots on `border` gridlines, a gap where versions are not comparable, `text-caption` labels, no status colour, no animation.
 
 ## 6. Screens
 
-- [ ] Read `web/AGENTS.md` and the Next.js docs it names before writing a route.
-- [ ] `web/src/evals/`: API hooks, `evals-view.tsx` (list), `eval-view.tsx` (one subject), `versions-table.tsx`, and `web/src/app/evals/` with its two detail routes.
-- [ ] `web/src/components/trend-chart.tsx`: SVG sized to its box, one value per version, `null` leaves a gap, one point draws a dot. The chart has a text summary for screen readers; values are read in the table.
-- [ ] Values use `Percent`, `Money` (its usage form, for "≥" and "—"), `RelativeTime`, `IdChip`, `StatStrip` and `StatusBadge`. Changes against the version before are neutral text.
-- [ ] Table from `md`, cards below. Loading, empty and error states. The empty state says what a golden case is and links to Workflows.
-- [ ] Sidebar item, breadcrumbs (readable ids), and the link from the "Golden cases" sheet.
-- [ ] Component tests: each empty figure, comparable or not, one version, 30 versions, a provider change, a sealed case.
+- [x] Read `web/AGENTS.md` and the Next.js docs it names before writing a route.
+- [x] `web/src/evals/`: API hooks, `evals-view.tsx` (list), `eval-view.tsx` (one subject), `versions-table.tsx`, and `web/src/app/evals/` with its two detail routes.
+- [x] `web/src/components/trend-chart.tsx`: SVG sized to its box, one value per version, `null` leaves a gap, one point draws a dot. The chart has a text summary for screen readers; values are read in the table.
+- [x] Values use `Percent`, `Money` (its usage form, for "≥" and "—"), `RelativeTime`, `IdChip`, `StatStrip` and `StatusBadge`. Changes against the version before are neutral text.
+- [x] Table from `md`, cards below. Loading, empty and error states. The empty state says what a golden case is and links to Workflows.
+- [x] Sidebar item, breadcrumbs (readable ids), and the link from the "Golden cases" sheet.
+- [x] Component tests: each empty figure, comparable or not, one version, 30 versions, a provider change, a sealed case.
 
 ## 7. Browser tests
 

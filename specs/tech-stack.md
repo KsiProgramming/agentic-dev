@@ -163,7 +163,7 @@ The UI follows the mission's "Enterprise-grade, calm UI" principle. Every screen
 
 ### Layout
 
-- **App shell:** a left sidebar (Inbox, Runs, Workflows, Templates, Settings, Audit log; the workspace at the top, the user menu at the bottom) and a top bar (breadcrumbs, and the command palette's "Search… ⌘K" button, an icon below 768 px). The sidebar collapses to icons from 1024 to 1279 px and becomes a drawer below 1024 px.
+- **App shell:** a left sidebar (Inbox, Runs, Workflows, Evals, Templates, Tools, Skills, Settings, Audit log; the workspace at the top, the user menu at the bottom) and a top bar (breadcrumbs, and the command palette's "Search… ⌘K" button, an icon below 768 px). The sidebar collapses to icons from 1024 to 1279 px and becomes a drawer below 1024 px.
 - **User menu ("Preferences"):** this browser's Theme (Light, Dark, System) and Density (Comfortable, Compact). There are no accounts yet, so it holds no profile or sign-out.
 - **Command palette (`⌘K` / `Ctrl+K`, or the top-bar button):** a `CommandDialog` (cmdk) with three groups:
   - *Runs*: typing searches `GET /runs?q=` (200 ms debounce, 5 results): the run's `StatusBadge`, workflow, short id, `repoLabel` and PR number; Enter opens its console. A full id the search does not find still offers "Open run".
@@ -187,7 +187,7 @@ Each kind of value has one component (`@/components/display`), used everywhere a
 | A duration | `Duration` | "2m 05s", "—" before it started; `precise` is whole milliseconds ("184 ms"), for a latency (15.8) |
 | Time waited at gates | `WaitingTime` | "waiting 12m 04s" while the run waits, "waited 1h 00m" after; nothing if it never waited |
 | When something runs out | `ExpiresIn` | "Expires in 2 d", "Expires in 3 h", "Expires in 12 min", then "Expired" (rounded down, ticking), the exact time in a tooltip |
-| Money | `Money` | A cost from usage ("$0.042", "≥ $x" or "—" when unpriced, every count and the reason in a tooltip, "of $x" with a budget), or a plain amount as a cost or a `price` ("$3.00") |
+| Money | `Money` | A cost from usage ("$0.042", "≥ $x" or "—" when unpriced, every count and the reason in a tooltip, "of $x" with a budget), or a plain amount as a cost or a `price` ("$3.00"). A plain cost that was computed can be missing ("—") or only a lower bound ("≥ $x"), with the reason in its tooltip (17.4) |
 | Tokens | `TokenCount` | "12.3K in", the exact counts in a tooltip |
 | A share | `Percent` | "67%", whole percent in the display locale (a merged finding's confidence) |
 | An id | `IdChip` | The short id (8 characters, mono), the full id in a tooltip; copies on click, or links with `href` |
@@ -360,6 +360,13 @@ The Architect's chat is docked to the builder canvas (`/workflows/{id}`). Plan: 
 - The publish dialog and the publish-as-template sheet show the gate: its state, "Run cases" with the number of runs and the cost limit, live progress with Cancel, each worse case with before and after and links to the runs (with each floor not reached, its value and the score, never for a sealed case), the judge floor line, the case changes since the last publication, and "Publish anyway" with a required reason, offered only when the API says it can be overridden.
 - History shows "Not evaluated", "Passed its cases", "No case got worse" or "Published with an override" with the reason; the Template section says why a promotion is held.
 - A stopped run of a stored workflow has "Save as golden case": name, stopping point, allowed changes, found files and findings as unticked boxes, limits, Sealed, a judge floor (0.6 proposed, can be cleared) when the workflow has a rubric and otherwise a line saying one is needed to judge the content, and a note that the usual figures come from one run. An evaluation run says "Evaluation · <case>" and links to the workflow.
+
+### Evals (17.4)
+
+- **Evals** in the sidebar (`/evals`): one list of the built-in templates that have recordings and the workspace's workflows with a golden case or an evaluation. Each row: name and kind, the latest version (a built-in template's is its recording's date), its score and the change from the version before, passing cases ("2 of 3"), cost per passing case and when it was evaluated. A workflow with cases and no results reads "Not evaluated". The empty state says what a golden case is and links to Workflows.
+- **One page per workflow** (`/evals/workflows/{id}`) **and per template** (`/evals/templates/{id}`): the latest figures in a `StatStrip` (score, passing, cost per passing case, judge), two trend charts (score, cost per passing case), then the versions, the newest first (a table from `md`, cards below). A version opens to its cases: result, score, judge, trajectory, cost, runs (links), floors not reached and an accepted drop's reason; for a workflow also how the version was published ("Published with an override" and the reason). A sealed case shows its name, result and runs only. A **Provider** choice appears when there are results on more than one: they are never mixed.
+- **Values.** Changes against the version before are neutral text ("+5 pts", "+$0.0012"), and only between comparable versions; a version whose cases or rubric differ says "Cases changed" or "Rubric changed", and one that runs the same workflow as the recording before says "Same workflow". A figure that could not be made is "—" ("No case passed" under the cost), never 0; runs with no price make the cost "≥ $x".
+- The page starts no evaluation and edits no case: it links to the builder, whose "Golden cases" sheet links back with "Scores over versions".
 
 ### Run console
 

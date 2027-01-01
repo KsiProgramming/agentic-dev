@@ -1,5 +1,6 @@
 import {
   BookOpenIcon,
+  ChartLineIcon,
   HistoryIcon,
   InboxIcon,
   LayoutTemplateIcon,
@@ -24,6 +25,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { href: "/inbox", label: "Inbox", icon: InboxIcon },
   { href: "/runs", label: "Runs", icon: HistoryIcon },
   { href: "/workflows", label: "Workflows", icon: WorkflowIcon },
+  { href: "/evals", label: "Evals", icon: ChartLineIcon },
   { href: "/templates", label: "Templates", icon: LayoutTemplateIcon },
   { href: "/tools", label: "Tools", icon: WrenchIcon },
   { href: "/skills", label: "Skills", icon: BookOpenIcon },
@@ -71,6 +73,13 @@ export function breadcrumbsFor(pathname: string): Crumb[] {
       { label: section.label, href: section.href },
       { label: "Prompts", href: "/tools?tab=prompts" },
       { label: decodeURIComponent(prompt), mono: true },
+    ];
+  }
+  const evaluated = /^\/evals\/(?:workflows|templates)\/([^/]+)/.exec(pathname)?.[1];
+  if (evaluated !== undefined) {
+    return [
+      { label: section.label, href: section.href },
+      { label: decodeURIComponent(evaluated), mono: true },
     ];
   }
   const drafted = /^\/(?:tools|skills)\/drafts\/([^/]+)/.exec(pathname)?.[1];

@@ -42,6 +42,16 @@ describe("breadcrumbsFor", () => {
     expect(hrefs.indexOf("/settings")).toBe(hrefs.indexOf("/skills") + 1);
   });
 
+  test("an evaluated workflow or template is under Evals, by its readable id", () => {
+    for (const kind of ["workflows", "templates"]) {
+      expect(breadcrumbsFor(`/evals/${kind}/generate-docs`)).toEqual([
+        { label: "Evals", href: "/evals" },
+        { label: "generate-docs", mono: true },
+      ]);
+    }
+    expect(breadcrumbsFor("/evals")).toEqual([{ label: "Evals" }]);
+  });
+
   test("a run links back to Runs and shortens its id", () => {
     const id = "1a2b3c4d-0000-0000-0000-000000000000";
     expect(breadcrumbsFor(`/runs/${id}`)).toEqual([
