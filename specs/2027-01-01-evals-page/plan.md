@@ -26,10 +26,10 @@ Work stays on the local `agentic-dev` stack. Each group leaves the project worki
 
 ## 4. API
 
-- [ ] `agentic_api/evals/` with the three routes. Both kinds answer the same shape (`kind`, `id`, `name`, `providers`, `versions`), so the web draws one page.
-- [ ] Cases go through `evaluation_shown`.
-- [ ] `404` for an unknown workflow or template. A deleted workflow is not listed.
-- [ ] API tests, with a sealed case among the rows. Regenerate OpenAPI and `web/src/api/schema`.
+- [x] `agentic_api/evals/` with the three routes. Both kinds answer the same shape (`kind`, `id`, `name`, `providers`, `versions`), so the web draws one page.
+- [x] Cases go through `evaluation_shown`.
+- [x] `404` for an unknown workflow or template. A deleted workflow is not listed.
+- [x] API tests, with a sealed case among the rows. Regenerate OpenAPI and `web/src/api/schema`.
 
 ## 5. Specs for the screens first
 

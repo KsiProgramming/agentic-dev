@@ -6182,6 +6182,213 @@
         }
       }
     },
+    "/evals": {
+      "get": {
+        "tags": [
+          "evals"
+        ],
+        "summary": "List Evals",
+        "description": "The built-in templates with recordings, then the workspace's workflows with a golden case\nor an evaluation, each with its latest version on the provider last used.",
+        "operationId": "listEvals",
+        "parameters": [
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalListOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/evals/workflows/{workflow_id}": {
+      "get": {
+        "tags": [
+          "evals"
+        ],
+        "summary": "Get Workflow Evals",
+        "description": "A workflow's versions that have results, on `provider`, by default the one its newest\nevaluation used. A `provider` with no result answers as the default.",
+        "operationId": "getWorkflowEvals",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workflow Id"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "claude",
+                    "copilot"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Provider"
+            }
+          },
+          {
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: the default workspace.",
+              "title": "Workspace Id"
+            },
+            "description": "Default: the default workspace."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalDetailOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such workspace or workflow"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/evals/templates/{template_id}": {
+      "get": {
+        "tags": [
+          "evals"
+        ],
+        "summary": "Get Template Evals",
+        "description": "A built-in template's recordings, one row each, on `provider` (as for a workflow).",
+        "operationId": "getTemplateEvals",
+        "parameters": [
+          {
+            "name": "template_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Template Id"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "claude",
+                    "copilot"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Provider"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvalDetailOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No built-in template with recordings has this id"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/skills": {
       "post": {
         "tags": [
@@ -12807,6 +13014,15 @@
         ],
         "title": "CommitTrailerOut"
       },
+      "Compared": {
+        "type": "string",
+        "enum": [
+          "first",
+          "same",
+          "cases_changed",
+          "rubric_changed"
+        ]
+      },
       "CompositeRef": {
         "properties": {
           "workflow_id": {
@@ -15908,6 +16124,647 @@
         ],
         "title": "Estimate",
         "description": "What one run of a workflow is expected to cost and take.\n\n`cost_usd` is a lower bound when `unpriced_nodes` is not empty. `active_ms` is active time\nonly. `basis` says where the figures come from: `past_runs` (every agent-like node had a\nbaseline), `list_prices` (none did) or `mixed`; `runs_used` is the most past runs any one\nbaseline rests on, and `based_on` the template or workflow they came from."
+      },
+      "EvalCaseOut": {
+        "properties": {
+          "case": {
+            "type": "string",
+            "title": "Case"
+          },
+          "sealed": {
+            "type": "boolean",
+            "title": "Sealed"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "passed",
+              "failed",
+              "error"
+            ],
+            "title": "Status"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "judge": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Judge"
+          },
+          "trajectory": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trajectory"
+          },
+          "cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Usd",
+            "description": "The mean cost of a run of the case that could be judged."
+          },
+          "cost_partial": {
+            "type": "boolean",
+            "title": "Cost Partial",
+            "default": false
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/EvalRunOut"
+            },
+            "type": "array",
+            "title": "Runs",
+            "description": "Empty for a built-in template."
+          },
+          "unmet": {
+            "items": {
+              "$ref": "#/components/schemas/UnmetFloorOut"
+            },
+            "type": "array",
+            "title": "Unmet"
+          },
+          "accepted": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accepted",
+            "description": "Why a person accepted that the case got worse (built-in)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "case",
+          "sealed",
+          "status"
+        ],
+        "title": "EvalCaseOut",
+        "description": "A case of one version. A sealed case has its name, result and runs only."
+      },
+      "EvalDetailOut": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/EvalKind"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "cases": {
+            "type": "integer",
+            "title": "Cases"
+          },
+          "providers": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "claude",
+                "copilot"
+              ]
+            },
+            "type": "array",
+            "title": "Providers",
+            "description": "Those with results, the newest first."
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "claude",
+                  "copilot"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider",
+            "description": "The one the versions are of."
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/EvalVersionDetailOut"
+            },
+            "type": "array",
+            "title": "Versions",
+            "description": "The oldest first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "name",
+          "cases",
+          "providers",
+          "provider",
+          "versions"
+        ],
+        "title": "EvalDetailOut"
+      },
+      "EvalFiguresOut": {
+        "properties": {
+          "passing": {
+            "type": "integer",
+            "title": "Passing"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "not_judged": {
+            "type": "integer",
+            "title": "Not Judged"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score",
+            "description": "Mean output score of the cases that could be judged."
+          },
+          "judge": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Judge"
+          },
+          "trajectory": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trajectory"
+          },
+          "cost_per_passing_case": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Per Passing Case",
+            "description": "Each case's mean run cost, added up, over the cases that passed. Null when no case passed or no run has a price."
+          },
+          "cost_partial": {
+            "type": "boolean",
+            "title": "Cost Partial",
+            "description": "Some run had no price: the cost is a lower bound."
+          },
+          "judge_cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Judge Cost Usd",
+            "description": "The judge's calls, apart from the runs'."
+          }
+        },
+        "type": "object",
+        "required": [
+          "passing",
+          "total",
+          "not_judged",
+          "score",
+          "judge",
+          "trajectory",
+          "cost_per_passing_case",
+          "cost_partial",
+          "judge_cost_usd"
+        ],
+        "title": "EvalFiguresOut"
+      },
+      "EvalKind": {
+        "type": "string",
+        "enum": [
+          "workflow",
+          "template"
+        ]
+      },
+      "EvalListOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EvalSubjectOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "EvalListOut"
+      },
+      "EvalPublicationOut": {
+        "properties": {
+          "target": {
+            "type": "string",
+            "enum": [
+              "composite",
+              "template"
+            ],
+            "title": "Target"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "not_evaluated",
+              "passed",
+              "no_worse",
+              "override"
+            ],
+            "title": "State"
+          },
+          "cases": {
+            "type": "integer",
+            "title": "Cases"
+          },
+          "passed": {
+            "type": "integer",
+            "title": "Passed"
+          },
+          "override_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Override Reason"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "target",
+          "state",
+          "cases",
+          "passed",
+          "at"
+        ],
+        "title": "EvalPublicationOut",
+        "description": "How a version was published or offered as a template."
+      },
+      "EvalRunOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "passed",
+              "failed",
+              "error"
+            ],
+            "title": "Status"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "EvalRunOut"
+      },
+      "EvalSubjectOut": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/EvalKind"
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "cases": {
+            "type": "integer",
+            "title": "Cases",
+            "description": "The golden cases it has now."
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "claude",
+                  "copilot"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvalVersionOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null: not evaluated."
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "name",
+          "cases"
+        ],
+        "title": "EvalSubjectOut"
+      },
+      "EvalVersionDetailOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "The version number, or the recording's time."
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version",
+            "description": "Null for a built-in template."
+          },
+          "evaluated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Evaluated At"
+          },
+          "commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "compared": {
+            "$ref": "#/components/schemas/Compared",
+            "description": "Whether its figures say something about those of the version before."
+          },
+          "same_workflow": {
+            "type": "boolean",
+            "title": "Same Workflow",
+            "description": "A built-in template's workflow did not change since.",
+            "default": false
+          },
+          "score_change": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score Change",
+            "description": "Only when comparable."
+          },
+          "cost_change": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Change",
+            "description": "Of the cost per passing case; only when comparable."
+          },
+          "figures": {
+            "$ref": "#/components/schemas/EvalFiguresOut"
+          },
+          "cases": {
+            "items": {
+              "$ref": "#/components/schemas/EvalCaseOut"
+            },
+            "type": "array",
+            "title": "Cases"
+          },
+          "publications": {
+            "items": {
+              "$ref": "#/components/schemas/EvalPublicationOut"
+            },
+            "type": "array",
+            "title": "Publications"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "version",
+          "evaluated_at",
+          "compared",
+          "figures",
+          "cases"
+        ],
+        "title": "EvalVersionDetailOut"
+      },
+      "EvalVersionOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "The version number, or the recording's time."
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version",
+            "description": "Null for a built-in template."
+          },
+          "evaluated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Evaluated At"
+          },
+          "commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "compared": {
+            "$ref": "#/components/schemas/Compared",
+            "description": "Whether its figures say something about those of the version before."
+          },
+          "same_workflow": {
+            "type": "boolean",
+            "title": "Same Workflow",
+            "description": "A built-in template's workflow did not change since.",
+            "default": false
+          },
+          "score_change": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score Change",
+            "description": "Only when comparable."
+          },
+          "cost_change": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Change",
+            "description": "Of the cost per passing case; only when comparable."
+          },
+          "figures": {
+            "$ref": "#/components/schemas/EvalFiguresOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "version",
+          "evaluated_at",
+          "compared",
+          "figures"
+        ],
+        "title": "EvalVersionOut",
+        "description": "A version of a team workflow, or one recording of a built-in template."
       },
       "EvaluationOut": {
         "properties": {

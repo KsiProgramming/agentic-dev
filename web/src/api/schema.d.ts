@@ -1675,6 +1675,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/evals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Evals
+         * @description The built-in templates with recordings, then the workspace's workflows with a golden case
+         *     or an evaluation, each with its latest version on the provider last used.
+         */
+        get: operations["listEvals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/evals/workflows/{workflow_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Workflow Evals
+         * @description A workflow's versions that have results, on `provider`, by default the one its newest
+         *     evaluation used. A `provider` with no result answers as the default.
+         */
+        get: operations["getWorkflowEvals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/evals/templates/{template_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Template Evals
+         * @description A built-in template's recordings, one row each, on `provider` (as for a workflow).
+         */
+        get: operations["getTemplateEvals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/skills": {
         parameters: {
             query?: never;
@@ -3594,6 +3656,8 @@ export interface components {
             /** Value */
             value: string;
         };
+        /** @enum {string} */
+        Compared: "first" | "same" | "cases_changed" | "rubric_changed";
         /**
          * CompositeRef
          * @description The composite a workspace manifest adds (6.6): a stored workflow and its latest published
@@ -4819,6 +4883,259 @@ export interface components {
              * @default 1
              */
             estimator_version: number;
+        };
+        /**
+         * EvalCaseOut
+         * @description A case of one version. A sealed case has its name, result and runs only.
+         */
+        EvalCaseOut: {
+            /** Case */
+            case: string;
+            /** Sealed */
+            sealed: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "passed" | "failed" | "error";
+            /** Score */
+            score?: number | null;
+            /** Judge */
+            judge?: number | null;
+            /** Trajectory */
+            trajectory?: number | null;
+            /**
+             * Cost Usd
+             * @description The mean cost of a run of the case that could be judged.
+             */
+            cost_usd?: number | null;
+            /**
+             * Cost Partial
+             * @default false
+             */
+            cost_partial: boolean;
+            /**
+             * Runs
+             * @description Empty for a built-in template.
+             */
+            runs?: components["schemas"]["EvalRunOut"][];
+            /** Unmet */
+            unmet?: components["schemas"]["UnmetFloorOut"][];
+            /**
+             * Accepted
+             * @description Why a person accepted that the case got worse (built-in).
+             */
+            accepted?: string | null;
+        };
+        /** EvalDetailOut */
+        EvalDetailOut: {
+            kind: components["schemas"]["EvalKind"];
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Cases */
+            cases: number;
+            /**
+             * Providers
+             * @description Those with results, the newest first.
+             */
+            providers: ("claude" | "copilot")[];
+            /**
+             * Provider
+             * @description The one the versions are of.
+             */
+            provider: ("claude" | "copilot") | null;
+            /**
+             * Versions
+             * @description The oldest first.
+             */
+            versions: components["schemas"]["EvalVersionDetailOut"][];
+        };
+        /** EvalFiguresOut */
+        EvalFiguresOut: {
+            /** Passing */
+            passing: number;
+            /** Total */
+            total: number;
+            /** Not Judged */
+            not_judged: number;
+            /**
+             * Score
+             * @description Mean output score of the cases that could be judged.
+             */
+            score: number | null;
+            /** Judge */
+            judge: number | null;
+            /** Trajectory */
+            trajectory: number | null;
+            /**
+             * Cost Per Passing Case
+             * @description Each case's mean run cost, added up, over the cases that passed. Null when no case passed or no run has a price.
+             */
+            cost_per_passing_case: number | null;
+            /**
+             * Cost Partial
+             * @description Some run had no price: the cost is a lower bound.
+             */
+            cost_partial: boolean;
+            /**
+             * Judge Cost Usd
+             * @description The judge's calls, apart from the runs'.
+             */
+            judge_cost_usd: number | null;
+        };
+        /** @enum {string} */
+        EvalKind: "workflow" | "template";
+        /** EvalListOut */
+        EvalListOut: {
+            /** Items */
+            items: components["schemas"]["EvalSubjectOut"][];
+        };
+        /**
+         * EvalPublicationOut
+         * @description How a version was published or offered as a template.
+         */
+        EvalPublicationOut: {
+            /**
+             * Target
+             * @enum {string}
+             */
+            target: "composite" | "template";
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "not_evaluated" | "passed" | "no_worse" | "override";
+            /** Cases */
+            cases: number;
+            /** Passed */
+            passed: number;
+            /** Override Reason */
+            override_reason?: string | null;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        };
+        /** EvalRunOut */
+        EvalRunOut: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "passed" | "failed" | "error";
+            /** Score */
+            score?: number | null;
+            /** Run Id */
+            run_id?: string | null;
+        };
+        /** EvalSubjectOut */
+        EvalSubjectOut: {
+            kind: components["schemas"]["EvalKind"];
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Cases
+             * @description The golden cases it has now.
+             */
+            cases: number;
+            /** Provider */
+            provider?: ("claude" | "copilot") | null;
+            /** @description Null: not evaluated. */
+            latest?: components["schemas"]["EvalVersionOut"] | null;
+        };
+        /** EvalVersionDetailOut */
+        EvalVersionDetailOut: {
+            /**
+             * Key
+             * @description The version number, or the recording's time.
+             */
+            key: string;
+            /**
+             * Version
+             * @description Null for a built-in template.
+             */
+            version: number | null;
+            /**
+             * Evaluated At
+             * Format: date-time
+             */
+            evaluated_at: string;
+            /** Commit */
+            commit?: string | null;
+            /** Model */
+            model?: string | null;
+            /** @description Whether its figures say something about those of the version before. */
+            compared: components["schemas"]["Compared"];
+            /**
+             * Same Workflow
+             * @description A built-in template's workflow did not change since.
+             * @default false
+             */
+            same_workflow: boolean;
+            /**
+             * Score Change
+             * @description Only when comparable.
+             */
+            score_change?: number | null;
+            /**
+             * Cost Change
+             * @description Of the cost per passing case; only when comparable.
+             */
+            cost_change?: number | null;
+            figures: components["schemas"]["EvalFiguresOut"];
+            /** Cases */
+            cases: components["schemas"]["EvalCaseOut"][];
+            /** Publications */
+            publications?: components["schemas"]["EvalPublicationOut"][];
+        };
+        /**
+         * EvalVersionOut
+         * @description A version of a team workflow, or one recording of a built-in template.
+         */
+        EvalVersionOut: {
+            /**
+             * Key
+             * @description The version number, or the recording's time.
+             */
+            key: string;
+            /**
+             * Version
+             * @description Null for a built-in template.
+             */
+            version: number | null;
+            /**
+             * Evaluated At
+             * Format: date-time
+             */
+            evaluated_at: string;
+            /** Commit */
+            commit?: string | null;
+            /** Model */
+            model?: string | null;
+            /** @description Whether its figures say something about those of the version before. */
+            compared: components["schemas"]["Compared"];
+            /**
+             * Same Workflow
+             * @description A built-in template's workflow did not change since.
+             * @default false
+             */
+            same_workflow: boolean;
+            /**
+             * Score Change
+             * @description Only when comparable.
+             */
+            score_change?: number | null;
+            /**
+             * Cost Change
+             * @description Of the cost per passing case; only when comparable.
+             */
+            cost_change?: number | null;
+            figures: components["schemas"]["EvalFiguresOut"];
         };
         /** EvaluationOut */
         EvaluationOut: {
@@ -15885,6 +16202,127 @@ export interface operations {
                 };
             };
             /** @description No such workspace, workflow or version */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    listEvals: {
+        parameters: {
+            query?: {
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalListOut"];
+                };
+            };
+            /** @description No such workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getWorkflowEvals: {
+        parameters: {
+            query?: {
+                provider?: ("claude" | "copilot") | null;
+                /** @description Default: the default workspace. */
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalDetailOut"];
+                };
+            };
+            /** @description No such workspace or workflow */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    getTemplateEvals: {
+        parameters: {
+            query?: {
+                provider?: ("claude" | "copilot") | null;
+            };
+            header?: never;
+            path: {
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvalDetailOut"];
+                };
+            };
+            /** @description No built-in template with recordings has this id */
             404: {
                 headers: {
                     [name: string]: unknown;

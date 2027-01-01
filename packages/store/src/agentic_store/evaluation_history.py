@@ -88,7 +88,7 @@ class _Row:
     run: CaseRun
 
 
-def _evaluations(workspace_id: UUID, ids: Collection[str]) -> Select[Any]:
+def _evaluations(workspace_id: UUID, ids: Collection[str]) -> Select[*tuple[Any, ...]]:
     return (
         select(
             WorkflowEvaluationRow.id,
@@ -111,7 +111,7 @@ def _evaluations(workspace_id: UUID, ids: Collection[str]) -> Select[Any]:
     )
 
 
-def _results(workspace_id: UUID, ids: Collection[str], *, detail: bool) -> Select[Any]:
+def _results(workspace_id: UUID, ids: Collection[str], *, detail: bool) -> Select[*tuple[Any, ...]]:
     """The few fields of each result that the figures need, not the whole JSON."""
     columns: list[Any] = [
         EvaluationResultRow.evaluation_id,
@@ -333,7 +333,7 @@ async def workflow_histories(
                 name=name,
                 cases=cases.get(key, 0),
                 providers=providers,
-                provider=cast("Provider | None", chosen),
+                provider=chosen,
                 versions=versions,
                 gates=gates,
             )
