@@ -22,7 +22,7 @@ import {
   type EvalVersion,
 } from "./api";
 import { CostPerPassingCase, Score } from "./figure";
-import { formatCostChange, formatScoreChange, versionName } from "./format";
+import { costCaveat, formatCostChange, formatScoreChange, versionName } from "./format";
 import { VersionsTable } from "./versions-table";
 
 function points(
@@ -37,6 +37,16 @@ function points(
       version.compared === "same" &&
       version.figures.not_judged === 0 &&
       versions[i - 1]?.figures.not_judged === 0,
+  }));
+}
+
+/** The cost's points: no line to or from a lower bound, which says nothing of the change. */
+function costPoints(versions: EvalVersion[]): TrendPoint[] {
+  return points(versions, (v) => v.figures.cost_per_passing_case).map((point, i) => ({
+    ...point,
+    atLeast: versions[i].figures.cost_partial,
+    joined:
+      point.joined && !versions[i].figures.cost_partial && !versions[i - 1]?.figures.cost_partial,
   }));
 }
 
@@ -62,8 +72,8 @@ function Latest({ version }: { version: EvalVersion }) {
         label="Cost per passing case"
         value={<CostPerPassingCase figures={figures} testId="latest-cost" />}
         secondary={
-          figures.cost_per_passing_case === null && figures.passing === 0
-            ? "No case passed"
+          figures.cost_per_passing_case === null
+            ? (costCaveat(figures) ?? undefined)
             : version.cost_change === null || version.cost_change === undefined
               ? "Failed cases included"
               : `${formatCostChange(version.cost_change)} vs before`
@@ -176,7 +186,7 @@ export function EvalView({
             <TrendChart
               title="Cost per passing case"
               format={formatUsd}
-              points={points(detail.versions, (v) => v.figures.cost_per_passing_case)}
+              points={costPoints(detail.versions)}
             />
           </div>
           {/* A new provider's versions start closed. */}

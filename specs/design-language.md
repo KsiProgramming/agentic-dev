@@ -171,7 +171,7 @@ Weight 500 on names, labels, buttons and tabs is what makes a screen look solid.
 | Keyboard hint (`kbd`) | 11 px (`text-kbd`), 1 px `border`, radius 4 px, `muted-foreground`; on a primary button `primary-foreground` with a `primary-foreground`/30 border |
 | Links | `foreground`, underlined on hover; external links get a 12 px external icon |
 | Code inline | Mono 12 px on `muted`, radius 4 px |
-| Trend chart (17.4, `TrendChart`) | A figure over versions, one chart for one figure and never two scales on one. A `foreground` line with dots on `border` gridlines, SVG at the width of its box; the line breaks where two versions are not comparable or a value is missing (a lone value is a dot). `text-caption` labels in `muted-foreground`: the top, middle and zero of the scale at the left, the first and last version under it. No status colour, no fill, no animation, no tooltip: the versions table holds every value, and the chart has a one-sentence text summary for screen readers |
+| Trend chart (17.4, `TrendChart`) | A figure over versions, one chart for one figure and never two scales on one. A `foreground` line with dots on `border` gridlines, SVG at the width of its box; the line breaks where two versions are not comparable or a value is missing or only a lower bound (a lone value is a dot). `text-caption` labels in `muted-foreground`: the top, middle and zero of the scale at the left, the first and last version under it. No status colour, no fill, no animation, no tooltip: the versions table holds every value, and the chart has a one-sentence text summary for screen readers |
 
 ## A server's document
 

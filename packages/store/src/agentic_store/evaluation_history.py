@@ -190,6 +190,7 @@ def _versions(
             key = (row.version, row.case_hash, row.rubric_hash)
             of_case.setdefault(key, {}).setdefault(row.evaluation_id, []).append(row)
     order = [e.id for e in evaluations]
+    by_id = {e.id: e for e in evaluations}
     found: list[VersionRecord] = []
     for version, evaluation in sorted(measured.items()):
         side = "new" if evaluation.version == version else "previous"
@@ -203,6 +204,11 @@ def _versions(
             if not runs:
                 continue  # never run on this version: it cannot be, on that version
             dates += [r.at for r in runs]
+            # What the gate held these runs against: this evaluation's for the version it is of,
+            # else that of the evaluation that ran them as its own version's.
+            held = evaluation if side == "new" else None
+            if held is None and runs[0].side == "new":
+                held = by_id[runs[0].evaluation_id]
             cases.append(
                 CaseRuns(
                     case=case.id,
@@ -210,7 +216,7 @@ def _versions(
                     rubric_hash=evaluation.rubric_hash,
                     sealed=case.id in sealed,
                     runs=[r.run for r in runs],
-                    before=evaluation.before.get(case.id) if side == "new" else None,
+                    before=held.before.get(case.id) if held else None,
                 )
             )
         if cases:

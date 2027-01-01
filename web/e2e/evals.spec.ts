@@ -31,7 +31,8 @@ test("a workflow's two evaluated versions show their score and cost, and open to
   page,
   request,
 }) => {
-  test.slow();
+  // Longer than the evaluation's own wait.
+  test.setTimeout(180_000);
   const { id } = await gatedWorkflow(request, "evals");
   // Version 1 was never evaluated: evaluating version 2 runs its cases on both.
   await evaluate(request, id, 2);

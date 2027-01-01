@@ -811,6 +811,24 @@ async def test_a_version_carries_what_it_was_compared_with_and_is_dated_by_its_o
     assert first.evaluated_at < second.evaluated_at
 
 
+async def test_a_later_evaluation_does_not_change_what_a_version_was_compared_with(
+    sessions: Sessions,
+) -> None:
+    workflow_id = await a_workflow(sessions, versions=3)
+    await with_case(sessions, workflow_id)
+    await evaluate(sessions, workflow_id, 1, {"docs": ["passed"]})
+    await publish_workflow(sessions, W, workflow_id, 1)
+    await evaluate(sessions, workflow_id, 2, {"docs": ["passed"]})
+    await publish_workflow(sessions, W, workflow_id, 2)
+    # Version 2 is now measured by version 3's evaluation, as its previous side.
+    await evaluate(sessions, workflow_id, 3, {"docs": ["passed"]})
+
+    second = (await history(sessions, workflow_id)).versions[1]
+
+    before = second.cases[0].before
+    assert before is not None and (before.status, before.score) == ("passed", 1.0)
+
+
 async def test_a_reused_result_is_found_however_old_it_is(sessions: Sessions) -> None:
     workflow_id = await a_workflow(sessions, versions=2)
     await with_case(sessions, workflow_id)

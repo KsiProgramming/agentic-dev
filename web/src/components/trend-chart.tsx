@@ -7,6 +7,8 @@ export interface TrendPoint {
   value: number | null;
   /** Whether the line from the point before may be drawn: the two versions are comparable. */
   joined: boolean;
+  /** The value is a lower bound (a run had no price), and is read as "≥". */
+  atLeast?: boolean;
 }
 
 /** The plot keeps this share of its width and height free at each side, so a dot is not cut. */
@@ -25,7 +27,7 @@ function summary(title: string, points: TrendPoint[], format: (value: number) =>
   if (measured.length === 0) return `${title}: nothing measured in ${points.length} versions.`;
   const values = measured.map((p) => p.value);
   const latest = measured.at(-1)!;
-  return `${title} over ${points.length} versions: latest ${format(latest.value)} (${latest.label}), lowest ${format(Math.min(...values))}, highest ${format(Math.max(...values))}.`;
+  return `${title} over ${points.length} versions: latest ${latest.atLeast ? "≥ " : ""}${format(latest.value)} (${latest.label}), lowest ${format(Math.min(...values))}, highest ${format(Math.max(...values))}.`;
 }
 
 /**

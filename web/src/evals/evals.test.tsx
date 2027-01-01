@@ -187,6 +187,25 @@ test("a change of cost is signed, and no line crosses a case that was not judged
   expect(score.querySelectorAll("[data-slot=trend-line]")).toHaveLength(2);
 });
 
+test("a lower bound of a cost is read as one and joined to nothing", async () => {
+  show(detail([version(1), version(2, { figures: figures({ cost_partial: true }) }), version(3)]));
+
+  await table();
+  const cost = screen.getByRole("img", { name: /^Cost per passing case over 3 versions/ });
+  expect(cost.querySelectorAll("[data-slot=trend-line]")).toHaveLength(0);
+});
+
+test("a latest cost with no price says why", async () => {
+  show(
+    detail([version(1, { figures: figures({ cost_per_passing_case: null, cost_partial: true }) })]),
+  );
+
+  const latest = await screen.findByRole("region", { name: "Latest: Version 1" });
+  expect(within(latest).getByText("No run has a price")).toBeDefined();
+  const cost = screen.getByRole("img", { name: /^Cost per passing case/ });
+  expect(cost.getAttribute("aria-label")).toContain("nothing measured");
+});
+
 test("versions that are not comparable say so and the chart breaks its line", async () => {
   show(
     detail([
