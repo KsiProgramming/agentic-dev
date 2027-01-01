@@ -50,7 +50,7 @@ function Latest({ version }: { version: EvalVersion }) {
         secondary={
           version.score_change === null || version.score_change === undefined
             ? versionName(version)
-            : `${formatScoreChange(version.score_change)} since the version before`
+            : `${formatScoreChange(version.score_change)} vs before`
         }
       />
       <StatTile
@@ -66,13 +66,13 @@ function Latest({ version }: { version: EvalVersion }) {
             ? "No case passed"
             : version.cost_change === null || version.cost_change === undefined
               ? "Failed cases included"
-              : `${formatCostChange(version.cost_change)} since the version before`
+              : `${formatCostChange(version.cost_change)} vs before`
         }
       />
       <StatTile
         label="Judge"
         value={<Score value={figures.judge} />}
-        secondary="Reported, not part of the score"
+        secondary="Not in the score"
       />
     </StatStrip>
   );
