@@ -4,25 +4,25 @@ Work stays on the local `agentic-dev` stack. Each group leaves the project worki
 
 ## 1. Figures in the engine
 
-- [ ] `agentic_engine/golden/figures.py` (pure): `CaseRuns` in (case, hashes, sealed, one entry per run with status, scores and cost), `VersionFigures` out (passing, total, not judged, score, judge, trajectory, cost per passing case, whether the cost is partial).
-- [ ] Reuse `gate.typical` for a case's result. Do not write a second rule.
-- [ ] `comparable(before, after)`: cases changed, rubric changed, or the same.
-- [ ] `schemas/fixtures/eval-figures.json` and its test: one case run three times, a case with no price, no price at all, nothing passed, a run not judged, a sealed case, no case.
+- [x] `agentic_engine/golden/figures.py` (pure): `CaseRuns` in (case, hashes, sealed, one entry per run with status, scores and cost), `VersionFigures` out (passing, total, not judged, score, judge, trajectory, cost per passing case, whether the cost is partial).
+- [x] Reuse `gate.typical` for a case's result. Do not write a second rule.
+- [x] `comparable(before, after)`: cases changed, rubric changed, or the same.
+- [x] `schemas/fixtures/eval-figures.json` and its test: one case run three times, a case with no price, no price at all, nothing passed, a run not judged, a sealed case, no case.
 
 ## 2. History of the built-in templates
 
-- [ ] `GoldenHistory` model and `schemas/golden-history.v1.json`, through `scripts/export_workflow_schema.py`.
-- [ ] `write_baseline` also adds one entry to `<out>/evals/<template>/history.json`. The entry covers every case of the baseline, each with its own `recorded_at`, so a partial recording still makes a whole row. `scripts/golden_eval.py` copies it out with the baseline.
-- [ ] `replay --check`: the last entry agrees with `baseline.json`. With `--against <ref>`, the entries at that ref are unchanged and come first.
-- [ ] Fill in the three entries from the baselines at `dd2b576c`, `1d47c457` and `3a3c93a6`. Compute the missing workflow hashes with today's `workflow_hash` on the templates as they were. Where that fails, leave the hash empty and do not claim "Same workflow".
-- [ ] `packages/api/Dockerfile`: ship only the `history.json` files. Add an API setting for the folder, with the repo's `evals/` as the default in development. If the folder is missing, log a warning and list no built-in template.
+- [x] `GoldenHistory` model and `schemas/golden-history.v1.json`, through `scripts/export_workflow_schema.py`.
+- [x] `write_baseline` also adds one entry to `<out>/evals/<template>/history.json`. The entry covers every case of the baseline, each with its own `recorded_at`, so a partial recording still makes a whole row. `scripts/golden_eval.py` copies it out with the baseline.
+- [x] `replay --check`: the last entry agrees with `baseline.json`. With `--against <ref>`, the entries at that ref are unchanged and come first.
+- [x] Fill in the three entries from the baselines at `dd2b576c`, `1d47c457` and `3a3c93a6`. Compute the missing workflow hashes with today's `workflow_hash` on the templates as they were. Where that fails, leave the hash empty and do not claim "Same workflow".
+- [x] `packages/api/Dockerfile`: ship only the `history.json` files. Add an API setting for the folder, with the repo's `evals/` as the default in development. If the folder is missing, log a warning and list no built-in template.
 
 ## 3. Reading the stored evaluations
 
-- [ ] `agentic_store/evaluation_history.py`: for a workflow and provider, each version's cases and runs, from completed evaluations, both sides, with reused results found by case, rubric and provider and no age limit.
-- [ ] One query for the whole list, not one per workflow. Read the few fields needed from `result`, not the whole JSON.
-- [ ] Gate records per version, from `workflow_publications` and `workspace_templates`.
-- [ ] Store tests on Postgres: a version only measured as the previous side, a reused result, a cancelled evaluation left out, two providers, a case replaced under the same name, another workspace's rows never returned.
+- [x] `agentic_store/evaluation_history.py`: for a workflow and provider, each version's cases and runs, from completed evaluations, both sides, with reused results found by case, rubric and provider and no age limit.
+- [x] One query for the whole list, not one per workflow. Read the few fields needed from `result`, not the whole JSON.
+- [x] Gate records per version, from `workflow_publications` and `workspace_templates`.
+- [x] Store tests on Postgres: a version only measured as the previous side, a reused result, a cancelled evaluation left out, two providers, a case replaced under the same name, another workspace's rows never returned.
 
 ## 4. API
 

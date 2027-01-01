@@ -1,0 +1,222 @@
+{
+  "$defs": {
+    "CaseStatus": {
+      "enum": [
+        "passed",
+        "failed",
+        "error"
+      ],
+      "type": "string"
+    },
+    "HistoryCase": {
+      "additionalProperties": false,
+      "properties": {
+        "accepted": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Why a person accepted that the case got worse.",
+          "title": "Accepted"
+        },
+        "case": {
+          "title": "Case",
+          "type": "string"
+        },
+        "case_hash": {
+          "description": "Of the case as it was recorded (`golden_case_hash`).",
+          "title": "Case Hash",
+          "type": "string"
+        },
+        "cost_usd": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cost Usd"
+        },
+        "judge": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Judge"
+        },
+        "judge_cost_usd": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Judge Cost Usd"
+        },
+        "recorded_at": {
+          "format": "date-time",
+          "title": "Recorded At",
+          "type": "string"
+        },
+        "rubric_hash": {
+          "default": "",
+          "description": "Empty: not judged against a rubric.",
+          "title": "Rubric Hash",
+          "type": "string"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Score"
+        },
+        "status": {
+          "$ref": "#/$defs/CaseStatus"
+        },
+        "trajectory": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Trajectory"
+        },
+        "workflow_hash": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Unset: not known, so never taken as the same workflow.",
+          "title": "Workflow Hash"
+        }
+      },
+      "required": [
+        "case",
+        "case_hash",
+        "recorded_at",
+        "status"
+      ],
+      "title": "HistoryCase",
+      "type": "object"
+    },
+    "HistoryEntry": {
+      "additionalProperties": false,
+      "description": "One recording.",
+      "properties": {
+        "cases": {
+          "items": {
+            "$ref": "#/$defs/HistoryCase"
+          },
+          "title": "Cases",
+          "type": "array"
+        },
+        "commit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Commit"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        },
+        "provider": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Provider"
+        },
+        "recorded_at": {
+          "format": "date-time",
+          "title": "Recorded At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "recorded_at",
+        "cases"
+      ],
+      "title": "HistoryEntry",
+      "type": "object"
+    }
+  },
+  "$id": "https://github.com/KsiProgramming/agentic-dev/schemas/golden-history.v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "entries": {
+      "description": "The oldest first.",
+      "items": {
+        "$ref": "#/$defs/HistoryEntry"
+      },
+      "title": "Entries",
+      "type": "array"
+    },
+    "template": {
+      "title": "Template",
+      "type": "string"
+    },
+    "version": {
+      "const": 1,
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "template"
+  ],
+  "title": "Golden history v1",
+  "type": "object"
+}

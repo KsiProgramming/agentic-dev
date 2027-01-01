@@ -1,0 +1,114 @@
+{
+  "version": 1,
+  "template": "generate-docs",
+  "entries": [
+    {
+      "recorded_at": "2026-12-27T11:38:42.626897Z",
+      "commit": "bb6a5ef3210b7ba509f3c6107e67afde46c688ef",
+      "provider": "copilot",
+      "model": "auto",
+      "cases": [
+        {
+          "case": "docs-gildedrose",
+          "case_hash": "a084516569a11818",
+          "workflow_hash": "38ae34777695a94c",
+          "rubric_hash": "",
+          "recorded_at": "2026-12-27T11:38:00.177375Z",
+          "status": "passed",
+          "score": 1.0,
+          "judge": null,
+          "trajectory": null,
+          "cost_usd": 0.0031296,
+          "judge_cost_usd": null,
+          "accepted": null
+        },
+        {
+          "case": "docs-sampleproject",
+          "case_hash": "c24b15326cc72888",
+          "workflow_hash": "38ae34777695a94c",
+          "rubric_hash": "",
+          "recorded_at": "2026-12-27T11:38:42.530939Z",
+          "status": "passed",
+          "score": 1.0,
+          "judge": null,
+          "trajectory": null,
+          "cost_usd": 0.00104273,
+          "judge_cost_usd": null,
+          "accepted": null
+        }
+      ]
+    },
+    {
+      "recorded_at": "2026-12-27T15:02:44.347033Z",
+      "commit": "ce1dc13b247bdc35fa12e55fd26e6a2ddbe98815",
+      "provider": "copilot",
+      "model": "auto",
+      "cases": [
+        {
+          "case": "docs-gildedrose",
+          "case_hash": "de7f469eddad858e",
+          "workflow_hash": "38ae34777695a94c",
+          "rubric_hash": "e931d7b216073b2c",
+          "recorded_at": "2026-12-27T15:01:42.399131Z",
+          "status": "passed",
+          "score": 1.0,
+          "judge": 0.8888888888888888,
+          "trajectory": 0.9962962962962963,
+          "cost_usd": 0.00321397,
+          "judge_cost_usd": 0.04694,
+          "accepted": null
+        },
+        {
+          "case": "docs-sampleproject",
+          "case_hash": "6d4cc92762c01628",
+          "workflow_hash": "38ae34777695a94c",
+          "rubric_hash": "e931d7b216073b2c",
+          "recorded_at": "2026-12-27T15:02:44.231667Z",
+          "status": "passed",
+          "score": 1.0,
+          "judge": 0.8888888888888888,
+          "trajectory": 1.0,
+          "cost_usd": 0.00121073,
+          "judge_cost_usd": 0.026712,
+          "accepted": null
+        }
+      ]
+    },
+    {
+      "recorded_at": "2026-12-28T13:47:32.619162Z",
+      "commit": "8d5bb71b0990d07374e55223e28295743eead699",
+      "provider": "copilot",
+      "model": "auto",
+      "cases": [
+        {
+          "case": "docs-gildedrose",
+          "case_hash": "de7f469eddad858e",
+          "workflow_hash": "cd2fc1262481cad5",
+          "rubric_hash": "e931d7b216073b2c",
+          "recorded_at": "2026-12-28T13:46:11.546887Z",
+          "status": "passed",
+          "score": 1.0,
+          "judge": 0.8888888888888888,
+          "trajectory": 0.9894736842105264,
+          "cost_usd": 0.00346955,
+          "judge_cost_usd": 0.050931,
+          "accepted": null
+        },
+        {
+          "case": "docs-sampleproject",
+          "case_hash": "6d4cc92762c01628",
+          "workflow_hash": "cd2fc1262481cad5",
+          "rubric_hash": "e931d7b216073b2c",
+          "recorded_at": "2026-12-28T13:47:32.535946Z",
+          "status": "passed",
+          "score": 1.0,
+          "judge": 0.8888888888888888,
+          "trajectory": 0.9737929684210526,
+          "cost_usd": 0.00156443,
+          "judge_cost_usd": 0.031127,
+          "accepted": null
+        }
+      ]
+    }
+  ]
+}

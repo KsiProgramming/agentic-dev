@@ -9,12 +9,19 @@ from typing import Final
 
 from pydantic import BaseModel
 
-from agentic_engine.golden import CaseSet, GoldenCase, GoldenReport, Recording
+from agentic_engine.golden import (
+    CaseSet,
+    GoldenCase,
+    GoldenHistory,
+    GoldenReport,
+    Recording,
+)
 from agentic_engine.golden.rubric import Rubric
 from agentic_engine.templates import TEMPLATES
 
 BASELINE: Final = "baseline.json"
 RUBRIC: Final = "rubric.json"
+HISTORY: Final = "history.json"
 log = logging.getLogger(__name__)
 
 
@@ -81,6 +88,16 @@ def load_recordings(root: Path, cases: Sequence[GoldenCase]) -> dict[str, Record
 def load_baseline(root: Path, template: str) -> GoldenReport | None:
     path = root / template / BASELINE
     return _read(path, GoldenReport) if path.is_file() else None
+
+
+def load_history(root: Path, template: str) -> GoldenHistory | None:
+    path = root / template / HISTORY
+    if not path.is_file():
+        return None
+    history = _read(path, GoldenHistory)
+    if history.template != template:
+        raise GoldenSetError(f"{template}/{HISTORY} is of template {history.template!r}")
+    return history
 
 
 def load_baselines(root: Path) -> dict[str, GoldenReport]:

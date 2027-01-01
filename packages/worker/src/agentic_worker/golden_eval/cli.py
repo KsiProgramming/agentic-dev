@@ -41,10 +41,17 @@ from agentic_engine.golden import (
     Accepted,
     CaseSet,
     GoldenCase,
+    GoldenHistory,
     GoldenOutcome,
     GoldenReport,
     GoldenResult,
+    HistoryCase,
+    HistoryEntry,
     Recording,
+    changed_entries,
+    golden_case_hash,
+    history_case,
+    history_problems,
     is_worse,
     judge,
     new_report,
@@ -66,11 +73,13 @@ from agentic_worker.evaluation import COPILOT_TOKEN_ENV, SeedError, git_commit, 
 from agentic_worker.golden_eval.collect import run_models
 from agentic_worker.golden_eval.loader import (
     BASELINE,
+    HISTORY,
     GoldenSetError,
     find_root,
     load_baseline,
     load_baselines,
     load_cases,
+    load_history,
     load_recordings,
     load_rubrics,
 )
@@ -211,10 +220,11 @@ def write_baseline(
     dirty: bool = False,
     accept: str | None = None,
 ) -> tuple[list[str], list[str]]:
-    """Write `<out>/<template>/recordings/<case>.json` and `baseline.json`, laid out as `evals/`.
-    A run that could not be judged replaces nothing, and a partial set keeps the other cases'
-    entries. Returns the cases not judged, and those worse than their entry (17.3), which are
-    written only with `accept`, the reason kept beside them."""
+    """Write `<out>/<template>/recordings/<case>.json`, `baseline.json` and one more entry of
+    `history.json` (17.4), laid out as `evals/`. A run that could not be judged replaces nothing,
+    and a partial set keeps the other cases' entries. Returns the cases not judged, and those
+    worse than their entry (17.3), which are written only with `accept`, the reason kept beside
+    them."""
     everything = {c.id: c for c in load_cases(root)}
     held = {
         r.case
@@ -280,7 +290,54 @@ def write_baseline(
             model=model,
         )
         write_json(out / template / BASELINE, report)
+        history = load_history(root, template) or GoldenHistory(template=template)
+        entry = _history_entry(
+            root,
+            history,
+            report,
+            everything,
+            {r.case: r for r in recordings if r.case in judged},
+        )
+        write_json(
+            out / template / HISTORY,
+            history.model_copy(update={"entries": [*history.entries, entry]}),
+        )
     return left, sorted(worse)
+
+
+def _history_entry(
+    root: Path,
+    history: GoldenHistory,
+    report: GoldenReport,
+    cases: dict[str, GoldenCase],
+    recorded: dict[str, Recording],
+) -> HistoryEntry:
+    """The history entry of a recording: every case of the new baseline. A case not recorded this
+    time keeps what the entry before says of it, since the case may have changed since."""
+    before = {c.case: c for c in history.entries[-1].cases} if history.entries else {}
+    earlier = load_recordings(root, [cases[r.case] for r in report.results])
+    found: list[HistoryCase] = []
+    for result in report.results:
+        recording = recorded.get(result.case)
+        if recording is None and result.case in before:
+            found.append(before[result.case])
+            continue
+        recording = recording or earlier.get(result.case)
+        found.append(
+            history_case(
+                result,
+                case_hash=golden_case_hash(cases[result.case]),
+                workflow_hash=recording.workflow_hash if recording else None,
+                recorded_at=recording.recorded_at if recording else report.generated_at,
+            )
+        )
+    return HistoryEntry(
+        recorded_at=report.generated_at,
+        commit=report.commit,
+        provider=report.provider,
+        model=report.model,
+        cases=found,
+    )
 
 
 async def judge_case(
@@ -608,6 +665,36 @@ def baselines_at(root: Path, ref: str, templates: Sequence[str]) -> dict[str, Go
     return found
 
 
+def history_at(root: Path, ref: str, template: str) -> GoldenHistory | None:
+    """The template's history as it is at `ref`, or `None` when it has none there."""
+    path = f"{template}/{HISTORY}"
+    if not _git(root, "ls-tree", "--name-only", ref, "--", path).strip():
+        return None
+    try:
+        return GoldenHistory.model_validate_json(_git(root, "show", f"{ref}:./{path}"))
+    except ValueError as e:
+        raise SystemExit(f"Golden eval: {path} at {ref} cannot be read: {e}") from None
+
+
+def history_found(root: Path, baselines: dict[str, GoldenReport], against: str | None) -> list[str]:
+    """What is wrong with the history of each template that has a baseline (17.4): its last entry
+    agrees with the baseline, and with `against` no entry of that ref is gone or changed."""
+    lines: list[str] = []
+    for template, baseline in sorted(baselines.items()):
+        history = load_history(root, template)
+        if history is None:
+            lines.append(f"{template}: has no history.json")
+            continue
+        lines += history_problems(history, baseline)
+        earlier = history_at(root, against, template) if against else None
+        if earlier and changed_entries(earlier.entries, history.entries):
+            lines.append(
+                f"{template}: an entry of history.json that is in {against} was changed or "
+                "removed; history is only added to"
+            )
+    return lines
+
+
 def worse_than(
     report: GoldenReport,
     accepted_in: dict[str, GoldenReport],
@@ -675,6 +762,7 @@ def replay(root: Path, pattern: str, against: str | None = None) -> tuple[Golden
         templates = sorted({c.template for c in cases})
         earlier = baselines_at(root, against, templates)
         found += worse_than(report, baselines, earlier, against)
+    found += history_found(root, baselines, against)
     return report, found
 
 

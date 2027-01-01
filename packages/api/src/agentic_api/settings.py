@@ -60,6 +60,10 @@ class Settings(BaseSettings):
     github: Literal["app", "fake"] = Field(default="app", validation_alias="agentic_github")
     # `fake` stands in a local Atlassian for dev and e2e tests (env `AGENTIC_JIRA`).
     jira: Literal["app", "fake"] = Field(default="app", validation_alias="agentic_jira")
+    # The folder of the built-in templates' recording histories (17.4),
+    # `<evals_dir>/<template>/history.json` (env `EVALS_DIR`, set in the image). By default the
+    # checkout's `evals/`.
+    evals_dir: Path = Path(__file__).resolve().parents[4] / "evals"
     # Where the fake GitHub App keeps its bare repos (the worker's `SANDBOX_LOCAL_ROOT`), so the
     # API sees the repos it creates. Unset, it knows only its fixed repos.
     fake_github_root: Path | None = None
