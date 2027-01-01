@@ -53,12 +53,12 @@ Work stays on the local `agentic-dev` stack. Each group leaves the project worki
 
 ## 8. Real run and figures by hand
 
-- [ ] Start Docker and rebuild the stack's API, worker and web from the branch.
-- [ ] Do the real run and the hand check of `validation.md`. Write the numbers in `findings.md`.
+- [x] Start Docker and rebuild the stack's API, worker and web from the branch.
+- [x] Do the real run and the hand check of `validation.md`. Write the numbers in `findings.md`.
 
 ## 9. Docs
 
 - [x] tech-stack: an "Evals (17.4, API contract)" section, the history file under "Golden cases", decisions-log rows, and the two "Out of scope" lines that name 17.4.
 - [x] roadmap: link this plan in the 17.4 row.
 - [x] `docs/operations/golden-cases.md`: the history file, and how to read the page.
-- [ ] `CHANGELOG.md` under `[Unreleased]`, and a lesson if the real run shows something the tests missed.
+- [x] `CHANGELOG.md` under `[Unreleased]`, and a lesson if the real run shows something the tests missed.
