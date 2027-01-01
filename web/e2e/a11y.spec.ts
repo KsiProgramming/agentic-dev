@@ -35,6 +35,7 @@ import { ensureShownTool } from "./tools";
 import { gatedWorkflow } from "./gate";
 import { createWorkflow, publishedTemplate, workflowFromTemplate } from "./workflows";
 import { mockEditShare } from "./edit-share-mock";
+import { emptyEvals, failingEvals, THIRTY_ID, thirtyVersions } from "./evals-mock";
 import { mockWhyGate, WHY_RUN } from "./why-mock";
 
 /** WCAG 2.2 AA, as the mission's UI quality target asks. */
@@ -300,6 +301,35 @@ for (const colorScheme of ["light", "dark"] as const) {
       await open(page, `/runs/${runId}`);
       await page.getByRole("button", { name: "Save as golden case" }).click();
       await expect(page.getByTestId("usual-figures")).toBeVisible();
+      await expectNoSeriousIssues(page);
+    });
+
+    test("the evals list, a subject, thirty versions, empty and error have no serious a11y issues", async ({
+      page,
+    }) => {
+      await open(page, "/evals");
+      await expect(
+        page.locator('[data-eval="template:generate-docs"]').filter({ visible: true }),
+      ).toBeVisible();
+      await expectNoSeriousIssues(page);
+      await open(page, "/evals/templates/audit-codebase");
+      await expect(page.getByRole("img", { name: /^Score over/ })).toBeVisible();
+      await expectNoSeriousIssues(page);
+      await thirtyVersions(page);
+      await open(page, `/evals/workflows/${THIRTY_ID}`);
+      await page
+        .getByRole("button", { name: "Version 30", exact: true })
+        .filter({ visible: true })
+        .click();
+      await expect(page.locator("[data-case]").filter({ visible: true }).first()).toBeVisible();
+      await expectNoSeriousIssues(page);
+      await emptyEvals(page);
+      await open(page, "/evals");
+      await expect(page.getByText("No golden cases yet.")).toBeVisible();
+      await expectNoSeriousIssues(page);
+      await failingEvals(page);
+      await open(page, "/evals/templates/generate-docs");
+      await expect(page.getByText("The database is unavailable")).toBeVisible({ timeout: 20_000 });
       await expectNoSeriousIssues(page);
     });
 
