@@ -48,8 +48,8 @@ Work stays on the local `agentic-dev` stack. Each group leaves the project worki
 
 ## 7. Browser tests
 
-- [ ] `web/e2e/evals.spec.ts` on the real API and fake stack: reuse `e2e/gate.ts`, evaluate two versions, and read both on the page.
-- [ ] Add list, detail, empty and error pages to `a11y.spec.ts` and `layout.spec.ts`.
+- [x] `web/e2e/evals.spec.ts` on the real API and fake stack: reuse `e2e/gate.ts`, evaluate two versions, and read both on the page.
+- [x] Add list, detail, empty and error pages to `a11y.spec.ts` and `layout.spec.ts`.
 
 ## 8. Real run and figures by hand
 
@@ -58,7 +58,7 @@ Work stays on the local `agentic-dev` stack. Each group leaves the project worki
 
 ## 9. Docs
 
-- [ ] tech-stack: an "Evals (17.4, API contract)" section, the history file under "Golden cases", decisions-log rows, and the two "Out of scope" lines that name 17.4.
-- [ ] roadmap: link this plan in the 17.4 row.
-- [ ] `docs/operations/golden-cases.md`: the history file, and how to read the page.
+- [x] tech-stack: an "Evals (17.4, API contract)" section, the history file under "Golden cases", decisions-log rows, and the two "Out of scope" lines that name 17.4.
+- [x] roadmap: link this plan in the 17.4 row.
+- [x] `docs/operations/golden-cases.md`: the history file, and how to read the page.
 - [ ] `CHANGELOG.md` under `[Unreleased]`, and a lesson if the real run shows something the tests missed.

@@ -145,6 +145,20 @@ A recording holds the outcome a case is judged on (status, changed paths, links 
 
 A case whose `repo`, `sha`, `parameters` or `input` changed needs a new recording.
 
+## The history of the recordings (17.4)
+
+`--update-baseline` also adds one entry to `evals/<template>/history.json`: the date, commit, provider and model, and each case's result, scores and cost. Commit it with the baseline. It is only ever added to: `replay --check` fails when its last entry disagrees with `baseline.json`, and `--against origin/main` when an entry that is on `main` was changed or removed. The API image ships these files and nothing else of `evals/`.
+
+## Reading the Evals page
+
+**Evals** in the sidebar shows the built-in templates (from the history files) and your workflows with golden cases (from their completed evaluations).
+
+- **Score** is the mean output score of the cases that could be judged. **Passing** counts cases.
+- **Cost per passing case** adds each case's mean run cost, failed cases included, and divides by the cases that passed. Runs the gate repeats do not multiply it. "≥" means a run had no price; "—" with "No case passed" means there is nothing to divide by. The judge's cost is never in it.
+- **"Cases changed" / "Rubric changed"**: the version is not comparable with the one before, so no change is shown and the chart breaks its line. **"Same workflow"** (built-in templates): the score moved without the workflow changing, so look at the model.
+- A version is shown from the newest completed evaluation that measured it; cancelled ones do not count. Providers are shown one at a time.
+- To start an evaluation or edit a case, open the workflow in the builder.
+
 ## The replay
 
 ```bash
