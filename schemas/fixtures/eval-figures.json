@@ -1,0 +1,168 @@
+[
+  {
+    "name": "one case run three times does not triple its cost",
+    "cases": [
+      {
+        "case": "a",
+        "runs": [
+          {"status": "failed", "score": 0.5, "cost_usd": 0.004},
+          {"status": "failed", "score": 0.5, "cost_usd": 0.002},
+          {"status": "passed", "score": 1.0, "cost_usd": 0.003}
+        ]
+      },
+      {"case": "b", "runs": [{"status": "passed", "score": 1.0, "cost_usd": 0.001}]}
+    ],
+    "expect": {
+      "passing": 1,
+      "total": 2,
+      "not_judged": 0,
+      "score": 0.75,
+      "cost_per_passing_case": 0.004,
+      "cost_partial": false
+    }
+  },
+  {
+    "name": "a run with no price makes the cost a lower bound",
+    "cases": [
+      {"case": "a", "runs": [{"status": "passed", "score": 1.0, "cost_usd": 0.002}]},
+      {"case": "b", "runs": [{"status": "passed", "score": 1.0}]}
+    ],
+    "expect": {
+      "passing": 2,
+      "total": 2,
+      "score": 1.0,
+      "cost_per_passing_case": 0.001,
+      "cost_partial": true
+    }
+  },
+  {
+    "name": "one unpriced run of three lowers the case's mean cost to a lower bound",
+    "cases": [
+      {
+        "case": "a",
+        "runs": [
+          {"status": "passed", "score": 1.0, "cost_usd": 0.003},
+          {"status": "passed", "score": 1.0, "cost_usd": 0.003},
+          {"status": "passed", "score": 1.0}
+        ]
+      }
+    ],
+    "expect": {"passing": 1, "cost_per_passing_case": 0.002, "cost_partial": true}
+  },
+  {
+    "name": "no price at all is empty, never 0",
+    "cases": [{"case": "a", "runs": [{"status": "passed", "score": 1.0}]}],
+    "expect": {"passing": 1, "cost_per_passing_case": null, "cost_partial": true}
+  },
+  {
+    "name": "nothing passed has no cost per passing case",
+    "cases": [
+      {"case": "a", "runs": [{"status": "failed", "score": 0.0, "cost_usd": 0.002}]},
+      {"case": "b", "runs": [{"status": "failed", "score": 0.5, "cost_usd": 0.002}]}
+    ],
+    "expect": {
+      "passing": 0,
+      "total": 2,
+      "score": 0.25,
+      "cost_per_passing_case": null,
+      "cost_partial": false
+    }
+  },
+  {
+    "name": "a failed case's cost counts",
+    "cases": [
+      {"case": "a", "runs": [{"status": "passed", "score": 1.0, "cost_usd": 0.001}]},
+      {"case": "b", "runs": [{"status": "failed", "score": 0.0, "cost_usd": 0.003}]}
+    ],
+    "expect": {"passing": 1, "cost_per_passing_case": 0.004}
+  },
+  {
+    "name": "a run that could not be judged counts in no score and no cost",
+    "cases": [
+      {"case": "a", "runs": [{"status": "passed", "score": 1.0, "cost_usd": 0.001}]},
+      {"case": "b", "runs": [{"status": "error", "cost_usd": 0.5}]}
+    ],
+    "expect": {
+      "passing": 1,
+      "total": 2,
+      "not_judged": 1,
+      "score": 1.0,
+      "cost_per_passing_case": 0.001,
+      "cost_partial": false
+    }
+  },
+  {
+    "name": "an errored run beside a judged one is left out",
+    "cases": [
+      {
+        "case": "a",
+        "runs": [
+          {"status": "error", "cost_usd": 0.5},
+          {"status": "passed", "score": 1.0, "cost_usd": 0.002}
+        ]
+      }
+    ],
+    "expect": {"passing": 1, "not_judged": 0, "cost_per_passing_case": 0.002}
+  },
+  {
+    "name": "a sealed case counts in the figures but not in the judge's mean",
+    "cases": [
+      {
+        "case": "a",
+        "runs": [
+          {"status": "passed", "score": 1.0, "judge": 0.5, "trajectory": 1.0, "cost_usd": 0.001}
+        ]
+      },
+      {
+        "case": "s",
+        "sealed": true,
+        "runs": [
+          {"status": "failed", "score": 0.0, "judge": 1.0, "trajectory": 0.5, "cost_usd": 0.001}
+        ]
+      }
+    ],
+    "expect": {
+      "passing": 1,
+      "total": 2,
+      "score": 0.5,
+      "judge": 0.5,
+      "trajectory": 0.75,
+      "cost_per_passing_case": 0.002
+    }
+  },
+  {
+    "name": "the judge's cost is apart",
+    "cases": [
+      {
+        "case": "a",
+        "runs": [
+          {"status": "passed", "score": 1.0, "cost_usd": 0.001, "judge_cost_usd": 0.02}
+        ]
+      }
+    ],
+    "expect": {"cost_per_passing_case": 0.001, "judge_cost_usd": 0.02}
+  },
+  {
+    "name": "no case",
+    "cases": [],
+    "expect": {
+      "passing": 0,
+      "total": 0,
+      "not_judged": 0,
+      "score": null,
+      "judge": null,
+      "trajectory": null,
+      "cost_per_passing_case": null,
+      "cost_partial": false,
+      "judge_cost_usd": null
+    }
+  },
+  {
+    "name": "a case with no run is left out",
+    "cases": [
+      {"case": "a", "runs": [{"status": "passed", "score": 1.0, "cost_usd": 0.001}]},
+      {"case": "b", "runs": []}
+    ],
+    "expect": {"passing": 1, "total": 1}
+  }
+]

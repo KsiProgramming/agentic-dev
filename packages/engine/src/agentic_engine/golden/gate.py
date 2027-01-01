@@ -10,7 +10,7 @@ from typing import Final, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict
 
-from agentic_engine.golden.judge import CaseStatus, GoldenResult
+from agentic_engine.golden.judge import CaseStatus, GoldenResult, JudgedItem
 
 RUNS_TO_CONFIRM: Final = 3
 """The runs of the new version on a case that was worse once."""
@@ -52,20 +52,29 @@ class Score(_Model):
 
     @classmethod
     def of(cls, result: GoldenResult, run_id: str | None) -> "Score":
-        scores = {
-            "min_judge": result.verdict.score if result.verdict else None,
-            "min_trajectory": result.trajectory.score if result.trajectory else None,
-        }
-        unmet: list[UnmetFloor] = []
-        for item in result.items:
-            if item.held or (item.check != "min_judge" and item.check != "min_trajectory"):
-                continue
-            score = scores[item.check]
-            if score is not None:
-                # `what` is `"<check>: <floor>"`, as `judge` writes it.
-                floor = float(item.what.partition(": ")[2])
-                unmet.append(UnmetFloor(check=item.check, floor=floor, score=score))
+        unmet = unmet_floors(
+            result.items,
+            judge=result.verdict.score if result.verdict else None,
+            trajectory=result.trajectory.score if result.trajectory else None,
+        )
         return cls(status=result.status, score=result.score, run_id=run_id, unmet=unmet)
+
+
+def unmet_floors(
+    items: Sequence[JudgedItem], *, judge: float | None, trajectory: float | None
+) -> list[UnmetFloor]:
+    """The floors of a run's case that it did not reach, with the score it got on each."""
+    scores = {"min_judge": judge, "min_trajectory": trajectory}
+    unmet: list[UnmetFloor] = []
+    for item in items:
+        if item.held or (item.check != "min_judge" and item.check != "min_trajectory"):
+            continue
+        score = scores[item.check]
+        if score is not None:
+            # `what` is `"<check>: <floor>"`, as `judge` writes it.
+            floor = float(item.what.partition(": ")[2])
+            unmet.append(UnmetFloor(check=item.check, floor=floor, score=score))
+    return unmet
 
 
 class CaseDecision(_Model):
