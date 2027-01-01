@@ -591,6 +591,64 @@ async def test_the_page_and_the_gate_give_a_case_the_same_result(
     assert page == shown
 
 
+async def test_a_change_of_cost_is_given_only_between_complete_costs(
+    client: AsyncClient, workspace: UUID, sessions: Sessions
+) -> None:
+    team = Team(client, workspace)
+    await team.create()
+    await team.add()
+    await evaluate(sessions, team, 1, ["passed"], "composite", previous=None, cost=0.002)
+    assert (await team.call("POST", "/publish", json={"version": 1})).status_code == 200
+    await team.version_2()
+    await evaluate(sessions, team, 2, ["passed"], "composite", cost=0.005)
+
+    priced = (await evals(team, f"/workflows/{team.id}")).json()["versions"][1]
+    await evaluate(sessions, team, 2, ["passed"], "composite", cost=None)
+    unpriced = (await evals(team, f"/workflows/{team.id}")).json()["versions"][1]
+
+    assert (priced["score_change"], priced["cost_change"]) == (0, pytest.approx(0.003))
+    assert (unpriced["score_change"], unpriced["cost_change"]) == (0, None)
+
+
+async def test_a_template_says_when_its_workflow_is_the_same_and_what_was_accepted(
+    postgres_url: str, redis_url: str, tmp_path: Path
+) -> None:
+    def case(status: str, workflow: str) -> dict[str, Any]:
+        return {
+            "case": "docs-gildedrose",
+            "case_hash": "c",
+            "workflow_hash": workflow,
+            "recorded_at": "2026-12-01T10:00:00Z",
+            "status": status,
+            "score": 0.5 if status == "failed" else 1.0,
+            "cost_usd": 0.01,
+            "unmet": [{"check": "min_judge", "floor": 0.9, "score": 0.3}]
+            if status == "failed"
+            else [],
+            "accepted": "meant" if status == "failed" else None,
+        }
+
+    entries = [
+        {"recorded_at": f"2026-12-0{n}T10:00:00Z", "provider": "copilot", "cases": [c]}
+        for n, c in enumerate([case("passed", "a"), case("failed", "a"), case("passed", "b")], 1)
+    ]
+    folder = tmp_path / "generate-docs"
+    folder.mkdir()
+    (folder / "history.json").write_text(
+        json.dumps({"template": "generate-docs", "entries": entries}), encoding="utf-8"
+    )
+    app = create_app(Settings(database_url=postgres_url, redis_url=redis_url, evals_dir=tmp_path))
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client,
+    ):
+        versions = (await client.get("/evals/templates/generate-docs")).json()["versions"]
+
+    assert [v["same_workflow"] for v in versions] == [False, True, False]
+    assert [v["cases"][0]["accepted"] for v in versions] == [None, "meant", None]
+    assert versions[1]["cases"][0]["unmet"] == [{"check": "min_judge", "floor": 0.9, "score": 0.3}]
+
+
 async def test_the_list_holds_the_templates_and_the_workflows_with_cases(
     client: AsyncClient, workspace: UUID, sessions: Sessions
 ) -> None:

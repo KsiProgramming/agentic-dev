@@ -168,6 +168,25 @@ test("a figure that could not be made is empty, never 0", async () => {
   expect(within(row(3)).getByText(/^≥ \$0\.002/)).toBeDefined();
 });
 
+test("a change of cost is signed, and no line crosses a case that was not judged", async () => {
+  show(
+    detail([
+      version(1),
+      version(2, { cost_change: 0.0012 }),
+      version(3, { cost_change: -0.0012 }),
+      version(4, { figures: figures({ not_judged: 1 }) }),
+      version(5),
+    ]),
+  );
+
+  await table();
+  expect(within(row(2)).getByText("+$0.0012")).toBeDefined();
+  expect(within(row(3)).getByText("\u2212$0.0012")).toBeDefined();
+  const score = screen.getByRole("img", { name: /^Score over 5 versions/ });
+  // 1-2 and 2-3 are joined; neither line to or from version 4 is.
+  expect(score.querySelectorAll("[data-slot=trend-line]")).toHaveLength(2);
+});
+
 test("versions that are not comparable say so and the chart breaks its line", async () => {
   show(
     detail([
@@ -271,7 +290,7 @@ test("a sealed case shows its name, result and runs", async () => {
   const item = within(document.querySelector<HTMLElement>("table [data-case=secret]")!);
   expect(item.getByText("Sealed")).toBeDefined();
   expect(item.getByText("Passed")).toBeDefined();
-  expect(item.queryByText(/Judge|Trajectory|Cost/)).toBeNull();
+  expect(item.getByRole("link", { name: "Run 1a2b3c4d" })).toBeDefined();
 });
 
 test("choosing another provider asks for its versions", async () => {
@@ -288,7 +307,8 @@ test("choosing another provider asks for its versions", async () => {
 
   fireEvent.change(await screen.findByLabelText("Provider"), { target: { value: "claude" } });
 
-  expect((await table()).findByRole("button", { name: "Version 7" })).toBeDefined();
+  // The table is remounted for the new provider, so it is looked up again.
   expect(await screen.findByRole("region", { name: "Latest: Version 7" })).toBeDefined();
+  expect((await table()).getByRole("button", { name: "Version 7" })).toBeDefined();
   expect(fetch).toHaveBeenCalledTimes(2);
 });

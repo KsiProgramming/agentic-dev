@@ -17,7 +17,14 @@ from pydantic import JsonValue
 from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from agentic_engine.golden import CaseRun, CaseRuns, JudgedItem, WorkflowCase, unmet_floors
+from agentic_engine.golden import (
+    CaseRun,
+    CaseRuns,
+    JudgedItem,
+    Score,
+    WorkflowCase,
+    unmet_floors,
+)
 from agentic_engine.golden.rubric import Rubric, Verdict
 from agentic_runtime import Provider
 from agentic_store.models import (
@@ -37,6 +44,7 @@ class VersionRecord:
 
     version: int
     evaluated_at: datetime
+    """When the newest of the runs it is made of ended."""
     cases: list[CaseRuns]
 
 
@@ -73,7 +81,8 @@ class _Evaluation:
     provider: str
     rubric_hash: str
     cases: list[WorkflowCase]
-    evaluated_at: datetime
+    before: dict[str, Score]
+    """The previous version's result of each case the gate compares with."""
 
 
 @dataclass(frozen=True)
@@ -85,6 +94,7 @@ class _Row:
     case_hash: str
     rubric_hash: str
     provider: str
+    at: datetime
     run: CaseRun
 
 
@@ -98,8 +108,7 @@ def _evaluations(workspace_id: UUID, ids: Collection[str]) -> Select[*tuple[Any,
             WorkflowEvaluationRow.provider,
             WorkflowEvaluationRow.rubric,
             WorkflowEvaluationRow.cases,
-            WorkflowEvaluationRow.created_at,
-            WorkflowEvaluationRow.finished_at,
+            WorkflowEvaluationRow.before,
         )
         .where(
             WorkflowEvaluationRow.workspace_id == workspace_id,
@@ -125,6 +134,7 @@ def _results(workspace_id: UUID, ids: Collection[str], *, detail: bool) -> Selec
         EvaluationResultRow.status,
         EvaluationResultRow.score,
         EvaluationResultRow.run_id,
+        EvaluationResultRow.created_at,
         EvaluationResultRow.result[("usage", "cost_usd")].label("cost_usd"),
         EvaluationResultRow.result["verdict"].label("verdict"),
         EvaluationResultRow.result[("trajectory", "score")].label("trajectory"),
@@ -171,19 +181,20 @@ def _versions(
         measured.setdefault(one.version, one)
         if one.previous_version is not None:
             measured.setdefault(one.previous_version, one)
-    ran: dict[tuple[UUID, str, str], list[CaseRun]] = {}
+    ran: dict[tuple[UUID, str, str], list[_Row]] = {}
     # Every evaluation's runs of a case as it was on a version, to find a reused result in.
-    of_case: dict[tuple[int, str, str], dict[UUID, list[CaseRun]]] = {}
+    of_case: dict[tuple[int, str, str], dict[UUID, list[_Row]]] = {}
     for row in rows:
-        ran.setdefault((row.evaluation_id, row.side, row.case_id), []).append(row.run)
+        ran.setdefault((row.evaluation_id, row.side, row.case_id), []).append(row)
         if row.run.status != "error":
             key = (row.version, row.case_hash, row.rubric_hash)
-            of_case.setdefault(key, {}).setdefault(row.evaluation_id, []).append(row.run)
+            of_case.setdefault(key, {}).setdefault(row.evaluation_id, []).append(row)
     order = [e.id for e in evaluations]
     found: list[VersionRecord] = []
     for version, evaluation in sorted(measured.items()):
         side = "new" if evaluation.version == version else "previous"
         cases: list[CaseRuns] = []
+        dates: list[datetime] = []
         for case in evaluation.cases:
             runs = ran.get((evaluation.id, side, case.id))
             if not runs:
@@ -191,17 +202,19 @@ def _versions(
                 runs = next((reused[i] for i in order if i in reused), None)
             if not runs:
                 continue  # never run on this version: it cannot be, on that version
+            dates += [r.at for r in runs]
             cases.append(
                 CaseRuns(
                     case=case.id,
                     case_hash=case.hash,
                     rubric_hash=evaluation.rubric_hash,
                     sealed=case.id in sealed,
-                    runs=runs,
+                    runs=[r.run for r in runs],
+                    before=evaluation.before.get(case.id) if side == "new" else None,
                 )
             )
         if cases:
-            found.append(VersionRecord(version, evaluation.evaluated_at, cases))
+            found.append(VersionRecord(version, max(dates), cases))
     return found
 
 
@@ -294,7 +307,11 @@ async def workflow_histories(
                 provider=row.provider,
                 rubric_hash=Rubric.model_validate(row.rubric).hash if row.rubric else "",
                 cases=frozen,
-                evaluated_at=row.finished_at or row.created_at,
+                before={
+                    case: Score.model_validate(score)
+                    for case, score in row.before.items()
+                    if score is not None and row.previous_version != row.version
+                },
             )
         )
 
@@ -310,6 +327,7 @@ async def workflow_histories(
                 case_hash=row.case_hash,
                 rubric_hash=row.rubric_hash,
                 provider=row.provider,
+                at=row.created_at,
                 run=_run(row),
             )
         )

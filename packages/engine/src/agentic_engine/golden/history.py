@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from agentic_engine.golden.cases import GoldenCase
 from agentic_engine.golden.figures import CaseRun, CaseRuns
+from agentic_engine.golden.gate import UnmetFloor, unmet_floors
 from agentic_engine.golden.judge import CaseStatus, GoldenResult
 from agentic_engine.golden.report import GoldenReport
 
@@ -36,6 +37,9 @@ class HistoryCase(_Model):
     trajectory: float | None = None
     cost_usd: float | None = None
     judge_cost_usd: float | None = None
+    unmet: list[UnmetFloor] = Field(
+        default_factory=list[UnmetFloor], description="The floors the run did not reach."
+    )
     accepted: str | None = Field(
         default=None, description="Why a person accepted that the case got worse."
     )
@@ -71,6 +75,8 @@ def history_case(
     result: GoldenResult, *, case_hash: str, workflow_hash: str | None, recorded_at: datetime
 ) -> HistoryCase:
     verdict = result.verdict
+    judge = verdict.score if verdict else None
+    trajectory = result.trajectory.score if result.trajectory else None
     return HistoryCase(
         case=result.case,
         case_hash=case_hash,
@@ -79,8 +85,9 @@ def history_case(
         recorded_at=recorded_at,
         status=result.status,
         score=result.score,
-        judge=verdict.score if verdict else None,
-        trajectory=result.trajectory.score if result.trajectory else None,
+        judge=judge,
+        trajectory=trajectory,
+        unmet=unmet_floors(result.items, judge=judge, trajectory=trajectory),
         cost_usd=result.usage.cost_usd,
         judge_cost_usd=verdict.usage.cost_usd if verdict else None,
         accepted=result.accepted.reason if result.accepted else None,
@@ -102,6 +109,7 @@ def case_runs(entry: HistoryEntry) -> list[CaseRuns]:
                     trajectory=c.trajectory,
                     cost_usd=c.cost_usd,
                     judge_cost_usd=c.judge_cost_usd,
+                    unmet=c.unmet,
                 )
             ],
         )

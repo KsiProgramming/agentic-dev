@@ -107,6 +107,14 @@
           "default": null,
           "title": "Trajectory"
         },
+        "unmet": {
+          "description": "The floors the run did not reach.",
+          "items": {
+            "$ref": "#/$defs/UnmetFloor"
+          },
+          "title": "Unmet",
+          "type": "array"
+        },
         "workflow_hash": {
           "anyOf": [
             {
@@ -188,6 +196,35 @@
         "cases"
       ],
       "title": "HistoryEntry",
+      "type": "object"
+    },
+    "UnmetFloor": {
+      "additionalProperties": false,
+      "description": "A floor of the case the run did not reach: the floor and the score it got.",
+      "properties": {
+        "check": {
+          "enum": [
+            "min_judge",
+            "min_trajectory"
+          ],
+          "title": "Check",
+          "type": "string"
+        },
+        "floor": {
+          "title": "Floor",
+          "type": "number"
+        },
+        "score": {
+          "title": "Score",
+          "type": "number"
+        }
+      },
+      "required": [
+        "check",
+        "floor",
+        "score"
+      ],
+      "title": "UnmetFloor",
       "type": "object"
     }
   },

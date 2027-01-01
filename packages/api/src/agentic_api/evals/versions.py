@@ -24,7 +24,8 @@ def figures_out(figures: VersionFigures) -> EvalFiguresOut:
 
 def _changes(row: EvalVersionDetailOut, before: EvalVersionDetailOut) -> None:
     now, then = row.figures, before.figures
-    if row.compared != "same":
+    # A case that could not be judged leaves the two means over different cases.
+    if row.compared != "same" or now.not_judged or then.not_judged:
         return
     if now.score is not None and then.score is not None:
         row.score_change = now.score - then.score

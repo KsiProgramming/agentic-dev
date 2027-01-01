@@ -896,3 +896,44 @@ def test_replay_against_a_ref_fails_on_an_edited_old_entry(
 
     assert run_replay(tmp_path, "--against", "HEAD") == 1
     assert "an entry of history.json that is in HEAD was changed" in capsys.readouterr().err
+
+
+def test_a_recording_never_holds_two_providers(tmp_path: Path) -> None:
+    cases = golden_set(tmp_path, "one", "two")
+    baseline_of(tmp_path, cases)
+    only_one = recording("one", FINDING)
+
+    left, _ = cli.write_baseline(
+        tmp_path,
+        tmp_path,
+        cases[:1],
+        [judge(cases[0], only_one.outcome)],
+        [only_one],
+        commit="d",
+        provider="claude",
+        model="m",
+    )
+
+    assert left == ["one"]
+    assert len(history(tmp_path).entries) == 1
+    baseline = load_baseline(tmp_path, "audit-codebase")
+    assert baseline is not None and baseline.provider == "copilot"
+
+
+def test_the_history_keeps_the_floors_not_reached(tmp_path: Path) -> None:
+    write_json(tmp_path / "audit-codebase" / "cases" / "one.json", case("one", min_judge=0.9))
+    entry = recording("one", FINDING).model_copy(update={"verdict": VERDICT})
+    one = load_cases(tmp_path)[0]
+    cli.write_baseline(
+        tmp_path,
+        tmp_path,
+        [one],
+        [judge(one, entry.outcome, verdict=VERDICT)],
+        [entry],
+        commit="c",
+        provider="copilot",
+        model="auto",
+    )
+
+    [held] = history(tmp_path).entries[0].cases[0].unmet
+    assert (held.check, held.floor) == ("min_judge", 0.9)

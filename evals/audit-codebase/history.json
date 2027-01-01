@@ -20,6 +20,7 @@
           "trajectory": null,
           "cost_usd": 0.0150253,
           "judge_cost_usd": null,
+          "unmet": [],
           "accepted": null
         },
         {
@@ -34,6 +35,7 @@
           "trajectory": null,
           "cost_usd": 0.00496758,
           "judge_cost_usd": null,
+          "unmet": [],
           "accepted": null
         },
         {
@@ -48,6 +50,7 @@
           "trajectory": null,
           "cost_usd": 0.00092131,
           "judge_cost_usd": null,
+          "unmet": [],
           "accepted": null
         },
         {
@@ -62,6 +65,7 @@
           "trajectory": null,
           "cost_usd": 0.00444186,
           "judge_cost_usd": null,
+          "unmet": [],
           "accepted": null
         }
       ]
@@ -84,6 +88,7 @@
           "trajectory": 0.9571428571428571,
           "cost_usd": 0.00475099,
           "judge_cost_usd": 0.060363,
+          "unmet": [],
           "accepted": null
         },
         {
@@ -98,6 +103,7 @@
           "trajectory": 1.0,
           "cost_usd": 0.00504196,
           "judge_cost_usd": 0.046427,
+          "unmet": [],
           "accepted": null
         },
         {
@@ -112,6 +118,7 @@
           "trajectory": 0.9359999999999999,
           "cost_usd": 0.00120108,
           "judge_cost_usd": 0.037789,
+          "unmet": [],
           "accepted": null
         },
         {
@@ -126,6 +133,7 @@
           "trajectory": 0.9928571428571429,
           "cost_usd": 0.00395748,
           "judge_cost_usd": 0.050823,
+          "unmet": [],
           "accepted": null
         }
       ]
@@ -148,6 +156,7 @@
           "trajectory": 0.8655790546955625,
           "cost_usd": 0.01487723,
           "judge_cost_usd": 0.074193,
+          "unmet": [],
           "accepted": null
         },
         {
@@ -162,6 +171,7 @@
           "trajectory": 1.0,
           "cost_usd": 0.00476896,
           "judge_cost_usd": 0.045042,
+          "unmet": [],
           "accepted": null
         },
         {
@@ -176,6 +186,7 @@
           "trajectory": 1.0,
           "cost_usd": 0.00122855,
           "judge_cost_usd": 0.032364,
+          "unmet": [],
           "accepted": null
         },
         {
@@ -190,6 +201,7 @@
           "trajectory": 1.0,
           "cost_usd": 0.0042844,
           "judge_cost_usd": 0.070888,
+          "unmet": [],
           "accepted": null
         }
       ]

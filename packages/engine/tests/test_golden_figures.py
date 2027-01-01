@@ -12,6 +12,7 @@ from agentic_engine.golden import (
     Score,
     UnmetFloor,
     comparable,
+    decide,
     typical,
     version_figures,
 )
@@ -78,3 +79,30 @@ def test_comparable() -> None:
     assert comparable(before, _version(a="1", b="2", c="3")) == "cases_changed"
     other = [c.model_copy(update={"rubric_hash": "r2"}) for c in before]
     assert comparable(before, other) == "rubric_changed"
+
+
+@pytest.mark.parametrize(
+    "scores",
+    [
+        [0.5, 0.67, 1.0],  # two of three worse, by different amounts
+        [1.0, 1.0],
+        [0.5, 1.0, 1.0],
+        [0.5, 0.5, 0.5],
+    ],
+)
+def test_the_result_is_the_one_the_gate_shows_against_the_same_version_before(
+    scores: list[float],
+) -> None:
+    before = Score(status="passed", score=1.0)
+    runs = [_run("passed" if s == 1.0 else "failed", s) for s in scores]
+
+    [case] = version_figures([CaseRuns(case="x", runs=runs, before=before)]).cases
+
+    decision = decide(
+        ["x"],
+        {"x": before},
+        {"x": [Score(status=r.status, score=r.score) for r in runs]},
+    )
+    shown = decision.cases[0].after
+    assert shown is not None
+    assert (case.status, case.score) == (shown.status, shown.score)

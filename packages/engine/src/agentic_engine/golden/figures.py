@@ -12,7 +12,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-from agentic_engine.golden.gate import Score, UnmetFloor, typical
+from agentic_engine.golden.gate import Score, UnmetFloor, confirmed, is_worse, typical
 from agentic_engine.golden.judge import CaseStatus
 
 type Comparison = Literal["same", "cases_changed", "rubric_changed"]
@@ -44,6 +44,9 @@ class CaseRuns(_Model):
     rubric_hash: str = ""
     sealed: bool = False
     runs: list[CaseRun] = []
+    before: Score | None = None
+    """The result the gate held these runs against, when it compared them with an earlier
+    version."""
 
 
 class CaseFigures(_Model):
@@ -86,7 +89,11 @@ def _case_figures(case: CaseRuns) -> CaseFigures | None:
     scores = [
         Score(status=r.status, score=r.score, run_id=r.run_id, unmet=r.unmet) for r in case.runs
     ]
-    middle = typical(scores)
+    shown = scores
+    # As the gate shows a case it confirmed worse: the typical one of the worse runs.
+    if case.before is not None and scores and confirmed(case.before, scores) == "yes":
+        shown = [s for s in scores if is_worse(case.before, s)]
+    middle = typical(shown)
     if middle is None:
         return None
     run = next(r for r, s in zip(case.runs, scores, strict=True) if s is middle)

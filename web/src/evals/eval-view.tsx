@@ -29,10 +29,14 @@ function points(
   versions: EvalVersion[],
   value: (version: EvalVersion) => number | null,
 ): TrendPoint[] {
-  return versions.map((version) => ({
+  return versions.map((version, i) => ({
     label: versionName(version),
     value: value(version),
-    joined: version.compared === "same",
+    // A case that was not judged leaves the two figures over different cases.
+    joined:
+      version.compared === "same" &&
+      version.figures.not_judged === 0 &&
+      versions[i - 1]?.figures.not_judged === 0,
   }));
 }
 

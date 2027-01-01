@@ -207,6 +207,18 @@ def _select(root: Path, pattern: str, set_name: CaseSet) -> list[GoldenCase]:
     return cases
 
 
+def kept_from_another_provider(
+    root: Path, template: str, recorded: set[str], provider: str | None
+) -> list[str]:
+    """The cases a recording of `recorded` would keep from a baseline made on another provider:
+    a template's recording is of one provider."""
+    baseline = load_baseline(root, template)
+    if baseline is None or baseline.provider == provider:
+        return []
+    known = {c.id for c in load_cases(root)}
+    return sorted(r.case for r in baseline.results if r.case in known and r.case not in recorded)
+
+
 def write_baseline(
     out: Path,
     root: Path,
@@ -240,6 +252,13 @@ def write_baseline(
         # A judge that failed this time would drop the levels replay guards the case with.
         and not (r.case in held and not (r.verdict and r.verdict.levels))
     }
+    # A case kept from a recording on another provider would be shown as this one's (17.4): such
+    # a template is not recorded at all.
+    for template in {c.template for c in cases}:
+        recorded = {name for name in judged if everything[name].template == template}
+        if kept_from_another_provider(root, template, recorded, provider):
+            for name in recorded:
+                del judged[name]
     left = sorted({c.id for c in cases} - set(judged))
     entries = {
         r.case: r
@@ -389,6 +408,15 @@ async def _live(args: argparse.Namespace) -> int:
     if keys is None:
         raise SystemExit("set MASTER_KEY_FILE: the golden workspace stores the provider credential")
     provider = cast(Provider, args.provider)
+    if args.update_baseline:
+        # Asked before any run, which costs money.
+        chosen = {c.id for c in cases}
+        for template in sorted({c.template for c in cases}):
+            if others := kept_from_another_provider(root, template, chosen, provider):
+                raise SystemExit(
+                    f"{template} was recorded on another provider: run all of its cases to "
+                    f"record it on {provider} (left out: {', '.join(others)})"
+                )
     judge_provider = None if args.no_judge else cast(Provider, args.judge_provider or provider)
     commit = args.commit or git_commit()
     model = settings.copilot_model if provider == "copilot" else settings.claude_model
@@ -503,7 +531,8 @@ async def _live(args: argparse.Namespace) -> int:
         )
         if left:
             print(
-                f"not recorded, as the run or the judge did not judge them: {', '.join(left)}",
+                "not recorded, as the run or the judge did not judge them, or their template "
+                f"would then hold two providers: {', '.join(left)}",
                 file=sys.stderr,
             )
         if worse and args.accept:

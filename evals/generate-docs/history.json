@@ -20,6 +20,7 @@
           "trajectory": null,
           "cost_usd": 0.0031296,
           "judge_cost_usd": null,
+          "unmet": [],
           "accepted": null
         },
         {
@@ -34,6 +35,7 @@
           "trajectory": null,
           "cost_usd": 0.00104273,
           "judge_cost_usd": null,
+          "unmet": [],
           "accepted": null
         }
       ]
@@ -56,6 +58,7 @@
           "trajectory": 0.9962962962962963,
           "cost_usd": 0.00321397,
           "judge_cost_usd": 0.04694,
+          "unmet": [],
           "accepted": null
         },
         {
@@ -70,6 +73,7 @@
           "trajectory": 1.0,
           "cost_usd": 0.00121073,
           "judge_cost_usd": 0.026712,
+          "unmet": [],
           "accepted": null
         }
       ]
@@ -92,6 +96,7 @@
           "trajectory": 0.9894736842105264,
           "cost_usd": 0.00346955,
           "judge_cost_usd": 0.050931,
+          "unmet": [],
           "accepted": null
         },
         {
@@ -106,6 +111,7 @@
           "trajectory": 0.9737929684210526,
           "cost_usd": 0.00156443,
           "judge_cost_usd": 0.031127,
+          "unmet": [],
           "accepted": null
         }
       ]

@@ -792,6 +792,25 @@ async def test_a_version_only_measured_as_the_previous_side_has_its_results(
     assert (found.cases, found.providers, found.provider) == (1, ["claude"], "claude")
 
 
+async def test_a_version_carries_what_it_was_compared_with_and_is_dated_by_its_own_runs(
+    sessions: Sessions,
+) -> None:
+    workflow_id = await a_workflow(sessions, versions=2)
+    await with_case(sessions, workflow_id)
+    await evaluate(sessions, workflow_id, 1, {"docs": ["passed"]})
+    await publish_workflow(sessions, W, workflow_id, 1)
+    # Reused: the evaluation of version 2 runs nothing on version 1.
+    await evaluate(sessions, workflow_id, 2, {"docs": ["failed"] * 2})
+
+    first, second = (await history(sessions, workflow_id)).versions
+
+    assert first.cases[0].before is None
+    before = second.cases[0].before
+    assert before is not None and (before.status, before.score) == ("passed", 1.0)
+    # Version 1 was measured again only by being compared with: its date is its own run's.
+    assert first.evaluated_at < second.evaluated_at
+
+
 async def test_a_reused_result_is_found_however_old_it_is(sessions: Sessions) -> None:
     workflow_id = await a_workflow(sessions, versions=2)
     await with_case(sessions, workflow_id)
