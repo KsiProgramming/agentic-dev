@@ -17,11 +17,13 @@ In checkable terms:
 - [x] **History file:** a recording adds one entry and changes none. `replay --check --against origin/main` fails when an old entry was edited, or when the last one disagrees with the baseline.
 - [x] **Image:** the API built from the Dockerfile lists both built-in templates, and the image holds no case or recording from `evals/`.
 - [x] **API:** the three routes, unknown ids, another workspace's workflow, and a sealed case that shows only its name, result and runs.
-- [ ] **Browser:** `evals.spec.ts`, plus axe and layout screenshots at 375, 768 and 1440 px, light and dark, for the list, detail, empty and error pages. No horizontal page scroll with 30 versions.
+- [x] **Browser:** `evals.spec.ts`, plus axe and layout screenshots at 375, 768 and 1440 px, light and dark, for the list, detail, empty and error pages. No horizontal page scroll with 30 versions.
 - [ ] **Local gate:**
   - `uv run pytest` for `engine`, `store`, `worker`, `api` (from its own folder) and `scripts`. Never `packages/sandbox/tests` as a whole: its sweep deletes the dev stack's sandboxes;
   - `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, and both exports (schemas, OpenAPI) with no diff;
   - in `web/`: `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm test:e2e`.
+
+  Run locally on 2027-01-02: all of it but the full `pnpm test:e2e`. Only the 21 Evals tests ran (`evals.spec.ts` and the Evals tests of the axe and layout specs, on a stack in fake mode), and of the worker suite the golden tests were rerun last. The full e2e suite is left to CI.
 
 ## Manual / demo checks
 

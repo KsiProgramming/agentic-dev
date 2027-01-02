@@ -103,6 +103,16 @@ List, team workflow, built-in template and an opened version, at 1440 and 375 px
 no horizontal page scroll and no console error. By keyboard only: the list's link, a version's
 button and a run's link are reached with a visible focus and open with Enter.
 
+## Browser tests
+
+Run on 2027-01-02 with the stack in fake mode (`AGENTIC_RUNTIME=fake AGENTIC_GITHUB=fake
+CLAUDE_KEY_CHECK=fake`), then restored: `evals.spec.ts` and the Evals tests of `a11y.spec.ts` and
+`layout.spec.ts`, 21 of 21 passed at 375, 768, 1024 and 1440 px. The rest of the e2e suite was not
+run.
+
+After the sealed case was left out of the trajectory mean, version 1 of `evals-demo-docs` reads
+93.8 % (the mean of its two open cases), and the score and cost figures above are unchanged.
+
 ## What only a real build and screen showed
 
 - `next build` failed on `/evals`: the list reads the current time and had no Suspense boundary.
