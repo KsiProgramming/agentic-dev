@@ -9,9 +9,9 @@ The cases run on the stack's own worker, inside its container, on a real provide
 worker from the working tree first (`--no-build` skips it), asking before it does when runs are
 active. Each run stays in a workspace of its own, can be read in the console, and is cancelled at
 its first write gate: nothing is pushed. The report is copied to `golden-out/`;
-`--update-baseline` also writes the recordings and baselines into `evals/`. A judge scores each
-case's output against `evals/<template>/rubric.json` (17.2; `--no-judge` skips it), and what it
-read and answered is in `golden-out/judge/`.
+`--update-baseline` also writes the recordings, baselines and history into `evals/`. A judge
+scores each case's output against `evals/<template>/rubric.json` (17.2; `--no-judge` skips it),
+and what it read and answered is in `golden-out/judge/`.
 
 `judge` asks the judge again about runs already stored, on the containers as they are: `--repeat`,
 `--spoil` and `--sheet` are passed to `agentic_worker.golden_eval judge`.
@@ -189,7 +189,7 @@ def copy_out(stack: Stack, out: Path, update_baseline: bool) -> bool:
         written = Path(scratch) / "evals"
         if update_baseline and written.is_dir():
             shutil.copytree(written, ROOT / "evals", dirs_exist_ok=True)
-            print("recordings and baselines written to evals/: review and commit them")
+            print("recordings, baselines and history written to evals/: review and commit them")
     return True
 
 

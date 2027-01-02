@@ -5,6 +5,7 @@ runs, never what it expects, which checks failed or the judge's reasons."""
 from collections.abc import Iterable, Sequence
 from uuid import UUID
 
+from agentic_api.evals.models import EvalCaseOut, EvalPublicationOut, EvalRunOut
 from agentic_api.workflows.evaluation_models import (
     CaseItemOut,
     CaseOut,
@@ -16,8 +17,21 @@ from agentic_api.workflows.evaluation_models import (
     ScoreOut,
     UnmetFloorOut,
 )
-from agentic_engine.golden import CaseDecision, Score, WorkflowCase, confirmed, is_worse
-from agentic_store import FINISHED_STATUSES, StoredCase, StoredEvaluation, StoredResult
+from agentic_engine.golden import (
+    CaseDecision,
+    CaseFigures,
+    Score,
+    WorkflowCase,
+    confirmed,
+    is_worse,
+)
+from agentic_store import (
+    FINISHED_STATUSES,
+    GateRecord,
+    StoredCase,
+    StoredEvaluation,
+    StoredResult,
+)
 
 # A sealed case's `sealed` flag may be set after an evaluation froze it, so the current flag and
 # the frozen one are both looked at.
@@ -62,6 +76,45 @@ def result_out(stored: StoredResult, version: int, sealed: bool) -> CaseResultOu
             "judge_reasons": (verdict.reasons or None) if verdict else None,
             "cost_usd": result.usage.cost_usd,
         }
+    )
+
+
+def eval_case_out(figures: CaseFigures, accepted: str | None = None) -> EvalCaseOut:
+    """A case's row on the Evals page (17.4)."""
+    shown = EvalCaseOut(
+        case=figures.case,
+        sealed=figures.sealed,
+        status=figures.status,
+        score=figures.score,
+        runs=[EvalRunOut(status=r.status, score=r.score, run_id=r.run_id) for r in figures.runs],
+    )
+    if figures.sealed:
+        return shown
+    return shown.model_copy(
+        update={
+            "judge": figures.judge,
+            "trajectory": figures.trajectory,
+            "cost_usd": figures.cost_usd,
+            "cost_partial": figures.cost_partial,
+            "unmet": [
+                UnmetFloorOut(check=u.check, floor=u.floor, score=u.score) for u in figures.unmet
+            ],
+            "accepted": accepted,
+        }
+    )
+
+
+def eval_publication_out(record: GateRecord) -> EvalPublicationOut | None:
+    gate = gate_record_out(record.gate)
+    if gate is None:
+        return None
+    return EvalPublicationOut(
+        target="composite" if record.target == "composite" else "template",
+        state=gate.state,
+        cases=gate.cases,
+        passed=gate.passed,
+        override_reason=gate.override_reason,
+        at=record.at,
     )
 
 

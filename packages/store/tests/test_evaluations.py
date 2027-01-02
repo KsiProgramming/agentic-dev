@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from pydantic import JsonValue
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from agentic_engine.edit_share import sum_counts
@@ -30,6 +30,7 @@ from agentic_store import (
     RubricNeededError,
     RunNotRatableError,
     StoredEvaluation,
+    WorkflowHistory,
     add_case,
     add_result,
     baselines,
@@ -62,6 +63,7 @@ from agentic_store import (
     set_rating,
     set_rubric,
     unpublish_template,
+    workflow_histories,
 )
 from agentic_store.answers import waiting_runs
 from agentic_store.architect_metrics import plan_samples
@@ -223,6 +225,7 @@ async def evaluate(
     new: dict[str, Sequence[str]],
     previous: dict[str, str] | None = None,
     target: str = "composite",
+    provider: str = "claude",
 ) -> StoredEvaluation:
     """An evaluation as a worker leaves it: `new` statuses of each case's runs of `version`, and
     `previous` of the previous version's where it was not reused."""
@@ -233,7 +236,7 @@ async def evaluate(
             workflow_id,
             version=version,
             target=target,  # pyright: ignore[reportArgumentType]
-            provider="claude",
+            provider=provider,  # pyright: ignore[reportArgumentType]
             copilot_connection=None,
         )
     claimed = await claim_evaluation(sessions, created.id, "w", 60)
@@ -756,3 +759,178 @@ async def test_an_evaluations_run_has_no_record_learning_approval_or_rating(
         await record_approval(
             sessions, run_id, "gate", GateDecision(decision="approve", decided_by="x")
         )
+
+
+# --- history (17.4) ----------------------------------------------------------------------------
+
+
+async def history(
+    sessions: Sessions, workflow_id: str, provider: str | None = None, workspace: UUID = W
+) -> WorkflowHistory:
+    async with sessions() as session:
+        [found] = await workflow_histories(session, workspace, workflow_id, provider)
+    return found
+
+
+def statuses(found: WorkflowHistory) -> dict[int, dict[str, list[str]]]:
+    return {
+        v.version: {c.case: [r.status for r in c.runs] for c in v.cases} for v in found.versions
+    }
+
+
+async def test_a_version_only_measured_as_the_previous_side_has_its_results(
+    sessions: Sessions,
+) -> None:
+    workflow_id = await a_workflow(sessions, versions=2)
+    await publish_workflow(sessions, W, workflow_id, 1)
+    await with_case(sessions, workflow_id)
+    await evaluate(sessions, workflow_id, 2, {"docs": ["failed"] * 3}, {"docs": "passed"})
+
+    found = await history(sessions, workflow_id)
+
+    assert statuses(found) == {1: {"docs": ["passed"]}, 2: {"docs": ["failed"] * 3}}
+    assert (found.cases, found.providers, found.provider) == (1, ["claude"], "claude")
+
+
+async def test_a_version_carries_what_it_was_compared_with_and_is_dated_by_its_own_runs(
+    sessions: Sessions,
+) -> None:
+    workflow_id = await a_workflow(sessions, versions=2)
+    await with_case(sessions, workflow_id)
+    await evaluate(sessions, workflow_id, 1, {"docs": ["passed"]})
+    await publish_workflow(sessions, W, workflow_id, 1)
+    # Reused: the evaluation of version 2 runs nothing on version 1.
+    await evaluate(sessions, workflow_id, 2, {"docs": ["failed"] * 2})
+
+    first, second = (await history(sessions, workflow_id)).versions
+
+    assert first.cases[0].before is None
+    before = second.cases[0].before
+    assert before is not None and (before.status, before.score) == ("passed", 1.0)
+    # Version 1 was measured again only by being compared with: its date is its own run's.
+    assert first.evaluated_at < second.evaluated_at
+
+
+async def test_a_later_evaluation_does_not_change_what_a_version_was_compared_with(
+    sessions: Sessions,
+) -> None:
+    workflow_id = await a_workflow(sessions, versions=3)
+    await with_case(sessions, workflow_id)
+    await evaluate(sessions, workflow_id, 1, {"docs": ["passed"]})
+    await publish_workflow(sessions, W, workflow_id, 1)
+    await evaluate(sessions, workflow_id, 2, {"docs": ["passed"]})
+    await publish_workflow(sessions, W, workflow_id, 2)
+    # Version 2 is now measured by version 3's evaluation, as its previous side.
+    await evaluate(sessions, workflow_id, 3, {"docs": ["passed"]})
+
+    second = (await history(sessions, workflow_id)).versions[1]
+
+    before = second.cases[0].before
+    assert before is not None and (before.status, before.score) == ("passed", 1.0)
+
+
+async def test_a_reused_result_is_found_however_old_it_is(sessions: Sessions) -> None:
+    workflow_id = await a_workflow(sessions, versions=2)
+    await with_case(sessions, workflow_id)
+    await evaluate(sessions, workflow_id, 1, {"docs": ["passed"]})
+    await publish_workflow(sessions, W, workflow_id, 1)
+    # Reused: the evaluation of version 2 runs nothing on version 1.
+    await evaluate(sessions, workflow_id, 2, {"docs": ["failed"]})
+    async with sessions.begin() as session:
+        # The table is append only; only a test ages a row.
+        await session.execute(text("set local session_replication_role = replica"))
+        await session.execute(
+            text(
+                "update evaluation_results set created_at = now() - interval '90 days' "
+                "where workflow_id = :id and version = 1"
+            ),
+            {"id": workflow_id},
+        )
+
+    found = await history(sessions, workflow_id)
+
+    assert statuses(found) == {1: {"docs": ["passed"]}, 2: {"docs": ["failed"]}}
+
+
+async def test_the_newest_completed_evaluation_counts_and_a_cancelled_one_does_not(
+    sessions: Sessions,
+) -> None:
+    workflow_id = await a_workflow(sessions)
+    await with_case(sessions, workflow_id)
+    await evaluate(sessions, workflow_id, 1, {"docs": ["failed"]})
+    await evaluate(sessions, workflow_id, 1, {"docs": ["passed"]})
+    stopped = await evaluate(sessions, workflow_id, 1, {"docs": ["error"]})
+    async with sessions.begin() as session:
+        await session.execute(
+            update(WorkflowEvaluationRow)
+            .where(WorkflowEvaluationRow.id == stopped.id)
+            .values(status="cancelled")
+        )
+
+    assert statuses(await history(sessions, workflow_id)) == {1: {"docs": ["passed"]}}
+
+
+async def test_providers_are_never_mixed(sessions: Sessions) -> None:
+    workflow_id = await a_workflow(sessions)
+    await with_case(sessions, workflow_id)
+    await evaluate(sessions, workflow_id, 1, {"docs": ["failed"]}, provider="claude")
+    await evaluate(sessions, workflow_id, 1, {"docs": ["passed"]}, provider="copilot")
+
+    newest = await history(sessions, workflow_id)
+    other = await history(sessions, workflow_id, provider="claude")
+
+    assert (newest.providers, newest.provider) == (["copilot", "claude"], "copilot")
+    assert statuses(newest) == {1: {"docs": ["passed"]}}
+    assert statuses(other) == {1: {"docs": ["failed"]}}
+
+
+async def test_a_case_replaced_under_the_same_name_is_another_case(sessions: Sessions) -> None:
+    workflow_id = await a_workflow(sessions, versions=2)
+    await with_case(sessions, workflow_id)
+    await evaluate(sessions, workflow_id, 1, {"docs": ["passed"]})
+    async with sessions.begin() as session:
+        await replace_case(session, W, workflow_id, case(input="more"))
+    await evaluate(sessions, workflow_id, 2, {"docs": ["passed"]})
+
+    first, second = (await history(sessions, workflow_id)).versions
+
+    assert first.cases[0].case_hash != second.cases[0].case_hash
+
+
+async def test_a_case_sealed_in_any_evaluation_stays_sealed(sessions: Sessions) -> None:
+    workflow_id = await a_workflow(sessions, versions=2)
+    await with_case(sessions, workflow_id, case(sealed=True))
+    await evaluate(sessions, workflow_id, 1, {"docs": ["passed"]})
+    async with sessions.begin() as session:
+        await delete_case(session, W, workflow_id, "docs")
+    await with_case(sessions, workflow_id)
+    await evaluate(sessions, workflow_id, 2, {"docs": ["passed"]})
+
+    found = await history(sessions, workflow_id)
+
+    assert [c.sealed for v in found.versions for c in v.cases] == [True, True]
+
+
+async def test_the_list_and_the_gate_records(sessions: Sessions) -> None:
+    evaluated = await a_workflow(sessions)
+    only_cases = await a_workflow(sessions)
+    neither = await a_workflow(sessions)
+    await with_case(sessions, evaluated)
+    await with_case(sessions, only_cases)
+    await evaluate(sessions, evaluated, 1, {"docs": ["passed"]})
+    await publish_workflow(sessions, W, evaluated, 1)
+
+    async with sessions() as session:
+        listed = {h.workflow_id: h for h in await workflow_histories(session, W)}
+        elsewhere = await workflow_histories(session, uuid4())
+        theirs = await workflow_histories(session, uuid4(), evaluated)
+
+    assert len(listed[evaluated].versions) == 1
+    assert listed[evaluated].name == "Docs flow"
+    assert (listed[only_cases].cases, listed[only_cases].versions) == (1, [])
+    assert neither not in listed
+    assert elsewhere == [] and theirs == []
+    # One workflow asked for is answered with neither, and with its gate records.
+    assert (await history(sessions, neither)).versions == []
+    [record] = (await history(sessions, evaluated)).gates
+    assert (record.version, record.target, record.gate["state"]) == (1, "composite", "passed")

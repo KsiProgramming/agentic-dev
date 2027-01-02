@@ -7,7 +7,8 @@ the repo profile (9.1) to schemas/repo-profile.v1.json and the Architect's estim
 schemas/estimate.v1.json, and the Architect evaluation's case and report (9.10) to
 schemas/architect-eval-case.v1.json and schemas/architect-eval-report.v1.json, and the golden
 cases, their report (17.1) and the judge's rubric (17.2) to schemas/golden-case.v1.json,
-schemas/golden-report.v1.json and schemas/golden-rubric.v1.json;
+schemas/golden-report.v1.json and schemas/golden-rubric.v1.json,
+and the history of a built-in template's recordings (17.4) to schemas/golden-history.v1.json;
 the template parameter cases (15.2) to schemas/fixtures/template-parameters.json;
 the tool schema cases (15.7) to schemas/fixtures/tool-schemas.json;
 the node manifests (5.3) to schemas/fixtures/node-types.json, which the web's palette tests
@@ -24,7 +25,7 @@ from agentic_engine.architect_catalog import primitive_catalog, primitive_detail
 from agentic_engine.architect_eval import ArchitectEvalCase, ArchitectEvalReport
 from agentic_engine.estimate import Estimate
 from agentic_engine.features import FeatureList
-from agentic_engine.golden import GoldenCase, GoldenReport
+from agentic_engine.golden import GoldenCase, GoldenHistory, GoldenReport
 from agentic_engine.golden.rubric import Rubric
 from agentic_engine.nodes import NODE_MANIFESTS
 from agentic_engine.run_record import RunRecord
@@ -55,6 +56,7 @@ OUTPUTS: dict[str, tuple[type[BaseModel], str]] = {
     "golden-case.v1.json": (GoldenCase, "Golden case v1"),
     "golden-report.v1.json": (GoldenReport, "Golden report v1"),
     "golden-rubric.v1.json": (Rubric, "Golden rubric v1"),
+    "golden-history.v1.json": (GoldenHistory, "Golden history v1"),
 }
 
 

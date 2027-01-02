@@ -214,6 +214,12 @@ from agentic_store.edit_share import (
     WeekShare,
     edit_share_history,
 )
+from agentic_store.evaluation_history import (
+    GateRecord,
+    VersionRecord,
+    WorkflowHistory,
+    workflow_histories,
+)
 from agentic_store.evaluations import (
     FINISHED_STATUSES,
     MAX_CASES,
@@ -734,6 +740,7 @@ __all__ = [
     "FollowUp",
     "FromDraft",
     "GateExpiredError",
+    "GateRecord",
     "GateRefusedError",
     "GateReport",
     "GithubDelivery",
@@ -893,6 +900,7 @@ __all__ = [
     "TurnInProgressError",
     "UnloadableRun",
     "VersionConflictError",
+    "VersionRecord",
     "VersionShare",
     "WaitingRun",
     "WeekShare",
@@ -902,6 +910,7 @@ __all__ = [
     "WorkflowEvaluationRow",
     "WorkflowExistsError",
     "WorkflowGoneError",
+    "WorkflowHistory",
     "WorkflowNotFoundError",
     "WorkflowVersion",
     "Workspace",
@@ -1218,6 +1227,7 @@ __all__ = [
     "update_workflow",
     "waiting_run_ids",
     "waiting_runs",
+    "workflow_histories",
     "workspace_price_table",
     "write_record",
 ]

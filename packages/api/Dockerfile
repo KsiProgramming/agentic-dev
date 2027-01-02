@@ -26,6 +26,11 @@ COPY packages packages
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-editable
 
+# Of the golden set the API reads only the history of each built-in template's recordings (17.4).
+COPY evals /tmp/evals
+RUN mkdir /app/evals && cd /tmp/evals \
+    && find . -mindepth 2 -maxdepth 2 -name history.json -exec cp --parents {} /app/evals \;
+
 FROM python:3.12-slim AS runtime
 # The worker clones run repos with git before copying them into their sandbox.
 RUN apt-get update \
@@ -40,7 +45,8 @@ RUN mkdir -p /samples/e2e-org && chown app:app /samples/e2e-org
 COPY --from=build /app/.venv /app/.venv
 COPY packages/api/alembic.ini /app/api/alembic.ini
 COPY packages/api/alembic /app/api/alembic
-ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1
+COPY --from=build /app/evals /app/evals
+ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1 EVALS_DIR=/app/evals
 WORKDIR /app/api
 USER app
 EXPOSE 8000

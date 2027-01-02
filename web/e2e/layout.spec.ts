@@ -34,6 +34,7 @@ import { ensureShownTool } from "./tools";
 import { createWorkflow, publishedTemplate, workflowFromTemplate } from "./workflows";
 import { gatedWorkflow } from "./gate";
 import { mockEditShare } from "./edit-share-mock";
+import { emptyEvals, failingEvals, THIRTY_ID, thirtyVersions } from "./evals-mock";
 import { mockWhyGate, WHY_RUN } from "./why-mock";
 
 /** Every page renders in the shell with no horizontal page scroll (roadmap 2.2), and the main
@@ -248,6 +249,43 @@ test("inbox, a gate with coverage and criteria in its evidence pack", async ({ p
   await expect(review.getByRole("list", { name: "Uncovered lines" })).toContainText("7-9, 12");
   await checkPage(page, "inbox-evidence-criteria");
   await request.post(`${apiURL}/runs/${runId}/cancel`);
+});
+
+test("evals: the list and a built-in template with a recording open", async ({ page }) => {
+  await page.goto("/evals");
+  await expect(
+    page.locator('[data-eval="template:generate-docs"]').filter({ visible: true }),
+  ).toBeVisible();
+  await checkPage(page, "evals");
+  await page.goto("/evals/templates/audit-codebase");
+  const newest = page.getByRole("button", { expanded: false }).filter({ visible: true }).filter({
+    hasText: /\d{4}/,
+  });
+  await newest.first().click();
+  await expect(page.locator("[data-case]").filter({ visible: true }).first()).toBeVisible();
+  await checkPage(page, "evals-template");
+});
+
+test("evals: thirty versions, one open", async ({ page }) => {
+  await thirtyVersions(page);
+  await page.goto(`/evals/workflows/${THIRTY_ID}`);
+  await page
+    .getByRole("button", { name: "Version 30", exact: true })
+    .filter({ visible: true })
+    .click();
+  await expect(page.locator("[data-case]").filter({ visible: true }).first()).toBeVisible();
+  await checkPage(page, "evals-thirty-versions");
+});
+
+test("evals: nothing to list, and a failed load", async ({ page }) => {
+  await emptyEvals(page);
+  await page.goto("/evals");
+  await expect(page.getByText("No golden cases yet.")).toBeVisible();
+  await checkPage(page, "evals-empty");
+  await failingEvals(page);
+  await page.goto("/evals/templates/generate-docs");
+  await expect(page.getByText("The database is unavailable")).toBeVisible({ timeout: 20_000 });
+  await checkPage(page, "evals-error");
 });
 
 test("templates", async ({ page }) => {

@@ -4,6 +4,7 @@ case's expectations are in no response."""
 import json
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -16,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from agentic_api import create_app
 from agentic_api.settings import Settings
 from agentic_engine.events import RunEvent
-from agentic_engine.golden import GoldenResult, JudgedItem
+from agentic_engine.golden import GoldenResult, GoldenUsage, JudgedItem
 from agentic_engine.golden.rubric import Verdict
 from agentic_engine.spec import parse_spec
 from agentic_sandbox import RepoSource
@@ -126,6 +127,7 @@ async def finish(
     previous: str | None = "passed",
     leak: str = "",
     floor: float | None = None,
+    cost: float | None = None,
 ) -> None:
     """End a queued evaluation as a worker does, with each case's runs of the new version."""
     claimed = await claim_evaluation(sessions, UUID(evaluation_id), "w", 60)
@@ -145,6 +147,7 @@ async def finish(
                     status=status,  # pyright: ignore[reportArgumentType]
                     score=score,
                     error=leak or None,
+                    usage=GoldenUsage(cost_usd=cost),
                     items=[
                         JudgedItem(check="files", what=leak, kind="scored", held=False, reason=leak)
                     ],
@@ -496,3 +499,234 @@ async def test_a_case_is_proposed_from_a_stopped_run_with_nothing_expected_or_st
     assert not expect["files"] and not expect["findings"] and expect["only_changes"] is None
     assert case["usual"]["tool_calls"] == 1
     assert (await team.call("GET", "/cases")).json()["items"] == []
+
+
+# --- the Evals page (17.4) ---------------------------------------------------------------------
+
+
+async def evals(team: Team, path: str = "", **params: str):
+    return await team.client.get(f"/evals{path}", params={**team.params, **params})
+
+
+async def two_versions(client: AsyncClient, workspace: UUID, sessions: Sessions) -> Team:
+    """A published version 1 and a worse version 2, on an open case and a sealed one."""
+    team = Team(client, workspace)
+    await team.create()
+    await team.add()
+    rubric = [{"id": i, "question": "?", "levels": ["0", "1", "2", "3"]} for i in "abc"]
+    await team.call("PUT", "/rubric", json={"rubric": {"criteria": rubric}})
+    await team.add(
+        id="secret", sealed=True, min_judge=0.9, expect={"ends": "completed", "files": [MARKER]}
+    )
+    await evaluate(
+        sessions, team, 1, ["passed"], "composite", previous=None, cost=0.002, leak=MARKER
+    )
+    assert (await team.call("POST", "/publish", json={"version": 1})).status_code == 200
+    await team.version_2()
+    await evaluate(
+        sessions, team, 2, ["failed"] * 3, "composite", cost=0.004, leak=MARKER, floor=0.9
+    )
+    return team
+
+
+async def test_a_workflow_s_versions_are_read_with_their_figures(
+    client: AsyncClient, workspace: UUID, sessions: Sessions
+) -> None:
+    team = await two_versions(client, workspace, sessions)
+
+    answer = await evals(team, f"/workflows/{team.id}")
+
+    assert answer.status_code == 200, answer.text
+    body = answer.json()
+    assert (body["kind"], body["id"], body["name"], body["cases"]) == (
+        "workflow",
+        team.id,
+        "Flow",
+        2,
+    )
+    assert (body["providers"], body["provider"]) == (["claude"], "claude")
+    first, second = body["versions"]
+    assert (first["version"], first["compared"], first["score_change"]) == (1, "first", None)
+    assert first["figures"]["passing"] == 2
+    assert first["figures"]["cost_per_passing_case"] == pytest.approx(0.002)
+    assert (second["version"], second["compared"]) == (2, "same")
+    assert (second["figures"]["passing"], second["figures"]["total"]) == (0, 2)
+    assert second["figures"]["cost_per_passing_case"] is None
+    assert (second["score_change"], second["cost_change"]) == (-0.5, None)
+    [published] = first["publications"]
+    assert (published["target"], published["state"]) == ("composite", "passed")
+    # Three runs of a case, all listed.
+    assert [len(c["runs"]) for c in second["cases"]] == [3, 3]
+
+
+async def test_a_sealed_case_shows_its_name_result_and_runs_only(
+    client: AsyncClient, workspace: UUID, sessions: Sessions
+) -> None:
+    team = await two_versions(client, workspace, sessions)
+
+    detail = await evals(team, f"/workflows/{team.id}")
+    listed = await evals(team)
+
+    cases = {c["case"]: c for c in detail.json()["versions"][1]["cases"]}
+    sealed = cases["secret"]
+    assert (sealed["sealed"], sealed["status"], sealed["score"]) == (True, "failed", 0.5)
+    assert [sealed[k] for k in ("judge", "trajectory", "cost_usd", "accepted")] == [None] * 4
+    assert sealed["unmet"] == []
+    assert cases["docs"]["unmet"] == [{"check": "min_judge", "floor": 0.9, "score": 1 / 3}]
+    assert cases["docs"]["cost_usd"] == pytest.approx(0.004)
+    assert MARKER not in detail.text
+    assert MARKER not in listed.text
+
+
+async def test_the_page_and_the_gate_give_a_case_the_same_result(
+    client: AsyncClient, workspace: UUID, sessions: Sessions
+) -> None:
+    team = await two_versions(client, workspace, sessions)
+
+    gate = await team.call("GET", "/gate", params={"version": 2, "target": "composite"})
+    detail = await evals(team, f"/workflows/{team.id}")
+
+    page = {c["case"]: c["status"] for c in detail.json()["versions"][1]["cases"]}
+    shown = {c["case"]: c["after"]["status"] for c in gate.json()["results"]}
+    assert page == shown
+
+
+async def test_a_change_of_cost_is_given_only_between_complete_costs(
+    client: AsyncClient, workspace: UUID, sessions: Sessions
+) -> None:
+    team = Team(client, workspace)
+    await team.create()
+    await team.add()
+    await evaluate(sessions, team, 1, ["passed"], "composite", previous=None, cost=0.002)
+    assert (await team.call("POST", "/publish", json={"version": 1})).status_code == 200
+    await team.version_2()
+    await evaluate(sessions, team, 2, ["passed"], "composite", cost=0.005)
+
+    priced = (await evals(team, f"/workflows/{team.id}")).json()["versions"][1]
+    await evaluate(sessions, team, 2, ["passed"], "composite", cost=None)
+    unpriced = (await evals(team, f"/workflows/{team.id}")).json()["versions"][1]
+
+    assert (priced["score_change"], priced["cost_change"]) == (0, pytest.approx(0.003))
+    assert (unpriced["score_change"], unpriced["cost_change"]) == (0, None)
+
+
+async def test_a_template_says_when_its_workflow_is_the_same_and_what_was_accepted(
+    postgres_url: str, redis_url: str, tmp_path: Path
+) -> None:
+    def case(status: str, workflow: str) -> dict[str, Any]:
+        return {
+            "case": "docs-gildedrose",
+            "case_hash": "c",
+            "workflow_hash": workflow,
+            "recorded_at": "2026-12-01T10:00:00Z",
+            "status": status,
+            "score": 0.5 if status == "failed" else 1.0,
+            "cost_usd": 0.01,
+            "unmet": [{"check": "min_judge", "floor": 0.9, "score": 0.3}]
+            if status == "failed"
+            else [],
+            "accepted": "meant" if status == "failed" else None,
+        }
+
+    entries = [
+        {"recorded_at": f"2026-12-0{n}T10:00:00Z", "provider": "copilot", "cases": [c]}
+        for n, c in enumerate([case("passed", "a"), case("failed", "a"), case("passed", "b")], 1)
+    ]
+    folder = tmp_path / "generate-docs"
+    folder.mkdir()
+    (folder / "history.json").write_text(
+        json.dumps({"template": "generate-docs", "entries": entries}), encoding="utf-8"
+    )
+    app = create_app(Settings(database_url=postgres_url, redis_url=redis_url, evals_dir=tmp_path))
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client,
+    ):
+        versions = (await client.get("/evals/templates/generate-docs")).json()["versions"]
+
+    assert [v["same_workflow"] for v in versions] == [False, True, False]
+    assert [v["cases"][0]["accepted"] for v in versions] == [None, "meant", None]
+    assert versions[1]["cases"][0]["unmet"] == [{"check": "min_judge", "floor": 0.9, "score": 0.3}]
+
+
+async def test_the_list_holds_the_templates_and_the_workflows_with_cases(
+    client: AsyncClient, workspace: UUID, sessions: Sessions
+) -> None:
+    team = await two_versions(client, workspace, sessions)
+    unevaluated = Team(client, workspace)
+    await unevaluated.create()
+    await unevaluated.add()
+    plain = Team(client, workspace)
+    await plain.create()
+
+    items = {(i["kind"], i["id"]): i for i in (await evals(team)).json()["items"]}
+
+    assert ("template", "generate-docs") in items and ("template", "audit-codebase") in items
+    docs = items["template", "generate-docs"]
+    assert docs["latest"]["figures"]["total"] == docs["cases"] > 0
+    ours = items["workflow", team.id]
+    assert (ours["latest"]["version"], ours["latest"]["figures"]["passing"]) == (2, 0)
+    assert (
+        items["workflow", unevaluated.id]["cases"],
+        items["workflow", unevaluated.id]["latest"],
+    ) == (1, None)
+    assert ("workflow", plain.id) not in items
+
+
+async def test_a_built_in_template_has_a_row_per_recording(
+    client: AsyncClient, workspace: UUID
+) -> None:
+    answer = await client.get("/evals/templates/generate-docs")
+
+    body = answer.json()
+    assert (body["kind"], body["name"], body["provider"]) == (
+        "template",
+        "Generate docs",
+        "copilot",
+    )
+    assert len(body["versions"]) >= 3
+    first = body["versions"][0]
+    assert (first["version"], first["compared"]) == (None, "first")
+    assert first["figures"]["cost_per_passing_case"] == pytest.approx((0.0031296 + 0.00104273) / 2)
+    assert all(c["runs"] == [] for v in body["versions"] for c in v["cases"])
+    # The cases gained floors at the second recording; the third ran the same ones.
+    assert [v["compared"] for v in body["versions"][1:3]] == ["cases_changed", "same"]
+
+
+async def test_unknown_subjects_are_not_found(client: AsyncClient, workspace: UUID) -> None:
+    team = Team(client, workspace)
+
+    assert (await evals(team, "/workflows/nothing-here")).status_code == 404
+    assert (await client.get("/evals/templates/plan-build-review")).status_code == 404
+    assert (await client.get("/evals/templates/nothing")).status_code == 404
+    assert (await client.get("/evals", params={"workspace_id": str(uuid4())})).status_code == 404
+
+
+async def test_another_workspace_s_workflow_is_not_found(
+    client: AsyncClient, workspace: UUID, sessions: Sessions
+) -> None:
+    team = await two_versions(client, workspace, sessions)
+    other = uuid4()
+    async with sessions.begin() as session:
+        session.add(Workspace(id=other, name=f"other-{other.hex[:6]}"))
+
+    found = await client.get(f"/evals/workflows/{team.id}", params={"workspace_id": str(other)})
+    listed = await client.get("/evals", params={"workspace_id": str(other)})
+
+    assert found.status_code == 404
+    assert team.id not in listed.text
+
+
+async def test_without_the_histories_no_built_in_template_is_listed(
+    postgres_url: str, redis_url: str, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    settings = Settings(database_url=postgres_url, redis_url=redis_url, evals_dir=tmp_path / "no")
+    app = create_app(settings)
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client,
+    ):
+        listed = await client.get("/evals")
+
+    assert [i for i in listed.json()["items"] if i["kind"] == "template"] == []
+    assert "no folder of recording histories" in caplog.text

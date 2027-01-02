@@ -14,12 +14,14 @@ import pytest
 
 from agentic_engine.golden import (
     GoldenCase,
+    GoldenHistory,
     GoldenOutcome,
     GoldenReport,
     GoldenResult,
     GoldenUsage,
     Recording,
     Trajectory,
+    golden_case_hash,
     judge,
     new_report,
 )
@@ -27,7 +29,12 @@ from agentic_engine.golden.rubric import Rubric, Verdict
 from agentic_worker import evaluation
 from agentic_worker.evaluation import write_json
 from agentic_worker.golden_eval import cli
-from agentic_worker.golden_eval.loader import GoldenSetError, load_baseline, load_cases
+from agentic_worker.golden_eval.loader import (
+    GoldenSetError,
+    load_baseline,
+    load_cases,
+    load_history,
+)
 from agentic_worker.golden_eval.material import Material, TextFile
 from agentic_worker.golden_eval.rubric_judge import Judgement
 from agentic_worker.golden_eval.runner import recording_of
@@ -751,6 +758,18 @@ def test_replay_against_a_ref_fails_on_a_worse_case_until_it_is_accepted(
     assert report is not None
     edited = report.model_copy(update={"results": [judge(load_cases(root)[0], worse.outcome)]})
     write_json(root / "audit-codebase" / "baseline.json", edited)
+    # The history (17.4) does not agree until an entry is forged for it too.
+    assert run_replay(root) == 1
+    assert "one: history.json's last entry disagrees" in capsys.readouterr().err
+    kept = history(root)
+    [entry] = kept.entries
+    forged = entry.model_copy(
+        update={"cases": [entry.cases[0].model_copy(update={"status": "failed", "score": 0.0})]}
+    )
+    write_json(
+        root / "audit-codebase" / "history.json",
+        kept.model_copy(update={"entries": [entry, forged]}),
+    )
     assert run_replay(root) == 0
     assert run_replay(root, *against) == 1
     assert "one: worse than in HEAD" in capsys.readouterr().err
@@ -776,3 +795,145 @@ def test_replay_against_an_unknown_ref_does_not_pass(tmp_path: Path) -> None:
 def test_accept_needs_a_reason_and_an_update(args: list[str]) -> None:
     with pytest.raises(SystemExit):
         cli.parse_args(["live", *args])
+
+
+def history(root: Path) -> GoldenHistory:
+    found = load_history(root, "audit-codebase")
+    assert found is not None
+    return found
+
+
+def record(root: Path, cases: list[GoldenCase], recordings: list[Recording], commit: str) -> None:
+    results = [judge(c, r.outcome) for c, r in zip(cases, recordings, strict=True)]
+    left, worse = cli.write_baseline(
+        root,
+        root,
+        cases,
+        results,
+        recordings,
+        commit=commit,
+        provider="copilot",
+        model="auto",
+        accept="meant",
+    )
+    assert left == [] and set(worse) <= {c.id for c in cases}
+
+
+def test_a_recording_adds_one_history_entry_and_changes_none(tmp_path: Path) -> None:
+    cases = golden_set(tmp_path, "one", "two")
+    baseline_of(tmp_path, cases)
+    [first] = history(tmp_path).entries
+    assert {c.case for c in first.cases} == {"one", "two"}
+    one = first.cases[0]
+    assert (one.status, one.score, one.case_hash) == ("passed", 1.0, golden_case_hash(cases[0]))
+
+    # "two" changes, but only "one" is recorded again: "two" keeps what was said of it.
+    write_json(tmp_path / "audit-codebase" / "cases" / "two.json", case("two", input="more"))
+    record(tmp_path, cases[:1], [recording("one")], commit="d")
+
+    entries = history(tmp_path).entries
+    assert entries[0] == first
+    assert len(entries) == 2
+    new = {c.case: c for c in entries[1].cases}
+    assert (new["one"].status, new["one"].accepted) == ("failed", "meant")
+    assert new["two"] == first.cases[1]
+    assert entries[1].commit == "d"
+
+
+def test_the_history_holds_no_finding_path_or_reason(tmp_path: Path) -> None:
+    cases = golden_set(tmp_path, "one")
+    entry = recording("one", FINDING).model_copy(update={"verdict": VERDICT})
+    result = judge(cases[0], entry.outcome, verdict=VERDICT)
+    cli.write_baseline(
+        tmp_path,
+        tmp_path,
+        cases,
+        [result],
+        [entry],
+        commit="c",
+        provider="copilot",
+        model="auto",
+    )
+    text = (tmp_path / "audit-codebase" / "history.json").read_text("utf-8")
+    assert "app/db.py" not in text and "sql" not in text and REASON not in text
+    [case_entry] = history(tmp_path).entries[0].cases
+    assert case_entry.judge == pytest.approx(2 / 3)
+    assert case_entry.judge_cost_usd == 0.02
+
+
+def test_replay_fails_when_the_history_disagrees_with_the_baseline(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    baseline_of(tmp_path, golden_set(tmp_path, "one"))
+    path = tmp_path / "audit-codebase" / "history.json"
+    text = path.read_text("utf-8")
+    assert '"score": 1.0' in text
+    path.write_text(text.replace('"score": 1.0', '"score": 0.5'), encoding="utf-8")
+
+    assert run_replay(tmp_path) == 1
+    assert "one: history.json's last entry disagrees" in capsys.readouterr().err
+
+    path.unlink()
+    assert run_replay(tmp_path) == 1
+    assert "audit-codebase: has no history.json" in capsys.readouterr().err
+
+
+def test_replay_against_a_ref_fails_on_an_edited_old_entry(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cases = golden_set(tmp_path, "one")
+    baseline_of(tmp_path, cases)
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "add", "-A")
+    git(tmp_path, "commit", "-qm", "first")
+    record(tmp_path, cases, [recording("one", FINDING)], commit="d")
+    assert run_replay(tmp_path, "--against", "HEAD") == 0
+
+    path = tmp_path / "audit-codebase" / "history.json"
+    edited = history(tmp_path)
+    old = edited.entries[0].model_copy(update={"commit": "rewritten"})
+    write_json(path, edited.model_copy(update={"entries": [old, edited.entries[1]]}))
+
+    assert run_replay(tmp_path, "--against", "HEAD") == 1
+    assert "an entry of history.json that is in HEAD was changed" in capsys.readouterr().err
+
+
+def test_a_recording_never_holds_two_providers(tmp_path: Path) -> None:
+    cases = golden_set(tmp_path, "one", "two")
+    baseline_of(tmp_path, cases)
+    only_one = recording("one", FINDING)
+
+    left, _ = cli.write_baseline(
+        tmp_path,
+        tmp_path,
+        cases[:1],
+        [judge(cases[0], only_one.outcome)],
+        [only_one],
+        commit="d",
+        provider="claude",
+        model="m",
+    )
+
+    assert left == ["one"]
+    assert len(history(tmp_path).entries) == 1
+    baseline = load_baseline(tmp_path, "audit-codebase")
+    assert baseline is not None and baseline.provider == "copilot"
+
+
+def test_the_history_keeps_the_floors_not_reached(tmp_path: Path) -> None:
+    write_json(tmp_path / "audit-codebase" / "cases" / "one.json", case("one", min_judge=0.9))
+    entry = recording("one", FINDING).model_copy(update={"verdict": VERDICT})
+    one = load_cases(tmp_path)[0]
+    cli.write_baseline(
+        tmp_path,
+        tmp_path,
+        [one],
+        [judge(one, entry.outcome, verdict=VERDICT)],
+        [entry],
+        commit="c",
+        provider="copilot",
+        model="auto",
+    )
+
+    [held] = history(tmp_path).entries[0].cases[0].unmet
+    assert (held.check, held.floor) == ("min_judge", 0.9)

@@ -1,6 +1,7 @@
 "use client";
 
 import { ListChecksIcon, LockIcon, PencilLineIcon, Trash2Icon } from "lucide-react";
+import Link from "next/link";
 import { useId, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -79,6 +80,12 @@ export function GoldenCasesSheet({
           <SheetDescription>
             A version is run on these before it is published, and refused when a case gets worse.
           </SheetDescription>
+          <Link
+            href={`/evals/workflows/${encodeURIComponent(props.workflowId)}`}
+            className="w-fit text-meta font-medium text-foreground underline underline-offset-4"
+          >
+            Scores over versions
+          </Link>
         </SheetHeader>
         {/* Mounted only while open, so a closed sheet asks for nothing. */}
         <Body {...props} />

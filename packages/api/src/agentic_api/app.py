@@ -29,6 +29,7 @@ from agentic_api.custom_tools.routes import connections_router as tool_connectio
 from agentic_api.custom_tools.routes import router as tools_router
 from agentic_api.definitions.routes import router as definitions_router
 from agentic_api.edit_share import router as edit_share_router
+from agentic_api.evals.routes import router as evals_router
 from agentic_api.github.routes import router as github_router
 from agentic_api.github.webhooks import router as github_webhooks_router
 from agentic_api.github_user.routes import router as github_user_router
@@ -164,6 +165,7 @@ def create_app(
     app.include_router(workspace_templates_router)
     app.include_router(workflows_router)
     app.include_router(evaluations_router)
+    app.include_router(evals_router)
     app.include_router(skills_router)
     app.include_router(prompts_router)
     app.include_router(prompt_captures_router)
