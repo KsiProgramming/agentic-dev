@@ -27,7 +27,14 @@ function summary(title: string, points: TrendPoint[], format: (value: number) =>
   if (measured.length === 0) return `${title}: nothing measured in ${points.length} versions.`;
   const values = measured.map((p) => p.value);
   const latest = measured.at(-1)!;
-  return `${title} over ${points.length} versions: latest ${latest.atLeast ? "≥ " : ""}${format(latest.value)} (${latest.label}), lowest ${format(Math.min(...values))}, highest ${format(Math.max(...values))}.`;
+  const read = (value: number, atLeast: boolean) => `${atLeast ? "≥ " : ""}${format(value)}`;
+  // An extreme is only known from below when a lower bound could be it: any bound may be higher
+  // than the highest, and one at the lowest value may be all there is to it.
+  const lowest = Math.min(...values);
+  const highest = Math.max(...values);
+  const lowestOpen = measured.some((p) => p.atLeast && p.value === lowest);
+  const highestOpen = measured.some((p) => p.atLeast);
+  return `${title} over ${points.length} versions: latest ${read(latest.value, !!latest.atLeast)} (${latest.label}), lowest ${read(lowest, lowestOpen)}, highest ${read(highest, highestOpen)}.`;
 }
 
 /**
@@ -111,7 +118,10 @@ export function TrendChart({
                 cx={`${position(i, points.length)}%`}
                 cy={`${height(point.value, top)}%`}
                 r={3}
-                className="fill-foreground"
+                // Hollow: a lower bound, not the value.
+                data-at-least={point.atLeast ? "" : undefined}
+                className={point.atLeast ? "fill-card stroke-foreground" : "fill-foreground"}
+                strokeWidth={point.atLeast ? 1.5 : 0}
               />
             ),
           )}

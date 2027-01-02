@@ -193,6 +193,19 @@ test("a lower bound of a cost is read as one and joined to nothing", async () =>
   await table();
   const cost = screen.getByRole("img", { name: /^Cost per passing case over 3 versions/ });
   expect(cost.querySelectorAll("[data-slot=trend-line]")).toHaveLength(0);
+  // The partial version's dot is hollow, and no other is.
+  const dots = [...cost.querySelectorAll("[data-slot=trend-dot]")];
+  expect(dots.map((dot) => dot.hasAttribute("data-at-least"))).toEqual([false, true, false]);
+});
+
+test("a lower bound is read as one wherever the chart's summary names it", async () => {
+  show(detail([version(1), version(2, { figures: figures({ cost_partial: true }) })]));
+
+  await table();
+  const cost = screen.getByRole("img", { name: /^Cost per passing case over 2 versions/ });
+  expect(cost.getAttribute("aria-label")).toMatch(/latest ≥ .*Version 2/);
+  // Both cost the same, so the extremes are only known from below.
+  expect(cost.getAttribute("aria-label")).toMatch(/lowest ≥ .*highest ≥ /);
 });
 
 test("a latest cost with no price says why", async () => {
