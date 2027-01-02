@@ -5,8 +5,8 @@
   "parameters": {},
   "input": "",
   "workflow_hash": "cd2fc1262481cad5",
-  "recorded_at": "2026-12-28T13:47:32.535946Z",
-  "commit": "8d5bb71b0990d07374e55223e28295743eead699",
+  "recorded_at": "2027-01-02T10:00:06.009523Z",
+  "commit": "13bada1ba18a74b01acfb5de7a6ee2dbacd76f13",
   "provider": "copilot",
   "model": "auto",
   "outcome": {
@@ -45,11 +45,31 @@
         "links": [],
         "cited": [
           {
-            "path": "src/sample",
+            "path": "LICENSE.txt",
             "exists": true
           },
           {
             "path": "pyproject.toml",
+            "exists": true
+          },
+          {
+            "path": "src/sample",
+            "exists": true
+          },
+          {
+            "path": "noxfile.py",
+            "exists": true
+          },
+          {
+            "path": ".github/workflows/test.yml",
+            "exists": true
+          },
+          {
+            "path": ".github/workflows/release.yml",
+            "exists": true
+          },
+          {
+            "path": "README.md",
             "exists": true
           },
           {
@@ -69,23 +89,7 @@
             "exists": true
           },
           {
-            "path": "noxfile.py",
-            "exists": true
-          },
-          {
-            "path": "README.md",
-            "exists": true
-          },
-          {
-            "path": "LICENSE.txt",
-            "exists": true
-          },
-          {
-            "path": ".github/workflows/test.yml",
-            "exists": true
-          },
-          {
-            "path": ".github/workflows/release.yml",
+            "path": "tests/__init__.py",
             "exists": true
           }
         ]
@@ -96,17 +100,17 @@
       "findings": "the run has no findings.json"
     },
     "usage": {
-      "input_tokens": 20903,
-      "output_tokens": 2463,
-      "cost_usd": 0.00156443
+      "input_tokens": 25802,
+      "output_tokens": 3047,
+      "cost_usd": 0.00264817
     },
-    "seconds": 50.763,
+    "seconds": 56.421,
     "trajectory": {
       "agents": 3,
-      "tool_calls": 19,
-      "failed_calls": 2,
+      "tool_calls": 20,
+      "failed_calls": 1,
       "repeated_calls": 0,
-      "wasted_calls": 2,
+      "wasted_calls": 1,
       "send_backs": 0,
       "unplanned_pauses": 0
     },
@@ -128,9 +132,9 @@
     "reasons": {},
     "not_judged": null,
     "usage": {
-      "input_tokens": 8416,
-      "output_tokens": 2467,
-      "cost_usd": 0.031127
+      "input_tokens": 8578,
+      "output_tokens": 3468,
+      "cost_usd": 0.036325
     }
   }
 }

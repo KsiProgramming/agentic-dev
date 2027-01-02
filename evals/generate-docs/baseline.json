@@ -1,9 +1,9 @@
 {
   "version": 1,
   "kind": "live",
-  "generated_at": "2026-12-28T13:47:32.619162Z",
-  "commit": "8d5bb71b0990d07374e55223e28295743eead699",
-  "dirty": true,
+  "generated_at": "2027-01-02T10:00:06.182915Z",
+  "commit": "13bada1ba18a74b01acfb5de7a6ee2dbacd76f13",
+  "dirty": false,
   "provider": "copilot",
   "model": "auto",
   "set": "full",
@@ -338,7 +338,7 @@
         },
         {
           "check": "docs",
-          "what": "docs/repository.md: cites src/sample",
+          "what": "docs/repository.md: cites LICENSE.txt",
           "kind": "scored",
           "held": true,
           "reason": ""
@@ -346,6 +346,41 @@
         {
           "check": "docs",
           "what": "docs/repository.md: cites pyproject.toml",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/repository.md: cites src/sample",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/repository.md: cites noxfile.py",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/repository.md: cites .github/workflows/test.yml",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/repository.md: cites .github/workflows/release.yml",
+          "kind": "scored",
+          "held": true,
+          "reason": ""
+        },
+        {
+          "check": "docs",
+          "what": "docs/repository.md: cites README.md",
           "kind": "scored",
           "held": true,
           "reason": ""
@@ -380,35 +415,7 @@
         },
         {
           "check": "docs",
-          "what": "docs/repository.md: cites noxfile.py",
-          "kind": "scored",
-          "held": true,
-          "reason": ""
-        },
-        {
-          "check": "docs",
-          "what": "docs/repository.md: cites README.md",
-          "kind": "scored",
-          "held": true,
-          "reason": ""
-        },
-        {
-          "check": "docs",
-          "what": "docs/repository.md: cites LICENSE.txt",
-          "kind": "scored",
-          "held": true,
-          "reason": ""
-        },
-        {
-          "check": "docs",
-          "what": "docs/repository.md: cites .github/workflows/test.yml",
-          "kind": "scored",
-          "held": true,
-          "reason": ""
-        },
-        {
-          "check": "docs",
-          "what": "docs/repository.md: cites .github/workflows/release.yml",
+          "what": "docs/repository.md: cites tests/__init__.py",
           "kind": "scored",
           "held": true,
           "reason": ""
@@ -430,28 +437,28 @@
       ],
       "error": null,
       "usage": {
-        "input_tokens": 20903,
-        "output_tokens": 2463,
-        "cost_usd": 0.00156443
+        "input_tokens": 25802,
+        "output_tokens": 3047,
+        "cost_usd": 0.00264817
       },
-      "seconds": 50.763,
+      "seconds": 56.421,
       "run_id": null,
       "trajectory": {
-        "score": 0.9737929684210526,
+        "score": 0.8891841142857142,
         "parts": {
-          "waste": 0.8947368421052632,
+          "waste": 0.95,
           "steps": 1.0,
-          "cost": 0.9742280000000001,
-          "time": 1.0,
+          "cost": 0.540732,
+          "time": 0.9551885714285714,
           "gates": 1.0
         },
         "left_out": {},
         "counts": {
           "agents": 3,
-          "tool_calls": 19,
-          "failed_calls": 2,
+          "tool_calls": 20,
+          "failed_calls": 1,
           "repeated_calls": 0,
-          "wasted_calls": 2,
+          "wasted_calls": 1,
           "send_backs": 0,
           "unplanned_pauses": 0
         }
@@ -469,9 +476,9 @@
         "reasons": {},
         "not_judged": null,
         "usage": {
-          "input_tokens": 8416,
-          "output_tokens": 2467,
-          "cost_usd": 0.031127
+          "input_tokens": 8578,
+          "output_tokens": 3468,
+          "cost_usd": 0.036325
         }
       },
       "unchecked": [],
@@ -480,6 +487,6 @@
   ],
   "passed": 2,
   "total": 2,
-  "cost_usd": 0.005034,
-  "judge_cost_usd": 0.082058
+  "cost_usd": 0.006118,
+  "judge_cost_usd": 0.087256
 }

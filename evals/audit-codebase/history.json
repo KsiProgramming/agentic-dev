@@ -205,6 +205,74 @@
           "accepted": null
         }
       ]
+    },
+    {
+      "recorded_at": "2027-01-02T10:00:06.107617Z",
+      "commit": "13bada1ba18a74b01acfb5de7a6ee2dbacd76f13",
+      "provider": "copilot",
+      "model": "auto",
+      "cases": [
+        {
+          "case": "audit-planted-all",
+          "case_hash": "c7f9130f230f63dc",
+          "workflow_hash": "37fdadfc86f7a6f1",
+          "rubric_hash": "e5ccddd02b436a65",
+          "recorded_at": "2026-12-28T09:44:25.600058Z",
+          "status": "passed",
+          "score": 1.0,
+          "judge": 0.75,
+          "trajectory": 0.8655790546955625,
+          "cost_usd": 0.01487723,
+          "judge_cost_usd": 0.074193,
+          "unmet": [],
+          "accepted": null
+        },
+        {
+          "case": "audit-planted-scanners",
+          "case_hash": "e9c74e426ca41756",
+          "workflow_hash": "b9eda63734d6c3c2",
+          "rubric_hash": "e5ccddd02b436a65",
+          "recorded_at": "2027-01-02T09:57:10.444882Z",
+          "status": "passed",
+          "score": 1.0,
+          "judge": 0.9166666666666666,
+          "trajectory": 0.9908769230769231,
+          "cost_usd": 0.008393,
+          "judge_cost_usd": 0.049018,
+          "unmet": [],
+          "accepted": null
+        },
+        {
+          "case": "audit-planted-security",
+          "case_hash": "812821fce3998e9a",
+          "workflow_hash": "9eed1fb530615929",
+          "rubric_hash": "e5ccddd02b436a65",
+          "recorded_at": "2027-01-02T09:58:32.932082Z",
+          "status": "passed",
+          "score": 1.0,
+          "judge": 0.8333333333333334,
+          "trajectory": 0.8,
+          "cost_usd": 0.0085759,
+          "judge_cost_usd": 0.048128,
+          "unmet": [],
+          "accepted": null
+        },
+        {
+          "case": "audit-sampleproject",
+          "case_hash": "319dfb460642c720",
+          "workflow_hash": "37fdadfc86f7a6f1",
+          "rubric_hash": "e5ccddd02b436a65",
+          "recorded_at": "2026-12-28T09:48:29.543707Z",
+          "status": "passed",
+          "score": 1.0,
+          "judge": 0.9166666666666666,
+          "trajectory": 1.0,
+          "cost_usd": 0.0042844,
+          "judge_cost_usd": 0.070888,
+          "unmet": [],
+          "accepted": null
+        }
+      ]
     }
   ]
 }

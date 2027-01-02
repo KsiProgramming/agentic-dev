@@ -115,6 +115,44 @@
           "accepted": null
         }
       ]
+    },
+    {
+      "recorded_at": "2027-01-02T10:00:06.182915Z",
+      "commit": "13bada1ba18a74b01acfb5de7a6ee2dbacd76f13",
+      "provider": "copilot",
+      "model": "auto",
+      "cases": [
+        {
+          "case": "docs-gildedrose",
+          "case_hash": "de7f469eddad858e",
+          "workflow_hash": "cd2fc1262481cad5",
+          "rubric_hash": "e931d7b216073b2c",
+          "recorded_at": "2026-12-28T13:46:11.546887Z",
+          "status": "passed",
+          "score": 1.0,
+          "judge": 0.8888888888888888,
+          "trajectory": 0.9894736842105264,
+          "cost_usd": 0.00346955,
+          "judge_cost_usd": 0.050931,
+          "unmet": [],
+          "accepted": null
+        },
+        {
+          "case": "docs-sampleproject",
+          "case_hash": "6d4cc92762c01628",
+          "workflow_hash": "cd2fc1262481cad5",
+          "rubric_hash": "e931d7b216073b2c",
+          "recorded_at": "2027-01-02T10:00:06.009523Z",
+          "status": "passed",
+          "score": 1.0,
+          "judge": 0.8888888888888888,
+          "trajectory": 0.8891841142857142,
+          "cost_usd": 0.00264817,
+          "judge_cost_usd": 0.036325,
+          "unmet": [],
+          "accepted": null
+        }
+      ]
     }
   ]
 }

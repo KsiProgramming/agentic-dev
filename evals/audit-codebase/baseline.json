@@ -1,8 +1,8 @@
 {
   "version": 1,
   "kind": "live",
-  "generated_at": "2026-12-28T09:51:07.672723Z",
-  "commit": "e4a80f74187bc5ec7c097e023793bb5490ae8cae",
+  "generated_at": "2027-01-02T10:00:06.107617Z",
+  "commit": "13bada1ba18a74b01acfb5de7a6ee2dbacd76f13",
   "dirty": false,
   "provider": "copilot",
   "model": "auto",
@@ -215,17 +215,17 @@
       "error": null,
       "usage": {
         "input_tokens": 3,
-        "output_tokens": 395,
-        "cost_usd": 0.00476896
+        "output_tokens": 404,
+        "cost_usd": 0.008393
       },
-      "seconds": 15.267,
+      "seconds": 19.406,
       "run_id": null,
       "trajectory": {
-        "score": 1.0,
+        "score": 0.9908769230769231,
         "parts": {
           "waste": 1.0,
           "steps": 1.0,
-          "cost": 1.0,
+          "cost": 0.9543846153846154,
           "time": 1.0,
           "gates": 1.0
         },
@@ -248,15 +248,15 @@
         "levels": {
           "accuracy": 3,
           "coverage": 2,
-          "fixes": 2,
+          "fixes": 3,
           "faithful": 3
         },
         "reasons": {},
         "not_judged": null,
         "usage": {
-          "input_tokens": 9083,
-          "output_tokens": 4189,
-          "cost_usd": 0.045042
+          "input_tokens": 9139,
+          "output_tokens": 4708,
+          "cost_usd": 0.049018
         }
       },
       "unchecked": [],
@@ -313,25 +313,25 @@
       ],
       "error": null,
       "usage": {
-        "input_tokens": 7347,
-        "output_tokens": 2907,
-        "cost_usd": 0.00122855
+        "input_tokens": 21,
+        "output_tokens": 2673,
+        "cost_usd": 0.0085759
       },
-      "seconds": 51.679,
+      "seconds": 39.964,
       "run_id": null,
       "trajectory": {
-        "score": 1.0,
+        "score": 0.8,
         "parts": {
           "waste": 1.0,
           "steps": 1.0,
-          "cost": 1.0,
+          "cost": 0.0,
           "time": 1.0,
           "gates": 1.0
         },
         "left_out": {},
         "counts": {
-          "agents": 2,
-          "tool_calls": 16,
+          "agents": 3,
+          "tool_calls": 14,
           "failed_calls": 0,
           "repeated_calls": 0,
           "wasted_calls": 0,
@@ -353,9 +353,9 @@
         "reasons": {},
         "not_judged": null,
         "usage": {
-          "input_tokens": 7755,
-          "output_tokens": 3433,
-          "cost_usd": 0.032364
+          "input_tokens": 7742,
+          "output_tokens": 5209,
+          "cost_usd": 0.048128
         }
       },
       "unchecked": [],
@@ -470,6 +470,6 @@
   ],
   "passed": 4,
   "total": 4,
-  "cost_usd": 0.025159,
-  "judge_cost_usd": 0.222487
+  "cost_usd": 0.036131,
+  "judge_cost_usd": 0.242227
 }
