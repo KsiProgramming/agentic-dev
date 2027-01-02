@@ -34,7 +34,7 @@ Branch: plan/17.4-evals-page
 | Passing | Cases passed, of all cases: "2 of 3" |
 | Score | Mean output score of the cases that could be judged |
 | Cost per passing case | Each case's mean run cost, added up (failed cases included), divided by the cases that passed |
-| Judge, trajectory | Mean of the cases that have one; shown in the table, not in the charts |
+| Judge, trajectory | Mean of the cases that have one, sealed cases left out; shown in the table, not in the charts |
 
 - A run that could not be judged (`error`) counts in no score and no cost. The row says "1 not judged".
 - No case passed: cost per passing case is "—" with "No case passed", never 0 or infinity.
@@ -75,7 +75,7 @@ Branch: plan/17.4-evals-page
 | Failed cases in the cost | Counted | What one good result costs includes the attempts that gave none. |
 | Where figures are computed | In the engine, returned by the API. The web only formats them | One tested definition, used again by 17.5. |
 | Result of a case | `typical`, as in the gate | The page and the publish dialog must not disagree on a version. |
-| Sealed cases | Shown through `evaluation_shown`: name, result and runs. Counted in the version's figures, left out of the judge's mean, with no floor shown | 17.3's contract. A sealed case's cost is already readable on its run. |
+| Sealed cases | Shown through `evaluation_shown`: name, result and runs. Counted in the version's figures, left out of the judge's and the trajectory's means, with no floor shown | 17.3's contract. A sealed case's cost is already readable on its run. |
 | Evaluations counted | Completed ones only | A cancelled evaluation measured part of its cases. |
 
 ## Open questions

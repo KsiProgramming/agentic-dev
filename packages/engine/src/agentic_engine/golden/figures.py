@@ -126,9 +126,10 @@ def version_figures(cases: Sequence[CaseRuns]) -> VersionFigures:
         total=len(found),
         not_judged=len(found) - len(judged),
         score=_mean([c.score for c in judged]),
-        # A sealed case's judge score is not told, and a mean would give it away.
+        # A sealed case's judge and trajectory scores are not told, and a mean would give them
+        # away.
         judge=_mean([c.judge for c in judged if not c.sealed]),
-        trajectory=_mean([c.trajectory for c in judged]),
+        trajectory=_mean([c.trajectory for c in judged if not c.sealed]),
         cost_per_passing_case=sum(costs) / passing if passing and costs else None,
         cost_partial=any(c.cost_partial or c.cost_usd is None for c in judged),
         judge_cost_usd=sum(judge_costs) if judge_costs else None,

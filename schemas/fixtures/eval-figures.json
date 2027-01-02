@@ -105,7 +105,7 @@
     "expect": {"passing": 1, "not_judged": 0, "cost_per_passing_case": 0.002}
   },
   {
-    "name": "a sealed case counts in the figures but not in the judge's mean",
+    "name": "a sealed case counts in the figures but not in the judge's or the trajectory's mean",
     "cases": [
       {
         "case": "a",
@@ -126,7 +126,7 @@
       "total": 2,
       "score": 0.5,
       "judge": 0.5,
-      "trajectory": 0.75,
+      "trajectory": 1.0,
       "cost_per_passing_case": 0.002
     }
   },
@@ -164,5 +164,30 @@
       {"case": "b", "runs": []}
     ],
     "expect": {"passing": 1, "total": 1}
+  },
+  {
+    "name": "a version of sealed cases only tells no judge or trajectory score",
+    "cases": [
+      {
+        "case": "s",
+        "sealed": true,
+        "runs": [
+          {
+            "status": "passed",
+            "score": 1.0,
+            "judge": 1.0,
+            "trajectory": 0.5,
+            "cost_usd": 0.001
+          }
+        ]
+      }
+    ],
+    "expect": {
+      "passing": 1,
+      "total": 1,
+      "score": 1.0,
+      "judge": null,
+      "trajectory": null
+    }
   }
 ]
