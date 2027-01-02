@@ -46,4 +46,4 @@ In checkable terms:
 - [x] `findings.md` has the real run and the hand check, with costs.
 - [x] `grep -rE "gho_|ghu_|github_pat_|sk-ant" evals/` finds nothing.
 - [x] tech-stack, design-language, roadmap row, runbook and `CHANGELOG.md` are updated in the same PR.
-- [ ] The PR has the 1440 px light and 375 px dark screenshots of both screens.
+- [x] The PR has the 1440 px light and 375 px dark screenshots of both screens. They are in `screenshots/`.

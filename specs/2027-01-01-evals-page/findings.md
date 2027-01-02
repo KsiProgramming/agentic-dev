@@ -118,3 +118,33 @@ After the sealed case was left out of the trajectory mean, version 1 of `evals-d
 - `next build` failed on `/evals`: the list reads the current time and had no Suspense boundary.
   Lint, type checks and unit tests all passed. Fixed.
 - At 375 px the latest tiles' hints were cut off. Shortened.
+
+## More real runs, on the finished code
+
+Run on 2027-01-02 on the local stack at `13bada1b`, on Copilot, because the first real run came
+before the last fixes, used "Generate docs" only and recorded no built-in template. Everything
+stays in the stack.
+
+**Recording a built-in template.** `golden_eval.py fast --no-build --update-baseline`: 3 of 3
+passed ($0.02, and $0.133 for the judge). Both `history.json` files got one entry and no older one
+changed. Cases that were not run kept their own `recorded_at`. `replay --check --against
+origin/main` passed 6 of 6, and the page showed both entries after a rebuild.
+`audit-planted-security` cost $0.0086 against $0.0012 in the recording before, with no wasted call,
+so its trajectory fell from 100 % to 80 % and Audit's cost per passing case rose to $0.0090. The
+model is Copilot's `auto`, which is probably why; the recording does not prove it.
+
+**New evaluations.** The page equals the SQL above for all five versions:
+
+| Workflow | Version | Passing | Score | Cost per passing case |
+|---|---|---|---|---|
+| `evals-demo-docs` | 3 (version 1 restored) | 3 of 3 | 1.0 | 0.00237760 |
+| `evals-demo-audit` | 1 (published as a template) | 2 of 2 | 1.0 | 0.01640658 |
+| `evals-demo-audit` | 2 (security reviewer told to read the README only) | 1 of 2 | 0.928571 | 0.02157101 |
+
+`audit-planted` scored 0.857 in both runs of version 2, and the gate answers `scored_worse`. This
+is the first real drop of the output score on the page; the docs demo only lost a judge floor.
+
+**Past the approval.** Golden cases stop at their gate, so an ordinary "Generate docs" run on
+`KsiProgramming/GildedRoseKata` (run `bb8dbe7e`) was read at its gate, approved, and opened
+[pull request 40](https://github.com/KsiProgramming/GildedRoseKata/pull/40) with the three pages
+under `docs/`. It is not merged. The run is not counted on the Evals page.
